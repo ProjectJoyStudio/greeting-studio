@@ -17,10 +17,15 @@ export async function memoryBookFileUrl(
   path: string,
   seconds: number,
   bookId?: string,
+  recoveryVerification = false,
 ): Promise<string | null> {
   if (!bucket || !path) return null;
   const inferredBook = /^users\/[^/]+\/memory-book\/([^/]+)\//.exec(path)?.[1];
   if (bookId || inferredBook) {
+    if (!recoveryVerification) {
+      const { lifecycleAccess } = await import("./recovery-access.server");
+      if (!(await lifecycleAccess(bookId || inferredBook || "")).allowed) return null;
+    }
     const { resolvePackageAsset } = await import("./storage-package.server");
     const resolved = await resolvePackageAsset(bookId || inferredBook || "", bucket, path);
     bucket = resolved.bucket; path = resolved.path;

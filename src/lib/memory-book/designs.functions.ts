@@ -47,7 +47,8 @@ async function ownedBook(context: { supabase: unknown; userId: string }, bookId:
     .eq("user_id", context.userId)
     .eq("id", bookId)
     .maybeSingle();
-  if (!data || Number(data.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(data.status), expires_at: data.expires_at, retention_expires_at: data.retention_expires_at })) return null;
+  const { lifecycleAccess } = await import("./recovery-access.server");
+  if (!data || Number(data.credits_spent ?? 0) <= 0 || !(await lifecycleAccess(bookId)).allowed) return null;
   return data;
 }
 

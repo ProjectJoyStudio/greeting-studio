@@ -73,7 +73,8 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
       .eq("user_id", userId)
       .eq("id", data.bookId)
       .maybeSingle();
-    if (!ownRow || !customerBookAccess(ownRow))
+    const { lifecycleAccess } = await import("./recovery-access.server");
+    if (!ownRow || !(await lifecycleAccess(data.bookId)).allowed)
       return { ok: false, error: "not_available" };
     try {
       return { ok: true, plan: await buildPlan(data.bookId, userId) };
@@ -86,7 +87,7 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
     }
   });
 
-async function buildPlan(bookId: string, userId: string): Promise<OfflinePackagePlan> {
+async function buildPlan(bookId: string, userId: string, recoveryVerification = false): Promise<OfflinePackagePlan> {
   const data = { bookId };
   {
 
@@ -122,7 +123,7 @@ async function buildPlan(bookId: string, userId: string): Promise<OfflinePackage
       const cached = known.get(key);
       if (cached) return cached;
       const { memoryBookFileUrl } = await import("./storage.server");
-      const url = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId);
+      const url = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId, recoveryVerification);
       if (!url) throw new MissingAsset(asset);
       const ext = path.includes(".") ? path.slice(path.lastIndexOf(".")) : "";
       const name = `${String(++counter).padStart(3, "0")}${ext}`;
@@ -135,7 +136,7 @@ async function buildPlan(bookId: string, userId: string): Promise<OfflinePackage
     /** Small mask files travel inside the data itself. */
     async function inlineCopy(bucket: string, path: string, asset: string): Promise<string | null> {
       const { memoryBookFileUrl } = await import("./storage.server");
-      const signedUrl = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId);
+      const signedUrl = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId, recoveryVerification);
       if (!signedUrl) throw new MissingAsset(asset);
       const token = `__JOY_INLINE_${++inlineCounter}__`;
       inline.push({
@@ -312,10 +313,11 @@ async function buildPlan(bookId: string, userId: string): Promise<OfflinePackage
 export async function verifyCompletedBookAssets(
   bookId: string,
   userId: string,
+  options: { recoveryVerification?: boolean } = {},
 ): Promise<{ ok: true; files: number } | { ok: false; asset: string }> {
   let plan: OfflinePackagePlan;
   try {
-    plan = await buildPlan(bookId, userId);
+    plan = await buildPlan(bookId, userId, options.recoveryVerification === true);
   } catch (error) {
     if (error instanceof MissingAsset) return { ok: false, asset: error.asset };
     throw error;

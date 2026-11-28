@@ -2653,6 +2653,47 @@ export type Database = {
         }
         Relationships: []
       }
+      memory_book_deletion_objects: {
+        Row: {
+          attempts: number
+          book_id: string
+          last_error: string | null
+          object_key: string
+          provider: string
+          state: string
+          verified_at: string | null
+          versions: Json
+        }
+        Insert: {
+          attempts?: number
+          book_id: string
+          last_error?: string | null
+          object_key: string
+          provider: string
+          state?: string
+          verified_at?: string | null
+          versions?: Json
+        }
+        Update: {
+          attempts?: number
+          book_id?: string
+          last_error?: string | null
+          object_key?: string
+          provider?: string
+          state?: string
+          verified_at?: string | null
+          versions?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_deletion_objects_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memory_book_designs: {
         Row: {
           book_id: string
@@ -3258,6 +3299,158 @@ export type Database = {
         }
         Relationships: []
       }
+      memory_book_recovery: {
+        Row: {
+          attempts: number
+          book_id: string
+          deleted_at: string | null
+          deletion_approved: boolean
+          disposable: boolean
+          effective_expires_at: string | null
+          inventory: Json
+          inventory_ready: boolean
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_attempt_at: string | null
+          protected: boolean
+          protection_reason: string | null
+          reserve_started_at: string | null
+          reserve_until: string | null
+          state: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          book_id: string
+          deleted_at?: string | null
+          deletion_approved?: boolean
+          disposable?: boolean
+          effective_expires_at?: string | null
+          inventory?: Json
+          inventory_ready?: boolean
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string | null
+          protected?: boolean
+          protection_reason?: string | null
+          reserve_started_at?: string | null
+          reserve_until?: string | null
+          state?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          book_id?: string
+          deleted_at?: string | null
+          deletion_approved?: boolean
+          disposable?: boolean
+          effective_expires_at?: string | null
+          inventory?: Json
+          inventory_ready?: boolean
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string | null
+          protected?: boolean
+          protection_reason?: string | null
+          reserve_started_at?: string | null
+          reserve_until?: string | null
+          state?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_recovery_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: true
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memory_book_recovery_events: {
+        Row: {
+          actor_id: string | null
+          book_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          kind: string
+          user_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          book_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          kind: string
+          user_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          book_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          kind?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      memory_book_recovery_protections: {
+        Row: {
+          book_id: string
+          reason: string
+        }
+        Insert: {
+          book_id: string
+          reason: string
+        }
+        Update: {
+          book_id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
+      memory_book_recovery_settings: {
+        Row: {
+          deletion_enabled: boolean
+          deletion_paused: boolean
+          id: boolean
+          reserve_enabled: boolean
+          restoration_credits: number | null
+          restoration_enabled: boolean
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          deletion_enabled?: boolean
+          deletion_paused?: boolean
+          id?: boolean
+          reserve_enabled?: boolean
+          restoration_credits?: number | null
+          restoration_enabled?: boolean
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          deletion_enabled?: boolean
+          deletion_paused?: boolean
+          id?: boolean
+          reserve_enabled?: boolean
+          restoration_credits?: number | null
+          restoration_enabled?: boolean
+          updated_at?: string
+          version?: number
+        }
+        Relationships: []
+      }
       memory_book_renewal_cycles: {
         Row: {
           book_id: string
@@ -3353,6 +3546,72 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "memory_book_projects"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      memory_book_restorations: {
+        Row: {
+          book_id: string
+          consent_at: string
+          created_at: string
+          id: string
+          last_error: string | null
+          lease_until: string
+          offer_code: string
+          quoted_fee: number
+          quoted_storage: number
+          request_key: string
+          result: Json | null
+          state: string
+          user_id: string
+          verified_at: string | null
+        }
+        Insert: {
+          book_id: string
+          consent_at?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string
+          offer_code: string
+          quoted_fee: number
+          quoted_storage: number
+          request_key: string
+          result?: Json | null
+          state?: string
+          user_id: string
+          verified_at?: string | null
+        }
+        Update: {
+          book_id?: string
+          consent_at?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          lease_until?: string
+          offer_code?: string
+          quoted_fee?: number
+          quoted_storage?: number
+          request_key?: string
+          result?: Json | null
+          state?: string
+          user_id?: string
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_restorations_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memory_book_restorations_offer_code_fkey"
+            columns: ["offer_code"]
+            isOneToOne: false
+            referencedRelation: "memory_book_storage_offers"
+            referencedColumns: ["code"]
           },
         ]
       }
@@ -6379,6 +6638,15 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_protect_memory_book: {
+        Args: {
+          _approved: boolean
+          _book: string
+          _protected: boolean
+          _reason: string
+        }
+        Returns: undefined
+      }
       admin_purchased_credit_history: {
         Args: { _limit?: number; _user_id?: string }
         Returns: {
@@ -6408,6 +6676,19 @@ export type Database = {
       }
       admin_save_memory_book_offer: {
         Args: { _code: string; _credits: number; _enabled: boolean }
+        Returns: undefined
+      }
+      admin_save_memory_book_recovery: {
+        Args: {
+          _confirmation: string
+          _deletion: boolean
+          _fee: number
+          _paused: boolean
+          _reason: string
+          _reserve: boolean
+          _restoration: boolean
+          _version: number
+        }
         Returns: undefined
       }
       admin_save_memory_book_retention: {
@@ -6455,6 +6736,18 @@ export type Database = {
           total_characters: number
           total_credits: number
         }[]
+      }
+      begin_memory_book_restoration: {
+        Args: {
+          _book: string
+          _confirm: boolean
+          _fee: number
+          _key: string
+          _offer: string
+          _storage: number
+          _user: string
+        }
+        Returns: Json
       }
       buy_card_attempt_pack: {
         Args: {
@@ -6555,6 +6848,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_memory_book_expiration_delete: {
+        Args: { _book: string; _token: string }
+        Returns: Json
+      }
       claim_memory_book_generation: {
         Args: { _book_id: string; _stage: string; _user_id: string }
         Returns: Json
@@ -6639,6 +6936,7 @@ export type Database = {
       }
       dispatch_memory_book_backups: { Args: never; Returns: undefined }
       dispatch_memory_book_cleanups: { Args: never; Returns: undefined }
+      enter_memory_book_reserve: { Args: { _book: string }; Returns: Json }
       extend_memory_book_storage: {
         Args: {
           _book_id: string
@@ -6647,6 +6945,14 @@ export type Database = {
           _price: number
           _user_id: string
         }
+        Returns: Json
+      }
+      finish_memory_book_expiration_delete: {
+        Args: { _book: string; _token: string }
+        Returns: boolean
+      }
+      finish_memory_book_restoration: {
+        Args: { _operation: string; _verified: boolean }
         Returns: Json
       }
       get_first_free_greeting_status: {
@@ -6674,8 +6980,17 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      memory_book_effective_expiration: {
+        Args: { _book: string }
+        Returns: string
+      }
       memory_book_improve_allowance: {
         Args: { _package_code: string }
+        Returns: number
+      }
+      memory_book_lifecycle_access: { Args: { _book: string }; Returns: Json }
+      memory_book_recovery_dependencies: {
+        Args: { _book: string; _key: string }
         Returns: number
       }
       memory_book_renewal_notice: {

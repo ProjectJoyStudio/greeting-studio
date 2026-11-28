@@ -50,7 +50,8 @@ async function ownCompletedBook(
     .eq("id", bookId)
     .eq("user_id", userId)
     .maybeSingle();
-  return data && String((data as Row).status) === "completed";
+  const { lifecycleAccess } = await import("./recovery-access.server");
+  return data && String((data as Row).status) === "completed" && (await lifecycleAccess(bookId)).allowed;
 }
 
 export const listMemoryBookShares = createServerFn({ method: "POST" })
@@ -136,7 +137,8 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!bookRow || String((bookRow as Row).status) !== "completed") return { ok: false };
     const book = bookRow as Row;
-    if (!customerBookAccess({ status: String(book.status), retention_expires_at: book.retention_expires_at })) return { ok: false };
+    const { lifecycleAccess } = await import("./recovery-access.server");
+    if (!(await lifecycleAccess(bookId)).allowed) return { ok: false };
 
     const { memoryBookFileUrl } = await import("./storage.server");
     const sign = async (bucket: unknown, path: unknown) => {

@@ -49,7 +49,8 @@ async function bookRow(userId: string, bookId: string): Promise<Row | null> {
     .eq("id", bookId)
     .maybeSingle();
   const row = (data ?? null) as Row | null;
-  if (!row || Number(row.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(row.status), expires_at: row.expires_at, retention_expires_at: row.retention_expires_at })) return null;
+  const { lifecycleAccess } = await import("./recovery-access.server");
+  if (!row || Number(row.credits_spent ?? 0) <= 0 || !(await lifecycleAccess(bookId)).allowed) return null;
   return row;
 }
 

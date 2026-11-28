@@ -218,6 +218,41 @@
       "when": 1795901519684,
       "tag": "0030_retire_renewal_draft_credential",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795902224756,
+      "tag": "0031_memory_book_recovery_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795902268294,
+      "tag": "0032_memory_book_recovery_deletion_fences",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795902502472,
+      "tag": "0033_memory_book_recovery_finalization_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795902579505,
+      "tag": "0034_memory_book_restoration_result_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795902591162,
+      "tag": "0035_memory_book_restoration_replay_binding",
+      "breakpoints": true
     }
   ]
 }

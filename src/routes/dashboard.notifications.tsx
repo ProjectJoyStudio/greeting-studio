@@ -34,8 +34,8 @@ function NotificationsPage() {
       {query.isError ? <p role="alert" className="text-destructive">{t("mbar_failed")}</p> : query.isLoading ? <p>{t("mb_admin_loading")}</p> : query.data?.notifications.length ? <ul className="space-y-4">{query.data.notifications.map(n => {
         const p = (n.payload ?? {}) as Record<string, unknown>;
         const kind = n.notification_type.replace(/^memory_book_/, "");
-        const vars = { price: p["price"] ?? "—", balance: p["balance"] ?? "—", days: p["days"] ?? "—" };
-        const text = Object.entries(vars).reduce((s,[k,v])=>s.replaceAll(`{${k}}`,String(v)),t(`mbar_${kind}`));
+        const vars = { expiry: p["expires_at"] ? new Date(String(p["expires_at"])).toLocaleString(lang) : "—", reserveUntil: p["reserve_until"] ? new Date(String(p["reserve_until"])).toLocaleString(lang) : "—", price: p["price"] ?? "—", balance: p["balance"] ?? "—", days: p["days"] ?? "—" };
+        const text = Object.entries(vars).reduce((s,[k,v])=>s.replaceAll(`{${k}}`,String(v)),t(["reserve", "reserve_ending", "restored", "restoration_failed"].includes(kind) ? `mbr_notice_${kind}` : `mbar_${kind}`));
         return <li key={n.id} className="min-w-0 border-b border-border py-4">
           <p className="text-sm text-muted-foreground">{new Date(n.created_at).toLocaleString(lang)}{!n.read_at && ` · ${t("mbar_unread")}`}</p>
           <h2 className="mt-1 break-words font-semibold">{t("mbd_finished")} · {String(p["title"] ?? "")}</h2>

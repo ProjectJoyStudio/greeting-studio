@@ -49,9 +49,11 @@ export const listMemoryBooks = createServerFn({ method: "POST" })
       .select("book_id, service, new_expires_at")
       .eq("user_id", context.userId)
       .eq("service", "completed");
+    const { lifecycleAccess } = await import("./recovery-access.server");
+    const access = new Map(await Promise.all(rows.filter(r => r.status === "completed").map(async r => [String(r.id), await lifecycleAccess(String(r.id))] as const)));
     return {
       storageEvidenceUnavailable: Boolean(purchaseError),
-      books: rows.map((r) => ({
+      books: rows.filter(r => !access.has(String(r.id)) || access.get(String(r.id))?.state === "active").map((r) => ({
         id: String(r.id),
         purchasedStorageExpiresAt: purchaseError ? null : purchasedStorageExpiry(
           (purchases ?? []).filter((p) => p.book_id === r.id),
@@ -66,7 +68,7 @@ export const listMemoryBooks = createServerFn({ method: "POST" })
         createdAt: String(r.created_at ?? ""),
         completedAt: typeof r.completed_at === "string" ? r.completed_at : null,
         retentionExpiresAt:
-          typeof r.retention_expires_at === "string" ? r.retention_expires_at : null,
+          access.get(String(r.id))?.expiresAt ?? (typeof r.retention_expires_at === "string" ? r.retention_expires_at : null),
         lastView:
           r.last_view === "materials" || r.last_view === "pages" || r.last_view === "design"
             ? r.last_view
@@ -92,8 +94,10 @@ export const getMemoryBookAccess = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!row) return { allowed: false, book: null };
     const r = row as Record<string, unknown>;
+    const { lifecycleAccess } = await import("./recovery-access.server");
+    const access = await lifecycleAccess(String(r.id));
     return {
-      allowed: Number(r.credits_spent ?? 0) > 0 && customerBookAccess({ status: String(r.status), expires_at: r.expires_at, retention_expires_at: r.retention_expires_at }),
+      allowed: Number(r.credits_spent ?? 0) > 0 && access.allowed,
       book: {
         id: String(r.id),
         packageCode: String(r.package_code),
@@ -106,7 +110,7 @@ export const getMemoryBookAccess = createServerFn({ method: "POST" })
         createdAt: String(r.created_at ?? ""),
         completedAt: typeof r.completed_at === "string" ? r.completed_at : null,
         retentionExpiresAt:
-          typeof r.retention_expires_at === "string" ? r.retention_expires_at : null,
+          access.expiresAt,
         lastView:
           r.last_view === "materials" || r.last_view === "pages" || r.last_view === "design"
             ? r.last_view

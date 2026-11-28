@@ -20,6 +20,7 @@ import { requestOfflineSaveTarget } from "@/lib/memory-book/offline-save";
 import { OFFLINE_PACKAGE_NAME } from "@/lib/memory-book/offline-package";
 import { MemoryBookShareDialog } from "@/components/memory-book/MemoryBookShareDialog";
 import { StorageExtensionPanel } from "@/components/memory-book/StorageExtensionPanel";
+import { RecoveryReservePanel } from "./RecoveryReservePanel";
 import { AutoRenewalPanel } from "@/components/memory-book/AutoRenewalPanel";
 import { getStorageOffers } from "@/lib/memory-book/storage-offers.functions";
 import { memoryBookCollection, type MemoryBookCollection } from "@/lib/memory-book/dashboard-classification";
@@ -275,6 +276,7 @@ export function MemoryBookCollectionPage({ collection }: { collection: MemoryBoo
           })}
         </ul>
       )}
+      {collection === "storage" && <RecoveryReservePanel />}
       {sharing && (
         <MemoryBookShareDialog
           bookId={sharing}

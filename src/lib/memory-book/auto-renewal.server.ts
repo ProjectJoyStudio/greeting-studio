@@ -10,7 +10,7 @@ export async function processStorageRenewals() {
   if(!r.cycle_end || !r.consent_version) continue;
   let verified=false;
   // Read-only validation; never transfer or delete objects.
-  try { const {verifyCompletedBookAssets}=await import('./offline-export.functions'); verified=(await verifyCompletedBookAssets(r.book_id,r.user_id)).ok; } catch { verified=false; }
+  try { const {lifecycleAccess}=await import('./recovery-access.server');const access=await lifecycleAccess(r.book_id);if(access.state==='active'){ const {verifyCompletedBookAssets}=await import('./offline-export.functions'); verified=(await verifyCompletedBookAssets(r.book_id,r.user_id,{recoveryVerification:true})).ok; } } catch { verified=false; }
   const {data:result,error:rpcError}=await db.rpc('renew_memory_book_storage',{_book:r.book_id,_cycle:r.cycle_end,_version:r.consent_version,_assets_verified:verified});
   if(rpcError) {
    console.error('[memory-book-renewal] transaction failed',r.book_id);

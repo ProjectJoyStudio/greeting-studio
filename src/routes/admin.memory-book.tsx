@@ -18,6 +18,7 @@ import {
   setMemoryBookRetention,
 } from "@/lib/memory-book/lifecycle.functions";
 import { uploadReadyDesign } from "@/lib/memory-book/ready-designs.functions";
+import { MemoryBookRecoveryAdmin } from "@/components/admin/memory-book/RecoveryPanel";
 import { MemoryBookBooksPanel } from "@/components/admin/memory-book/BooksPanel";
 import { MemoryBookTariffsPanel } from "@/components/admin/memory-book/TariffsPanel";
 import { MemoryBookStoragePricesPanel } from "@/components/admin/memory-book/StoragePricesPanel";
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/admin/memory-book")({
   component: AdminMemoryBookPage,
 });
 
-const TABS = ["books", "tariffs", "storage", "retention", "materials", "history"] as const;
+const TABS = ["books", "recovery", "tariffs", "storage", "retention", "materials", "history"] as const;
 type AdminBookTab = (typeof TABS)[number];
 
 /** Moves between the parts of the Memory Book administration area. */
@@ -62,7 +63,7 @@ function MemoryBookAdminTabs({
               : "border border-border/60 text-muted-foreground hover:bg-muted/50"
           }`}
         >
-          {t(`mba_tab_${item}`)}
+          {t(item === "recovery" ? "mbr_title" : `mba_tab_${item}`)}
         </Button>
       ))}
     </div>
@@ -163,6 +164,7 @@ function AdminMemoryBookPage() {
     }
   }
 
+  if (tab === "recovery") return <div className="space-y-6"><MemoryBookAdminTabs tab={tab} setTab={setTab} /><MemoryBookRecoveryAdmin /></div>;
   if (tab === "books") {
     return (
       <div className="space-y-6">
