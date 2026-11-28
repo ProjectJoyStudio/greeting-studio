@@ -1,8 +1,9 @@
 # Memory Book expiration and recovery reserve (2026-11-28)
-- [ ] Authoritative entitlements, locked 30-day lifecycle and server access gates; real books dry-run and protected IDs.
-- [ ] Configurable restoration, explicit owner consent, atomic payment, Admin protection/audit and six languages.
-- [ ] Leased exact-object deletion with independent provider verification, pause and legacy safeguards.
-- [ ] Disposable database/storage/browser tests, private daily schedule, Russian report; no publication.
+- [x] Authoritative entitlements, locked 30-day lifecycle and server access gates; real books dry-run and protected IDs.
+- [x] Configurable restoration, explicit owner consent, atomic payment, Admin protection/audit and six languages.
+- [x] Leased exact-object deletion with independent provider verification, pause and legacy safeguards.
+- [x] 37 isolated DB checks, 250 unit tests, private daily schedule, Russian report; no publication.
+- [ ] Physical disposable R2/B2 deletion, browser/6-language/device matrix, hosted scheduler delivery: not run; live deletion stays off.
 
 # Memory Book automatic storage renewal (2026-11-28)
 - [x] Customer consent, server-only atomic renewal, bounded retries and deduplicated in-app reminders.
