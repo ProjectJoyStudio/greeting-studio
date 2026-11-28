@@ -1,3 +1,10 @@
+# Memory Book automatic storage renewal (2026-11-28)
+- [x] Customer consent, server-only atomic renewal, bounded retries and deduplicated in-app reminders.
+- [x] My Storage controls and read-only Admin history in six languages.
+- [x] 22 live disposable DB checks, 33 local PostgreSQL checks, 243 unit tests, real browser consent/cancel/date/notification/Admin readback, 72 viewport/language cases; original books/wallets/ledger/placements identical; Russian report, no publication.
+- [x] Managed private hourly schedule configured; authenticated local processor renewed only disposable books and rejects public keys.
+- [ ] Hosted scheduled delivery: configured target has not been verified (hosted preview returned 404); physical devices/Safari/Edge and non-empty asset acceptance require unavailable deployment/device/test-media access.
+
 # Memory Book admin management (2026-11-28)
 - [x] Reuse pricing/storage/retention panels; six sections and six-language labels.
 - [x] Disabled unpriced six-month offer, atomic free support grants, immutable history and deadline guards.

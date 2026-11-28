@@ -1,4 +1,5 @@
 import { SupportExtensionPanel } from "./SupportExtensionPanel";
+import { AutoRenewalAdminPanel } from "@/components/memory-book/AutoRenewalPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -258,6 +259,7 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
       </header>
 
       <SupportExtensionPanel book={detail.book} onChanged={() => { load(); onChanged(); }} />
+      <AutoRenewalAdminPanel bookId={bookId} expiry={detail.book.retentionExpiresAt} />
 
       {detail.operation ? <div className="space-y-2 border-b border-border pb-4">
         <p className="text-sm">{detail.operation.stage === "cleanup_pending" && detail.operation.leaseUntil && Date.parse(detail.operation.leaseUntil) > Date.now() ? "cleanup_running" : detail.operation.stage} · {detail.operation.cursor}/{detail.operation.total}</p>

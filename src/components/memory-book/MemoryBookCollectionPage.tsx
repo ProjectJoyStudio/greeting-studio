@@ -20,6 +20,7 @@ import { requestOfflineSaveTarget } from "@/lib/memory-book/offline-save";
 import { OFFLINE_PACKAGE_NAME } from "@/lib/memory-book/offline-package";
 import { MemoryBookShareDialog } from "@/components/memory-book/MemoryBookShareDialog";
 import { StorageExtensionPanel } from "@/components/memory-book/StorageExtensionPanel";
+import { AutoRenewalPanel } from "@/components/memory-book/AutoRenewalPanel";
 import { getStorageOffers } from "@/lib/memory-book/storage-offers.functions";
 import { memoryBookCollection, type MemoryBookCollection } from "@/lib/memory-book/dashboard-classification";
 import { MemoryBookDashboardNavigation } from "./MemoryBookDashboardNavigation";
@@ -268,6 +269,7 @@ export function MemoryBookCollectionPage({ collection }: { collection: MemoryBoo
                   )}
                 </div>
                 <StorageExtensionPanel book={book} offers={offers} onPurchased={afterPurchase} completedActionLabelKey={collection === "storage" ? "mbd_extend" : "mbd_save_long_term"} />
+                {collection === "storage" && <AutoRenewalPanel bookId={book.id} expiry={book.retentionExpiresAt} offers={offers} onChanged={afterPurchase} />}
               </li>
             );
           })}

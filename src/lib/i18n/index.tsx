@@ -50,6 +50,7 @@ import { MEMORY_BOOK_PREVIEW_I18N } from "./locales/memory-book-preview";
 import { MEMORY_BOOK_COMPLETE_I18N } from "./locales/memory-book-complete";
 import { MEMORY_BOOK_MUSIC_I18N } from "./locales/memory-book-music";
 import { MEMORY_BOOK_ADMIN_MGMT_I18N } from "./locales/memory-book-admin-mgmt";
+import { MEMORY_BOOK_AUTO_RENEWAL } from "./locales/memory-book-auto-renewal";
 import { CM_DICT } from "@/lib/admin/catalog-mgmt/i18n";
 
 export { LANGS };
@@ -97,6 +98,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.en,
     ...MEMORY_BOOK_MUSIC_I18N.en,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.en,
+    ...MEMORY_BOOK_AUTO_RENEWAL.en,
   },
   ru: {
     ...ru,
@@ -137,6 +139,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.ru,
     ...MEMORY_BOOK_MUSIC_I18N.ru,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.ru,
+    ...MEMORY_BOOK_AUTO_RENEWAL.ru,
   },
   de: {
     ...de,
@@ -177,6 +180,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.de,
     ...MEMORY_BOOK_MUSIC_I18N.de,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.de,
+    ...MEMORY_BOOK_AUTO_RENEWAL.de,
   },
   uk: {
     ...uk,
@@ -217,6 +221,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.uk,
     ...MEMORY_BOOK_MUSIC_I18N.uk,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.uk,
+    ...MEMORY_BOOK_AUTO_RENEWAL.uk,
   },
   fr: {
     ...fr,
@@ -257,6 +262,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.fr,
     ...MEMORY_BOOK_MUSIC_I18N.fr,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.fr,
+    ...MEMORY_BOOK_AUTO_RENEWAL.fr,
   },
   pl: {
     ...pl,
@@ -297,6 +303,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_COMPLETE_I18N.pl,
     ...MEMORY_BOOK_MUSIC_I18N.pl,
     ...MEMORY_BOOK_ADMIN_MGMT_I18N.pl,
+    ...MEMORY_BOOK_AUTO_RENEWAL.pl,
   },
 };
 

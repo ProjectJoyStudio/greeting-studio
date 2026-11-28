@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { nextRenewalAt, renewalOfferAvailable, renewalPriceAuthorized } from './auto-renewal';
+import { extendedExpiry, type StorageOffer } from './storage-offers';
+const offer:StorageOffer={code:'test',service:'completed',durationMonths:6,durationDays:0,credits:11,enabled:true,updatedAt:null};
+describe('customer authorization for storage renewal',()=>{
+ it('six calendar months are eligible',()=>expect(renewalOfferAvailable(offer)).toBe(true));
+ it('twelve calendar months are eligible',()=>expect(renewalOfferAvailable({...offer,durationMonths:12})).toBe(true));
+ it('other periods are not eligible',()=>expect(renewalOfferAvailable({...offer,durationMonths:1})).toBe(false));
+ it('missing Admin price blocks activation',()=>expect(renewalOfferAvailable({...offer,credits:null})).toBe(false));
+ it('disabled Admin offer blocks renewal',()=>expect(renewalOfferAvailable({...offer,enabled:false})).toBe(false));
+ it('working storage is not eligible',()=>expect(renewalOfferAvailable({...offer,service:'working'})).toBe(false));
+ it('increases above authorized cap are refused',()=>expect(renewalPriceAuthorized(12,11)).toBe(false));
+ it('unchanged price allowed',()=>expect(renewalPriceAuthorized(11,11)).toBe(true));
+ it('lower price allowed',()=>expect(renewalPriceAuthorized(9,11)).toBe(true));
+ it('no price cannot charge',()=>expect(renewalPriceAuthorized(null,11)).toBe(false));
+ it('no consent cannot charge',()=>expect(renewalPriceAuthorized(11,null)).toBe(false));
+ it('renewal due one day before expiration',()=>expect(nextRenewalAt('2027-08-31T12:00:00Z')).toBe('2027-08-30T12:00:00.000Z'));
+ it('six months preserve month end',()=>expect(extendedExpiry('2026-08-31T12:00:00Z',offer,new Date('2026-08-01')).toISOString()).toBe('2027-02-28T12:00:00.000Z'));
+ it('year means twelve months with leap day clamp',()=>expect(extendedExpiry('2028-02-29T12:00:00Z',{durationMonths:12,durationDays:0},new Date('2028-02-01')).toISOString()).toBe('2029-02-28T12:00:00.000Z'));
+ it('late cycle restarts from now instead of shortening paid time',()=>expect(extendedExpiry('2026-08-30T12:00:00Z',offer,new Date('2026-08-31T12:00:00Z')).toISOString()).toBe('2027-02-28T12:00:00.000Z'));
+});

@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.memory_book_renewal_dispatch_config IS 'DEPRECATED: renewal callback uses generated managed authenticateCronRequest; no application reads this table.';

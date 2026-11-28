@@ -2518,6 +2518,78 @@ export type Database = {
         }
         Relationships: []
       }
+      memory_book_auto_renewals: {
+        Row: {
+          attempts: number
+          book_id: string
+          consent_at: string | null
+          consent_version: string | null
+          cycle_end: string | null
+          enabled: boolean
+          last_attempt_at: string | null
+          last_charged: number | null
+          last_error: string | null
+          last_success_at: string | null
+          max_price: number | null
+          next_attempt_at: string | null
+          offer_code: string | null
+          quoted_price: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          book_id: string
+          consent_at?: string | null
+          consent_version?: string | null
+          cycle_end?: string | null
+          enabled?: boolean
+          last_attempt_at?: string | null
+          last_charged?: number | null
+          last_error?: string | null
+          last_success_at?: string | null
+          max_price?: number | null
+          next_attempt_at?: string | null
+          offer_code?: string | null
+          quoted_price?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          book_id?: string
+          consent_at?: string | null
+          consent_version?: string | null
+          cycle_end?: string | null
+          enabled?: boolean
+          last_attempt_at?: string | null
+          last_charged?: number | null
+          last_error?: string | null
+          last_success_at?: string | null
+          max_price?: number | null
+          next_attempt_at?: string | null
+          offer_code?: string | null
+          quoted_price?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_auto_renewals_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: true
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memory_book_auto_renewals_offer_code_fkey"
+            columns: ["offer_code"]
+            isOneToOne: false
+            referencedRelation: "memory_book_storage_offers"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       memory_book_backup_dispatch_config: {
         Row: {
           enabled: boolean
@@ -3186,6 +3258,104 @@ export type Database = {
         }
         Relationships: []
       }
+      memory_book_renewal_cycles: {
+        Row: {
+          book_id: string
+          created_at: string
+          credits: number
+          cycle_end: string
+          new_expires_at: string
+          purchase_id: string
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          created_at?: string
+          credits: number
+          cycle_end: string
+          new_expires_at: string
+          purchase_id: string
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          created_at?: string
+          credits?: number
+          cycle_end?: string
+          new_expires_at?: string
+          purchase_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_renewal_cycles_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memory_book_renewal_cycles_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: true
+            referencedRelation: "memory_book_storage_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memory_book_renewal_dispatch_config: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          secret: string
+        }
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          secret: string
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          secret?: string
+        }
+        Relationships: []
+      }
+      memory_book_renewal_events: {
+        Row: {
+          book_id: string
+          created_at: string
+          details: Json
+          id: string
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          created_at?: string
+          details?: Json
+          id?: string
+          kind: string
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          created_at?: string
+          details?: Json
+          id?: string
+          kind?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memory_book_renewal_events_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memory_book_shares: {
         Row: {
           active: boolean
@@ -3679,9 +3849,11 @@ export type Database = {
         Row: {
           channel: Database["public"]["Enums"]["notification_channel"]
           created_at: string
+          dedupe_key: string | null
           id: string
           notification_type: string
           payload: Json
+          read_at: string | null
           scheduled_for: string | null
           sent_at: string | null
           status: Database["public"]["Enums"]["notification_status"]
@@ -3691,9 +3863,11 @@ export type Database = {
         Insert: {
           channel: Database["public"]["Enums"]["notification_channel"]
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           notification_type: string
           payload?: Json
+          read_at?: string | null
           scheduled_for?: string | null
           sent_at?: string | null
           status?: Database["public"]["Enums"]["notification_status"]
@@ -3703,9 +3877,11 @@ export type Database = {
         Update: {
           channel?: Database["public"]["Enums"]["notification_channel"]
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           notification_type?: string
           payload?: Json
+          read_at?: string | null
           scheduled_for?: string | null
           sent_at?: string | null
           status?: Database["public"]["Enums"]["notification_status"]
@@ -6502,6 +6678,17 @@ export type Database = {
         Args: { _package_code: string }
         Returns: number
       }
+      memory_book_renewal_notice: {
+        Args: {
+          _book: string
+          _extra?: Json
+          _key: string
+          _kind: string
+          _user: string
+        }
+        Returns: undefined
+      }
+      memory_book_storage_reminders: { Args: never; Returns: number }
       purchase_memory_book_extra_leaf: {
         Args: {
           _book_id: string
@@ -6559,6 +6746,11 @@ export type Database = {
         Args: { _another: boolean; _seconds: number }
         Returns: number
       }
+      read_memory_book_notice: { Args: { _id: string }; Returns: undefined }
+      record_memory_book_renewal_failure: {
+        Args: { _book: string; _cycle: string; _version: string }
+        Returns: undefined
+      }
       refund_live_card_animation: {
         Args: { _price: number; _reason: string; _user_id: string }
         Returns: number
@@ -6585,6 +6777,28 @@ export type Database = {
       }
       release_memory_book_page_improvement: {
         Args: { _book_id: string; _claim_key: string; _user_id: string }
+        Returns: Json
+      }
+      renew_memory_book_storage: {
+        Args: {
+          _assets_verified: boolean
+          _book: string
+          _cycle: string
+          _version: string
+        }
+        Returns: Json
+      }
+      save_memory_book_auto_renewal: {
+        Args: {
+          _assets_verified: boolean
+          _book: string
+          _confirm: boolean
+          _enabled: boolean
+          _offer: string
+          _price: number
+          _user: string
+          _version: string
+        }
         Returns: Json
       }
       storage_admin_bucket_usage: {

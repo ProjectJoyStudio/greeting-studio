@@ -190,6 +190,34 @@
       "when": 1795899274007,
       "tag": "0026_memory_book_generation_tariff",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795900807606,
+      "tag": "0027_memory_book_auto_renewal",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795900837344,
+      "tag": "0028_memory_book_renewal_notice_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795901363321,
+      "tag": "0029_memory_book_renewal_failure_bounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795901519684,
+      "tag": "0030_retire_renewal_draft_credential",
+      "breakpoints": true
     }
   ]
 }

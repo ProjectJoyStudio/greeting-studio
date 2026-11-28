@@ -96,6 +96,7 @@ import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.vo
 import { Route as ApiPublicLiveCardsReconcileRouteImport } from './routes/api/public/live-cards-reconcile'
 import { Route as ApiPublicMemoryBookBackupRetryRouteImport } from './routes/api/public/memory-book-backup-retry'
 import { Route as ApiPublicMemoryBookCleanupRouteImport } from './routes/api/public/memory-book-cleanup'
+import { Route as ApiPublicMemoryBookStorageRenewalRouteImport } from './routes/api/public/memory-book-storage-renewal'
 import { Route as ApiPublicPurgeDeletedCardsRouteImport } from './routes/api/public/purge-deleted-cards'
 import { Route as ApiPublicPvgProviderCallbackRouteImport } from './routes/api/public/pvg-provider-callback'
 import { Route as ApiPublicPvgReconcileRouteImport } from './routes/api/public/pvg-reconcile'
@@ -553,6 +554,12 @@ const ApiPublicMemoryBookCleanupRoute =
     path: '/api/public/memory-book-cleanup',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMemoryBookStorageRenewalRoute =
+  ApiPublicMemoryBookStorageRenewalRouteImport.update({
+    id: '/api/public/memory-book-storage-renewal',
+    path: '/api/public/memory-book-storage-renewal',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicPurgeDeletedCardsRoute =
   ApiPublicPurgeDeletedCardsRouteImport.update({
     id: '/api/public/purge-deleted-cards',
@@ -720,6 +727,7 @@ export interface FileRoutesByFullPath {
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
+  '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -819,6 +827,7 @@ export interface FileRoutesByTo {
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
+  '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -923,6 +932,7 @@ export interface FileRoutesById {
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
+  '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -1028,6 +1038,7 @@ export interface FileRouteTypes {
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
+    | '/api/public/memory-book-storage-renewal'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1127,6 +1138,7 @@ export interface FileRouteTypes {
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
+    | '/api/public/memory-book-storage-renewal'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1230,6 +1242,7 @@ export interface FileRouteTypes {
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
+    | '/api/public/memory-book-storage-renewal'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1287,6 +1300,7 @@ export interface RootRouteChildren {
   ApiPublicLiveCardsReconcileRoute: typeof ApiPublicLiveCardsReconcileRoute
   ApiPublicMemoryBookBackupRetryRoute: typeof ApiPublicMemoryBookBackupRetryRoute
   ApiPublicMemoryBookCleanupRoute: typeof ApiPublicMemoryBookCleanupRoute
+  ApiPublicMemoryBookStorageRenewalRoute: typeof ApiPublicMemoryBookStorageRenewalRoute
   ApiPublicPurgeDeletedCardsRoute: typeof ApiPublicPurgeDeletedCardsRoute
   ApiPublicPvgProviderCallbackRoute: typeof ApiPublicPvgProviderCallbackRoute
   ApiPublicPvgReconcileRoute: typeof ApiPublicPvgReconcileRoute
@@ -1905,6 +1919,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMemoryBookCleanupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/memory-book-storage-renewal': {
+      id: '/api/public/memory-book-storage-renewal'
+      path: '/api/public/memory-book-storage-renewal'
+      fullPath: '/api/public/memory-book-storage-renewal'
+      preLoaderRoute: typeof ApiPublicMemoryBookStorageRenewalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/purge-deleted-cards': {
       id: '/api/public/purge-deleted-cards'
       path: '/api/public/purge-deleted-cards'
@@ -2210,6 +2231,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicLiveCardsReconcileRoute: ApiPublicLiveCardsReconcileRoute,
   ApiPublicMemoryBookBackupRetryRoute: ApiPublicMemoryBookBackupRetryRoute,
   ApiPublicMemoryBookCleanupRoute: ApiPublicMemoryBookCleanupRoute,
+  ApiPublicMemoryBookStorageRenewalRoute:
+    ApiPublicMemoryBookStorageRenewalRoute,
   ApiPublicPurgeDeletedCardsRoute: ApiPublicPurgeDeletedCardsRoute,
   ApiPublicPvgProviderCallbackRoute: ApiPublicPvgProviderCallbackRoute,
   ApiPublicPvgReconcileRoute: ApiPublicPvgReconcileRoute,
