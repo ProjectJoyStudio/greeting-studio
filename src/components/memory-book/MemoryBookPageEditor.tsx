@@ -1,3 +1,4 @@
+import { getMemoryBookPrices } from "@/lib/pricing/tariffs.functions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Loader2, Minus, Play, Plus, X } from "lucide-react";
@@ -47,7 +48,6 @@ import {
   type MemoryBookPageBackground,
 } from "@/lib/memory-book/improve.functions";
 import {
-  MEMORY_BOOK_IMPROVE_PACK_CREDITS,
   MEMORY_BOOK_IMPROVE_PACK_VARIANTS,
 } from "@/lib/memory-book/pages";
 
@@ -219,6 +219,9 @@ export function MemoryBookPageEditor({
   /** Improve Page: how many different pages this book may still improve free. */
   const improve = useServerFn(improveMemoryBookPage);
   const buyImprovePack = useServerFn(buyMemoryBookImprovePack);
+  const readPrices = useServerFn(getMemoryBookPrices);
+  const [packPrice, setPackPrice] = useState<number | null>(null);
+  useEffect(() => { let active = true; readPrices().then((r) => { if (active) setPackPrice(r.prices.improve_pack); }).catch(() => undefined); return () => { active = false; }; }, [readPrices]);
   const listBackgrounds = useServerFn(listMemoryBookPageBackgrounds);
   const selectBackground = useServerFn(selectMemoryBookPageBackground);
   /** Every background this page created successfully, oldest first. */
@@ -1457,7 +1460,7 @@ export function MemoryBookPageEditor({
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={buyingPack}
+                        disabled={buyingPack || packPrice === null}
                         onClick={() => void buyVariantPack()}
                       >
                         {buyingPack ? (
@@ -1465,7 +1468,7 @@ export function MemoryBookPageEditor({
                         ) : null}
                         {fill(t("mbi_pack_buy"), {
                           n: MEMORY_BOOK_IMPROVE_PACK_VARIANTS,
-                          c: MEMORY_BOOK_IMPROVE_PACK_CREDITS,
+                          c: packPrice ?? "—",
                         })}
                       </Button>
                     )}

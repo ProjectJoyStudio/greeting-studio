@@ -247,20 +247,20 @@ function AdminMemoryBookPage() {
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
               <div className="flex flex-wrap gap-3">
-                <button
+                <Button
                   type="button"
                   onClick={() => persist({ kind, url: url.trim() ? url.trim() : null })}
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
                 >
                   {t("mb_admin_save")}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={() => persist({ kind: "book", url: null })}
                   className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
                 >
                   {t("mb_admin_clear")}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -302,7 +302,7 @@ function AdminMemoryBookPage() {
                         </span>
                         {m.label}
                       </span>
-                      <button
+                      <Button
                         type="button"
                         onClick={() =>
                           persist({ kind: m.kind, bucket: m.bucket, path: m.path })
@@ -310,7 +310,7 @@ function AdminMemoryBookPage() {
                         className="shrink-0 rounded-md border border-border px-3 py-1 text-xs font-medium"
                       >
                         {t("mb_admin_use")}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -429,14 +429,14 @@ function LibrarySection() {
       <p className="mt-1 text-sm text-muted-foreground">{t("mb_admin_library_hint")}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {(["cover", "leaf"] as const).map((stage) => (
-          <button
+          <Button
             key={stage}
             type="button"
             onClick={() => setManage(stage)}
             className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium"
           >
             {stage === "cover" ? t("mba_rd_open_covers") : t("mba_rd_open_leaves")}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">

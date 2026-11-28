@@ -53,7 +53,7 @@ export function MemoryBookStoragePricesPanel() {
         {(offers ?? []).filter((o) => o.service === service).map((o) => (
           <OfferRow key={o.code} offer={o} when={when} save={async (credits, enabled) => {
             const res = await write({ data: { code: o.code, credits, enabled } });
-            if (res.ok) { setOffers((all) => (all ?? []).map((v) => v.code === o.code ? res.offer ?? v : v)); }
+            if (res.ok) await load();
             return res.ok ? null : res.error === "needs_price" ? t("mbx_admin_needs_price") : res.error === "invalid" ? t("mbx_admin_invalid") : t("mbx_admin_failed");
           }} />
         ))}

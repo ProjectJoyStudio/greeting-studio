@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -5,7 +6,6 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   MEMORY_BOOK_DESIGN_BUCKET,
   MEMORY_BOOK_LIBRARY_BUCKET,
-  MEMORY_BOOK_PACK_CREDITS,
   MEMORY_BOOK_PACK_GENERATIONS,
   type MemoryBookDesignState,
   type MemoryBookDesignVariant,
@@ -42,12 +42,12 @@ async function ownedBook(context: { supabase: unknown; userId: string }, bookId:
   const { data } = await db
     .from("memory_book_projects")
     .select(
-      "id, credits_spent, cover_prompt, leaf_prompt, design_stage, selected_cover_id, selected_leaf_id, cover_generations_used, cover_generations_allowed, leaf_generations_used, leaf_generations_allowed, back_cover_design_id, back_cover_overridden",
+      "id, status, expires_at, retention_expires_at, credits_spent, cover_prompt, leaf_prompt, design_stage, selected_cover_id, selected_leaf_id, cover_generations_used, cover_generations_allowed, leaf_generations_used, leaf_generations_allowed, back_cover_design_id, back_cover_overridden",
     )
     .eq("user_id", context.userId)
     .eq("id", bookId)
     .maybeSingle();
-  if (!data || Number(data.credits_spent ?? 0) <= 0) return null;
+  if (!data || Number(data.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(data.status), expires_at: data.expires_at, retention_expires_at: data.retention_expires_at })) return null;
   return data;
 }
 
@@ -260,11 +260,13 @@ export const purchaseMemoryBookGenerations = createServerFn({ method: "POST" })
       if (!book || !data.purchaseKey) return { ok: false, error: "not_found" };
 
       const db = await admin();
+      const { memoryBookTariffs } = await import("@/lib/pricing/tariffs.server");
+      const price = (await memoryBookTariffs()).generation_pack;
       const { data: result, error } = await db.rpc("purchase_memory_book_generations", {
         _user_id: context.userId,
         _book_id: data.bookId,
         _stage: data.stage,
-        _price: MEMORY_BOOK_PACK_CREDITS,
+        _price: price,
         _generations: MEMORY_BOOK_PACK_GENERATIONS,
         _purchase_key: data.purchaseKey,
       });

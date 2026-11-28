@@ -17,6 +17,7 @@ export const MEMORY_BOOK_TARIFF_KEYS = [
   "extra_leaf_standard",
   "extra_leaf_video",
   "improve_pack",
+  "generation_pack",
   "storage_week",
   "storage_month",
 ] as const;
@@ -31,6 +32,7 @@ export const MEMORY_BOOK_TARIFF_DEFAULTS: Record<MemoryBookTariffKey, number> = 
   extra_leaf_standard: 5,
   extra_leaf_video: 8,
   improve_pack: 3,
+  generation_pack: 3,
   storage_week: 3,
   storage_month: 10,
 };

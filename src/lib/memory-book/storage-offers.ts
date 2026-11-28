@@ -26,7 +26,7 @@ export type StoragePurchaseError =
 
 /** An offer is purchasable only when switched on AND it has a real price. */
 export function offerAvailable(offer: Pick<StorageOffer, "enabled" | "credits">): boolean {
-  return offer.enabled && typeof offer.credits === "number" && offer.credits >= 1;
+  return offer.enabled && typeof offer.credits === "number" && Number.isInteger(offer.credits) && offer.credits >= 1 && offer.credits <= 100000;
 }
 
 /** Offers that apply to one book, never mixing the two services. */
@@ -47,7 +47,13 @@ export function extendedExpiry(
 ): Date {
   const end = current ? new Date(current) : null;
   const base = end && Number.isFinite(end.getTime()) && end > now ? new Date(end) : new Date(now);
-  if (offer.durationMonths) base.setUTCMonth(base.getUTCMonth() + offer.durationMonths);
+  if (offer.durationMonths) {
+    const day = base.getUTCDate();
+    base.setUTCDate(1);
+    base.setUTCMonth(base.getUTCMonth() + offer.durationMonths);
+    const last = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate();
+    base.setUTCDate(Math.min(day, last));
+  }
   if (offer.durationDays) base.setUTCDate(base.getUTCDate() + offer.durationDays);
   return base;
 }

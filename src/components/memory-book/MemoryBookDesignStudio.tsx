@@ -1,3 +1,4 @@
+import { getMemoryBookPrices } from "@/lib/pricing/tariffs.functions";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -56,6 +57,9 @@ export function MemoryBookDesignStudio({
 
   const { t } = useI18n();
   const load = useServerFn(loadMemoryBookDesigns);
+  const readPrices = useServerFn(getMemoryBookPrices);
+  const [packPrice, setPackPrice] = useState<number | null>(null);
+  useEffect(() => { let active = true; readPrices().then((r) => { if (active) setPackPrice(r.prices.generation_pack); }).catch(() => undefined); return () => { active = false; }; }, [readPrices]);
   const saveDescription = useServerFn(saveMemoryBookDescription);
   const generate = useServerFn(generateMemoryBookDesign);
   const purchase = useServerFn(purchaseMemoryBookGenerations);
@@ -439,8 +443,8 @@ export function MemoryBookDesignStudio({
             {stage === "cover" ? t("mbd_create_cover") : t("mbd_create_leaf")}
           </Button>
         ) : (
-          <Button onClick={() => void runPurchase()} disabled={busy}>
-            {t("mbd_buy_more")}
+          <Button onClick={() => void runPurchase()} disabled={busy || packPrice === null}>
+            {fill(t("mba_generation_buy"), { c: packPrice ?? "—" })}
           </Button>
         )}
         <Button variant="outline" onClick={() => void openLibrary()} disabled={busy}>

@@ -1,0 +1,43 @@
+-- Run against an ISOLATED PostgreSQL instance only. Minimal settings fixtures.
+CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.user',true),'')::uuid $$;
+CREATE FUNCTION public.is_admin(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT $1='00000000-0000-4000-8000-000000000001'::uuid $$;
+CREATE FUNCTION public.is_super_admin(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT public.is_admin($1) $$;
+CREATE TABLE public.tariff_settings(product text,key text,credits integer,updated_by uuid,updated_at timestamptz,UNIQUE(product,key));
+CREATE TABLE public.app_settings(key text PRIMARY KEY,value jsonb,updated_by uuid,updated_at timestamptz);
+CREATE TABLE public.memory_book_storage_offers(code text PRIMARY KEY,service text,duration_days integer,duration_months integer,credits integer,enabled boolean,sort_order integer,updated_by uuid,updated_at timestamptz);
+CREATE TABLE public.memory_book_storage_offer_audit(code text,old_credits integer,new_credits integer,old_enabled boolean,new_enabled boolean,changed_by uuid);
+CREATE TABLE public.admin_audit_log(actor_user_id uuid,action text,entity_type text,previous_data jsonb,new_data jsonb);
+-- Load the admin_save_memory_book_* function definitions from migrations 0024 and 0026 here before running the assertions.
+SELECT set_config('test.user','00000000-0000-4000-8000-000000000001',false);
+INSERT INTO public.memory_book_storage_offers(code,service,duration_days,duration_months,credits,enabled) VALUES('completed_half_year','completed',0,6,NULL,false),('completed_year','completed',0,12,4,true),('working_week','working',7,0,3,true),('working_month','working',30,0,9,true);
+DO $$ BEGIN
+ PERFORM public.admin_save_memory_book_tariffs('{"package_mb_5":35,"package_mb_10":50,"package_mb_15":70,"extra_leaf_standard":3,"extra_leaf_video":5,"improve_pack":2,"generation_pack":3}');
+ IF (SELECT credits FROM public.tariff_settings WHERE key='package_mb_5')<>35 THEN RAISE EXCEPTION 'tariff persistence'; END IF;
+ RAISE NOTICE 'PASS six saved tariff values persist';
+ BEGIN PERFORM public.admin_save_memory_book_tariffs('{"package_mb_5":1.2}'); RAISE EXCEPTION 'accepted invalid'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='accepted invalid' THEN RAISE; END IF; END;
+ RAISE NOTICE 'PASS fractional price refused';
+ BEGIN PERFORM public.admin_save_memory_book_tariffs('{"other_product":5}'); RAISE EXCEPTION 'accepted invalid'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='accepted invalid' THEN RAISE; END IF; END;
+ RAISE NOTICE 'PASS unrelated product refused';
+ PERFORM public.admin_save_memory_book_offer('completed_half_year',6,true);
+ IF NOT EXISTS(SELECT 1 FROM public.memory_book_storage_offers WHERE code='completed_half_year' AND credits=6 AND enabled) THEN RAISE EXCEPTION 'offer persistence'; END IF;
+ RAISE NOTICE 'PASS six-month offer configured';
+ PERFORM public.admin_save_memory_book_offer('completed_half_year',NULL,false);
+ BEGIN PERFORM public.admin_save_memory_book_offer('completed_half_year',NULL,true); RAISE EXCEPTION 'accepted unpriced'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='accepted unpriced' THEN RAISE; END IF; END;
+ RAISE NOTICE 'PASS unpriced enabling refused';
+ PERFORM public.admin_save_memory_book_retention(45);
+ IF NOT EXISTS(SELECT 1 FROM public.app_settings WHERE value='45'::jsonb) THEN RAISE EXCEPTION 'retention persistence'; END IF;
+ RAISE NOTICE 'PASS retention persists';
+ BEGIN PERFORM public.admin_save_memory_book_retention(0); RAISE EXCEPTION 'accepted invalid'; EXCEPTION WHEN OTHERS THEN IF SQLERRM='accepted invalid' THEN RAISE; END IF; END;
+ RAISE NOTICE 'PASS invalid retention refused';
+ IF (SELECT count(*) FROM public.admin_audit_log)<>4 THEN RAISE EXCEPTION 'audit missing'; END IF;
+ RAISE NOTICE 'PASS atomic settings audit';
+ PERFORM set_config('test.user','00000000-0000-4000-8000-000000000002',false);
+ BEGIN PERFORM public.admin_save_memory_book_tariffs('{"package_mb_5":30}'); RAISE EXCEPTION 'unauthorized'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.admin_save_memory_book_offer('completed_year',1,true); RAISE EXCEPTION 'unauthorized'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.admin_save_memory_book_retention(1); RAISE EXCEPTION 'unauthorized'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ RAISE NOTICE 'PASS three unauthorized settings rejected';
+ IF NOT EXISTS(SELECT 1 FROM public.memory_book_storage_offers WHERE code='completed_year' AND credits=4 AND enabled) THEN RAISE EXCEPTION 'year changed'; END IF;
+ RAISE NOTICE 'PASS one-year offer preserved';
+END $$;

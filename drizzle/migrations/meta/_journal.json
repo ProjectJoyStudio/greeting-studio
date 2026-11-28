@@ -176,6 +176,20 @@
       "when": 1795897979323,
       "tag": "0024_memory_book_admin_support",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795898914563,
+      "tag": "0025_memory_book_deadline_write_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795899274007,
+      "tag": "0026_memory_book_generation_tariff",
+      "breakpoints": true
     }
   ]
 }

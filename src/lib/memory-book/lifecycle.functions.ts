@@ -57,7 +57,10 @@ export const getMemoryBookRetention = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ days: number }> => {
     await assertAdmin(context);
-    return { days: await retentionDays() };
+    const db = await admin();
+    const { data, error } = await db.from("app_settings").select("value").eq("key", MEMORY_BOOK_RETENTION_KEY).single();
+    if (error || !Number.isInteger(data?.value) || Number(data?.value) < 1 || Number(data?.value) > 3650) throw new Error("retention_unavailable");
+    return { days: Number(data.value) };
   });
 
 /** Administrators change the keeping period of finished books. */
@@ -120,7 +123,8 @@ export const completeMemoryBook = createServerFn({ method: "POST" })
         // No migration or cleanup of historical files is authorized by this order.
         const completedAt = new Date().toISOString();
         const retentionExpiresAt = new Date(Date.now() + await retentionDays() * 86400000).toISOString();
-        const { error } = await context.supabase.from("memory_book_projects").update({ status: "completed", completed_at: completedAt, completion_method: data.method, retention_expires_at: retentionExpiresAt }).eq("id", data.bookId).eq("user_id", context.userId).neq("status", "completed");
+        const db = await admin();
+        const { error } = await db.from("memory_book_projects").update({ status: "completed", completed_at: completedAt, completion_method: data.method, retention_expires_at: retentionExpiresAt }).eq("id", data.bookId).eq("user_id", context.userId).neq("status", "completed");
         return error ? { ok: false, error: "failed" } : { ok: true, completedAt, retentionExpiresAt };
       }
       const { advanceBookPackage } = await import("./storage-package.server");

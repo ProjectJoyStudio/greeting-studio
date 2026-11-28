@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 // ---------------------------------------------------------------------------
 // Memory Book — "Improve Page".
 //
@@ -42,11 +43,11 @@ async function ownedBook(context: { supabase: unknown; userId: string }, bookId:
   };
   const { data } = await db
     .from("memory_book_projects")
-    .select("id, internal_pages, package_code, credits_spent, improve_pack_remaining")
+    .select("id, status, expires_at, retention_expires_at, internal_pages, package_code, credits_spent, improve_pack_remaining")
     .eq("user_id", context.userId)
     .eq("id", bookId)
     .maybeSingle();
-  if (!data || Number(data.credits_spent ?? 0) <= 0) return null;
+  if (!data || Number(data.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(data.status), expires_at: data.expires_at, retention_expires_at: data.retention_expires_at })) return null;
   return {
     internalPages: Number(data.internal_pages ?? 0),
     packageCode: String(data.package_code ?? ""),

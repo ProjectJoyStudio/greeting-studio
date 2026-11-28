@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -37,12 +38,12 @@ async function ownedBook(context: { supabase: unknown; userId: string }, bookId:
   const { data } = await db
     .from("memory_book_projects")
     .select(
-      "id, internal_pages, video_capacity, credits_spent, package_code, improve_pack_remaining",
+      "id, status, expires_at, retention_expires_at, internal_pages, video_capacity, credits_spent, package_code, improve_pack_remaining",
     )
     .eq("user_id", context.userId)
     .eq("id", bookId)
     .maybeSingle();
-  if (!data || Number(data.credits_spent ?? 0) <= 0) return null;
+  if (!data || Number(data.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(data.status), expires_at: data.expires_at, retention_expires_at: data.retention_expires_at })) return null;
   return {
     internalPages: Number(data.internal_pages ?? 0),
     videoCapacity: Number(data.video_capacity ?? 0),

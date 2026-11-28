@@ -93,13 +93,14 @@ export function MemoryBookBooksPanel() {
               ))}
             </select>
           </div>
-          <button
+          <Button
+            variant="outline"
             type="button"
             onClick={load}
             className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
           >
             {t("mba_refresh")}
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -150,18 +151,19 @@ export function MemoryBookBooksPanel() {
                     {b.backupProblem ? (
                       <span className="text-destructive">{t("mba_backup_problem")}</span>
                     ) : (
-                      <span className="text-emerald-600">{t("mba_backup_ok")}</span>
+                      <span className="text-primary">{t("mba_backup_ok")}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-1">
-                      <button
+                      <Button
+            variant="outline"
                         type="button"
                         onClick={() => setSelected(selected === b.id ? null : b.id)}
                         className="rounded-md border border-border px-3 py-1 text-xs font-medium"
                       >
                         {selected === b.id ? t("mba_close") : t("mba_details")}
-                      </button>
+                      </Button>
                       <Link
                         to="/memory-book-preview"
                         search={{ book: b.id }}
@@ -260,22 +262,22 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
       {detail.operation ? <div className="space-y-2 border-b border-border pb-4">
         <p className="text-sm">{detail.operation.stage === "cleanup_pending" && detail.operation.leaseUntil && Date.parse(detail.operation.leaseUntil) > Date.now() ? "cleanup_running" : detail.operation.stage} · {detail.operation.cursor}/{detail.operation.total}</p>
         {detail.operation.activatedAt ? <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
-          <div><dt className="inline text-muted-foreground">Рабочих файлов к очистке: </dt><dd className="inline">{detail.operation.cleanupTotal ?? "—"}</dd></div>
-          <div><dt className="inline text-muted-foreground">Удалено из R2: </dt><dd className="inline">{detail.operation.cleanupDeletedPrimary}</dd></div>
-          <div><dt className="inline text-muted-foreground">Удалено из B2: </dt><dd className="inline">{detail.operation.cleanupDeletedBackup}</dd></div>
-          <div><dt className="inline text-muted-foreground">Осталось: </dt><dd className="inline">{detail.operation.cleanupRemaining ?? "—"}</dd></div>
-          <div><dt className="inline text-muted-foreground">Последняя успешная обработка: </dt><dd className="inline">{date(detail.operation.cleanupLastSuccessAt)}</dd></div>
-          <div><dt className="inline text-muted-foreground">Следующая попытка: </dt><dd className="inline">{detail.operation.cleanupNextAt ? `${date(detail.operation.cleanupNextAt)} (#${detail.operation.cleanupRetryCount})` : "—"}</dd></div>
-          <div><dt className="inline text-muted-foreground">Очистка завершена: </dt><dd className="inline">{date(detail.operation.cleanupCompletedAt)}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_total")}: </dt><dd className="inline">{detail.operation.cleanupTotal ?? "—"}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_r2")}: </dt><dd className="inline">{detail.operation.cleanupDeletedPrimary}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_b2")}: </dt><dd className="inline">{detail.operation.cleanupDeletedBackup}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_remaining")}: </dt><dd className="inline">{detail.operation.cleanupRemaining ?? "—"}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_last")}: </dt><dd className="inline">{date(detail.operation.cleanupLastSuccessAt)}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_next")}: </dt><dd className="inline">{detail.operation.cleanupNextAt ? `${date(detail.operation.cleanupNextAt)} (#${detail.operation.cleanupRetryCount})` : "—"}</dd></div>
+          <div><dt className="inline text-muted-foreground">{t("mba_cleanup_done")}: </dt><dd className="inline">{date(detail.operation.cleanupCompletedAt)}</dd></div>
         </dl> : null}
         {detail.operation.error ? <p className="text-sm text-destructive">{detail.operation.error}</p> : null}
-        <p className="text-xs text-muted-foreground">B2 emergency: {date(detail.operation.emergencyUntil)}</p>
+        <p className="text-xs text-muted-foreground">{t("mba_emergency")}: {date(detail.operation.emergencyUntil)}</p>
         <div className="flex flex-wrap gap-2">
-          {([['verify', 'Проверить контрольные суммы'], ['cleanup', 'Продолжить очистку'], ['emergency', 'Временно открыть через B2'], ['primary', 'Вернуть чтение PRIMARY']] as const).map(([action, label]) => <Button key={action} size="sm" variant="outline" disabled={busy || !detail.operation?.activatedAt} onClick={() => {
+          {([['verify', 'mba_verify'], ['cleanup', 'mba_cleanup_continue'], ['emergency', 'mba_emergency_open'], ['primary', 'mba_primary_read']] as const).map(([action, label]) => <Button key={action} size="sm" variant="outline" disabled={busy || !detail.operation?.activatedAt} onClick={() => {
             const confirm = action === "verify" ? undefined : window.prompt(t("mba_delete_confirm_prompt"), "") ?? undefined;
             if (action !== "verify" && confirm !== bookId) return;
             void run(() => storageAction({ data: { bookId, action, confirm } }), t("mba_saved"));
-          }}>{label}</Button>)}
+          }}>{t(label)}</Button>)}
         </div>
       </div> : null}
 
@@ -313,7 +315,8 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
                   onChange={(e) => setDates((d) => ({ ...d, [p.provider]: e.target.value }))}
                   className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
                 />
-                <button
+                <Button
+            variant="outline"
                   type="button"
                   disabled={busy}
                   onClick={() =>
@@ -334,11 +337,12 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
                   className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
                 >
                   {t("mb_admin_save")}
-                </button>
+                </Button>
               </div>
             </div>
 
-            <button
+            <Button
+            variant="outline"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -355,29 +359,31 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
               className="mt-3 w-full rounded-md border border-destructive/60 px-3 py-1.5 text-xs font-medium text-destructive"
             >
               {p.provider === "r2" ? t("mba_delete_working") : t("mba_delete_reserve")}
-            </button>
+            </Button>
           </div>
         ))}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
+            variant="outline"
           type="button"
           disabled={busy}
           onClick={() => void run(() => restore({ data: { bookId } }), t("mba_restored"))}
           className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
         >
           {t("mba_restore")}
-        </button>
-        <button
+        </Button>
+        <Button
+            variant="outline"
           type="button"
           disabled={busy}
           onClick={() => void run(() => retry({ data: { bookId } }), t("mba_retried"))}
           className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
         >
           {t("mba_retry_backup")}
-        </button>
-        {note && <span className="self-center text-sm text-emerald-600">{note}</span>}
+        </Button>
+        {note && <span className="self-center text-sm text-primary">{note}</span>}
       </div>
 
       {problems.length > 0 && (
@@ -388,8 +394,8 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
               <li key={`${o.provider}-${o.objectKey}`} className="break-all">
                 {o.provider} · {o.status} · {o.objectKey}
                 {o.lastError ? ` · ${o.lastError}` : ""}
-                <div>{`Попытки: ${o.attempts} · Автоматические: ${o.retryCount}/5 · Этап: ${o.backupStage ?? "—"}`}</div>
-                <div>{o.leaseUntil && new Date(o.leaseUntil).getTime() > Date.now() ? `Выполняется до: ${date(o.leaseUntil)}` : o.retryAfter ? `Следующий повтор: ${date(o.retryAfter)}` : o.retryCount >= 5 ? "Лимит автоматических повторов исчерпан" : "—"}</div>
+                <div>{t("mba_attempts")}: {o.attempts} · {t("mba_automatic")}: {o.retryCount}/5 · {t("mba_stage")}: {o.backupStage ?? "—"}</div>
+                <div>{o.leaseUntil && new Date(o.leaseUntil).getTime() > Date.now() ? `${t("mba_running_until")}: ${date(o.leaseUntil)}` : o.retryAfter ? `${t("mba_cleanup_next")}: ${date(o.retryAfter)}` : o.retryCount >= 5 ? t("mba_retries_exhausted") : "—"}</div>
               </li>
             ))}
           </ul>

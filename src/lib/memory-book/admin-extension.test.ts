@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { adminExtensionInput, customerBookAccess } from "./admin-extension";
+import { extendedExpiry, offerAvailable } from "./storage-offers";
+const now = Date.parse("2026-11-28T20:30:00Z");
+const input = { bookId: "00000000-0000-4000-8000-000000000001", requestKey: "00000000-0000-4000-8000-000000000002", period: "week", reason: "Customer support request", confirm: false, expected: null };
+describe("Memory Book administrator support rules", () => {
+  it("requires a support reason", () => expect(adminExtensionInput.safeParse({ ...input, reason: " " }).success).toBe(false));
+  it("requires an explicit confirmation boolean", () => expect(adminExtensionInput.safeParse({ ...input, confirm: undefined }).success).toBe(false));
+  it("accepts only the supported extension durations", () => expect(adminExtensionInput.safeParse({ ...input, period: "forever" }).success).toBe(false));
+  it("rejects a malformed idempotency key", () => expect(adminExtensionInput.safeParse({ ...input, requestKey: "x" }).success).toBe(false));
+  it("uses the editing deadline for unfinished books", () => expect(customerBookAccess({ status: "active", expires_at: "2026-12-05T20:30:00Z" }, now)).toBe(true));
+  it("rejects an expired editing deadline", () => expect(customerBookAccess({ status: "active", expires_at: "2026-11-27T20:30:00Z" }, now)).toBe(false));
+  it("uses online entitlement, not expired editing time, for completed viewers", () => expect(customerBookAccess({ status: "completed", expires_at: "2026-10-01T00:00:00Z", retention_expires_at: "2027-05-28T20:30:00Z" }, now)).toBe(true));
+  it("does not grant viewing after the online deadline", () => expect(customerBookAccess({ status: "completed", retention_expires_at: "2026-11-28T20:30:00Z" }, now)).toBe(false));
+  it("does not grant access in reserve state", () => expect(customerBookAccess({ status: "reserve", retention_expires_at: "2027-05-28T20:30:00Z" }, now)).toBe(false));
+  it("a six-month storage offer adds six calendar months", () => expect(extendedExpiry("2026-12-31T12:00:00Z", { durationMonths: 6, durationDays: 0 }, new Date(now)).toISOString()).toBe("2027-06-30T12:00:00.000Z"));
+  it("a new six-month offer without a price is unavailable", () => expect(offerAvailable({ enabled: false, credits: null })).toBe(false));
+  it("an enabled unpriced offer is unavailable", () => expect(offerAvailable({ enabled: true, credits: null })).toBe(false));
+  it("a disabled priced offer is unavailable", () => expect(offerAvailable({ enabled: false, credits: 4 })).toBe(false));
+});

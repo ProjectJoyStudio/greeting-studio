@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 // ---------------------------------------------------------------------------
 // Memory Book — Music stage.
 //
@@ -42,13 +43,13 @@ async function bookRow(userId: string, bookId: string): Promise<Row | null> {
   const { data } = await db
     .from("memory_book_projects")
     .select(
-      "id, credits_spent, music_source, music_track_id, music_track_title, music_track_bucket, music_track_path, music_variant_id, music_enabled, music_volume, music_included_used",
+      "id, status, expires_at, retention_expires_at, credits_spent, music_source, music_track_id, music_track_title, music_track_bucket, music_track_path, music_variant_id, music_enabled, music_volume, music_included_used",
     )
     .eq("user_id", userId)
     .eq("id", bookId)
     .maybeSingle();
   const row = (data ?? null) as Row | null;
-  if (!row || Number(row.credits_spent ?? 0) <= 0) return null;
+  if (!row || Number(row.credits_spent ?? 0) <= 0 || !customerBookAccess({ status: String(row.status), expires_at: row.expires_at, retention_expires_at: row.retention_expires_at })) return null;
   return row;
 }
 
