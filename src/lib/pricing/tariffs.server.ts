@@ -72,3 +72,13 @@ export async function saveMemoryBookTariffs(
   }
   return await memoryBookTariffs();
 }
+
+/** Admin never mistakes fallback prices for saved configuration. */
+export async function savedMemoryBookTariffs(): Promise<MemoryBookTariffs> {
+  const client = await db();
+  const { data, error } = await client.from(TABLE).select("key,credits").eq("product", PRODUCT);
+  if (error) throw new Error("prices_unavailable");
+  const stored = Object.fromEntries((data ?? []).map((r: {key: string; credits: number}) => [r.key, r.credits]));
+  if (MEMORY_BOOK_TARIFF_KEYS.some((k) => !Number.isInteger(stored[k]))) throw new Error("prices_unavailable");
+  return stored as MemoryBookTariffs;
+}

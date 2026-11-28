@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 // Prepares the downloadable offline package of ONE completed Memory Book.
 //
 // This only READS the book: nothing is written, changed or deleted, and no
@@ -68,11 +69,11 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
 
     const { data: ownRow } = await supabase
       .from("memory_book_projects")
-      .select("id, status")
+      .select("id, status, retention_expires_at")
       .eq("user_id", userId)
       .eq("id", data.bookId)
       .maybeSingle();
-    if (!ownRow || String((ownRow as Row).status ?? "") !== "completed")
+    if (!ownRow || !customerBookAccess(ownRow))
       return { ok: false, error: "not_available" };
     try {
       return { ok: true, plan: await buildPlan(data.bookId, userId) };
@@ -324,7 +325,8 @@ export async function verifyCompletedBookAssets(
   let index = 0;
   async function worker() {
     while (missing === null && index < items.length) {
-      const item = items[index++]!;
+      const item = items[index++];
+      if (!item) break;
       let okFile = false;
       for (let attempt = 0; attempt < 2 && !okFile; attempt++) {
         try {

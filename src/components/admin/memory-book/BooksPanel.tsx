@@ -1,3 +1,4 @@
+import { SupportExtensionPanel } from "./SupportExtensionPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -63,7 +64,7 @@ export function MemoryBookBooksPanel() {
     <div className="space-y-4">
       <section className="rounded-2xl border border-border/60 bg-card p-5">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-56 flex-1 space-y-1">
+          <div className="min-w-0 basis-56 flex-1 space-y-1">
             <label className="block text-sm font-medium" htmlFor="mba-search">
               {t("mba_search_label")}
             </label>
@@ -178,7 +179,7 @@ export function MemoryBookBooksPanel() {
         )}
       </section>
 
-      {selected && <BookDetail bookId={selected} onChanged={load} />}
+      {selected && <BookDetail key={selected} bookId={selected} onChanged={load} />}
     </div>
   );
 }
@@ -245,14 +246,16 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-border/60 bg-card p-5">
+    <section className="space-y-5 border-y border-border py-5">
       <header>
         <h3 className="font-display text-lg font-semibold">{t("mba_detail_title")}</h3>
-        <p className="text-xs text-muted-foreground">
+        <p className="break-all text-xs text-muted-foreground">
           {detail.book.email ?? "—"} · {detail.book.id}
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">{t("mba_detail_readonly_hint")}</p>
+
       </header>
+
+      <SupportExtensionPanel book={detail.book} onChanged={() => { load(); onChanged(); }} />
 
       {detail.operation ? <div className="space-y-2 border-b border-border pb-4">
         <p className="text-sm">{detail.operation.stage === "cleanup_pending" && detail.operation.leaseUntil && Date.parse(detail.operation.leaseUntil) > Date.now() ? "cleanup_running" : detail.operation.stage} · {detail.operation.cursor}/{detail.operation.total}</p>
@@ -297,6 +300,7 @@ function BookDetail({ bookId, onChanged }: { bookId: string; onChanged: () => vo
               </div>
             </dl>
 
+            <p className="mt-3 text-xs text-muted-foreground">{t("mba_provider_separate")}</p>
             <div className="mt-3 space-y-2">
               <label className="block text-xs font-medium" htmlFor={`ret-${p.provider}`}>
                 {t("mba_retention_label")}

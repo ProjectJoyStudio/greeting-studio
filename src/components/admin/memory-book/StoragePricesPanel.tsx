@@ -37,25 +37,27 @@ export function MemoryBookStoragePricesPanel() {
 
   if (forbidden)
     return (
-      <section className="rounded-2xl border border-border/60 bg-card p-4 sm:p-6">
+      <section className="border-y border-border py-5">
         <h2 className="font-display text-lg font-semibold">{t("mbx_admin_title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t("mbx_admin_forbidden")}</p>
       </section>
     );
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card p-4 sm:p-6">
+    <section className="border-y border-border py-5">
       <h2 className="font-display text-lg font-semibold">{t("mbx_admin_title")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t("mbx_admin_hint")}</p>
-      <div className="mt-4 space-y-3">
-        {(offers ?? []).map((o) => (
+      {offers === null && <p className="mt-4 text-sm text-muted-foreground">{t("mb_admin_loading")}</p>}
+      {(["working", "completed"] as const).map((service) => <div key={service} className="mt-5 space-y-3">
+        <h3 className="font-semibold">{t(`mba_storage_${service}`)}</h3>
+        {(offers ?? []).filter((o) => o.service === service).map((o) => (
           <OfferRow key={o.code} offer={o} when={when} save={async (credits, enabled) => {
             const res = await write({ data: { code: o.code, credits, enabled } });
-            if (res.ok) await load();
+            if (res.ok) { setOffers((all) => (all ?? []).map((v) => v.code === o.code ? res.offer ?? v : v)); }
             return res.ok ? null : res.error === "needs_price" ? t("mbx_admin_needs_price") : res.error === "invalid" ? t("mbx_admin_invalid") : t("mbx_admin_failed");
           }} />
         ))}
-      </div>
+      </div>)}
       <h3 className="mt-6 text-sm font-semibold">{t("mbx_admin_audit")}</h3>
       {audit.length === 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">{t("mbx_admin_audit_empty")}</p>
@@ -102,7 +104,7 @@ function OfferRow({ offer, when, save }: {
   }
 
   return (
-    <div className="rounded-xl border border-border/60 p-3 sm:p-4">
+    <div className="rounded-lg border border-border/60 p-3 sm:p-4">
       <p className="text-sm font-medium">{t(`mbx_admin_${offer.code}`)}</p>
       {offer.credits === null && <p className="text-xs text-muted-foreground">{t("mbx_admin_no_price")}</p>}
       <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">

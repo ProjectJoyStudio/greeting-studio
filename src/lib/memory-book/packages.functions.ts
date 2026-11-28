@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 import { createServerFn } from "@tanstack/react-start";
 import { purchasedStorageExpiry } from "./dashboard-classification";
 
@@ -92,7 +93,7 @@ export const getMemoryBookAccess = createServerFn({ method: "POST" })
     if (!row) return { allowed: false, book: null };
     const r = row as Record<string, unknown>;
     return {
-      allowed: Number(r.credits_spent ?? 0) > 0,
+      allowed: Number(r.credits_spent ?? 0) > 0 && customerBookAccess({ status: String(r.status), expires_at: r.expires_at, retention_expires_at: r.retention_expires_at }),
       book: {
         id: String(r.id),
         packageCode: String(r.package_code),

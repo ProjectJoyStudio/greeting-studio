@@ -169,6 +169,13 @@
       "when": 1795807974041,
       "tag": "0023_cleanup_manual_and_final_outputs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795897979323,
+      "tag": "0024_memory_book_admin_support",
+      "breakpoints": true
     }
   ]
 }

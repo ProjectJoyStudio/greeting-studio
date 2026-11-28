@@ -1,3 +1,4 @@
+import { MEMORY_BOOK_ADMIN_COMPLETE_I18N } from "./memory-book-admin-complete";
 import type { Dict, Lang } from "../types";
 
 /** Strings of the Memory Book administration area (books, storage, prices). */
@@ -183,10 +184,10 @@ const RU: Dict = {
 };
 
 export const MEMORY_BOOK_ADMIN_MGMT_I18N: Record<Lang, Dict> = {
-  en: EN,
-  ru: RU,
-  de: EN,
-  uk: EN,
-  fr: EN,
-  pl: EN,
+  en: { ...EN, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.en },
+  ru: { ...RU, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.ru },
+  de: { ...EN, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.de },
+  uk: { ...EN, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.uk },
+  fr: { ...EN, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.fr },
+  pl: { ...EN, ...MEMORY_BOOK_ADMIN_COMPLETE_I18N.pl },
 };

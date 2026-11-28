@@ -2470,6 +2470,54 @@ export type Database = {
           },
         ]
       }
+      memory_book_admin_extensions: {
+        Row: {
+          actor_user_id: string
+          book_id: string
+          created_at: string
+          duration_days: number
+          duration_months: number
+          id: string
+          kind: string
+          new_expires_at: string
+          previous_expires_at: string
+          reason: string
+          request_key: string
+          service: string
+          user_id: string
+        }
+        Insert: {
+          actor_user_id: string
+          book_id: string
+          created_at?: string
+          duration_days: number
+          duration_months: number
+          id?: string
+          kind?: string
+          new_expires_at: string
+          previous_expires_at: string
+          reason: string
+          request_key: string
+          service: string
+          user_id: string
+        }
+        Update: {
+          actor_user_id?: string
+          book_id?: string
+          created_at?: string
+          duration_days?: number
+          duration_months?: number
+          id?: string
+          kind?: string
+          new_expires_at?: string
+          previous_expires_at?: string
+          reason?: string
+          request_key?: string
+          service?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       memory_book_backup_dispatch_config: {
         Row: {
           enabled: boolean
@@ -6120,6 +6168,19 @@ export type Database = {
         Args: { _amount: number; _reason?: string; _user_id: string }
         Returns: number
       }
+      admin_extend_memory_book: {
+        Args: {
+          _actor: string
+          _assets_verified: boolean
+          _book: string
+          _confirm: boolean
+          _expected: string
+          _period: string
+          _reason: string
+          _request: string
+        }
+        Returns: Json
+      }
       admin_list_credit_accounts: {
         Args: never
         Returns: {
@@ -6168,6 +6229,18 @@ export type Database = {
       admin_restore_first_free_greeting: {
         Args: { _reason: string; _user_id: string }
         Returns: boolean
+      }
+      admin_save_memory_book_offer: {
+        Args: { _code: string; _credits: number; _enabled: boolean }
+        Returns: undefined
+      }
+      admin_save_memory_book_retention: {
+        Args: { _days: number }
+        Returns: undefined
+      }
+      admin_save_memory_book_tariffs: {
+        Args: { _prices: Json }
+        Returns: undefined
       }
       admin_set_dev_test_account: {
         Args: { _enabled: boolean; _user_id: string }

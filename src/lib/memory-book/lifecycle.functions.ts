@@ -63,19 +63,14 @@ export const getMemoryBookRetention = createServerFn({ method: "POST" })
 /** Administrators change the keeping period of finished books. */
 export const setMemoryBookRetention = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { days: number }) => ({ days: days(input?.days) }))
+  .inputValidator((input: { days: number }) => {
+    if (!Number.isInteger(input?.days) || input.days < 1 || input.days > 3650) throw new Error("invalid");
+    return input;
+  })
   .handler(async ({ data, context }): Promise<{ days: number }> => {
     await assertAdmin(context);
-    const db = await admin();
-    const { error } = await db.from("app_settings").upsert(
-      {
-        key: MEMORY_BOOK_RETENTION_KEY,
-        value: data.days as unknown as never,
-        updated_by: context.userId,
-      },
-      { onConflict: "key" },
-    );
-    if (error) throw new Error(error.message);
+    const { error } = await context.supabase.rpc("admin_save_memory_book_retention", { _days: data.days });
+    if (error) throw new Error("retention_save_failed");
     return { days: data.days };
   });
 

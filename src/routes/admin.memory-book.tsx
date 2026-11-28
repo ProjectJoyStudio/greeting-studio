@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/admin/memory-book")({
   component: AdminMemoryBookPage,
 });
 
-const TABS = ["books", "materials", "tariffs", "history"] as const;
+const TABS = ["books", "tariffs", "storage", "retention", "materials", "history"] as const;
 type AdminBookTab = (typeof TABS)[number];
 
 /** Moves between the parts of the Memory Book administration area. */
@@ -50,18 +51,19 @@ function MemoryBookAdminTabs({
   return (
     <div className="flex flex-wrap gap-2">
       {TABS.map((item) => (
-        <button
+        <Button
           key={item}
           type="button"
           onClick={() => setTab(item)}
-          className={`rounded-lg px-3 py-1.5 text-sm transition ${
+          variant="outline"
+          className={`h-auto min-h-10 whitespace-normal px-3 py-1.5 text-sm transition ${
             tab === item
               ? "bg-primary/10 text-primary"
               : "border border-border/60 text-muted-foreground hover:bg-muted/50"
           }`}
         >
           {t(`mba_tab_${item}`)}
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -174,9 +176,15 @@ function AdminMemoryBookPage() {
       <div className="mx-auto max-w-3xl space-y-6">
         <MemoryBookAdminTabs tab={tab} setTab={setTab} />
         <MemoryBookTariffsPanel />
-        <MemoryBookStoragePricesPanel />
+
       </div>
     );
+  }
+  if (tab === "storage" || tab === "retention") {
+    return <div className="mx-auto max-w-3xl space-y-6">
+      <MemoryBookAdminTabs tab={tab} setTab={setTab} />
+      {tab === "storage" ? <MemoryBookStoragePricesPanel /> : <RetentionSection />}
+    </div>;
   }
   if (tab === "history") {
     return (
@@ -315,70 +323,51 @@ function AdminMemoryBookPage() {
         )}
       </section>
 
-      <RetentionSection />
 
       <LibrarySection />
     </div>
   );
 }
 
-/** How long a finished Memory Book stays in the customer's cabinet. */
+/** Included retention for future completions, not provider files or paid access. */
 function RetentionSection() {
   const { t } = useI18n();
   const read = useServerFn(getMemoryBookRetention);
   const write = useServerFn(setMemoryBookRetention);
-  const [value, setValue] = useState("30");
+  const [value, setValue] = useState("");
+  const [saved, setSaved] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    read()
-      .then((res) => {
-        if (active) setValue(String(res.days));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [read]);
-
-  return (
-    <section className="rounded-2xl border border-border/60 bg-card p-6">
-      <h2 className="font-display text-lg font-semibold">{t("mb_admin_retention_title")}</h2>
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <label className="block text-sm font-medium" htmlFor="mb-retention">
-            {t("mb_admin_retention_label")}
-          </label>
-          <input
-            id="mb-retention"
-            type="number"
-            min={1}
-            max={3650}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="w-32 rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setNote(null);
-            void write({ data: { days: Number(value) } })
-              .then((res) => {
-                setValue(String(res.days));
-                setNote(t("mb_admin_saved"));
-              })
-              .catch(() => setNote(null));
-          }}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-        >
-          {t("mb_admin_save")}
-        </button>
-        {note && <span className="text-sm text-emerald-600">{note}</span>}
-      </div>
-    </section>
-  );
+    read().then((res) => { if (active) { setValue(String(res.days)); setSaved(res.days); } })
+      .catch(() => { if (active) setError(t("mba_action_failed")); });
+    return () => { active = false; };
+  }, [read, t]);
+  async function save() {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 3650) { setError(t("mba_price_invalid")); return; }
+    setBusy(true); setNote(null); setError(null);
+    try { const res = await write({ data: { days: n } }); setSaved(res.days); setValue(String(res.days)); setNote(t("mb_admin_saved")); }
+    catch { setError(t("mba_action_failed")); }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-4 border-y border-border py-5">
+    <h2 className="font-display text-lg font-semibold">{t("mba_included_deadline")}</h2>
+    <p className="text-sm text-muted-foreground">{t("mba_retention_scope")}</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="space-y-1 text-sm" htmlFor="mb-retention"><span className="block">{t("mb_admin_retention_label")}</span>
+      <input id="mb-retention" type="number" min={1} max={3650} value={value} disabled={saved === null || busy} onChange={(e) => setValue(e.target.value)} className="w-32 rounded-lg border border-border bg-background px-3 py-2" /></label>
+      <span className="text-sm text-muted-foreground">{t("mba_current")}: {saved ?? "—"}</span>
+      <Button disabled={saved === null || busy} onClick={() => void save()}>{t("mb_admin_save")}</Button>
+    </div>
+    <dl className="space-y-2 text-sm text-muted-foreground">
+      <div>{t("mba_work_deadline")}</div><div>{t("mba_paid_deadline")}</div><div>{t("mba_provider_separate")}</div>
+    </dl>
+    {note && <p role="status" className="text-sm text-primary">{note}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+  </section>;
 }
 
 /** Ready-made cover and leaf designs offered inside the creation flow. */

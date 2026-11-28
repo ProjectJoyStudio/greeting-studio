@@ -41,7 +41,7 @@ export function StorageExtensionPanel({
   book,
   offers,
   onPurchased,
-  completedActionLabelKey = "mbx_keep_button",
+
 }: {
   book: { id: string; status: string; expiresAt: string; retentionExpiresAt: string | null };
   offers: StorageOffer[];
@@ -65,7 +65,7 @@ export function StorageExtensionPanel({
   };
   const label = (o: StorageOffer) =>
     o.service === "completed"
-      ? fill(t("mbx_keep_price"), { c: o.credits ?? 0 })
+      ? fill(t("mbx_completed_offer"), { period: t(o.durationMonths === 6 ? "mba_period_half_year" : "mba_period_year"), c: o.credits ?? 0 })
       : fill(t(o.durationDays === 7 ? "mbx_work_week" : "mbx_work_month"), { c: o.credits ?? 0 });
 
   async function confirm() {
@@ -108,20 +108,14 @@ export function StorageExtensionPanel({
     }
   }
 
-  const yearOffer = completed ? mine[0] : undefined;
   const available = mine.filter(offerAvailable);
 
   return (
     <div className="mt-4 rounded-xl border border-border/60 bg-muted/30 p-4">
       <p className="text-sm font-semibold">{t(completed ? "mbx_keep_title" : "mbx_work_title")}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{t(completed ? "mbx_keep_hint" : "mbx_work_hint")}</p>
-      {completed && yearOffer && offerAvailable(yearOffer) && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {label(yearOffer)} · {fill(t("mbx_new_date"), { d: date(extendedExpiry(current, yearOffer)) })}
-        </p>
-      )}
+      <p className="mt-1 text-xs text-muted-foreground">{t(completed ? "mbx_completed_hint" : "mbx_work_hint")}</p>
       {available.length === 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">{t(completed ? "mbx_keep_unavailable" : "mbx_err_offer")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t(completed ? "mbx_completed_unavailable" : "mbx_err_offer")}</p>
       ) : (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {available.map((o) => (
@@ -136,7 +130,7 @@ export function StorageExtensionPanel({
                 setPending(o);
               }}
             >
-              {busy && pending?.code === o.code ? t("mbd_working") : completed ? t(completedActionLabelKey) : label(o)}
+              {busy && pending?.code === o.code ? t("mbd_working") : label(o)}
             </Button>
           ))}
         </div>
@@ -154,7 +148,7 @@ export function StorageExtensionPanel({
             <AlertDialogDescription>
               {pending &&
                 (completed
-                  ? fill(t("mbx_confirm_keep"), { c: pending.credits ?? 0, d: date(extendedExpiry(current, pending)) })
+                  ? fill(t("mbx_completed_confirm"), { period: t(pending.durationMonths === 6 ? "mba_period_half_year" : "mba_period_year"), c: pending.credits ?? 0, d: date(extendedExpiry(current, pending)) })
                   : fill(t("mbx_confirm_work"), {
                       period: t(pending.durationDays === 7 ? "mbx_period_week" : "mbx_period_month"),
                       c: pending.credits ?? 0,

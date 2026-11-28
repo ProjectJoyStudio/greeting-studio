@@ -36,9 +36,9 @@ export const getMemoryBookTariffsAdmin = createServerFn({ method: "POST" })
       context,
     }): Promise<{ prices: MemoryBookTariffs; defaults: MemoryBookTariffs }> => {
       await assertAdmin(context);
-      const { memoryBookTariffs } = await import("./tariffs.server");
+      const { savedMemoryBookTariffs } = await import("./tariffs.server");
       return {
-        prices: await memoryBookTariffs(),
+        prices: await savedMemoryBookTariffs(),
         defaults: { ...MEMORY_BOOK_TARIFF_DEFAULTS },
       };
     },
@@ -49,10 +49,9 @@ export const setMemoryBookTariffs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { prices: Record<string, number> }) => {
     const prices: Partial<Record<MemoryBookTariffKey, number>> = {};
-    for (const key of MEMORY_BOOK_TARIFF_KEYS) {
-      const raw = Number(input?.prices?.[key]);
-      if (!Number.isFinite(raw) || raw < 0 || raw > 100000) continue;
-      prices[key] = Math.round(raw);
+    for (const [key, raw] of Object.entries(input?.prices ?? {})) {
+      if (!MEMORY_BOOK_TARIFF_KEYS.includes(key as MemoryBookTariffKey) || key === "storage_week" || key === "storage_month" || !Number.isInteger(raw) || raw < 0 || raw > 100000) throw new Error("invalid");
+      prices[key as MemoryBookTariffKey] = raw;
     }
     return { prices };
   })
@@ -63,19 +62,10 @@ export const setMemoryBookTariffs = createServerFn({ method: "POST" })
     }): Promise<{ ok: boolean; prices?: MemoryBookTariffs; error?: string }> => {
       await assertAdmin(context);
       if (Object.keys(data.prices).length === 0) return { ok: false, error: "invalid" };
-      const { memoryBookTariffs, saveMemoryBookTariffs } = await import("./tariffs.server");
-      const before = await memoryBookTariffs();
-      const prices = await saveMemoryBookTariffs(data.prices, context.userId);
-
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.from("admin_audit_log").insert({
-        actor_user_id: context.userId,
-        action: "memory_book.tariffs_updated",
-        entity_type: "tariff_settings",
-        entity_id: null,
-        previous_data: before as never,
-        new_data: prices as never,
-      });
+      const { error } = await context.supabase.rpc("admin_save_memory_book_tariffs", { _prices: data.prices });
+      if (error) return { ok: false, error: "failed" };
+      const { savedMemoryBookTariffs } = await import("./tariffs.server");
+      const prices = await savedMemoryBookTariffs();
       return { ok: true, prices };
     },
   );

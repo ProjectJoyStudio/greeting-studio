@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -33,7 +34,7 @@ export function MemoryBookTariffsPanel() {
           Object.fromEntries(Object.entries(res.prices).map(([k, v]) => [k, String(v)])),
         );
       })
-      .catch(() => undefined);
+      .catch(() => { if (active) setError(t("mba_action_failed")); });
     return () => {
       active = false;
     };
@@ -67,7 +68,7 @@ export function MemoryBookTariffsPanel() {
   }
 
   return (
-    <section className="rounded-2xl border border-border/60 bg-card p-6">
+    <section className="space-y-4 border-y border-border py-5">
       <h2 className="font-display text-lg font-semibold">{t("mba_tariffs_title")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t("mba_tariffs_hint")}</p>
 
@@ -86,7 +87,8 @@ export function MemoryBookTariffsPanel() {
                 step={1}
                 value={values[key] ?? ""}
                 onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                className="w-32 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                disabled={saved === null || busy}
+                className="w-28 shrink-0 rounded-lg border border-border bg-background px-3 py-2 text-sm"
               />
               <span className="text-xs text-muted-foreground">
                 {t("mba_current")}: {saved?.[key] ?? "—"}
@@ -97,15 +99,15 @@ export function MemoryBookTariffsPanel() {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button
+        <Button
           type="button"
-          disabled={busy}
+          disabled={busy || saved === null}
           onClick={() => void save()}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
         >
           {t("mb_admin_save")}
-        </button>
-        {note && <span className="text-sm text-emerald-600">{note}</span>}
+        </Button>
+        {note && <span className="text-sm text-primary">{note}</span>}
         {error && <span className="text-sm text-destructive">{error}</span>}
       </div>
     </section>

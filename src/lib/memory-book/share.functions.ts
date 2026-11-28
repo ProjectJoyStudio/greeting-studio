@@ -1,3 +1,4 @@
+import { customerBookAccess } from "./admin-extension";
 // Public online viewing of ONE completed Memory Book through share links.
 //
 // Every link is an independent random access key. Owners manage their links
@@ -135,6 +136,7 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!bookRow || String((bookRow as Row).status) !== "completed") return { ok: false };
     const book = bookRow as Row;
+    if (!customerBookAccess({ status: String(book.status), retention_expires_at: book.retention_expires_at })) return { ok: false };
 
     const { memoryBookFileUrl } = await import("./storage.server");
     const sign = async (bucket: unknown, path: unknown) => {

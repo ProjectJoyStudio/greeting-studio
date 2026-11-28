@@ -1,3 +1,8 @@
+# Memory Book admin management (2026-11-28)
+- [ ] Reuse pricing/storage/retention panels; organize navigation and complete six-language labels.
+- [ ] Add disabled unpriced six-month offer and authorized atomic free support extensions with immutable history.
+- [ ] Verify isolated mutations, customer access, authorization, idempotency, responsive layouts and protected data; Russian report, no publication.
+
 # Memory Book customer collections (2026-11-27)
 - [x] Separate entry, working, completed and purchased-storage routes; reuse existing actions and six-language design.
 - [x] Verify owner read-only navigation: 96 Chromium viewport/language cases, editor/viewer, share dialog, mocked paid classification/loading/error/retry; 215 unit tests; protected records/wallets/pages/shares/purchases hashes unchanged; Russian report delivered, no publication.

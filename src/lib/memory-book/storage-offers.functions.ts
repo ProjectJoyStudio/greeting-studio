@@ -152,8 +152,8 @@ export const getStorageOffersAdmin = createServerFn({ method: "POST" })
 export const setStorageOfferAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { code: string; credits: number | null; enabled: boolean }) => {
-    const credits = input?.credits === null ? null : Math.round(Number(input?.credits));
-    return { code: String(input?.code ?? "").slice(0, 40), credits: credits === null || (Number.isFinite(credits) && credits >= 1 && credits <= 100000) ? credits : -1, enabled: input?.enabled === true };
+    const credits = input?.credits === null ? null : Number(input?.credits);
+    return { code: String(input?.code ?? "").slice(0, 40), credits: credits === null || (Number.isInteger(credits) && credits >= 1 && credits <= 100000) ? credits : -1, enabled: input?.enabled === true };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean; error?: "invalid" | "needs_price" | "not_found"; offer?: StorageOffer }> => {
     await assertSuperAdmin(context);
@@ -162,21 +162,8 @@ export const setStorageOfferAdmin = createServerFn({ method: "POST" })
     const db = await admin();
     const { data: before } = await db.from("memory_book_storage_offers").select("*").eq("code", data.code).maybeSingle();
     if (!before) return { ok: false, error: "not_found" };
-    const b = before as Row;
-    const { data: after, error } = await db
-      .from("memory_book_storage_offers")
-      .update({ credits: data.credits, enabled: data.enabled, updated_at: new Date().toISOString(), updated_by: context.userId })
-      .eq("code", data.code)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-    await db.from("memory_book_storage_offer_audit").insert({
-      code: data.code,
-      old_credits: b.credits ?? null,
-      new_credits: data.credits,
-      old_enabled: b.enabled === true,
-      new_enabled: data.enabled,
-      changed_by: context.userId,
-    });
+    const { error } = await context.supabase.rpc("admin_save_memory_book_offer", { _code: data.code, _credits: data.credits as never, _enabled: data.enabled });
+    if (error) throw new Error("offer_save_failed");
+    const { data: after } = await db.from("memory_book_storage_offers").select("*").eq("code", data.code).single();
     return { ok: true, offer: toOffer(after as Row) };
   });
