@@ -12,20 +12,29 @@ async function admin(): Promise<Admin> {
 
 export async function chargeAnimation(
   userId: string,
-  price: number,
+  expectedPrice: number,
   duration: number,
-): Promise<{ ok: true; chargeId: string; balance: number } | { ok: false; error: string; balance: number }> {
+  regeneration: boolean,
+): Promise<{ ok: true; chargeId: string; balance: number; price: number } | { ok: false; error: string; balance: number; price?: number }> {
+  // The database reads the saved price and refuses a quote that no longer matches.
   const db = await admin();
-  const { data, error } = await db.rpc("charge_live_card_animation", {
+  const { data, error } = await db.rpc("charge_live_card_animation_priced", {
     _user_id: userId,
-    _price: price,
     _duration: duration,
+    _regeneration: regeneration,
+    _expected_price: expectedPrice,
   });
-  const r = (data ?? {}) as { ok?: boolean; error?: string; balance?: number; charge_id?: string };
+  const r = (data ?? {}) as { ok?: boolean; error?: string; balance?: number; charge_id?: string; price?: number };
   if (error || !r.ok || !r.charge_id) {
-    return { ok: false, error: r.error ?? "charge_failed", balance: r.balance ?? 0 };
+    return { ok: false, error: r.error ?? "charge_failed", balance: r.balance ?? 0, ...(r.price !== undefined ? { price: r.price } : {}) };
   }
-  return { ok: true, chargeId: r.charge_id, balance: r.balance ?? 0 };
+  return { ok: true, chargeId: r.charge_id, balance: r.balance ?? 0, price: r.price ?? expectedPrice };
+}
+
+/** The current saved Live Card prices (server only). */
+export async function liveCardPrices() {
+  const { productPrices } = await import("@/lib/pricing/products.server");
+  return (await productPrices()).live_card;
 }
 
 /** Refunds one recorded charge exactly once. Returns the credits given back. */

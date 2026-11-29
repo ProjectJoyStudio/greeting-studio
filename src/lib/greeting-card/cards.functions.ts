@@ -60,16 +60,17 @@ export const generateCardImage = createServerFn({ method: "POST" })
     if (data.sessionKey) {
       const { data: row } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("id, attempts_used, extra_packs, closed_at, free_grant")
+        .select("id, attempts_used, extra_packs, paid_attempts, paid_credits, closed_at, free_grant")
         .eq("user_id", context.userId)
         .eq("session_key", data.sessionKey)
         .maybeSingle();
       // The one-time free first card adds exactly one generation, nothing more.
       const state = attemptState(
-        row?.attempts_used ?? 0,
-        row?.extra_packs ?? 0,
-        row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
-      );
+row?.attempts_used ?? 0,
+row?.extra_packs ?? 0,
+row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+          { attempts: row?.paid_attempts ?? 0, credits: row?.paid_credits ?? 0 },
+        );
       if (row?.closed_at || state.remaining <= 0) {
         return {
           ok: false,

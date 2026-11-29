@@ -2,8 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  ATTEMPTS_PER_PACK,
-  ATTEMPT_PACK_CREDITS,
   attemptState,
   FREE_FIRST_CARD_ATTEMPTS,
   type CardAttemptState,
@@ -24,7 +22,7 @@ export const getCardAttempts = createServerFn({ method: "POST" })
     }): Promise<CardAttemptState & { cardId: string | null; freeGrant: boolean }> => {
       const { data: row } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("attempts_used, extra_packs, closed_at, card_id, free_grant")
+        .select("attempts_used, extra_packs, paid_attempts, paid_credits, closed_at, card_id, free_grant")
         .eq("user_id", context.userId)
         .eq("session_key", data.sessionKey)
         .maybeSingle();
@@ -40,7 +38,12 @@ export const getCardAttempts = createServerFn({ method: "POST" })
       }
       const free = row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0;
       return {
-        ...attemptState(row.attempts_used, row.extra_packs, free),
+        ...attemptState(
+row.attempts_used,
+row.extra_packs,
+free,
+          { attempts: row.paid_attempts, credits: row.paid_credits },
+        ),
         cardId: row.card_id ?? null,
         freeGrant: Boolean(row.free_grant),
       };
@@ -65,7 +68,7 @@ export const getAttemptsForCard = createServerFn({ method: "POST" })
     }): Promise<{ sessionKey: string | null; attempts: CardAttemptState }> => {
       const { data: row } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("session_key, attempts_used, extra_packs, closed_at, free_grant")
+        .select("session_key, attempts_used, extra_packs, paid_attempts, paid_credits, closed_at, free_grant")
         .eq("user_id", context.userId)
         .eq("card_id", data.cardId)
         .order("updated_at", { ascending: false })
@@ -75,9 +78,10 @@ export const getAttemptsForCard = createServerFn({ method: "POST" })
       return {
         sessionKey: row.session_key,
         attempts: attemptState(
-          row.attempts_used,
-          row.extra_packs,
-          row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+row.attempts_used,
+row.extra_packs,
+row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+          { attempts: row.paid_attempts, credits: row.paid_credits },
         ),
       };
     },
@@ -90,10 +94,16 @@ export const getAttemptsForCard = createServerFn({ method: "POST" })
  */
 export const buyCardAttemptPack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { sessionKey: string; firstPackOnly?: boolean }) => {
+  .inputValidator((input: { sessionKey: string; firstPackOnly?: boolean; expectedPrice?: number; expectedAttempts?: number }) => {
     const sessionKey = String(input?.sessionKey ?? "").slice(0, 64);
     if (!sessionKey) throw new Error("session_required");
-    return { sessionKey, firstPackOnly: Boolean(input?.firstPackOnly) };
+    return {
+      sessionKey,
+      firstPackOnly: Boolean(input?.firstPackOnly),
+      // The price and package size the customer saw and confirmed.
+      expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
+      expectedAttempts: Number.isInteger(input?.expectedAttempts) ? Number(input.expectedAttempts) : -1,
+    };
   })
   .handler(
     async ({
@@ -101,7 +111,7 @@ export const buyCardAttemptPack = createServerFn({ method: "POST" })
       context,
     }): Promise<
       | { ok: true; attempts: CardAttemptState; balance: number }
-      | { ok: false; errorCode: string; balance: number }
+      | { ok: false; errorCode: string; balance: number; price?: number; attempts?: number }
     > => {
       // The wallet and the attempt package are locked together in the
       // database: price and pack size come from the server, a double click or
@@ -110,17 +120,34 @@ export const buyCardAttemptPack = createServerFn({ method: "POST" })
       const { data: raw, error } = await supabaseAdmin.rpc("buy_card_attempt_pack", {
         _user_id: context.userId,
         _session_key: data.sessionKey,
-        _price: ATTEMPT_PACK_CREDITS,
-        _attempts_per_pack: ATTEMPTS_PER_PACK,
+        _price: data.expectedPrice,
+        _attempts_per_pack: data.expectedAttempts,
         _first_pack_only: data.firstPackOnly,
       });
-      const r = (raw ?? {}) as { ok?: boolean; error?: string; balance?: number; packs?: number; used?: number };
+      const r = (raw ?? {}) as { ok?: boolean; error?: string; balance?: number; price?: number; attempts?: number };
       if (error || !r.ok) {
-        return { ok: false, errorCode: r.error ?? "purchase_failed", balance: r.balance ?? 0 };
+        return {
+          ok: false,
+          errorCode: r.error ?? "purchase_failed",
+          balance: r.balance ?? 0,
+          ...(r.price !== undefined ? { price: r.price } : {}),
+          ...(r.attempts !== undefined ? { attempts: r.attempts } : {}),
+        };
       }
+      const { data: row } = await supabaseAdmin
+        .from("user_card_attempt_sessions")
+        .select("attempts_used, extra_packs, free_grant, paid_attempts, paid_credits")
+        .eq("user_id", context.userId)
+        .eq("session_key", data.sessionKey)
+        .maybeSingle();
       return {
         ok: true,
-        attempts: attemptState(r.used ?? 0, r.packs ?? 0),
+        attempts: attemptState(
+          row?.attempts_used ?? 0,
+          row?.extra_packs ?? 0,
+          row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+          { attempts: row?.paid_attempts ?? 0, credits: row?.paid_credits ?? 0 },
+        ),
         balance: r.balance ?? 0,
       };
     },
@@ -159,7 +186,7 @@ export const getOpenPaidCardSession = createServerFn({ method: "POST" })
     }): Promise<{ sessionKey: string | null; cardId: string | null; attempts: CardAttemptState }> => {
       const { data: row } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("session_key, attempts_used, extra_packs, card_id, closed_at, free_grant")
+        .select("session_key, attempts_used, extra_packs, paid_attempts, paid_credits, card_id, closed_at, free_grant")
         .eq("user_id", context.userId)
         .is("closed_at", null)
         .gt("extra_packs", 0)
@@ -171,9 +198,10 @@ export const getOpenPaidCardSession = createServerFn({ method: "POST" })
         sessionKey: row.session_key,
         cardId: row.card_id ?? null,
         attempts: attemptState(
-          row.attempts_used,
-          row.extra_packs,
-          row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+row.attempts_used,
+row.extra_packs,
+row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+          { attempts: row.paid_attempts, credits: row.paid_credits },
         ),
       };
     },
@@ -204,7 +232,7 @@ export const startFreeFirstCard = createServerFn({ method: "POST" })
     > => {
       const { data: session } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("id, attempts_used, extra_packs, closed_at, free_grant")
+        .select("id, attempts_used, extra_packs, paid_attempts, paid_credits, closed_at, free_grant")
         .eq("user_id", context.userId)
         .eq("session_key", data.sessionKey)
         .maybeSingle();
@@ -215,10 +243,11 @@ export const startFreeFirstCard = createServerFn({ method: "POST" })
         return {
           ok: true,
           attempts: attemptState(
-            session.attempts_used,
-            session.extra_packs,
-            FREE_FIRST_CARD_ATTEMPTS,
-          ),
+session.attempts_used,
+session.extra_packs,
+FREE_FIRST_CARD_ATTEMPTS,
+          { attempts: session.paid_attempts, credits: session.paid_credits },
+        ),
         };
       }
 
@@ -258,9 +287,10 @@ export const startFreeFirstCard = createServerFn({ method: "POST" })
       return {
         ok: true,
         attempts: attemptState(
-          session?.attempts_used ?? 0,
-          session?.extra_packs ?? 0,
-          FREE_FIRST_CARD_ATTEMPTS,
+session?.attempts_used ?? 0,
+session?.extra_packs ?? 0,
+FREE_FIRST_CARD_ATTEMPTS,
+          { attempts: session?.paid_attempts ?? 0, credits: session?.paid_credits ?? 0 },
         ),
       };
     },
@@ -331,7 +361,7 @@ export const findInterruptedPaidCardSession = createServerFn({ method: "POST" })
       const since = new Date(Date.now() - INTERRUPTED_WINDOW_MS).toISOString();
       const { data: rows } = await context.supabase
         .from("user_card_attempt_sessions")
-        .select("session_key, attempts_used, extra_packs, card_id, free_grant, updated_at")
+        .select("session_key, attempts_used, extra_packs, paid_attempts, paid_credits, card_id, free_grant, updated_at")
         .eq("user_id", context.userId)
         .is("closed_at", null)
         .eq("attempts_used", 0)
@@ -344,10 +374,11 @@ export const findInterruptedPaidCardSession = createServerFn({ method: "POST" })
           sessionKey: row.session_key,
           cardId: row.card_id ?? null,
           attempts: attemptState(
-            row.attempts_used,
-            row.extra_packs,
-            row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
-          ),
+row.attempts_used,
+row.extra_packs,
+row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
+          { attempts: row.paid_attempts, credits: row.paid_credits },
+        ),
         })),
       };
     },

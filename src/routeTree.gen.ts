@@ -59,6 +59,7 @@ import { Route as AdminMusicRouteImport } from './routes/admin.music'
 import { Route as AdminNotificationsRouteImport } from './routes/admin.notifications'
 import { Route as AdminOrdersRouteImport } from './routes/admin.orders'
 import { Route as AdminPlatformSettingsRouteImport } from './routes/admin.platform-settings'
+import { Route as AdminPricingRouteImport } from './routes/admin.pricing'
 import { Route as AdminPromotionsRouteImport } from './routes/admin.promotions'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminStudioPromosRouteImport } from './routes/admin.studio-promos'
@@ -362,6 +363,11 @@ const AdminOrdersRoute = AdminOrdersRouteImport.update({
 const AdminPlatformSettingsRoute = AdminPlatformSettingsRouteImport.update({
   id: '/platform-settings',
   path: '/platform-settings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPricingRoute = AdminPricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminPromotionsRoute = AdminPromotionsRouteImport.update({
@@ -698,6 +704,7 @@ export interface FileRoutesByFullPath {
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
+  '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -800,6 +807,7 @@ export interface FileRoutesByTo {
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
+  '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -905,6 +913,7 @@ export interface FileRoutesById {
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
+  '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -1012,6 +1021,7 @@ export interface FileRouteTypes {
     | '/admin/notifications'
     | '/admin/orders'
     | '/admin/platform-settings'
+    | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
     | '/admin/studio-promos'
@@ -1114,6 +1124,7 @@ export interface FileRouteTypes {
     | '/admin/notifications'
     | '/admin/orders'
     | '/admin/platform-settings'
+    | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
     | '/admin/studio-promos'
@@ -1218,6 +1229,7 @@ export interface FileRouteTypes {
     | '/admin/notifications'
     | '/admin/orders'
     | '/admin/platform-settings'
+    | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
     | '/admin/studio-promos'
@@ -1674,6 +1686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPlatformSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/pricing': {
+      id: '/admin/pricing'
+      path: '/pricing'
+      fullPath: '/admin/pricing'
+      preLoaderRoute: typeof AdminPricingRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/promotions': {
       id: '/admin/promotions'
       path: '/promotions'
@@ -2115,6 +2134,7 @@ interface AdminRouteChildren {
   AdminNotificationsRoute: typeof AdminNotificationsRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminPlatformSettingsRoute: typeof AdminPlatformSettingsRoute
+  AdminPricingRoute: typeof AdminPricingRoute
   AdminPromotionsRoute: typeof AdminPromotionsRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminStudioPromosRoute: typeof AdminStudioPromosRoute
@@ -2147,6 +2167,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminNotificationsRoute: AdminNotificationsRoute,
   AdminOrdersRoute: AdminOrdersRoute,
   AdminPlatformSettingsRoute: AdminPlatformSettingsRoute,
+  AdminPricingRoute: AdminPricingRoute,
   AdminPromotionsRoute: AdminPromotionsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminStudioPromosRoute: AdminStudioPromosRoute,

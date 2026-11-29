@@ -3,8 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import type { PvgVideoJob } from "./video-render";
-import { PVR_REGENERATION_CREDITS } from "./video-render";
-import { clampDuration, videoCredits } from "./video-setup";
+import { pvgFinalPrice } from "@/lib/pricing/products";
+import { clampDuration } from "./video-setup";
 import { pvgPaymentInput } from "./payment-input";
 
 interface ProjectRowLite {
@@ -100,7 +100,7 @@ export const getPvgVideo = createServerFn({ method: "POST" })
       video: variants[0] ?? null,
       selectedId: (ready.find((v) => v.isSelected) ?? ready[0])?.id ?? null,
       balance: (wallet as { balance: number } | null)?.balance ?? 0,
-      nextPrice: everReady ? PVR_REGENERATION_CREDITS : videoCredits(seconds),
+      nextPrice: pvgFinalPrice((await (await import("@/lib/pricing/products.server")).productPrices()).pvg, seconds, everReady),
       hasReady: ready.length > 0,
       previousVideoId: rows[0]?.id ?? null,
     };
@@ -127,7 +127,7 @@ async function loadRow(supabase: unknown, id: string) {
 export const startPvgVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: { projectId: string; previousVideoId: string | null; again?: boolean | undefined }) =>
+    (input: { projectId: string; previousVideoId: string | null; again?: boolean | undefined; expectedPrice?: number | undefined }) =>
       pvgPaymentInput.parse(input),
   )
   .handler(
@@ -137,6 +137,7 @@ export const startPvgVideo = createServerFn({ method: "POST" })
     }): Promise<{
       ok: boolean;
       error?: string;
+      price?: number;
       video: PvgVideoJob | null;
       balance: number;
     }> => {
@@ -333,6 +334,7 @@ export const startPvgVideo = createServerFn({ method: "POST" })
             speaker_id: speaker ? speaker.id : null,
             route,
           },
+          _expected_price: data.expectedPrice ?? null,
         },
       );
       const payment = purchased as {
@@ -340,8 +342,12 @@ export const startPvgVideo = createServerFn({ method: "POST" })
         created?: boolean;
         video_id?: string;
         error?: string;
+        price?: number;
       } | null;
       if (purchaseError || !payment?.ok || !payment.video_id) {
+        if (payment?.error === "price_changed") {
+          return { ok: false, error: "pp_price_changed", price: payment.price ?? 0, video: null, balance: await balanceOf() };
+        }
         const errors: Record<string, string> = {
           insufficient_credits: "pvr_err_credits",
           unauthorized: "pvr_err_unauthorized",

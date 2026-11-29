@@ -20,10 +20,7 @@ import {
   buyLiveCardAttemptPack,
   getLiveCardAttempts,
 } from "@/lib/live-cards/attempts.functions";
-import {
-  LIVE_CARD_ATTEMPTS_PER_PACK,
-  LIVE_CARD_PACK_CREDITS,
-} from "@/lib/live-cards/attempts";
+import { getProductPrices } from "@/lib/pricing/products.functions";
 import { useCreditBalance, useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useLiveCardProjectSpend } from "@/lib/live-cards/useProjectSpend";
 import {
@@ -156,6 +153,9 @@ function LiveCardsPage() {
   const discard = useServerFn(discardLiveCardImage);
   const readAttempts = useServerFn(getLiveCardAttempts);
   const buyPack = useServerFn(buyLiveCardAttemptPack);
+  const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
+  const LIVE_CARD_PACK_CREDITS = pricesQuery.data?.live_card.attempt_pack_credits ?? 4;
+  const LIVE_CARD_ATTEMPTS_PER_PACK = pricesQuery.data?.live_card.attempts_per_pack ?? 3;
   const { balance } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
 
@@ -315,8 +315,15 @@ function LiveCardsPage() {
       }
 
       if (remaining <= 0) {
-        const result = await buyPack({ data: { sessionKey: sessionId! } });
+        const result = await buyPack({
+          data: { sessionKey: sessionId!, expectedPrice: LIVE_CARD_PACK_CREDITS, expectedAttempts: LIVE_CARD_ATTEMPTS_PER_PACK },
+        });
         if (!result.ok) {
+          if (result.errorCode === "price_changed") {
+            void pricesQuery.refetch();
+            toast.error(t("pp_price_changed").replace("{price}", String(result.price ?? "")));
+            return;
+          }
           toast.error(t("lc_insufficient"));
           refreshBalance(result.balance);
           return;

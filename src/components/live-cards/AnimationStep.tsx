@@ -24,11 +24,11 @@ import {
 import {
   ANIMATION_DURATION_DEFAULT,
   ANIMATION_DURATIONS,
-  ANIMATION_REGENERATE_CREDITS,
-  animationDurationCredits,
   normaliseAnimationDuration,
 } from "@/lib/live-cards/duration-pricing";
 import { useCreditBalance, useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
+import { getProductPrices } from "@/lib/pricing/products.functions";
+import { liveAnimationPrice, PRODUCT_TARIFF_DEFAULTS } from "@/lib/pricing/products";
 import { useLiveCardProjectSpend } from "@/lib/live-cards/useProjectSpend";
 
 const DRAFT_KEY = "joy.live-cards.motion";
@@ -56,6 +56,7 @@ export function AnimationStep({
   const start = useServerFn(startLiveCardAnimation);
   const refresh = useServerFn(refreshLiveCardAnimation);
   const regenerate = useServerFn(regenerateLiveCardAnimation);
+  const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const readProject = useServerFn(getLiveCardAnimationProject);
   const { balance } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
@@ -130,7 +131,9 @@ export function AnimationStep({
     : ([...PLANNED_VIDEO_DURATIONS] as number[]);
   void durations;
   const chosenDuration = normaliseAnimationDuration(lockedDuration ?? duration ?? ANIMATION_DURATION_DEFAULT);
-  const priceCredits = animationDurationCredits(chosenDuration);
+  const livePrices = pricesQuery.data?.live_card ?? { ...PRODUCT_TARIFF_DEFAULTS.live_card };
+  const priceCredits = liveAnimationPrice(livePrices, chosenDuration, false);
+  const ANIMATION_REGENERATE_CREDITS = project.data?.price ?? livePrices.animation_regeneration;
   const balanceAfter = balance - priceCredits;
   const canAfford = balance >= priceCredits;
 
@@ -206,9 +209,15 @@ export function AnimationStep({
           promptLang: lang,
           durationSeconds: chosenDuration,
           sessionId: sessionId ?? undefined,
+          expectedPrice: priceCredits,
         },
       });
       if (!result.ok) {
+        if (result.errorCode === "price_changed") {
+          void pricesQuery.refetch();
+          toast.error(t("pp_price_changed").replace("{price}", String(result.price ?? "")));
+          return;
+        }
         toast.error(
           result.errorCode === "no_generator"
             ? t("la_unavailable")
@@ -256,9 +265,16 @@ export function AnimationStep({
           prompt: motion,
           promptLang: lang,
           sessionId: sessionId ?? undefined,
+          expectedPrice: ANIMATION_REGENERATE_CREDITS,
         },
       });
       if (!result.ok) {
+        if (result.errorCode === "price_changed") {
+          void pricesQuery.refetch();
+          void project.refetch();
+          toast.error(t("pp_price_changed").replace("{price}", String(result.price ?? "")));
+          return;
+        }
         toast.error(
           result.errorCode === "regeneration_limit"
             ? t("la_regen_limit")

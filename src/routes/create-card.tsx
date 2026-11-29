@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Sparkles, Wand2, Download, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { getProductPrices } from "@/lib/pricing/products.functions";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
@@ -35,8 +36,6 @@ import {
 import { withAuthRetry } from "@/lib/auth/resume-retry";
 import { getFirstFreeStatus } from "@/lib/entitlements/first-free.functions";
 import {
-  ATTEMPTS_PER_PACK,
-  ATTEMPT_PACK_CREDITS,
   attemptState,
   spentCredits,
   type CardAttemptState,
@@ -117,6 +116,17 @@ function CreateCardPage() {
   const runVariants = useServerFn(listCardVariants);
 
   const runBuyPack = useServerFn(buyCardAttemptPack);
+  const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
+  const ATTEMPT_PACK_CREDITS = pricesQuery.data?.create_card.attempt_pack_credits ?? 4;
+  const ATTEMPTS_PER_PACK = pricesQuery.data?.create_card.attempts_per_pack ?? 3;
+  const quote = { expectedPrice: ATTEMPT_PACK_CREDITS, expectedAttempts: ATTEMPTS_PER_PACK };
+  /** The saved price changed after it was shown: show the new one and ask again. */
+  function handlePriceChanged(res: { errorCode: string; price?: number }): boolean {
+    if (res.errorCode !== "price_changed") return false;
+    void pricesQuery.refetch();
+    toast.error(t("pp_price_changed").replace("{price}", String(res.price ?? "")));
+    return true;
+  }
   const runSessionStatus = useServerFn(getCardSessionStatus);
   const runFindInterrupted = useServerFn(findInterruptedPaidCardSession);
   const runDelivered = useServerFn(markCardDelivered);
@@ -272,7 +282,7 @@ function CreateCardPage() {
     void withAuthRetry(() => runAttempts({ data: { sessionKey } }))
       .then((state) => {
         if (!active) return;
-        setAttempts(attemptState(state.used, state.packs, state.freeGrant ? 1 : 0));
+        setAttempts({ used: state.used, allowed: state.allowed, remaining: state.remaining, packs: state.packs, spent: state.spent });
         setFreeGrant(state.freeGrant);
         setRestoreCardId(state.cardId);
       })
@@ -395,9 +405,10 @@ function CreateCardPage() {
           : [...list, { id: res.cardId, imageUrl: res.imageUrl }],
       );
       setShareUrl(null);
-      setAttempts((a) =>
-        attemptState(Math.min(a.allowed, a.used + 1), a.packs, freeGrant ? 1 : 0),
-      );
+      setAttempts((a) => {
+        const used = Math.min(a.allowed, a.used + 1);
+        return { ...a, used, remaining: Math.max(0, a.allowed - used) };
+      });
       setStage("preview");
       return true;
     } catch (err) {
@@ -461,8 +472,9 @@ function CreateCardPage() {
     if (!sessionKey) return;
     setBuying(true);
     try {
-      const res = await runBuyPack({ data: { sessionKey } });
+      const res = await runBuyPack({ data: { sessionKey, ...quote } });
       if (!res.ok) {
+        if (handlePriceChanged(res)) return;
         toast.error(t("gc_attempts_no_credits"));
         return;
       }
@@ -511,9 +523,10 @@ function CreateCardPage() {
       }
 
       const res = await withAuthRetry(() =>
-        runBuyPack({ data: { sessionKey, firstPackOnly: true } }),
+        runBuyPack({ data: { sessionKey, firstPackOnly: true, ...quote } }),
       );
       if (!res.ok) {
+        if (handlePriceChanged(res)) return;
         toast.error(t("gc_attempts_no_credits"));
         return;
       }

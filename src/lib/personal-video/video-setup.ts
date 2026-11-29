@@ -80,8 +80,9 @@ export function clampDuration(value: unknown): number {
   return Math.min(PVS_MAX_SECONDS, Math.max(PVS_MIN_SECONDS, n));
 }
 
-export function videoCredits(seconds: number): number {
-  return clampDuration(seconds) * PVS_CREDITS_PER_SECOND;
+/** `perSecond` is the saved administrator price; the constant is only the starting value. */
+export function videoCredits(seconds: number, perSecond: number = PVS_CREDITS_PER_SECOND): number {
+  return clampDuration(seconds) * perSecond;
 }
 
 export function countWords(text: string): number {
@@ -127,8 +128,9 @@ export function costSummary(
   seconds: number,
   balance: number,
   sceneSoundsEnabled = false,
+  perSecond: number = PVS_CREDITS_PER_SECOND,
 ): PvsCostSummary {
-  const video = videoCredits(seconds);
+  const video = videoCredits(seconds, perSecond);
   const voice = 0;
   const sceneSounds = sceneSoundsEnabled ? sceneSoundCredits(seconds) : 0;
   // Total is cumulative project spend including the current video choice.

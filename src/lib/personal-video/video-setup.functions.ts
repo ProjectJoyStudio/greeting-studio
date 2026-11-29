@@ -36,7 +36,7 @@ export const savePvgVideoSetup = createServerFn({ method: "POST" })
           : { action_description: data.actionDescription.slice(0, 2000) }),
         ...(data.music ? { music_settings: music as unknown as Record<string, never> } : {}),
         workflow_step: "video",
-        order_cost: videoCredits(seconds),
+        order_cost: videoCredits(seconds, (await (await import("@/lib/pricing/products.server")).productPrices()).pvg.final_per_second),
       })
       .eq("id", data.projectId)
       .is("deleted_at", null);

@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { LIVE_CARD_PACK_CREDITS } from "./attempts";
 
 /**
  * Credits the person has really spent on exactly one live greeting card
@@ -21,7 +20,7 @@ export const getLiveCardProjectSpend = createServerFn({ method: "POST" })
     const [{ data: session }, { data: animations }] = await Promise.all([
       context.supabase
         .from("live_card_attempt_sessions")
-        .select("packs_purchased")
+        .select("paid_credits")
         .eq("user_id", context.userId)
         .eq("session_key", data.sessionId)
         .maybeSingle(),
@@ -32,7 +31,7 @@ export const getLiveCardProjectSpend = createServerFn({ method: "POST" })
         .eq("session_id", data.sessionId),
     ]);
 
-    const packs = (session?.packs_purchased ?? 0) * LIVE_CARD_PACK_CREDITS;
+    const packs = session?.paid_credits ?? 0;
     const animated = (animations ?? []).reduce(
       (sum, row) => sum + Math.max(0, (row as { credits_charged: number | null }).credits_charged ?? 0),
       0,

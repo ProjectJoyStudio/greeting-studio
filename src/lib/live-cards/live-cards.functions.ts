@@ -85,12 +85,13 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
     }
     const { data: session } = await context.supabase
       .from("live_card_attempt_sessions")
-      .select("attempts_used, packs_purchased")
+      .select("attempts_used, packs_purchased, paid_attempts")
       .eq("user_id", context.userId)
       .eq("session_key", data.sessionId)
       .maybeSingle();
     const used = session?.attempts_used ?? 0;
-    const allowed = (session?.packs_purchased ?? 0) * LIVE_CARD_ATTEMPTS_PER_PACK;
+    // Attempts recorded at purchase time; the current package size never rewrites them.
+    const allowed = session?.paid_attempts ?? 0;
     if (used >= allowed) {
       return {
         ok: false,

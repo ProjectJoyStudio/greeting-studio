@@ -2252,6 +2252,8 @@ export type Database = {
           created_at: string
           id: string
           packs_purchased: number
+          paid_attempts: number
+          paid_credits: number
           session_key: string
           updated_at: string
           user_id: string
@@ -2261,6 +2263,8 @@ export type Database = {
           created_at?: string
           id?: string
           packs_purchased?: number
+          paid_attempts?: number
+          paid_credits?: number
           session_key: string
           updated_at?: string
           user_id: string
@@ -2270,6 +2274,8 @@ export type Database = {
           created_at?: string
           id?: string
           packs_purchased?: number
+          paid_attempts?: number
+          paid_credits?: number
           session_key?: string
           updated_at?: string
           user_id?: string
@@ -4432,6 +4438,33 @@ export type Database = {
           },
         ]
       }
+      product_retention_settings: {
+        Row: {
+          enforced: boolean
+          key: string
+          product: string
+          updated_at: string
+          updated_by: string | null
+          value: number | null
+        }
+        Insert: {
+          enforced?: boolean
+          key: string
+          product: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: number | null
+        }
+        Update: {
+          enforced?: boolean
+          key?: string
+          product?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: number | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           account_status: Database["public"]["Enums"]["account_status"]
@@ -4758,6 +4791,8 @@ export type Database = {
           restored_by: string | null
           scene_description: string | null
           scene_packs: number
+          scene_paid_attempts: number
+          scene_paid_credits: number
           scene_sounds: boolean
           selected_scene_id: string | null
           single_speaker_person_id: string | null
@@ -4799,6 +4834,8 @@ export type Database = {
           restored_by?: string | null
           scene_description?: string | null
           scene_packs?: number
+          scene_paid_attempts?: number
+          scene_paid_credits?: number
           scene_sounds?: boolean
           selected_scene_id?: string | null
           single_speaker_person_id?: string | null
@@ -4840,6 +4877,8 @@ export type Database = {
           restored_by?: string | null
           scene_description?: string | null
           scene_packs?: number
+          scene_paid_attempts?: number
+          scene_paid_credits?: number
           scene_sounds?: boolean
           selected_scene_id?: string | null
           single_speaker_person_id?: string | null
@@ -6003,6 +6042,8 @@ export type Database = {
           free_grant: boolean
           free_order_id: string | null
           id: string
+          paid_attempts: number
+          paid_credits: number
           session_key: string
           updated_at: string
           user_id: string
@@ -6016,6 +6057,8 @@ export type Database = {
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
+          paid_attempts?: number
+          paid_credits?: number
           session_key: string
           updated_at?: string
           user_id: string
@@ -6029,6 +6072,8 @@ export type Database = {
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
+          paid_attempts?: number
+          paid_credits?: number
           session_key?: string
           updated_at?: string
           user_id?: string
@@ -6699,6 +6744,14 @@ export type Database = {
         Args: { _prices: Json }
         Returns: undefined
       }
+      admin_save_product_retention: {
+        Args: { _product: string; _values: Json }
+        Returns: undefined
+      }
+      admin_save_product_tariffs: {
+        Args: { _prices: Json; _product: string }
+        Returns: undefined
+      }
       admin_set_dev_test_account: {
         Args: { _enabled: boolean; _user_id: string }
         Returns: boolean
@@ -6784,6 +6837,15 @@ export type Database = {
       }
       charge_live_card_animation: {
         Args: { _duration: number; _price: number; _user_id: string }
+        Returns: Json
+      }
+      charge_live_card_animation_priced: {
+        Args: {
+          _duration: number
+          _expected_price: number
+          _regeneration: boolean
+          _user_id: string
+        }
         Returns: Json
       }
       claim_cleanup_operation: {
@@ -7004,6 +7066,10 @@ export type Database = {
         Returns: undefined
       }
       memory_book_storage_reminders: { Args: never; Returns: number }
+      product_tariff: {
+        Args: { _key: string; _product: string }
+        Returns: number
+      }
       purchase_memory_book_extra_leaf: {
         Args: {
           _book_id: string
@@ -7050,6 +7116,7 @@ export type Database = {
       }
       purchase_pvg_final_video: {
         Args: {
+          _expected_price?: number
           _previous_video_id: string
           _project_id: string
           _snapshot: Json

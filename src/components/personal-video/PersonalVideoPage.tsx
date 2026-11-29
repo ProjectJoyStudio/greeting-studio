@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { getProductPrices } from "@/lib/pricing/products.functions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -41,8 +43,6 @@ import { SaveIndicator } from "@/components/personal-video/SaveIndicator";
 import type { SaveState } from "@/lib/personal-video/order";
 import {
   PVG_MAX_ADDED_PEOPLE,
-  PVG_SCENE_ATTEMPTS_PER_PACK,
-  PVG_SCENE_PACK_CREDITS,
   addedPeople,
   pvgIncludedGenerations,
   pvgSceneAttempts,
@@ -66,6 +66,9 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   const removePerson = useServerFn(removePvgPerson);
   const generate = useServerFn(generatePvgScene);
   const buyPack = useServerFn(buyPvgScenePack);
+  const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
+  const PVG_SCENE_PACK_CREDITS = pricesQuery.data?.pvg.scene_pack_credits ?? 5;
+  const PVG_SCENE_ATTEMPTS_PER_PACK = pricesQuery.data?.pvg.scene_attempts_per_pack ?? 3;
   const refresh = useServerFn(refreshPvgProject);
   const chooseScene = useServerFn(selectPvgScene);
   const claim = useServerFn(claimPvgEditSession);
@@ -233,10 +236,10 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   /** Technical failures never count against the five generations. */
   const usedCount = (project?.scenes ?? []).filter((s) => s.status !== "failed").length;
   // Attempts are sold in packages of three; one credit unlocks one package.
-  const attempts = pvgSceneAttempts(usedCount, project?.scenePacks ?? 0);
+  const attempts = pvgSceneAttempts(usedCount, project?.scenePacks ?? 0, project?.scenePaidAttempts);
   const generationsLeft = attempts.remaining;
   // Cumulative credits paid for attempt packages of THIS order (packs never reset).
-  const sceneSpent = Math.max(0, project?.scenePacks ?? 0) * PVG_SCENE_PACK_CREDITS;
+  const sceneSpent = project?.scenePaidCredits ?? Math.max(0, project?.scenePacks ?? 0) * 5;
   const needsExtraCredit = generationsLeft <= 0;
   const mainScene = useMemo(() => {
     const scenes = project?.scenes ?? [];
@@ -349,13 +352,18 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
     setBusy("pack");
     try {
       if (needsExtraCredit) {
-        const bought = await buyPack({ data: { projectId: project.id } });
+        const bought = await buyPack({ data: { projectId: project.id, expectedPrice: PVG_SCENE_PACK_CREDITS } });
         if (bought.project) setProject(bought.project);
         if (typeof bought.balance === "number") {
           setBalance(bought.balance);
           pushBalance(bought.balance);
         }
         if (!bought.ok) {
+          if ("price" in bought && typeof bought.price === "number") {
+            void pricesQuery.refetch();
+            toast.error(t("pp_price_changed").replace("{price}", String(bought.price)));
+            return;
+          }
           toast.error(t("pvg_err_credits"));
           return;
         }

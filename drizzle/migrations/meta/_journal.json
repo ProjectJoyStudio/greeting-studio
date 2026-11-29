@@ -253,6 +253,20 @@
       "when": 1795902591162,
       "tag": "0035_memory_book_restoration_replay_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795991226921,
+      "tag": "0036_product_pricing_and_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795991520201,
+      "tag": "0037_pvg_scene_paid_credits",
+      "breakpoints": true
     }
   ]
 }

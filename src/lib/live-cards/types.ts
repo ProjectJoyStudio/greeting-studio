@@ -74,7 +74,7 @@ export interface LiveCardAsset {
 
 export type LiveCardResult =
   | { ok: true; card: LiveCardAsset }
-  | { ok: false; errorCode: string; errorMessage: string };
+  | { ok: false; errorCode: string; errorMessage: string; price?: number };
 
 /** Aspect ratios offered by the Live Greeting Cards composer. */
 export const LIVE_CARD_RATIOS = ["1:1", "4:5", "9:16", "16:9"] as const;
@@ -110,7 +110,7 @@ export interface LiveCardAnimation {
 
 export type AnimationResult =
   | { ok: true; animation: LiveCardAnimation }
-  | { ok: false; errorCode: string; errorMessage: string };
+  | { ok: false; errorCode: string; errorMessage: string; price?: number };
 
 /**
  * One finished live greeting card as it is kept in the personal account and in

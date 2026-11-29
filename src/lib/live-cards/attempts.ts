@@ -12,7 +12,8 @@ export interface LiveCardAttemptState {
   remaining: number;
 }
 
-export function liveCardAttemptState(used: number, packs: number): LiveCardAttemptState {
-  const allowed = packs * LIVE_CARD_ATTEMPTS_PER_PACK;
+/** `paidAttempts` is the quantity recorded at purchase time. */
+export function liveCardAttemptState(used: number, packs: number, paidAttempts?: number): LiveCardAttemptState {
+  const allowed = paidAttempts ?? packs * LIVE_CARD_ATTEMPTS_PER_PACK;
   return { used, packs, allowed, remaining: Math.max(0, allowed - used) };
 }

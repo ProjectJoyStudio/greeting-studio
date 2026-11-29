@@ -30,8 +30,9 @@ export interface PvgSceneAttempts {
 }
 
 /** How many starting-scene attempts of the current package are still left. */
-export function pvgSceneAttempts(used: number, packs: number): PvgSceneAttempts {
-  const allowed = Math.max(0, packs) * PVG_SCENE_ATTEMPTS_PER_PACK;
+export function pvgSceneAttempts(used: number, packs: number, paidAttempts?: number): PvgSceneAttempts {
+  // The recorded purchase-time quantity wins over the current package size.
+  const allowed = paidAttempts ?? Math.max(0, packs) * PVG_SCENE_ATTEMPTS_PER_PACK;
   return { used, packs, allowed, remaining: Math.max(0, allowed - used) };
 }
 
@@ -110,6 +111,9 @@ export interface PvgProject {
   creditsCharged: number;
   /** Paid packages of three starting-scene attempts bought for this order. */
   scenePacks: number;
+  /** Attempts and credits recorded at purchase time. */
+  scenePaidAttempts?: number;
+  scenePaidCredits?: number;
   selectedSceneId: string | null;
   updatedAt: string;
   createdAt: string;
@@ -173,6 +177,7 @@ export function validatePvgProject(
     generationsLimit: number;
     creditsCharged: number;
     scenePacks?: number;
+    scenePaidAttempts?: number;
     people: {
       name: string;
       photoUrl: string | null;
@@ -209,7 +214,7 @@ export function validatePvgProject(
   }
   // Starting scenes are paid for in packages of three. A generation itself is
   // free while the current package still holds an attempt.
-  const attempts = pvgSceneAttempts(project.generationsUsed, project.scenePacks ?? 0);
+  const attempts = pvgSceneAttempts(project.generationsUsed, project.scenePacks ?? 0, project.scenePaidAttempts);
   if (attempts.remaining <= 0) {
     issues.push({ field: "generations", key: "pvg_attempts_empty" });
     if (balance < PVG_SCENE_PACK_CREDITS) {

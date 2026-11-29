@@ -21,7 +21,6 @@ import {
   startPvgVideo,
 } from "@/lib/personal-video/video-render.functions";
 import {
-  PVR_REGENERATION_CREDITS,
   isPvgVideoRunning,
   pvgVideoStatusKey,
 } from "@/lib/personal-video/video-render";
@@ -91,6 +90,8 @@ export function FinalVideoPanel({
         : false,
   });
   const state = query.data ?? null;
+  // The saved price the server will charge for the next film.
+  const PVR_REGENERATION_CREDITS = state?.nextPrice ?? 5;
   const video = state?.video ?? null;
   const running = isPvgVideoRunning(video);
   const readyVariants = useMemo(
@@ -225,13 +226,16 @@ export function FinalVideoPanel({
       /* Database predecessor validation remains authoritative. */
     }
     try {
-      const res = await start({ data: { projectId, previousVideoId, again } });
+      const res = await start({ data: { projectId, previousVideoId, again, expectedPrice: state.nextPrice } });
       try {
         sessionStorage.removeItem(storageKey);
       } catch {
         /* optional local safety */
       }
-      if (!res.ok) {
+      if (!res.ok && res.error === "pp_price_changed") {
+        void query.refetch();
+        toast.error(t("pp_price_changed").replace("{price}", String(res.price ?? "")));
+      } else if (!res.ok) {
         toast.error(t(res.error ?? "pvr_err_generic"));
       } else if (again) {
         toast.success(t("pvr_again_started"));

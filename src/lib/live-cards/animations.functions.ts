@@ -5,10 +5,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  ANIMATION_REGENERATE_CREDITS,
-  MAX_ANIMATION_REGENERATIONS,
-} from "./duration-pricing";
 import type { AnimationResult, AnimationStatus, LiveCardAnimation } from "./types";
 
 const COLUMNS =
@@ -81,6 +77,7 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     promptLang?: string;
     durationSeconds?: number;
     sessionId?: string;
+    expectedPrice?: number;
   }) => {
     const cardId = String(input?.cardId ?? "");
     if (!cardId) throw new Error("card_required");
@@ -92,6 +89,7 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
       promptLang: String(input?.promptLang ?? "").slice(0, 8),
       durationSeconds: Number(input?.durationSeconds ?? 0) || 0,
       sessionId: String(input?.sessionId ?? "").slice(0, 64) || null,
+      expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
     };
   })
   .handler(async ({ data, context }): Promise<AnimationResult> => {
@@ -100,7 +98,6 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     const { translatePromptToEnglish } = await import("@/lib/ai/prompt-translate.server");
     const { liveCardsVideoResolution } = await import("./env.server");
     const { normaliseAnimationDuration } = await import("./duration-pricing");
-    const { animationDurationCredits } = await import("./duration-pricing");
     const requestId = crypto.randomUUID();
 
     const { data: card, error: cardError } = await context.supabase
@@ -115,7 +112,6 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
 
     // The person's choice is used as it is; only impossible values are clamped.
     const duration = normaliseAnimationDuration(data.durationSeconds);
-    const price = animationDurationCredits(duration);
 
     // One live greeting card is animated once. A double click, a refresh or a
     // repeated request returns the animation that already exists instead of
@@ -137,14 +133,16 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     // The price is taken before the paid provider request is created; the
     // wallet is locked in the database, so the balance can never go negative.
     const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, price, duration);
+    const charged = await chargeAnimation(context.userId, data.expectedPrice, duration, false);
     if (!charged.ok) {
       return {
         ok: false,
         errorCode: charged.error,
-        errorMessage: "Not enough credits for this animation.",
+        errorMessage: charged.error === "price_changed" ? "The price has changed." : "Not enough credits for this animation.",
+        ...(charged.price !== undefined ? { price: charged.price } : {}),
       };
     }
+    const price = charged.price;
 
     // Universal translation layer — the engine only ever receives English.
     const translated = await translatePromptToEnglish(data.prompt, "animation");
@@ -440,12 +438,21 @@ export const retryLiveCardAnimation = createServerFn({ method: "POST" })
 
     // The failed attempt was refunded, so a new attempt is a new paid
     // operation with its own recorded charge.
-    const { animationDurationCredits } = await import("./duration-pricing");
-    const retryPrice = (current.metadata as { regeneration?: boolean } | null)?.regeneration
-      ? ANIMATION_REGENERATE_CREDITS
-      : animationDurationCredits(current.duration_seconds ?? 5);
+    // The retry is charged only at the price the customer originally agreed
+    // to (the recorded charge); if the saved price changed since, it refuses.
+    const isRegeneration = Boolean((current.metadata as { regeneration?: boolean } | null)?.regeneration);
+    let agreedPrice = -1;
+    if (current.charge_txn_id) {
+      const { data: txn } = await supabaseAdmin
+        .from("credit_transactions")
+        .select("amount")
+        .eq("id", current.charge_txn_id)
+        .maybeSingle();
+      agreedPrice = Math.abs(Number((txn as { amount: number } | null)?.amount ?? -1));
+    }
     const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, retryPrice, current.duration_seconds ?? 5);
+    const charged = await chargeAnimation(context.userId, agreedPrice, current.duration_seconds ?? 5, isRegeneration);
+    const retryPrice = charged.ok ? charged.price : 0;
     if (!charged.ok) {
       return { ok: false, errorCode: charged.error, errorMessage: "Not enough credits for this animation." };
     }
@@ -524,17 +531,23 @@ async function projectRows(
   return (data ?? []) as Row[];
 }
 
-function projectState(rows: Row[]): LiveCardAnimationProject {
+function projectState(rows: Row[], prices: { animation_regeneration: number; max_regenerations: number }): LiveCardAnimationProject {
   const ready = rows.filter((row) => row.status === "ready");
   const used = Math.max(0, ready.length - 1);
+  const max = prices.max_regenerations;
   return {
     lockedDuration: ready.length ? ready[0]?.duration_seconds ?? null : null,
     regenerationsUsed: used,
-    regenerationsLeft: Math.max(0, MAX_ANIMATION_REGENERATIONS - used),
-    canRegenerate: ready.length > 0 && used < MAX_ANIMATION_REGENERATIONS,
-    price: ANIMATION_REGENERATE_CREDITS,
-    max: MAX_ANIMATION_REGENERATIONS,
+    regenerationsLeft: Math.max(0, max - used),
+    canRegenerate: ready.length > 0 && used < max,
+    price: prices.animation_regeneration,
+    max,
   };
+}
+
+async function currentPrices() {
+  const { liveCardPrices } = await import("./charge.server");
+  return liveCardPrices();
 }
 
 /** Everything the page needs to show the locked length and the regeneration budget. */
@@ -546,7 +559,7 @@ export const getLiveCardAnimationProject = createServerFn({ method: "POST" })
     return { cardId };
   })
   .handler(async ({ data, context }): Promise<LiveCardAnimationProject> =>
-    projectState(await projectRows(context, data.cardId)),
+    projectState(await projectRows(context, data.cardId), await currentPrices()),
   );
 
 /**
@@ -556,7 +569,7 @@ export const getLiveCardAnimationProject = createServerFn({ method: "POST" })
  */
 export const regenerateLiveCardAnimation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { cardId: string; prompt: string; promptLang?: string; sessionId?: string }) => {
+  .inputValidator((input: { cardId: string; prompt: string; promptLang?: string; sessionId?: string; expectedPrice?: number }) => {
     const cardId = String(input?.cardId ?? "");
     if (!cardId) throw new Error("card_required");
     const prompt = String(input?.prompt ?? "").trim();
@@ -566,11 +579,12 @@ export const regenerateLiveCardAnimation = createServerFn({ method: "POST" })
       prompt: prompt.slice(0, 1000),
       promptLang: String(input?.promptLang ?? "").slice(0, 8),
       sessionId: String(input?.sessionId ?? "").slice(0, 64) || null,
+      expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
     };
   })
   .handler(async ({ data, context }): Promise<AnimationResult> => {
     const rows = await projectRows(context, data.cardId);
-    const state = projectState(rows);
+    const state = projectState(rows, await currentPrices());
     const ready = rows.filter((row) => row.status === "ready");
     if (!ready.length || state.lockedDuration === null) {
       return { ok: false, errorCode: "no_original", errorMessage: "There is no finished animation yet." };
@@ -592,10 +606,9 @@ export const regenerateLiveCardAnimation = createServerFn({ method: "POST" })
     }
     // The length belongs to the project, never to the request.
     const duration = state.lockedDuration;
-    const price = state.price;
-
     const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, price, duration);
+    const charged = await chargeAnimation(context.userId, data.expectedPrice, duration, true);
+    const price = charged.ok ? charged.price : state.price;
     if (!charged.ok) {
       return {
         ok: false,

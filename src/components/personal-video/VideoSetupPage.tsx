@@ -19,6 +19,7 @@ import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
+import { getProductPrices } from "@/lib/pricing/products.functions";
 import { creditWord } from "@/lib/credits/i18n";
 import { ensurePvgVoiceCarrier, openPvgProject } from "@/lib/personal-video/pvg.functions";
 import { claimPvgEditSession } from "@/lib/personal-video/order.functions";
@@ -55,6 +56,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
   const navigate = useNavigate();
   const { balance, isTest } = useCreditBalance();
   const open = useServerFn(openPvgProject);
+  const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const saveSetup = useServerFn(savePvgVideoSetup);
   const compose = useServerFn(composePvgGreeting);
   const claim = useServerFn(claimPvgEditSession);
@@ -186,7 +188,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
   );
 
   const fit = greetingFit(greeting, duration);
-  const cost = costSummary(project?.creditsCharged ?? 0, duration, balance);
+  const cost = costSummary(project?.creditsCharged ?? 0, duration, balance, false, pricesQuery.data?.pvg.final_per_second ?? 1);
   const word = creditWord(lang, isTest, t("pvg_credits_word"));
 
   async function runCompose(task: "compose" | "shorten" | "expand") {

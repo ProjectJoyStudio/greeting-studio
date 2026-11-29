@@ -17,7 +17,6 @@ import {
 import { NO_TEXT_INSTRUCTION, wantsVisibleText } from "./generator/text-policy";
 import {
   PVG_MAX_ADDED_PEOPLE,
-  PVG_SCENE_PACK_CREDITS,
   PVG_SCENE_ATTEMPTS_PER_PACK,
   addedPeople,
   pvgIncludedGenerations,
@@ -535,21 +534,27 @@ export const removePvgPerson = createServerFn({ method: "POST" })
  */
 export const buyPvgScenePack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .inputValidator((input: { projectId: string; expectedPrice?: number }) => ({
+    projectId: String(input?.projectId ?? ""),
+    // The package price the customer saw and confirmed.
+    expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: result, error } = await supabaseAdmin.rpc("buy_pvg_scene_pack", {
       _user_id: userId,
       _project_id: data.projectId,
-      _price: PVG_SCENE_PACK_CREDITS,
+      _price: data.expectedPrice,
     });
-    const payload = (result ?? {}) as { ok?: boolean; error?: string; balance?: number };
+    const payload = (result ?? {}) as { ok?: boolean; error?: string; balance?: number; price?: number };
     const project = await loadProject(supabase, data.projectId);
     if (error || !payload.ok) {
+      const changed = payload.error === "price_changed";
       return {
         ok: false as const,
-        issues: [{ field: "credits", key: "pvg_err_credits" }],
+        ...(changed ? { price: payload.price ?? 0 } : {}),
+        issues: [changed ? { field: "credits", key: "pp_price_changed" } : { field: "credits", key: "pvg_err_credits" }],
         project,
         balance: payload.balance ?? (await walletBalance(supabase, userId)),
       };
@@ -598,7 +603,7 @@ export const generatePvgScene = createServerFn({ method: "POST" })
 
     // Attempts are bought in packages of three. Nothing is charged here, so a
     // refresh, a retry or a double click can never take a credit twice.
-    const attempts = pvgSceneAttempts(used, project.scenePacks);
+    const attempts = pvgSceneAttempts(used, project.scenePacks, project.scenePaidAttempts);
     if (attempts.remaining <= 0) {
       return {
         ok: false as const,
