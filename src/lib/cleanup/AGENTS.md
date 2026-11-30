@@ -1,0 +1,1 @@
+- Cleanup rights checks (src/lib/cleanup/rights.ts) are fail-closed for automatic and manual runs, before every delete and finalization; early confirmation never bypasses them.
