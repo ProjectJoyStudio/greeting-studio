@@ -2326,6 +2326,7 @@ export type Database = {
           status: string
           storage_bucket: string
           storage_path: string
+          storage_routing: string | null
           updated_at: string
           user_id: string
           video_generator_key: string | null
@@ -2356,6 +2357,7 @@ export type Database = {
           status?: string
           storage_bucket: string
           storage_path: string
+          storage_routing?: string | null
           updated_at?: string
           user_id: string
           video_generator_key?: string | null
@@ -2386,6 +2388,7 @@ export type Database = {
           status?: string
           storage_bucket?: string
           storage_path?: string
+          storage_routing?: string | null
           updated_at?: string
           user_id?: string
           video_generator_key?: string | null

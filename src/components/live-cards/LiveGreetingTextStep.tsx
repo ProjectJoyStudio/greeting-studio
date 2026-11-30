@@ -270,7 +270,7 @@ export function LiveGreetingEditor({
       note("render_completed", true, imperfect ? "text_verification_uncertain" : "");
 
       step = "upload";
-      const path = await uploadFinalVideo(
+      const uploaded = await uploadFinalVideo(
         animationId,
         rendered.blob,
         rendered.extension,
@@ -282,7 +282,8 @@ export function LiveGreetingEditor({
       const result = await finalize({
         data: {
           animationId,
-          storagePath: path,
+          storagePath: uploaded.path,
+          ...(uploaded.bucket === "r2" ? { storageBucket: "r2" } : {}),
           mime: rendered.mime,
           hasText: Boolean(text.trim()),
           title: state.title,

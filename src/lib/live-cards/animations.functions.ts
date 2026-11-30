@@ -37,14 +37,10 @@ const STATUSES: AnimationStatus[] = ["preparing", "queued", "processing", "stori
 
 async function toAnimation(row: Row): Promise<LiveCardAnimation> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const image =
-    row.source_bucket && row.source_path
-      ? await supabaseAdmin.storage.from(row.source_bucket).createSignedUrl(row.source_path, 60 * 60 * 12)
-      : null;
-  const video =
-    row.storage_bucket && row.storage_path
-      ? await supabaseAdmin.storage.from(row.storage_bucket).createSignedUrl(row.storage_path, 60 * 60 * 12)
-      : null;
+  const { signLiveFile } = await import("./storage.server");
+  const image = { data: { signedUrl: await signLiveFile(row.source_bucket, row.source_path, 60 * 60 * 12) } };
+  const video = { data: { signedUrl: await signLiveFile(row.storage_bucket, row.storage_path, 60 * 60 * 12) } };
+  void supabaseAdmin;
   return {
     id: row.id,
     status: (STATUSES.includes(row.status as AnimationStatus) ? row.status : "processing") as AnimationStatus,
@@ -148,9 +144,7 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     const translated = await translatePromptToEnglish(data.prompt, "animation");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = await supabaseAdmin.storage
-      .from(card.storage_bucket)
-      .createSignedUrl(card.storage_path, 60 * 60 * 2);
+    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(card.storage_bucket, card.storage_path, 60 * 60 * 2) } };
     const imageUrl = signed.data?.signedUrl;
     if (!imageUrl) {
       await refundCharge(context.userId, charged.chargeId, "image_missing");
@@ -336,21 +330,26 @@ export const refreshLiveCardAnimation = createServerFn({ method: "POST" })
     const silent = stripAudioTrack(bytes);
     const { readMp4DurationSeconds } = await import("./mp4-duration.server");
     const deliveredDuration = readMp4DurationSeconds(bytes);
-    const storagePath = `${context.userId}/${current.id}.${progress.fileExtension}`;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const upload = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(storagePath, silent, { contentType: progress.contentType, upsert: true });
-    if (upload.error) {
+    // Stored at the project's provider (same as its source picture); an R2
+    // animation uses one exact key, so a repeated poll never duplicates it.
+    let storagePath: string;
+    let bucketUsed: string;
+    try {
+      const st = await import("./storage.server");
+      ({ bucket: bucketUsed, path: storagePath } = await st.storeLiveAnimation({
+        sourceBucket: current.source_bucket, sourcePath: current.source_path, ownerId: context.userId,
+        animationId: current.id, legacyBucket: bucket, bytes: silent, contentType: progress.contentType, extension: progress.fileExtension,
+      }));
+    } catch (err) {
       const { logLiveCardEvent } = await import("./lifecycle.server");
       await logLiveCardEvent({
         actorUserId: context.userId,
         animationId: current.id,
         stage: "failed",
         ok: false,
-        detail: { step: "storage_upload", error: upload.error.message },
+        detail: { step: "storage_upload", error: err instanceof Error ? err.message : "storage_failed" },
       });
-      return save({ status: "failed", error_code: "storage_failed", error_message: upload.error.message });
+      return save({ status: "failed", error_code: "storage_failed", error_message: "The animation could not be stored." });
     }
     const { logLiveCardEvent } = await import("./lifecycle.server");
     await logLiveCardEvent({
@@ -359,7 +358,7 @@ export const refreshLiveCardAnimation = createServerFn({ method: "POST" })
       animationId: current.id,
       stage: "generation_completed",
       detail: {
-        bucket,
+        bucket: bucketUsed,
         path: storagePath,
         model: current.generator_key,
         selectedDurationSeconds: current.duration_seconds,
@@ -372,7 +371,7 @@ export const refreshLiveCardAnimation = createServerFn({ method: "POST" })
     });
     return save({
       status: "ready",
-      storage_bucket: bucket,
+      storage_bucket: bucketUsed,
       storage_path: storagePath,
       sound_enabled: false,
       completed_at: new Date().toISOString(),
@@ -428,9 +427,7 @@ export const retryLiveCardAnimation = createServerFn({ method: "POST" })
     const { startVideoRequest } = await import("./generators/router.server");
     const { liveCardsVideoResolution } = await import("./env.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = await supabaseAdmin.storage
-      .from(current.source_bucket)
-      .createSignedUrl(current.source_path, 60 * 60 * 2);
+    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(current.source_bucket, current.source_path, 60 * 60 * 2) } };
     const imageUrl = signed.data?.signedUrl;
     if (!imageUrl) {
       return { ok: false, errorCode: "image_missing", errorMessage: "The source picture could not be read." };
@@ -628,9 +625,7 @@ export const regenerateLiveCardAnimation = createServerFn({ method: "POST" })
     const { logLiveCardEvent } = await import("./lifecycle.server");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = await supabaseAdmin.storage
-      .from(original.source_bucket)
-      .createSignedUrl(original.source_path, 60 * 60 * 2);
+    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(original.source_bucket, original.source_path, 60 * 60 * 2) } };
     const imageUrl = signed.data?.signedUrl;
     if (!imageUrl) {
       await refund("image_missing");

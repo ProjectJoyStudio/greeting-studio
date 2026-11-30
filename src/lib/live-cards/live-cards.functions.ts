@@ -27,16 +27,10 @@ type Row = {
 };
 
 async function toAsset(row: Row): Promise<LiveCardAsset> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const signed = await supabaseAdmin.storage
-    .from(row.storage_bucket)
-    .createSignedUrl(row.storage_path, 60 * 60 * 12);
-  const video =
-    row.video_storage_bucket && row.video_storage_path
-      ? await supabaseAdmin.storage
-          .from(row.video_storage_bucket)
-          .createSignedUrl(row.video_storage_path, 60 * 60 * 12)
-      : null;
+  const { signLiveFile } = await import("./storage.server");
+  const signed = { data: { signedUrl: await signLiveFile(row.storage_bucket, row.storage_path, 60 * 60 * 12) } };
+  const videoUrl = await signLiveFile(row.video_storage_bucket, row.video_storage_path, 60 * 60 * 12);
+  const video = videoUrl ? { data: { signedUrl: videoUrl } } : null;
   return {
     id: row.id,
     status: row.status,
@@ -100,6 +94,17 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
       };
     }
 
+    // The project's storage provider is pinned before any paid work starts;
+    // an unavailable pinned provider stops here instead of switching silently.
+    const storage = await import("./storage.server");
+    let storageRouting: "r2" | "legacy";
+    try {
+      storageRouting = await storage.pinnedRoutingForLiveSession(context.userId, data.sessionId);
+      if (storageRouting === "r2") (await import("@/lib/storage/customer-files.server")).requireR2();
+    } catch {
+      return { ok: false, errorCode: "storage_failed", errorMessage: "Storage is temporarily unavailable." };
+    }
+
     // Universal translation layer — the engine only ever receives English.
     const translated = await translatePromptToEnglish(data.prompt, "image");
 
@@ -129,19 +134,25 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
       }
       bytes = new Uint8Array(await res.arrayBuffer());
     }
-    const bucket = liveCardsImageBucket();
-    const storagePath = `${context.userId}/${crypto.randomUUID()}.${routed.fileExtension}`;
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const upload = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(storagePath, bytes, { contentType: routed.contentType, upsert: false });
-    if (upload.error) return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
+    let bucket: string;
+    let storagePath: string;
+    try {
+      ({ bucket, path: storagePath } = await storage.storeLiveSourceImage({
+        routing: storageRouting, userId: context.userId, projectId: storage.liveProjectId(data.sessionId),
+        legacyBucket: liveCardsImageBucket(), bytes, contentType: routed.contentType, extension: routed.fileExtension,
+      }));
+    } catch {
+      // Nothing stored: no attempt is consumed and nothing is charged.
+      return { ok: false, errorCode: "storage_failed", errorMessage: "The picture could not be stored." };
+    }
 
-    const { data: row, error } = await context.supabase
+    // Written with server rights: storage fields are server-only columns.
+    const { data: row, error } = await supabaseAdmin
       .from("live_greeting_cards")
       .insert({
         user_id: context.userId,
+        storage_routing: storageRouting,
         status: "not_selected",
         session_id: data.sessionId,
         aspect_ratio: data.aspectRatio,
@@ -158,8 +169,9 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
       .select(COLUMNS)
       .single();
     if (error || !row) {
-      await supabaseAdmin.storage.from(bucket).remove([storagePath]);
-      return { ok: false, errorCode: "db_failed", errorMessage: error?.message ?? "Could not store the picture." };
+      // R2 files are never deleted here; an unlinked R2 file stays visible to Storage Admin.
+      if (bucket !== "r2") await supabaseAdmin.storage.from(bucket).remove([storagePath]);
+      return { ok: false, errorCode: "db_failed", errorMessage: "Could not store the picture." };
     }
 
     // Only a picture that really exists consumes one attempt.
@@ -195,24 +207,35 @@ export const uploadLiveCardImage = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }): Promise<LiveCardResult> => {
     const { liveCardsImageBucket } = await import("./env.server");
-    const bucket = liveCardsImageBucket();
+    const storage = await import("./storage.server");
+    let storageRouting: "r2" | "legacy";
+    try {
+      storageRouting = await storage.pinnedRoutingForLiveSession(context.userId, data.sessionId);
+    } catch {
+      return { ok: false, errorCode: "storage_failed", errorMessage: "Storage is temporarily unavailable." };
+    }
     const binary = atob(data.fileBase64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
 
     const ext = data.contentType === "image/png" ? "png" : data.contentType === "image/webp" ? "webp" : "jpg";
-    const storagePath = `${context.userId}/${crypto.randomUUID()}.${ext}`;
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const upload = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(storagePath, bytes, { contentType: data.contentType, upsert: false });
-    if (upload.error) return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
+    let bucket: string;
+    let storagePath: string;
+    try {
+      ({ bucket, path: storagePath } = await storage.storeLiveSourceImage({
+        routing: storageRouting, userId: context.userId, projectId: storage.liveProjectId(data.sessionId),
+        legacyBucket: liveCardsImageBucket(), bytes, contentType: data.contentType, extension: ext,
+      }));
+    } catch {
+      return { ok: false, errorCode: "storage_failed", errorMessage: "The picture could not be stored." };
+    }
 
-    const { data: row, error } = await context.supabase
+    const { data: row, error } = await supabaseAdmin
       .from("live_greeting_cards")
       .insert({
         user_id: context.userId,
+        storage_routing: storageRouting,
         status: "not_selected",
         session_id: data.sessionId,
         aspect_ratio: data.aspectRatio,
@@ -225,8 +248,8 @@ export const uploadLiveCardImage = createServerFn({ method: "POST" })
       .select(COLUMNS)
       .single();
     if (error || !row) {
-      await supabaseAdmin.storage.from(bucket).remove([storagePath]);
-      return { ok: false, errorCode: "db_failed", errorMessage: error?.message ?? "Could not store the picture." };
+      if (bucket !== "r2") await supabaseAdmin.storage.from(bucket).remove([storagePath]);
+      return { ok: false, errorCode: "db_failed", errorMessage: "Could not store the picture." };
     }
 
     return { ok: true, card: await toAsset(row as Row) };

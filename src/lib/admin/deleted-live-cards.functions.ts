@@ -48,10 +48,7 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
     for (const row of data ?? []) {
       let imageUrl: string | null = null;
       if (row.storage_bucket && row.storage_path) {
-        const signed = await supabaseAdmin.storage
-          .from(row.storage_bucket)
-          .createSignedUrl(row.storage_path, 3600);
-        imageUrl = signed.data?.signedUrl ?? null;
+        imageUrl = await (await import("@/lib/live-cards/storage.server")).signLiveFile(row.storage_bucket, row.storage_path, 3600);
       }
       if (!emails.has(row.user_id)) {
         const { data: u } = await supabaseAdmin.auth.admin.getUserById(row.user_id);

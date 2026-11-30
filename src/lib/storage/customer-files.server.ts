@@ -83,10 +83,13 @@ export function customerKey(userId: string, product: RoutedProduct, projectId: s
 export async function storeCustomerFileInR2(args: {
   userId: string; product: RoutedProduct; projectId: string; stage: AssetStage;
   fileName: string; bytes: Uint8Array; contentType: string;
+  /** Use exactly this key (an idempotent, repeatable write) instead of a random one. */
+  exactKey?: string;
 }): Promise<{ bucket: string; path: string }> {
   const primary = storageFor("primary");
   if (!primary) throw new Error("r2_not_configured");
-  const key = customerKey(args.userId, args.product, args.projectId, args.stage, args.fileName);
+  if (args.exactKey && !isOwnedCustomerKey(args.exactKey, args.userId, args.product, args.projectId)) throw new Error("invalid_storage_owner");
+  const key = args.exactKey ?? customerKey(args.userId, args.product, args.projectId, args.stage, args.fileName);
   const ok = await primary.put(key, args.bytes as unknown as BodyInit, args.contentType);
   if (!ok) throw new Error("r2_write_failed");
   const info = await primary.head(key);
@@ -100,6 +103,40 @@ export async function storeCustomerFileInR2(args: {
   // Reserve copy: failures are recorded with retry and never reach the customer.
   try { await backupToReserve(key); } catch { /* recorded/retried by the backup scheduler */ }
   return { bucket: R2_BUCKET_MARKER, path: key };
+}
+
+/** Key without a random part, so a repeated write of the same asset lands on the same object. */
+export function exactCustomerKey(userId: string, product: RoutedProduct, projectId: string, stage: AssetStage, fileName: string): string {
+  if (!UUID.test(userId) || !UUID.test(projectId)) throw new Error("invalid_storage_owner");
+  const safe = fileName.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80) || "file";
+  return userKey(userId, KEY_PRODUCT[product], projectId, stage, safe);
+}
+
+/** Short-lived signed PUT for a browser upload to one exact R2 key. */
+export async function signedCustomerUpload(key: string, contentType: string, seconds = 900): Promise<string> {
+  const primary = storageFor("primary");
+  if (!primary) throw new Error("r2_not_configured");
+  const url = await primary.signedWriteUrl(key, seconds, contentType);
+  if (!url) throw new Error("r2_unavailable");
+  return url;
+}
+
+/**
+ * Adopts a file the browser uploaded with a signed PUT: verifies it exists,
+ * computes its SHA-256 from the stored bytes (bounded range reads), records
+ * the primary placement and starts the B2 copy. Throws when unverified.
+ */
+export async function adoptUploadedCustomerFile(key: string, minBytes = 1): Promise<{ bucket: string; path: string; sizeBytes: number }> {
+  const primary = storageFor("primary");
+  if (!primary) throw new Error("r2_not_configured");
+  const info = await primary.head(key);
+  if (!info || info.sizeBytes < minBytes) throw new Error("r2_write_unverified");
+  if (!(await recordPrimary(key))) throw new Error("r2_record_failed");
+  const stored = await primary.digest(key);
+  if (!stored.checksum || stored.sizeBytes !== info.sizeBytes) throw new Error("r2_write_unverified");
+  await writePlacement(key, primary.id, { role: "primary", status: "present", checksum: stored.checksum });
+  try { await backupToReserve(key); } catch { /* recorded/retried by the backup scheduler */ }
+  return { bucket: R2_BUCKET_MARKER, path: key, sizeBytes: info.sizeBytes };
 }
 
 /** One signed read URL for a file on either provider. Never public. */

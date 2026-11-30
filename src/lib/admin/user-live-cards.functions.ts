@@ -65,8 +65,7 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
 
     const sign = async (bucket: string | null, path: string | null) => {
       if (!bucket || !path) return null;
-      const signed = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, 3600);
-      return signed.data?.signedUrl ?? null;
+      return (await import("@/lib/live-cards/storage.server")).signLiveFile(bucket, path, 3600);
     };
 
     const emails = new Map<string, string | null>();

@@ -18,6 +18,8 @@ type PendingRow = {
   prediction_id: string | null;
   title: string | null;
   duration_seconds: number | null;
+  source_bucket?: string | null;
+  source_path?: string | null;
 };
 
 export type ReconcileOutcome = "pending" | "ready" | "failed" | "skipped";
@@ -27,7 +29,7 @@ export async function reconcileAnimation(animationId: string): Promise<Reconcile
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("live_card_animations")
-    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds")
+    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path")
     .eq("id", animationId)
     .maybeSingle();
   const row = data as PendingRow | null;
@@ -100,15 +102,21 @@ async function reconcileClaimed(row: PendingRow): Promise<ReconcileOutcome> {
     const silent = stripAudioTrack(bytes);
     const { readMp4DurationSeconds } = await import("./mp4-duration.server");
     const deliveredDuration = readMp4DurationSeconds(bytes);
-    const storagePath = `${row.user_id}/${row.id}.${progress.fileExtension}`;
-    const upload = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(storagePath, silent, { contentType: progress.contentType, upsert: true });
-    if (upload.error) {
+    // Same provider as the project's source picture; exact R2 key per
+    // animation, so a repeated callback never creates a duplicate file.
+    let storagePath: string;
+    let bucketUsed: string;
+    try {
+      const st = await import("./storage.server");
+      ({ bucket: bucketUsed, path: storagePath } = await st.storeLiveAnimation({
+        sourceBucket: row.source_bucket ?? null, sourcePath: row.source_path ?? null, ownerId: row.user_id,
+        animationId: row.id, legacyBucket: bucket, bytes: silent, contentType: progress.contentType, extension: progress.fileExtension,
+      }));
+    } catch (err) {
       await patch({
         status: "failed",
         error_code: "storage_failed",
-        error_message: upload.error.message,
+        error_message: err instanceof Error ? err.message : "storage_failed",
         completed_at: new Date().toISOString(),
       });
       // A genuine failure gives the recorded charge back exactly once.
@@ -121,7 +129,7 @@ async function reconcileClaimed(row: PendingRow): Promise<ReconcileOutcome> {
     // owner's "unfinished live greeting cards" until the greeting is added.
     await patch({
       status: "ready",
-      storage_bucket: bucket,
+      storage_bucket: bucketUsed,
       storage_path: storagePath,
       sound_enabled: false,
       completed_at: new Date().toISOString(),
@@ -134,7 +142,7 @@ async function reconcileClaimed(row: PendingRow): Promise<ReconcileOutcome> {
       animationId: row.id,
       stage: "generation_completed",
       detail: {
-        bucket,
+        bucket: bucketUsed,
         path: storagePath,
         background: true,
         model: row.generator_key,

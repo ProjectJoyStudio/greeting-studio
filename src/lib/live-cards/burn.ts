@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import { supabase } from "@/integrations/supabase/client";
+import { requestLiveFinalUpload } from "./library.functions";
 import type { CardTextDesign } from "@/lib/greeting-card/types";
 import {
   drawGreeting,
@@ -385,13 +386,28 @@ async function verifyBurnedText(
   }
 }
 
-/** Stores the finished file in the person's own folder and returns its path. */
+/**
+ * Stores the finished file at the card's recorded provider and returns where.
+ * Legacy cards: the person's own Lovable Cloud folder. R2 cards: a signed PUT
+ * to exactly this card's final key; the server verifies it before linking.
+ */
 export async function uploadFinalVideo(
   animationId: string,
   blob: Blob,
   extension: string,
   mime: string,
-): Promise<string> {
+): Promise<{ bucket: string; path: string }> {
+  const target = await requestLiveFinalUpload({ data: { animationId, extension, mime } });
+  if (target.mode === "r2") {
+    let res: Response;
+    try {
+      res = await fetch(target.url, { method: "PUT", body: blob, headers: { "Content-Type": mime } });
+    } catch {
+      throw new Error("upload_failed");
+    }
+    if (!res.ok) throw new Error("upload_failed");
+    return { bucket: "r2", path: target.key };
+  }
   const { data } = await supabase.auth.getUser();
   const userId = data.user?.id;
   if (!userId) throw new Error("not_authenticated");
@@ -400,5 +416,5 @@ export async function uploadFinalVideo(
     .from(LIVE_VIDEO_BUCKET)
     .upload(path, blob, { contentType: mime, upsert: true });
   if (error) throw new Error(error.message);
-  return path;
+  return { bucket: LIVE_VIDEO_BUCKET, path };
 }

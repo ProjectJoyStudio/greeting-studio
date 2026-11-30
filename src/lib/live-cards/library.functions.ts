@@ -59,6 +59,8 @@ export async function buildLiveGreeting(
 ): Promise<LiveGreetingRecord> {
   const sign = async (bucket: string | null, path: string | null) => {
     if (!bucket || !path) return null;
+    // R2 files are signed at their recorded provider, legacy ones as before.
+    if (bucket === "r2") return (await import("./storage.server")).signLiveFile(bucket, path, 60 * 60 * 12);
     const signed = await client.storage.from(bucket).createSignedUrl(path, 60 * 60 * 12);
     return signed.data?.signedUrl ?? null;
   };
@@ -229,9 +231,7 @@ export const listMyLiveDrafts = createServerFn({ method: "GET" })
       }
     }
     for (const [sessionId, entry] of grouped) {
-      const signed = await supabaseAdmin.storage
-        .from(entry.first.storage_bucket)
-        .createSignedUrl(entry.first.storage_path, 60 * 60 * 12);
+      const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(entry.first.storage_bucket, entry.first.storage_path, 60 * 60 * 12) } };
       imageProjects.push({
         id: sessionId,
         status: "image_draft",
@@ -332,6 +332,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
   .inputValidator((input: {
     animationId: string;
     storagePath: string;
+    storageBucket?: string;
     mime?: string;
     hasText?: boolean;
     title?: string;
@@ -346,6 +347,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
     return {
       animationId,
       storagePath,
+      storageBucket: input?.storageBucket === "r2" ? "r2" : "live-greeting-card-videos",
       mime: String(input?.mime ?? "video/mp4").slice(0, 80),
       hasText: input?.hasText === true,
       title: String(input?.title ?? "").slice(0, 160),
@@ -355,9 +357,32 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean; videoUrl: string | null }> => {
-    // Only the person's own folder may ever be linked to their card.
-    if (!data.storagePath.startsWith(`${context.userId}/`)) throw new Error("forbidden");
     const { logLiveCardEvent } = await import("./lifecycle.server");
+    const { supabaseAdmin: adminDb } = await import("@/integrations/supabase/client.server");
+    if (data.storageBucket === "r2") {
+      // R2 project: the uploaded file must be exactly this card's final key,
+      // and it is verified (size + SHA-256) before it is ever linked.
+      const { data: anim } = await adminDb
+        .from("live_card_animations")
+        .select("source_bucket, source_path")
+        .eq("id", data.animationId)
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      const st = await import("./storage.server");
+      const ext = data.storagePath.split(".").pop() ?? "mp4";
+      if (!anim || anim.source_bucket !== "r2" || !anim.source_path || st.liveFinalKey(anim.source_path, data.animationId, ext) !== data.storagePath) {
+        throw new Error("forbidden");
+      }
+      try {
+        await (await import("@/lib/storage/customer-files.server")).adoptUploadedCustomerFile(data.storagePath, 1024);
+      } catch (err) {
+        await logLiveCardEvent({ actorUserId: context.userId, animationId: data.animationId, stage: "failed", ok: false, detail: { step: "storage_verify", error: err instanceof Error ? err.message : "unverified" } });
+        throw new Error("upload_unverified");
+      }
+    } else if (!data.storagePath.startsWith(`${context.userId}/`)) {
+      // Only the person's own folder may ever be linked to their card.
+      throw new Error("forbidden");
+    }
     await logLiveCardEvent({
       actorUserId: context.userId,
       ownerUserId: context.userId,
@@ -365,11 +390,12 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       stage: "upload_completed",
       detail: { path: data.storagePath, mime: data.mime, has_text: data.hasText },
     });
-    const { data: updated, error } = await context.supabase
+    // Server rights: final file fields are server-only for R2 projects.
+    const { data: updated, error } = await adminDb
       .from("live_card_animations")
       .update({
         title: data.title || null,
-        final_bucket: "live-greeting-card-videos",
+        final_bucket: data.storageBucket,
         final_path: data.storagePath,
         final_mime: data.mime,
         final_has_text: data.hasText,
@@ -415,10 +441,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       stage: "database_saved",
     });
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = await supabaseAdmin.storage
-      .from("live-greeting-card-videos")
-      .createSignedUrl(data.storagePath, 60 * 60 * 12);
+    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(data.storageBucket, data.storagePath, 60 * 60 * 12) } };
 
     // Only now — the chosen animation is safely finalized — the temporary
     // animation variants of exactly this project are cleaned up. They are the
@@ -595,4 +618,40 @@ export const syncMyLiveCardAnimations = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<{ finished: number }> => {
     const { reconcileUserAnimations } = await import("./reconcile.server");
     return { finished: await reconcileUserAnimations(context.userId) };
+  });
+
+/**
+ * Where the browser uploads a rendered final video. Legacy projects keep the
+ * existing Lovable Cloud folder; R2 projects get a short-lived signed PUT for
+ * exactly this card's final key (no credentials reach the browser).
+ */
+export const requestLiveFinalUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { animationId: string; extension: string; mime: string }) => {
+    const animationId = String(input?.animationId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(animationId)) throw new Error("animation_required");
+    const extension = String(input?.extension ?? "mp4") === "webm" ? "webm" : "mp4";
+    const mime = String(input?.mime ?? "video/mp4").slice(0, 80);
+    return { animationId, extension, mime };
+  })
+  .handler(async ({ data, context }): Promise<{ mode: "legacy" } | { mode: "r2"; key: string; url: string }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: anim } = await supabaseAdmin
+      .from("live_card_animations")
+      .select("source_bucket, source_path, delivered_at, deleted_at")
+      .eq("id", data.animationId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!anim || anim.deleted_at || anim.delivered_at) throw new Error("card_closed");
+    if (anim.source_bucket !== "r2" || !anim.source_path) return { mode: "legacy" };
+    const st = await import("./storage.server");
+    const cf = await import("@/lib/storage/customer-files.server");
+    try {
+      cf.requireR2();
+      const key = st.liveFinalKey(anim.source_path, data.animationId, data.extension);
+      const url = await cf.signedCustomerUpload(key, data.mime, 900);
+      return { mode: "r2", key, url };
+    } catch {
+      throw new Error("storage_unavailable");
+    }
   });
