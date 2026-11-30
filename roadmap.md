@@ -1,3 +1,9 @@
+# Storage cleanup dry run only (2026-11-30)
+- [x] Inspected existing retention, registry and provider metadata for Create Card, Live Cards and PVG only; no application code changes.
+- [x] Deduplicated 440 registry references to 396 unique objects; found zero safe candidates and 122 review objects, including 96 unlinked objects; Russian report delivered.
+- [x] Confirmed legacy routing, no deletion/migration/publication and no real cleanup operations; documented pre-existing active daily purge schedule instead of falsely claiming cleanup is disabled.
+- [ ] Any scheduler change or real cleanup requires separate explicit owner approval.
+
 # PVG Preview end-to-end R2/B2 verification (2026-11-30)
 - [x] Confirm global routing remains legacy; create disposable sign-in; run existing PVG regression tests without provider costs.
 - [x] Fix PVG-only header overflow (23/84 initial cases); repeat 84 Chromium layout/language checks with zero overflow/raw keys/runtime exceptions; verify scene/greeting save, refresh and Cabinet readback without generators; 110 unit tests passed.
