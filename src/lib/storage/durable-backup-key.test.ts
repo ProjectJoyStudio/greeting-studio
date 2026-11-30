@@ -1,0 +1,16 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("./registry.server", () => ({ storageFor: () => null }));
+import { isDurableBackupKey } from "./backup.server";
+const U = "11111111-1111-4111-8111-111111111111";
+const C = "22222222-2222-4222-8222-222222222222";
+describe("durable (SHA-256, auto-retried) backup keys", () => {
+  it("covers Memory Book working/completed as before", () => {
+    expect(isDurableBackupKey(`users/${U}/memory-book/${C}/working/a.jpg`)).toBe(true);
+    expect(isDurableBackupKey(`users/${U}/memory-book/${C}/source/a.jpg`)).toBe(false);
+  });
+  it("covers new Create Card source/working/completed files only", () => {
+    for (const s of ["source", "working", "completed"]) expect(isDurableBackupKey(`users/${U}/standard-card/${C}/${s}/a.png`)).toBe(true);
+    expect(isDurableBackupKey(`users/${U}/live-card/${C}/source/a.png`)).toBe(false);
+    expect(isDurableBackupKey(`users/not-a-uuid/standard-card/${C}/source/a.png`)).toBe(false);
+  });
+});

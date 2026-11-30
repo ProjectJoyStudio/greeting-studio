@@ -281,6 +281,20 @@
       "when": 1796034604551,
       "tag": "0039_customer_storage_routing",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796036458592,
+      "tag": "0040_create_card_r2_pinning",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796036716540,
+      "tag": "0041_registry_sha256_status",
+      "breakpoints": true
     }
   ]
 }

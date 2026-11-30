@@ -23,6 +23,7 @@ import {
   listCardVariants,
   markCardDelivered,
   saveCardProject,
+  storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
 import {
   buyCardAttemptPack,
@@ -109,6 +110,7 @@ function CreateCardPage() {
   const runGenerate = useServerFn(generateCardImage);
   const runCompose = useServerFn(composeGreetingFromKeywords);
   const runSave = useServerFn(saveCardProject);
+  const runStoreFinal = useServerFn(storeFinalCardImage);
   const runLoad = useServerFn(getOwnCard);
   const trackEvent = useServerFn(logCardEvent);
   const runAttempts = useServerFn(getCardAttempts);
@@ -620,7 +622,7 @@ function CreateCardPage() {
       let finalPath: string | null = null;
       if (user) {
         try {
-          finalPath = await uploadFinalCardImage(user.id, card.id, card.imageUrl, greeting, design);
+          finalPath = await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
         } catch {
           // The editable project is still saved; the picture can be re-rendered later.
         }

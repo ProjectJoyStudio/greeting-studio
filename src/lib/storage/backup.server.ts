@@ -61,6 +61,16 @@ async function db() {
 
 const TABLE = "storage_placements";
 
+/**
+ * Keys that use the leased, SHA-256-verified, automatically retried backup
+ * path: Memory Book files and new Create Card files. Must match the key
+ * filter in claim_memory_book_backup.
+ */
+export function isDurableBackupKey(objectKey: string): boolean {
+  return /^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)
+    || /^users\/[0-9a-fA-F-]{36}\/standard-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey);
+}
+
 /** One placement row, or null when this file was never recorded there. */
 export async function placementOf(
   objectKey: string,
@@ -227,7 +237,7 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
   if (!objectKey) return { ok: false, status: "failed", error: "no_key" };
   if (!primary) return { ok: false, status: "failed", error: "primary_not_configured" };
   if (!backup) return { ok: false, status: "failed", error: "backup_not_configured" };
-  if (/^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)) {
+  if (isDurableBackupKey(objectKey)) {
     const client = await db();
     const token = crypto.randomUUID();
     const { data: claimed, error: claimError } = await client.rpc("claim_memory_book_backup", { _key: objectKey, _provider: backup.id, _token: token, _manual: options.manual ?? false });
@@ -429,7 +439,7 @@ export async function restoreFromReserve(objectKey: string): Promise<BackupResul
   if (!objectKey) return { ok: false, status: "failed", error: "no_key" };
   if (!primary) return { ok: false, status: "failed", error: "primary_not_configured" };
   if (!backup) return { ok: false, status: "failed", error: "backup_not_configured" };
-  if (/^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)) {
+  if (isDurableBackupKey(objectKey)) {
     try {
       const { transferObject } = await import("./transfer.server");
       const placement = await placementOf(objectKey, primary.id);

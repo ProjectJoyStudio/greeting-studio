@@ -389,7 +389,7 @@ export async function advanceChecksumBackfill(actor: string, budgetMs = 25000) {
 
 /* ---------------- Unified customer file search (read-only registry view) ---------------- */
 const REG_PRODUCTS = ["create_card", "live_card", "pvg", "memory_book"] as const;
-const REG_COLS = "product,project_id,owner_user_id,file_id,source_table,category,stage,bucket,object_path,created_at,delivered_at,delivery_status,recycle_deadline,cleanup_state,primary_provider,primary_status,primary_verified_at,size_bytes,backup_provider,backup_status,backup_verified_at,ownership_state";
+const REG_COLS = "product,project_id,owner_user_id,file_id,source_table,category,stage,bucket,object_path,created_at,delivered_at,delivery_status,recycle_deadline,cleanup_state,primary_provider,primary_status,primary_verified_at,size_bytes,backup_provider,backup_status,backup_verified_at,ownership_state,sha256_state,backup_retry_count,backup_last_error";
 export async function searchCustomerFiles(filter: { query: string; product?: string; status?: string; page: number; pageSize: number }, actor: string) {
   const client = await db();
   const v = filter.query.trim();

@@ -38,15 +38,14 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
     if (!row) throw new Error("draft_not_found");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const download = await supabaseAdmin.storage
-      .from(row.storage_bucket ?? DRAFT_BUCKET)
-      .download(row.storage_path);
-    if (download.error || !download.data) throw new Error(download.error?.message ?? "download_failed");
+    // Reads the draft at its recorded provider (legacy bucket or R2).
+    const cf = await import("@/lib/storage/customer-files.server");
+    const bytes = await cf.readCustomerFile(row.storage_bucket ?? DRAFT_BUCKET, row.storage_path);
+    if (!bytes) throw new Error("download_failed");
 
     const ext = (row.storage_path.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
     const targetPath = `${crypto.randomUUID()}.${ext}`;
-    const bytes = new Uint8Array(await download.data.arrayBuffer());
-    const contentType = download.data.type || `image/${ext === "jpg" ? "jpeg" : ext}`;
+    const contentType = `image/${ext === "jpg" ? "jpeg" : ext}`;
 
     const upload = await supabaseAdmin.storage
       .from(CATALOG_BUCKET)
@@ -102,9 +101,8 @@ export const listUserDrafts = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return Promise.all(
       (rows ?? []).map(async (r) => {
-        const signed = await supabaseAdmin.storage
-          .from(r.storage_bucket ?? DRAFT_BUCKET)
-          .createSignedUrl(r.storage_path, 60 * 60 * 6);
+        const cf = await import("@/lib/storage/customer-files.server");
+        const signed = { data: { signedUrl: await cf.signedCustomerUrl(r.storage_bucket ?? DRAFT_BUCKET, r.storage_path, 60 * 60 * 6) } };
         return {
           id: r.id,
           user_id: r.user_id,
@@ -143,7 +141,8 @@ export const deleteUserDraft = createServerFn({ method: "POST" })
     if (!row) return { ok: true as const, deleted: 0 };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.storage.from(row.storage_bucket ?? DRAFT_BUCKET).remove([row.storage_path]);
+    // R2 copies are never deleted here; only legacy draft files are removed.
+    if (row.storage_bucket !== "r2") await supabaseAdmin.storage.from(row.storage_bucket ?? DRAFT_BUCKET).remove([row.storage_path]);
     await context.supabase.from("user_card_drafts").delete().eq("id", row.id);
     return { ok: true as const, deleted: 1 };
   });

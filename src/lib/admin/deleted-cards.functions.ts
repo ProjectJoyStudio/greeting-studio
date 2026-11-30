@@ -69,7 +69,10 @@ export const listDeletedCards = createServerFn({ method: "GET" })
       if (path) {
         const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(bucket, path, 3600) } };
         imageUrl = signed.data?.signedUrl ?? null;
-        if (size == null) {
+        if (size == null && bucket === "r2") {
+          const { data: placement } = await supabaseAdmin.from("storage_placements").select("size_bytes").eq("object_key", path).eq("role", "primary").maybeSingle();
+          size = typeof placement?.size_bytes === "number" ? placement.size_bytes : null;
+        } else if (size == null) {
           const dir = path.split("/").slice(0, -1).join("/");
           const name = path.split("/").pop() ?? "";
           const listed = await supabaseAdmin.storage.from(bucket).list(dir, { search: name, limit: 1 });

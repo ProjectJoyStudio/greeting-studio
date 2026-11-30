@@ -5,7 +5,7 @@
 // Lovable Cloud bucket. Routing for NEW files is read per product from the
 // service-only storage_product_routing table; existing files never move.
 import { storageFor } from "./registry.server";
-import { recordPrimary, backupToReserve } from "./backup.server";
+import { recordPrimary, backupToReserve, writePlacement } from "./backup.server";
 import { userKey } from "./keys";
 import type { StorageProduct } from "./types";
 
@@ -25,7 +25,32 @@ async function admin() {
   return supabaseAdmin;
 }
 
-/** Server-recorded routing for NEW files; any doubt means legacy. */
+/**
+ * Routing for a NEW project, read once and then pinned on the project row.
+ * An unexpired per-user test override wins; otherwise the product setting.
+ * Unknown routing throws instead of guessing, and an explicit "r2" with R2
+ * unavailable throws instead of silently writing to the legacy storage.
+ */
+export async function resolveNewProjectRouting(product: RoutedProduct, userId: string): Promise<"r2" | "legacy"> {
+  const db = await admin();
+  const { data: override, error: oErr } = await db.from("storage_routing_overrides").select("mode").eq("product", product).eq("user_id", userId).gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (oErr) throw new Error("storage_routing_unavailable");
+  let mode = override?.mode as string | undefined;
+  if (!mode) {
+    const { data, error } = await db.from("storage_product_routing").select("mode").eq("product", product).maybeSingle();
+    if (error || !data) throw new Error("storage_routing_unavailable");
+    mode = data.mode;
+  }
+  if (mode !== "r2" && mode !== "legacy") throw new Error("storage_routing_unavailable");
+  return mode;
+}
+
+/** Throws when a project pinned to R2 cannot write there right now. */
+export function requireR2(): void {
+  if (!storageFor("primary")) throw new Error("r2_unavailable");
+}
+
+/** @deprecated product-level read without pinning; kept for callers outside Create Card. */
 export async function newFileProvider(product: RoutedProduct): Promise<"r2" | "legacy"> {
   try {
     const { data } = await (await admin()).from("storage_product_routing").select("mode").eq("product", product).maybeSingle();
@@ -33,6 +58,15 @@ export async function newFileProvider(product: RoutedProduct): Promise<"r2" | "l
   } catch {
     return "legacy";
   }
+}
+
+/** True only for an R2 key inside this owner's own product namespace. */
+export function isOwnedCustomerKey(path: string, userId: string, product: RoutedProduct, projectId?: string): boolean {
+  if (!UUID.test(userId)) return false;
+  const prefix = `users/${userId}/${KEY_PRODUCT[product]}/`;
+  if (!path.startsWith(prefix) || path.includes("..")) return false;
+  const project = path.slice(prefix.length).split("/")[0] ?? "";
+  return UUID.test(project) && (!projectId || project === projectId);
 }
 
 export function customerKey(userId: string, product: RoutedProduct, projectId: string, stage: AssetStage, fileName: string): string {
@@ -58,6 +92,11 @@ export async function storeCustomerFileInR2(args: {
   const info = await primary.head(key);
   if (!info || info.sizeBytes !== args.bytes.byteLength) throw new Error("r2_write_unverified");
   if (!(await recordPrimary(key))) throw new Error("r2_record_failed");
+  // The SHA-256 of the exact bytes written; the B2 copy is compared against it.
+  const digest = "sha256:" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", args.bytes as unknown as BufferSource)), b => b.toString(16).padStart(2, "0")).join("");
+  const stored = await primary.digest(key);
+  if (stored.checksum !== digest || stored.sizeBytes !== args.bytes.byteLength) throw new Error("r2_write_unverified");
+  await writePlacement(key, primary.id, { role: "primary", status: "present", checksum: digest });
   // Reserve copy: failures are recorded with retry and never reach the customer.
   try { await backupToReserve(key); } catch { /* recorded/retried by the backup scheduler */ }
   return { bucket: R2_BUCKET_MARKER, path: key };

@@ -81,6 +81,8 @@ export function CustomerFilesSection({ lang }: { lang: Lang }) {
                 <div><dt>{t("size")}</dt><dd>{fmtBytes(f.size_bytes) ?? unk}</dd></div>
                 <div><dt>{t("created")}</dt><dd>{fmtDT(f.created_at) ?? unk}</dd></div>
                 <div><dt>{t("backup")}</dt><dd>{f.backup_provider ? `${s(f.backup_provider)} · ` : ""}{s(f.backup_status)}{f.backup_verified_at ? ` · ${fmtDT(f.backup_verified_at)}` : ""}</dd></div>
+                <div><dt>SHA-256</dt><dd>{s(f.sha256_state)}{f.backup_retry_count ? ` · ${t("retries")}: ${f.backup_retry_count}` : ""}</dd></div>
+                {f.backup_provider ? <div className="min-w-0 sm:col-span-2"><dt>{t("backup_path")}</dt><dd><Id v={`b2/${f.object_path}`} />{f.backup_last_error ? <div className="text-xs text-muted-foreground break-all">{f.backup_last_error}</div> : null}</dd></div> : null}
                 <div><dt>{t("delivery")}</dt><dd>{f.delivered_at ? fmtDT(f.delivered_at) : f.delivery_status ?? unk}</dd></div>
                 <div><dt>{t("retention")}</dt><dd>{fmtDT(f.recycle_deadline) ?? t("not_active")}</dd></div>
                 <div><dt>{t("cleanup")}</dt><dd>{s(f.cleanup_state)}</dd></div>

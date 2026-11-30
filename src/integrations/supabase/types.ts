@@ -5894,6 +5894,33 @@ export type Database = {
           },
         ]
       }
+      storage_routing_overrides: {
+        Row: {
+          created_at: string
+          expires_at: string
+          mode: string
+          product: string
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          mode: string
+          product: string
+          reason: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          mode?: string
+          product?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       studio_promo_windows: {
         Row: {
           created_at: string
@@ -6254,6 +6281,7 @@ export type Database = {
           status: string
           storage_bucket: string
           storage_path: string
+          storage_routing: string | null
           text_design: Json
           title: string | null
           updated_at: string
@@ -6286,6 +6314,7 @@ export type Database = {
           status?: string
           storage_bucket?: string
           storage_path: string
+          storage_routing?: string | null
           text_design?: Json
           title?: string | null
           updated_at?: string
@@ -6318,6 +6347,7 @@ export type Database = {
           status?: string
           storage_bucket?: string
           storage_path?: string
+          storage_routing?: string | null
           text_design?: Json
           title?: string | null
           updated_at?: string
@@ -6678,7 +6708,9 @@ export type Database = {
       }
       storage_file_registry: {
         Row: {
+          backup_last_error: string | null
           backup_provider: string | null
+          backup_retry_count: number | null
           backup_status: string | null
           backup_verified_at: string | null
           bucket: string | null
@@ -6699,6 +6731,7 @@ export type Database = {
           product: string | null
           project_id: string | null
           recycle_deadline: string | null
+          sha256_state: string | null
           size_bytes: number | null
           source_table: string | null
           stage: string | null

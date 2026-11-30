@@ -16,6 +16,7 @@ import {
   logCardEvent,
   markCardDelivered,
   saveCardProject,
+  storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
 import { normalizeTextDesign } from "@/lib/greeting-card/types";
 import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
@@ -33,6 +34,7 @@ function MyCardsPage() {
   const fetchCards = useServerFn(listOwnCards);
   const removeCard = useServerFn(deleteOwnCard);
   const saveProject = useServerFn(saveCardProject);
+  const storeFinal = useServerFn(storeFinalCardImage);
   const trackEvent = useServerFn(logCardEvent);
   const deliverCard = useServerFn(markCardDelivered);
 
@@ -89,7 +91,7 @@ function MyCardsPage() {
       const design = normalizeTextDesign(card.text_design);
       let finalPath = card.final_storage_path;
       if (!finalPath && user && card.image_url) {
-        finalPath = await uploadFinalCardImage(user.id, card.id, card.image_url, card.greeting_text, design);
+        finalPath = await uploadFinalCardImage(storeFinal, card.id, card.image_url, card.greeting_text, design);
       }
       const res = await saveProject({
         data: {
