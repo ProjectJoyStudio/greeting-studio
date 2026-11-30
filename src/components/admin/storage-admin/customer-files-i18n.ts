@@ -55,7 +55,7 @@ export const CF_DICT: D = {
   s_mismatch: { en: "Mismatch", ru: "Не совпадает", uk: "Не збігається", pl: "Niezgodne", de: "Abweichend", fr: "Différent" },
   s_not_verified: { en: "Not verified", ru: "Не проверено", uk: "Не перевірено", pl: "Niezweryfikowane", de: "Nicht geprüft", fr: "Non vérifié" },
   s_not_applicable: { en: "Not applicable", ru: "Не применяется", uk: "Не застосовується", pl: "Nie dotyczy", de: "Nicht zutreffend", fr: "Sans objet" },
-  retries: { en: "Retries", ru: "Повторы", uk: "Повтори", pl: "Ponowienia", de: "Wiederholungen", fr: "Tentatives" },
+  retries: { en: "Attempts", ru: "Попытки", uk: "Спроби", pl: "Próby", de: "Versuche", fr: "Tentatives" },
   backup_path: { en: "Backup path", ru: "Путь резервной копии", uk: "Шлях резервної копії", pl: "Ścieżka kopii", de: "Backup-Pfad", fr: "Chemin de sauvegarde" },
   s_verified: { en: "Verified", ru: "Подтверждена", uk: "Підтверджено", pl: "Potwierdzona", de: "Verifiziert", fr: "Vérifiée" },
   s_missing: { en: "Missing", ru: "Отсутствует", uk: "Відсутня", pl: "Brak", de: "Fehlt", fr: "Absente" },
