@@ -1,8 +1,13 @@
+# Daily cleanup safety check (2026-11-30)
+- [x] Found automatic cleanup missing active-rights checks; paused only cron job 1 and card_purge_dispatch_config, preserving configuration/history and all other jobs.
+- [x] Read-back confirms cron inactive/config disabled and no in-flight cleanup; zero due entities, all global routing legacy; test audit records and prior 39-PVG record finalizations distinguished from unknown physical history; Russian report delivered. Backup switch remains enabled, Memory Book jobs unchanged; no cleanup calls/files deleted/publication.
+- [ ] Reactivation requires explicit owner approval and a separate verified safety fix.
+
 # Storage cleanup dry run only (2026-11-30)
 - [x] Inspected existing retention, registry and provider metadata for Create Card, Live Cards and PVG only; no application code changes.
 - [x] Deduplicated 440 registry references to 396 unique objects; found zero safe candidates and 122 review objects, including 96 unlinked objects; Russian report delivered.
 - [x] Confirmed legacy routing, no deletion/migration/publication and no real cleanup operations; documented pre-existing active daily purge schedule instead of falsely claiming cleanup is disabled.
-- [ ] Any scheduler change or real cleanup requires separate explicit owner approval.
+- [x] Owner subsequently authorized a safety pause only; real cleanup/reactivation still requires separate explicit owner approval.
 
 # PVG Preview end-to-end R2/B2 verification (2026-11-30)
 - [x] Confirm global routing remains legacy; create disposable sign-in; run existing PVG regression tests without provider costs.
