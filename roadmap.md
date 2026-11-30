@@ -1,3 +1,9 @@
+# PVG Preview end-to-end R2/B2 verification (2026-11-30)
+- [x] Confirm global routing remains legacy; create disposable sign-in; run existing PVG regression tests without provider costs.
+- [x] Fix PVG-only header overflow (23/84 initial cases); repeat 84 Chromium layout/language checks with zero overflow/raw keys/runtime exceptions; verify scene/greeting save, refresh and Cabinet readback without generators; 110 unit tests passed.
+- [ ] Isolated expiring PVG override before creating the paid-test project, minimum authorized bonus credits, scene/voice/5-second video/music and R2/B2 SHA-256/Admin verification: waiting for explicit external-cost budget; initial inspection created an empty legacy-pinned draft, which must not be repinned.
+- [ ] Full non-empty customer flow and physical-device/browser acceptance: blocked on paid media and unavailable physical devices.
+
 # Memory Book expiration and recovery reserve (2026-11-28)
 - [x] Authoritative entitlements, locked 30-day lifecycle and server access gates; real books dry-run and protected IDs.
 - [x] Configurable restoration, explicit owner consent, atomic payment, Admin protection/audit and six languages.
