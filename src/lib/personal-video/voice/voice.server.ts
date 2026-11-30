@@ -1,3 +1,4 @@
+import { detectGreetingLanguage } from "./greeting-language";
 // Server-only storage of the spoken greeting of one order: the audio file, its
 // facts, and a testing record of every request that was made.
 
@@ -264,7 +265,8 @@ export async function saveMergedVoiceover(args: {
       provider: args.provider,
       voice_id: args.voiceId,
       voice_name: args.voiceName,
-      language: args.language,
+      // The label follows the language the greeting is written in, not the interface.
+      language: detectGreetingLanguage(args.greetingText, args.language),
       model_id: "",
       model_label: "",
       credits_used: 0,
@@ -295,7 +297,7 @@ export async function saveMergedVoiceover(args: {
     voiceId: args.voiceId,
     voiceName: args.voiceName,
     provider: args.provider,
-    language: args.language,
+    language: detectGreetingLanguage(args.greetingText, args.language),
     durationSeconds: args.durationSeconds,
     characterCount: args.characterCount,
     generatedAt,
@@ -408,7 +410,7 @@ export async function generateVoiceover(args: {
       provider,
       voice_id: voice.id,
       voice_name: voice.name,
-      language: args.language,
+      language: detectGreetingLanguage(text, args.language),
       model_id: result.modelId,
       model_label: result.modelLabel,
       credits_used: result.creditsUsed ?? Math.round(text.length * result.creditMultiplier),
@@ -459,7 +461,7 @@ export async function generateVoiceover(args: {
     voiceId: voice.id,
     voiceName: voice.name,
     provider,
-    language: args.language,
+    language: detectGreetingLanguage(text, args.language),
     durationSeconds: result.durationSeconds,
     characterCount: text.length,
     generatedAt,

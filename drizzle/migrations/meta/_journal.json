@@ -309,6 +309,13 @@
       "when": 1796049928057,
       "tag": "0043_pvg_r2_pinning",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796069550640,
+      "tag": "0044_pvg_seven_day_access",
+      "breakpoints": true
     }
   ]
 }

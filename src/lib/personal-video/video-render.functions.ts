@@ -41,6 +41,8 @@ export interface PvgVideoState {
   nextPrice: number;
   hasReady: boolean;
   previousVideoId: string | null;
+  /** Length of the next film, in seconds, as the server prices it. */
+  durationSeconds: number;
 }
 
 /** Every film of one order, finished in the background when needed. */
@@ -103,6 +105,7 @@ export const getPvgVideo = createServerFn({ method: "POST" })
       nextPrice: pvgFinalPrice((await (await import("@/lib/pricing/products.server")).productPrices()).pvg, seconds, everReady),
       hasReady: ready.length > 0,
       previousVideoId: rows[0]?.id ?? null,
+      durationSeconds: seconds,
     };
   });
 
@@ -154,6 +157,14 @@ export const startPvgVideo = createServerFn({ method: "POST" })
       const project = projectRow as ProjectRowLite | null;
       if (!project || project.user_id !== userId)
         return { ok: false, error: "pvr_err_unauthorized", video: null, balance: 0 };
+      // A delivered greeting is read-only: no new paid films.
+      const { data: deliveredRow } = await supabase
+        .from("pvg_projects")
+        .select("delivered_at")
+        .eq("id", project.id)
+        .maybeSingle();
+      if ((deliveredRow as { delivered_at: string | null } | null)?.delivered_at)
+        return { ok: false, error: "pvd_read_only", video: null, balance: 0 };
 
       const balanceOf = async () => {
         const { data: wallet } = await supabase
@@ -627,35 +638,26 @@ export const attachPvgVideoMix = createServerFn({ method: "POST" })
   });
 
 /**
- * The customer has taken the film home — downloaded it or handed it to the
- * device's own sharing. The film stays safely stored; it simply leaves the
- * active page. Nothing is deleted and no credit is touched.
+ * Starts (once) or re-uses the 7-day access window and returns a short-lived
+ * link to the delivered film. The window starts at the FIRST successful,
+ * server-authorized download initiation: the database records the moment
+ * before the link is handed out, and later calls never move it. An
+ * interrupted download simply asks again inside the window — free.
  */
-export const markPvgVideoDelivered = createServerFn({ method: "POST" })
+export const beginPvgDownload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { projectId: string; videoId: string }) => input)
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: row } = await supabase
-      .from("pvg_videos")
-      .select("id, project_id, user_id")
-      .eq("id", data.videoId)
-      .maybeSingle();
-    const video = row as { id: string; project_id: string; user_id: string } | null;
-    if (!video || video.user_id !== userId || video.project_id !== data.projectId) {
-      throw new Error("video_not_found");
-    }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin
-      .from("pvg_videos")
-      .update({ delivered_at: new Date().toISOString() } as never)
-      .eq("id", video.id);
-    // The whole order is finished: it leaves the workflow and the cabinet.
-    await supabaseAdmin
-      .from("pvg_projects")
-      .update({ delivered_at: new Date().toISOString(), status: "completed" } as never)
-      .eq("id", video.project_id);
-    return { delivered: true as const };
+    const { beginDownload } = await import("./delivery.server");
+    return beginDownload(context.userId, data.projectId, data.videoId);
+  });
+
+/** The customer's finished, read-only video greetings and their access windows. */
+export const listFinishedPvg = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { listFinished } = await import("./delivery.server");
+    return listFinished(context.userId);
   });
 
 /** After a failure the customer may try again; the failed film was refunded. */

@@ -424,7 +424,70 @@ export async function searchCustomerFiles(filter: { query: string; product?: str
   else if (filter.status === "in_recycle_bin") fq = fq.in("cleanup_state", ["in_recycle_bin", "permanently_deleted", "deleted"]);
   const { data: files, count, error: fe } = await fq.order("product").order("project_id").order("object_path").range(filter.page * filter.pageSize, filter.page * filter.pageSize + filter.pageSize - 1);
   if (fe) throw new Error("registry_read_failed");
+  const enriched = await enrichPvgDelivery(client, files ?? []);
+  const unreferenced = await unreferencedPvgFiles(client, owners.slice(0, 20));
   const { data: retention } = await client.from("product_retention_settings").select("product,key,value,enforced").order("product");
   await audit(actor, "customer_file_search", v.slice(0, 120), null, { product: filter.product ?? null, status: filter.status ?? null, owners: owners.length, total: count ?? 0 });
-  return { owners, summary, projects: Object.values(projects).sort((a, b) => a.product.localeCompare(b.product)), files: files ?? [], total: count ?? 0, retention: retention ?? [] };
+  return { owners, summary, projects: Object.values(projects).sort((a, b) => a.product.localeCompare(b.product)), files: enriched, unreferenced, total: count ?? 0, retention: retention ?? [] };
+}
+
+/** PVG films: delivery state read from the persisted access window (pvg_projects) — never guessed. */
+async function enrichPvgDelivery(client: any, files: Row[]): Promise<Row[]> {
+  const { pvgDeliveryStatus } = await import("@/lib/personal-video/delivery");
+  const films = files.filter((f) => f.product === "pvg" && f.source_table === "pvg_videos" && f.file_id);
+  if (!films.length) return files;
+  const ids = [...new Set(films.map((f) => f.file_id as string))];
+  const pids = [...new Set(films.map((f) => f.project_id as string).filter(Boolean))];
+  const [{ data: vids }, { data: projs }] = await Promise.all([
+    client.from("pvg_videos").select("id,status,delivered_at").in("id", ids),
+    client.from("pvg_projects").select("id,delivered_video_id,first_download_at,access_expires_at").in("id", pids),
+  ]);
+  const v = new Map<string, Row>((vids ?? []).map((r: Row) => [r.id, r]));
+  const p = new Map<string, Row>((projs ?? []).map((r: Row) => [r.id, r]));
+  return files.map((f) => {
+    if (!(f.product === "pvg" && f.source_table === "pvg_videos")) return f;
+    const vr = v.get(f.file_id); const pr = p.get(f.project_id);
+    if (!vr) return f;
+    return {
+      ...f,
+      delivery_status: pvgDeliveryStatus({
+        videoId: vr.id, videoStatus: vr.status, videoDeliveredAt: vr.delivered_at ?? null,
+        deliveredVideoId: pr?.delivered_video_id ?? null, firstDownloadAt: pr?.first_download_at ?? null, accessExpiresAt: pr?.access_expires_at ?? null,
+      }),
+      access_expires_at: pr?.delivered_video_id === vr.id ? (pr?.access_expires_at ?? null) : null,
+    };
+  });
+}
+
+/**
+ * R2/B2 copies under a customer's PVG prefix that no product record points to
+ * (render input audio, superseded duplicate scene copies). Reported as such —
+ * never presented as customer deliverables or as verified product files.
+ */
+async function unreferencedPvgFiles(client: any, owners: string[]): Promise<Row[]> {
+  if (!owners.length) return [];
+  const { data: placements } = await client
+    .from("storage_placements")
+    .select("object_key,provider,status,size_bytes,verified_at,checksum,user_id,created_at")
+    .in("user_id", owners)
+    .like("object_key", "users/%/personal-video-greeting/%")
+    .limit(5000);
+  const keys: string[] = [...new Set<string>((placements ?? []).map((r: Row) => String(r.object_key)))];
+  if (!keys.length) return [];
+  const known = new Set<string>();
+  for (let i = 0; i < keys.length; i += 200) {
+    const { data } = await client.from("storage_file_refs").select("object_path").in("object_path", keys.slice(i, i + 200));
+    for (const r of data ?? []) known.add(r.object_path);
+  }
+  return keys.filter((k) => !known.has(k)).map((k) => {
+    const rows = (placements ?? []).filter((r: Row) => r.object_key === k);
+    const r2 = rows.find((r: Row) => r.provider === "r2"); const b2 = rows.find((r: Row) => r.provider === "b2");
+    return {
+      object_path: k, project_id: k.split("/")[3] ?? null, owner_user_id: (r2 ?? b2)?.user_id ?? null,
+      category: /-render-audio\./.test(k) ? "render_audio" : "unreferenced_copy",
+      r2_status: r2?.status ?? "missing", b2_status: b2?.status ?? "missing",
+      b2_sha256: Boolean(b2?.checksum && String(b2.checksum).startsWith("sha256:")),
+      size_bytes: r2?.size_bytes ?? b2?.size_bytes ?? null, created_at: (r2 ?? b2)?.created_at ?? null,
+    };
+  });
 }

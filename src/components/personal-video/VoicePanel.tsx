@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 
 import { useI18n } from "@/lib/i18n";
+import { languageName } from "@/lib/personal-video/voice/language-name";
 import {
   assignPvgPersonVoice,
   generatePvgVoiceover,
@@ -108,7 +109,7 @@ export function VoicePanel({
   speakerPersonId?: string | null;
   onAssigned?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const load = useServerFn(getPvgVoiceover);
   const create = useServerFn(generatePvgVoiceover);
   const preview = useServerFn(previewPvgVoice);
@@ -1334,7 +1335,7 @@ export function VoicePanel({
               {voiceover.characterCount} {t("pvv_characters")}
             </span>
             <span>
-              {t("pvv_language")}: {voiceover.language.toUpperCase()}
+              {t("pvv_language")}: {languageName(voiceover.language, lang)}
             </span>
             <span>{voiceover.voiceName}</span>
             <span>

@@ -4768,6 +4768,7 @@ export type Database = {
       }
       pvg_projects: {
         Row: {
+          access_expires_at: string | null
           action_description: string | null
           chorus_voice_ids: Json
           created_at: string
@@ -4775,8 +4776,10 @@ export type Database = {
           credits_charged: number
           deleted_at: string | null
           delivered_at: string | null
+          delivered_video_id: string | null
           edit_heartbeat_at: string | null
           edit_session_id: string | null
+          first_download_at: string | null
           generations_limit: number
           generations_used: number
           greeting_keywords: string
@@ -4812,6 +4815,7 @@ export type Database = {
           workflow_step: string
         }
         Insert: {
+          access_expires_at?: string | null
           action_description?: string | null
           chorus_voice_ids?: Json
           created_at?: string
@@ -4819,8 +4823,10 @@ export type Database = {
           credits_charged?: number
           deleted_at?: string | null
           delivered_at?: string | null
+          delivered_video_id?: string | null
           edit_heartbeat_at?: string | null
           edit_session_id?: string | null
+          first_download_at?: string | null
           generations_limit?: number
           generations_used?: number
           greeting_keywords?: string
@@ -4856,6 +4862,7 @@ export type Database = {
           workflow_step?: string
         }
         Update: {
+          access_expires_at?: string | null
           action_description?: string | null
           chorus_voice_ids?: Json
           created_at?: string
@@ -4863,8 +4870,10 @@ export type Database = {
           credits_charged?: number
           deleted_at?: string | null
           delivered_at?: string | null
+          delivered_video_id?: string | null
           edit_heartbeat_at?: string | null
           edit_session_id?: string | null
+          first_download_at?: string | null
           generations_limit?: number
           generations_used?: number
           greeting_keywords?: string
@@ -7232,6 +7241,15 @@ export type Database = {
           _project_id: string
           _snapshot: Json
           _user_id: string
+        }
+        Returns: Json
+      }
+      pvg_begin_download: {
+        Args: {
+          _now?: string
+          _project_id: string
+          _user_id: string
+          _video_id: string
         }
         Returns: Json
       }

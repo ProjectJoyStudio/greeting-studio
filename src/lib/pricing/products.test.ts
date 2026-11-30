@@ -34,6 +34,10 @@ describe("product pricing rules", () => {
     expect(validRetention("drafts_days", null)).toBe(true);
     expect(validRetention("drafts_days", 0)).toBe(false);
     expect(validRetention("delivery_safety_hours", 721)).toBe(false);
+    // PVG finished films: retention may never end before the 7-day access period.
+    expect(validRetention("delivered_days", 6, "pvg")).toBe(false);
+    expect(validRetention("delivered_days", 7, "pvg")).toBe(true);
+    expect(validRetention("delivered_days", 6, "live_card")).toBe(true);
   });
   it("purchased attempts stay as recorded when the package size changes", () => {
     const s = attemptState(1, 1, 0, { attempts: 3, credits: 4 });

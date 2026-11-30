@@ -127,7 +127,7 @@ export const saveProductRetention = createServerFn({ method: "POST" })
     const values: Partial<RetentionValues> = {};
     for (const [k, v] of Object.entries(input?.values ?? {})) {
       const key = k as RetentionKey;
-      if (!RETENTION_KEYS.includes(key) || !validRetention(key, v)) throw new Error("invalid");
+      if (!RETENTION_KEYS.includes(key) || !validRetention(key, v, product)) throw new Error("invalid");
       values[key] = v;
     }
     if (Object.keys(values).length === 0) throw new Error("invalid");

@@ -83,7 +83,7 @@ export function CustomerFilesSection({ lang }: { lang: Lang }) {
                 <div><dt>{t("backup")}</dt><dd>{f.backup_provider ? `${s(f.backup_provider)} · ` : ""}{s(f.backup_status)}{f.backup_verified_at ? ` · ${fmtDT(f.backup_verified_at)}` : ""}</dd></div>
                 <div><dt>SHA-256</dt><dd>{s(f.sha256_state)}{f.backup_retry_count ? ` · ${t("retries")}: ${f.backup_retry_count}` : ""}</dd></div>
                 {f.backup_provider ? <div className="min-w-0 sm:col-span-2"><dt>{t("backup_path")}</dt><dd><Id v={`b2/${f.object_path}`} />{f.backup_last_error ? <div className="text-xs text-muted-foreground break-all">{f.backup_last_error}</div> : null}</dd></div> : null}
-                <div><dt>{t("delivery")}</dt><dd>{f.delivered_at ? fmtDT(f.delivered_at) : f.delivery_status ?? unk}</dd></div>
+                <div><dt>{t("delivery")}</dt><dd>{f.delivery_status && t(`d_${f.delivery_status}`) !== `d_${f.delivery_status}` ? t(`d_${f.delivery_status}`) : (f.delivery_status ?? (f.delivered_at ? "" : unk))}{f.delivered_at ? `${f.delivery_status ? " · " : ""}${fmtDT(f.delivered_at)}` : ""}{f.access_expires_at ? ` · ${t("d_until")} ${fmtDT(f.access_expires_at)}` : ""}</dd></div>
                 <div><dt>{t("retention")}</dt><dd>{fmtDT(f.recycle_deadline) ?? t("not_active")}</dd></div>
                 <div><dt>{t("cleanup")}</dt><dd>{s(f.cleanup_state)}</dd></div>
                 <div><dt>{t("ownership")}</dt><dd>{s(f.ownership_state)}</dd></div>
@@ -91,6 +91,18 @@ export function CustomerFilesSection({ lang }: { lang: Lang }) {
             </li>)}
           </ul>
         </div>
+
+        {res.unreferenced?.length ? <div className={card} data-testid="cf-unreferenced">
+          <h3 className="font-semibold">{t("unref_title")} ({res.unreferenced.length})</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{t("unref_note")}</p>
+          <ul className="mt-2 grid gap-2">
+            {res.unreferenced.map((u: Any) => <li key={u.object_path} className="min-w-0 rounded-xl border border-border/60 bg-background p-3 text-sm">
+              <div className="font-semibold">{t(`u_${u.category}`)}</div>
+              <div className="text-xs text-muted-foreground">R2 · {s(u.r2_status)} · B2 · {s(u.b2_status)}{u.b2_sha256 ? " · SHA-256" : ""} · {fmtBytes(u.size_bytes) ?? ""}</div>
+              <Id v={u.object_path} />
+            </li>)}
+          </ul>
+        </div> : null}
 
         <div className={card}>
           <h3 className="font-semibold">{t("retention_title")}</h3>

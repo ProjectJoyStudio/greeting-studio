@@ -13,7 +13,7 @@ import { musicUrl } from "@/lib/music/library";
 import type { PvgMusicSettings } from "@/lib/music/types";
 import {
   getPvgVideo,
-  markPvgVideoDelivered,
+  beginPvgDownload,
   attachPvgVideoMix,
   preparePvgVideoMix,
   retryPvgVideo,
@@ -25,6 +25,7 @@ import {
   pvgVideoStatusKey,
 } from "@/lib/personal-video/video-render";
 import { DeliveryDialog } from "./DeliveryDialog";
+import { PriceConfirmDialog } from "./PriceConfirmDialog";
 import { supabase } from "@/integrations/supabase/client";
 import {
   canMixInBrowser,
@@ -58,7 +59,7 @@ export function FinalVideoPanel({
   const start = useServerFn(startPvgVideo);
   const retry = useServerFn(retryPvgVideo);
   const choose = useServerFn(selectPvgVideoVariant);
-  const deliver = useServerFn(markPvgVideoDelivered);
+  const beginDownload = useServerFn(beginPvgDownload);
   const prepareMix = useServerFn(preparePvgVideoMix);
   const attachMix = useServerFn(attachPvgVideoMix);
   const { isTest } = useCreditBalance();
@@ -74,6 +75,8 @@ export function FinalVideoPanel({
   // The question is asked once per regeneration; after the customer has
   // chosen to edit the description it is not asked again for that edit.
   const [askAgain, setAskAgain] = useState(false);
+  // Nothing is charged until the customer confirms the exact price here.
+  const [confirm, setConfirm] = useState<{ again: boolean } | null>(null);
   const [descriptionEdited, setDescriptionEdited] = useState(false);
   const mixAttempts = useRef<Set<string>>(new Set());
 
@@ -267,7 +270,7 @@ export function FinalVideoPanel({
   function requestAgain() {
     if (starting || running || disabled) return;
     if (descriptionEdited) {
-      void create(true);
+      setConfirm({ again: true });
       return;
     }
     setAskAgain(true);
@@ -288,25 +291,25 @@ export function FinalVideoPanel({
     if (paymentClick.current || starting || running || disabled) return;
     // Failed jobs are retained; a deliberate retry is a new successor purchase.
     await retry({ data: { projectId } });
-    await create(readyVariants.length > 0);
+    await query.refetch();
+    setConfirm({ again: readyVariants.length > 0 });
   }
 
   /**
-   * The film has left the workshop: it is kept safely, but the active page
-   * returns to its calm, empty state. Only downloading or sharing does this.
+   * The first successful download starts the 7-day access window. The
+   * greeting then lives, read-only, under "Finished video greetings".
    */
-  async function onDelivered(videoId: string) {
+  async function requestDownload(videoId: string) {
+    const res = await beginDownload({ data: { projectId, videoId } });
+    return res.ok ? { url: res.url, fileName: res.fileName } : { error: res.error };
+  }
+
+  async function onDownloaded() {
     setDelivering(false);
     stopAll();
     setActiveId(null);
-    try {
-      await deliver({ data: { projectId, videoId } });
-    } catch {
-      // The customer already has the film; nothing else needs to happen.
-    }
-    toast.success(t("pvr_delivered"));
-    // A finished order is gone: the customer starts page one afresh.
-    await navigate({ to: "/video-greeting", search: {}, replace: true });
+    toast.success(t("pvd_downloaded_toast"));
+    await navigate({ to: "/dashboard/video-greetings", replace: true });
   }
 
   return (
@@ -439,7 +442,7 @@ export function FinalVideoPanel({
                       type="button"
                       onClick={() => {
                         setAskAgain(false);
-                        void create(true);
+                        setConfirm({ again: true });
                       }}
                       className="h-auto whitespace-normal inline-flex flex-1 items-center justify-center rounded-full bg-gold-gradient px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-warm"
                     >
@@ -458,7 +461,8 @@ export function FinalVideoPanel({
           {delivering && selected.videoUrl && (
             <DeliveryDialog
               videoUrl={selected.videoUrl}
-              onDelivered={() => void onDelivered(selected.id)}
+              requestDownload={() => requestDownload(selected.id)}
+              onDownloaded={() => void onDownloaded()}
               onClose={() => setDelivering(false)}
             />
           )}
@@ -514,7 +518,7 @@ export function FinalVideoPanel({
             variant="ghost"
             type="button"
             disabled={disabled || starting || !state}
-            onClick={() => void create(false)}
+            onClick={() => setConfirm({ again: false })}
             className="h-auto w-full whitespace-normal rounded-full bg-gold-gradient px-6 py-4 text-base font-semibold text-primary-foreground shadow-warm disabled:opacity-60"
           >
             {starting ? t("pvr_creating") : t("pvr_create")}
@@ -523,6 +527,21 @@ export function FinalVideoPanel({
             {t("pvr_confirm_note")}
           </p>
         </div>
+      )}
+      {confirm && state && (
+        <PriceConfirmDialog
+          durationSeconds={state.durationSeconds}
+          price={state.nextPrice}
+          balance={balance}
+          word={word}
+          busy={starting}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            const again = confirm.again;
+            setConfirm(null);
+            void create(again);
+          }}
+        />
       )}
     </div>
   );

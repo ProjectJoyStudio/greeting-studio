@@ -58,8 +58,12 @@ export const RETENTION_KEYS = ["drafts_days", "temporary_days", "delivered_days"
 export type RetentionKey = (typeof RETENTION_KEYS)[number];
 export type RetentionValues = Record<RetentionKey, number | null>;
 
-export function validRetention(key: RetentionKey, value: unknown): value is number | null {
+/** Finished films stay accessible for 7 days after first download; physical retention may never be shorter. */
+export const PVG_MIN_DELIVERED_DAYS = 7;
+
+export function validRetention(key: RetentionKey, value: unknown, product?: string): value is number | null {
   if (value === null) return true;
   const max = key === "delivery_safety_hours" ? 720 : 3650;
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max;
+  const min = product === "pvg" && key === "delivered_days" ? PVG_MIN_DELIVERED_DAYS : 1;
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }

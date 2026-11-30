@@ -134,7 +134,7 @@ function ProductPanel({ product, state }: { product: PricedProduct; state: Prici
       ret[k].trim() === "" ? null : Number(ret[k]),
     ]),
   ) as Partial<Record<RetentionKey, number | null>>;
-  const retValid = Object.entries(retChanges).every(([k, v]) => validRetention(k as RetentionKey, v));
+  const retValid = Object.entries(retChanges).every(([k, v]) => validRetention(k as RetentionKey, v, product));
 
   async function submit() {
     setBusy(true);

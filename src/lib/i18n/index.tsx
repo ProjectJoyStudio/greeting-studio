@@ -37,6 +37,7 @@ import { MY_VOICES_I18N } from "./locales/my-voices";
 import { MUSIC_I18N } from "./locales/music";
 import { SHARE_I18N } from "./locales/share";
 import { PERSONAL_VIDEO_RENDER_I18N } from "./locales/personal-video-render";
+import { PERSONAL_VIDEO_DELIVERY_I18N } from "./locales/personal-video-delivery";
 import { MEMORY_BOOK_I18N } from "./locales/memory-book";
 import { MEMORY_BOOK_PACKAGES_I18N } from "./locales/memory-book-packages";
 import { MEMORY_BOOK_DESIGNS_I18N } from "./locales/memory-book-designs";
@@ -87,6 +88,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.en,
     ...SHARE_I18N.en,
     ...PERSONAL_VIDEO_RENDER_I18N.en,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.en,
     ...MEMORY_BOOK_I18N.en,
     ...MEMORY_BOOK_PACKAGES_I18N.en,
     ...MEMORY_BOOK_DESIGNS_I18N.en,
@@ -130,6 +132,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.ru,
     ...SHARE_I18N.ru,
     ...PERSONAL_VIDEO_RENDER_I18N.ru,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.ru,
     ...MEMORY_BOOK_I18N.ru,
     ...MEMORY_BOOK_PACKAGES_I18N.ru,
     ...MEMORY_BOOK_DESIGNS_I18N.ru,
@@ -173,6 +176,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.de,
     ...SHARE_I18N.de,
     ...PERSONAL_VIDEO_RENDER_I18N.de,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.de,
     ...MEMORY_BOOK_I18N.de,
     ...MEMORY_BOOK_PACKAGES_I18N.de,
     ...MEMORY_BOOK_DESIGNS_I18N.de,
@@ -216,6 +220,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.uk,
     ...SHARE_I18N.uk,
     ...PERSONAL_VIDEO_RENDER_I18N.uk,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.uk,
     ...MEMORY_BOOK_I18N.uk,
     ...MEMORY_BOOK_PACKAGES_I18N.uk,
     ...MEMORY_BOOK_DESIGNS_I18N.uk,
@@ -259,6 +264,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.fr,
     ...SHARE_I18N.fr,
     ...PERSONAL_VIDEO_RENDER_I18N.fr,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.fr,
     ...MEMORY_BOOK_I18N.fr,
     ...MEMORY_BOOK_PACKAGES_I18N.fr,
     ...MEMORY_BOOK_DESIGNS_I18N.fr,
@@ -302,6 +308,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MUSIC_I18N.pl,
     ...SHARE_I18N.pl,
     ...PERSONAL_VIDEO_RENDER_I18N.pl,
+    ...PERSONAL_VIDEO_DELIVERY_I18N.pl,
     ...MEMORY_BOOK_I18N.pl,
     ...MEMORY_BOOK_PACKAGES_I18N.pl,
     ...MEMORY_BOOK_DESIGNS_I18N.pl,

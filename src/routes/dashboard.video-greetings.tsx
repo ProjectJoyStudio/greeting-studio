@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { deletePvgProject, listPvgProjects } from "@/lib/personal-video/pvg.functions";
 import { PVG_STATUS_KEY, normalizeStatus, normalizeStep } from "@/lib/personal-video/order";
+import { FinishedVideoGreetings } from "@/components/personal-video/FinishedVideoGreetings";
 
 export const Route = createFileRoute("/dashboard/video-greetings")({
   head: () => ({
@@ -47,7 +48,7 @@ function VideoGreetingsPage() {
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-tight">{t("pvg_drafts_title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("pvg_drafts_sub")}</p>
         </div>
@@ -112,6 +113,8 @@ function VideoGreetingsPage() {
           ))}
         </div>
       )}
+
+      <FinishedVideoGreetings />
 
       {pendingDelete && (
         <div
