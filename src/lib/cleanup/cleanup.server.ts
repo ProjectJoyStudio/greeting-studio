@@ -10,6 +10,7 @@ import type {
   PlannedObject,
   Presence,
 } from "./engine";
+import type { RightsFacts } from "./rights";
 import { LEASE_SECONDS, runCleanup, runEntity } from "./engine";
 
 type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
@@ -123,19 +124,8 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return out.filter((o) => (seen.has(`${o.bucket}/${o.key}`) ? false : (seen.add(`${o.bucket}/${o.key}`), true)));
     },
     async activeRightsBlock(type, id) {
-      if (type === "live_animation") {
-        const { data } = await db.from(TABLE.live_animation).select("is_shared, scheduled_send_at, delivery_status").eq("id", id).maybeSingle();
-        if (data?.is_shared) return "shared_link_active";
-        if (data?.scheduled_send_at && Date.parse(data.scheduled_send_at) > Date.now() && data.delivery_status !== "sent") return "scheduled_delivery_pending";
-      }
-      if (type === "pvg_project") {
-        // R2-pinned projects are never finalized here: deleting their records would orphan R2/B2 files.
-        const { data: pin } = await db.from("pvg_projects").select("storage_routing").eq("id", id).maybeSingle();
-        if ((pin as { storage_routing?: string | null } | null)?.storage_routing === "r2") return "r2_cleanup_not_supported";
-        const { data } = await db.from("pvg_videos").select("id").eq("project_id", id).or("needs_review.eq.true,status.in.(pending,processing)").limit(1);
-        if ((data ?? []).length > 0) return "video_job_unresolved";
-      }
-      return null;
+      const { rightsBlockFromFacts } = await import("./rights");
+      return rightsBlockFromFacts(type, await loadRightsFacts(db, type, id), new Date());
     },
     async beforeDelete(type, id) {
       if (type === "pvg_project") {
@@ -256,6 +246,54 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     },
   };
   return deps;
+}
+
+type Res = { data: any; error: { message: string } | null };
+/** Loads every fact the rights decision needs; any read error marks the facts incomplete. */
+async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise<RightsFacts | null> {
+  const q = async (p: PromiseLike<Res>) => {
+    const r = await p;
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  };
+  try {
+    if (type === "card") {
+      const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at").eq("id", id).maybeSingle());
+      if (!c) return null;
+      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered" };
+    }
+    if (type === "live_card") {
+      const c = await q(db.from(TABLE.live_card).select("status, video_status, storage_routing, storage_bucket, video_storage_bucket").eq("id", id).maybeSingle());
+      if (!c) return null;
+      const kids = (await q(db.from(TABLE.live_animation).select("deleted_at, is_shared, scheduled_send_at, delivery_status, status").eq("source_card_id", id))) as Record<string, any>[];
+      const active = kids.filter((k) => !k.deleted_at || k.is_shared || (k.scheduled_send_at && Date.parse(k.scheduled_send_at) > Date.now() && k.delivery_status !== "sent") || !["ready", "failed", "discarded"].includes(k.status)).length;
+      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.video_storage_bucket], jobStatuses: [c.status, ...(c.video_status ? [c.video_status] : [])], activeDependents: active };
+    }
+    if (type === "live_animation") {
+      const a = await q(db.from(TABLE.live_animation).select("status, source_card_id, storage_bucket, music_storage_bucket, final_bucket, source_bucket, is_shared, scheduled_send_at, delivery_status").eq("id", id).maybeSingle());
+      if (!a) return null;
+      let routing: string | null = null;
+      if (a.source_card_id) {
+        const parent = await q(db.from(TABLE.live_card).select("storage_routing").eq("id", a.source_card_id).maybeSingle());
+        routing = parent?.storage_routing ?? null;
+      }
+      return { routing, buckets: [a.storage_bucket, a.music_storage_bucket, a.final_bucket, a.source_bucket], isShared: !!a.is_shared, scheduledSendAt: a.scheduled_send_at, delivered: a.delivery_status === "sent", jobStatuses: [a.status] };
+    }
+    const p = await q(db.from("pvg_projects").select("storage_routing, delivered_at, access_expires_at").eq("id", id).maybeSingle());
+    if (!p) return null;
+    const vids = (await q(db.from("pvg_videos").select("status, needs_review, storage_bucket, silent_bucket, delivered_at").eq("project_id", id))) as Record<string, any>[];
+    const scenes = (await q(db.from("pvg_scenes").select("status, storage_bucket").eq("project_id", id))) as Record<string, any>[];
+    return {
+      routing: p.storage_routing,
+      buckets: [...vids.flatMap((v) => [v.storage_bucket, v.silent_bucket]), ...scenes.map((s) => s.storage_bucket)],
+      reviewPending: vids.some((v) => v.needs_review === true),
+      jobStatuses: [...vids.map((v) => v.status), ...scenes.map((s) => s.status)],
+      deliveredAt: p.delivered_at ?? vids.find((v) => v.status === "ready" && v.delivered_at)?.delivered_at ?? null,
+      accessExpiresAt: p.access_expires_at,
+    };
+  } catch {
+    return { incomplete: true };
+  }
 }
 
 function manualMeta(e: EntityState, manual?: ManualRequest) {

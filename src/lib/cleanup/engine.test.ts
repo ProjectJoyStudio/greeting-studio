@@ -1,6 +1,7 @@
 // Simulated provider tests (in-memory storage and audit store). Real backend
 // tests live in tests/cleanup_integration.ts.
 import { describe, expect, it } from "vitest";
+import { rightsBlockFromFacts } from "./rights";
 import {
   MAX_ATTEMPTS,
   backoffMs,
@@ -57,6 +58,7 @@ function world(opts: {
       return r;
     },
     referenceCount: async (_b, k) => (opts.refs ? opts.refs(k) : 0),
+    activeRightsBlock: async () => null,
     store: {
       getOperation: async () => ops.get("op") ?? null,
       createOperation: async (_t, e) => {
@@ -258,5 +260,74 @@ describe("verified cleanup", () => {
     expect(backoffMs(1)).toBe(60_000);
     expect(backoffMs(20)).toBe(6 * 3600_000);
     expect(sanitize("Bearer abc.def token=xyz")).not.toContain("xyz");
+  });
+
+});
+
+describe("active rights in automatic and manual cleanup", () => {
+  const NOW = new Date("2026-11-30T12:00:00Z");
+  it("expired eligible item without rights: automatic deletion allowed", async () => {
+    const w = world({ files: [K("a")] });
+    expect(await runEntity(w.deps, "card", "e1")).toBe("COMPLETED");
+    expect(w.finalized()).toBe(1);
+  });
+  it("automatic: active rights block before any delete", async () => {
+    const w = world({ files: [K("a")] });
+    w.deps.activeRightsBlock = async () => "pvg_access_not_expired";
+    expect(await runEntity(w.deps, "pvg_project", "e1")).toBe("REFUSED_ACTIVE");
+    expect(w.removed).toEqual([]);
+  });
+  it("automatic: missing or failing rights check fails closed", async () => {
+    const w = world({ files: [K("a")] });
+    delete w.deps.activeRightsBlock;
+    expect(await runEntity(w.deps, "card", "e1")).toBe("REFUSED_ACTIVE");
+    w.deps.activeRightsBlock = async () => { throw new Error("db down"); };
+    expect(await runEntity(w.deps, "card", "e1")).toBe("REFUSED_ACTIVE");
+    expect(w.removed).toEqual([]);
+  });
+  it("rights appearing mid-run stop further deletes and finalization", async () => {
+    const w = world({ files: [K("a"), K("b")] });
+    let n = 0;
+    w.deps.activeRightsBlock = async () => (++n >= 3 ? "shared_link_active" : null);
+    expect(await runEntity(w.deps, "card", "e1")).toBe("CANCELLED");
+    expect(w.removed.length).toBe(1);
+    expect(w.finalized()).toBe(0);
+  });
+  it("rights appearing just before finalization block the record", async () => {
+    const w = world({ files: [K("a")] });
+    let n = 0;
+    w.deps.activeRightsBlock = async () => (++n >= 3 ? "scheduled_delivery_pending" : null);
+    expect(await runEntity(w.deps, "card", "e1")).toBe("CANCELLED");
+    expect(w.finalized()).toBe(0);
+  });
+  it("manual early confirmation never bypasses rights", async () => {
+    const w = world({ entity: { purgeAfter: FUTURE }, files: [K("a")] });
+    w.deps.activeRightsBlock = async () => "pvg_access_not_expired";
+    expect(await runEntity(w.deps, "pvg_project", "e1", { actorUserId: "adm", allowBeforeRetention: true })).toBe("REFUSED_ACTIVE");
+    expect(w.removed).toEqual([]);
+  });
+  it("unknown ownership stays NEEDS_REVIEW, nothing deleted", async () => {
+    const w = world({ files: ["someone-else/a.jpg"], plan: ["someone-else/a.jpg"] });
+    expect(await runEntity(w.deps, "card", "e1")).toBe("NOT_VERIFIED");
+    expect(w.removed).toEqual([]);
+    expect(w.finalized()).toBe(0);
+  });
+  it("rights decisions", () => {
+    const past = "2026-11-01T00:00:00Z", fut = "2026-12-05T00:00:00Z";
+    expect(rightsBlockFromFacts("card", {}, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("card", null, NOW)).toBe("rights_unknown");
+    expect(rightsBlockFromFacts("card", { incomplete: true }, NOW)).toBe("rights_unknown");
+    expect(rightsBlockFromFacts("pvg_project", { routing: "r2" }, NOW)).toBe("r2_cleanup_not_supported");
+    expect(rightsBlockFromFacts("live_card", { buckets: ["live-greeting-cards", "r2"] }, NOW)).toBe("r2_cleanup_not_supported");
+    expect(rightsBlockFromFacts("card", { isShared: true }, NOW)).toBe("shared_link_active");
+    expect(rightsBlockFromFacts("live_animation", { scheduledSendAt: fut }, NOW)).toBe("scheduled_delivery_pending");
+    expect(rightsBlockFromFacts("live_animation", { scheduledSendAt: fut, delivered: true }, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("pvg_project", { jobStatuses: ["ready", "processing"] }, NOW)).toBe("job_unfinished");
+    expect(rightsBlockFromFacts("pvg_project", { jobStatuses: [null] }, NOW)).toBe("job_unfinished");
+    expect(rightsBlockFromFacts("pvg_project", { reviewPending: true }, NOW)).toBe("video_job_unresolved");
+    expect(rightsBlockFromFacts("live_card", { activeDependents: 1 }, NOW)).toBe("dependent_item_active");
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: fut }, NOW)).toBe("pvg_access_not_expired");
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: null }, NOW)).toBe("pvg_access_not_expired");
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: past }, NOW)).toBeNull();
   });
 });

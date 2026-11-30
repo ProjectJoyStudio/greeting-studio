@@ -6,7 +6,7 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2026-11-27-manual-final-outputs";
+export const CLEANUP_ENGINE_VERSION = "verified-2026-11-30-active-rights-everywhere";
 
 export type EntityType = "card" | "live_card" | "live_animation" | "pvg_project";
 export const ENTITY_TYPES: EntityType[] = ["card", "live_card", "live_animation", "pvg_project"];
@@ -261,10 +261,11 @@ export async function runEntity(deps: CleanupDeps, type: EntityType, id: string,
   if (manual) {
     const m = manualEligibility(entity, now, manual.allowBeforeRetention);
     if (m !== "ok") return m;
-    const block = deps.activeRightsBlock ? await deps.activeRightsBlock(type, id) : null;
-    if (block) return "REFUSED_ACTIVE";
+    if (await rightsBlock(deps, type, id)) return "REFUSED_ACTIVE";
   } else if (!isEligible(entity, now)) {
     return "SKIPPED";
+  } else if (await rightsBlock(deps, type, id)) {
+    return "REFUSED_ACTIVE";
   }
   if (!entity) return "SKIPPED";
   if (!op) {
@@ -314,11 +315,13 @@ export async function runEntity(deps: CleanupDeps, type: EntityType, id: string,
     for (const obj of work) {
       // Revalidate against fresh authoritative state before each destructive step.
       const fresh = await deps.loadEntity(type, id);
-      if (!fresh || !eligible(fresh, deps.now()) || !sameInstant(fresh?.deletedAt ?? null, entity.deletedAt)) {
+      const lost = !fresh || !eligible(fresh, deps.now()) || !sameInstant(fresh?.deletedAt ?? null, entity.deletedAt);
+      const rights = lost ? null : await rightsBlock(deps, type, id);
+      if (lost || rights || !fresh) {
         await deps.store.finishOperation(op.id, token, {
           status: "CANCELLED",
           nextAttemptAt: null,
-          lastError: "eligibility_lost",
+          lastError: rights ? `active_rights: ${rights}` : "eligibility_lost",
           counts: count(await deps.store.listObjects(op.id)),
           finalized: false,
         });
@@ -333,7 +336,12 @@ export async function runEntity(deps: CleanupDeps, type: EntityType, id: string,
     let status: OperationStatus;
     let next: string | null = null;
     let finalized = false;
-    if (final.every((o) => RESOLVED.includes(o.status))) {
+    const preFinal = final.every((o) => RESOLVED.includes(o.status)) ? await deps.loadEntity(type, id) : null;
+    const finalRights = preFinal && eligible(preFinal, deps.now()) && sameInstant(preFinal.deletedAt, entity.deletedAt) ? await rightsBlock(deps, type, id) : "eligibility_lost";
+    if (final.every((o) => RESOLVED.includes(o.status)) && finalRights) {
+      status = "CANCELLED";
+      lastError = finalRights === "eligibility_lost" ? finalRights : `active_rights: ${finalRights}`;
+    } else if (final.every((o) => RESOLVED.includes(o.status))) {
       try {
         await deps.finalize(type, id);
         status = "COMPLETED";
@@ -368,6 +376,16 @@ export async function runEntity(deps: CleanupDeps, type: EntityType, id: string,
       finalized: false,
     });
     return "RETRY_REQUIRED";
+  }
+}
+
+/** Fail closed: a missing or failing rights check blocks deletion. */
+async function rightsBlock(deps: CleanupDeps, type: EntityType, id: string): Promise<string | null> {
+  if (!deps.activeRightsBlock) return "rights_check_unavailable";
+  try {
+    return await deps.activeRightsBlock(type, id);
+  } catch {
+    return "rights_check_failed";
   }
 }
 

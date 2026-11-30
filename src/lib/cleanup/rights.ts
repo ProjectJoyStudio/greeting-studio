@@ -1,0 +1,43 @@
+// Pure active-rights decision shared by automatic and manual cleanup.
+// Any uncertainty (missing facts, unknown status) blocks deletion.
+import type { EntityType } from "./engine";
+
+export interface RightsFacts {
+  /** Facts could not be loaded completely. */
+  incomplete?: boolean;
+  /** Storage routing pin of the item (or its parent card). */
+  routing?: string | null;
+  /** Every bucket referenced by the item's records. */
+  buckets?: (string | null | undefined)[];
+  isShared?: boolean;
+  scheduledSendAt?: string | null;
+  delivered?: boolean;
+  /** Statuses of generation/processing jobs belonging to the item. */
+  jobStatuses?: (string | null | undefined)[];
+  /** PVG videos flagged for administrator review. */
+  reviewPending?: boolean;
+  /** Dependent (child) items that are still live, shared or scheduled. */
+  activeDependents?: number;
+  /** PVG delivery access. */
+  deliveredAt?: string | null;
+  accessExpiresAt?: string | null;
+}
+
+const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selected", "saved", "preview", "delivered", "cancelled", "canceled", "completed", "succeeded", "error"]);
+
+export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
+  if (!f || f.incomplete) return "rights_unknown";
+  if (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2")) return "r2_cleanup_not_supported";
+  if (f.isShared) return "shared_link_active";
+  if (f.scheduledSendAt && !f.delivered && Date.parse(f.scheduledSendAt) > now.getTime()) return "scheduled_delivery_pending";
+  if (f.reviewPending) return "video_job_unresolved";
+  if ((f.jobStatuses ?? []).some((s) => !s || !FINISHED.has(s))) return "job_unfinished";
+  if ((f.activeDependents ?? 0) > 0) return "dependent_item_active";
+  if (type === "pvg_project" && f.deliveredAt) {
+    // Guaranteed 7-day download access: blocked until access has started and expired.
+    if (!f.accessExpiresAt) return "pvg_access_not_expired";
+    const t = Date.parse(f.accessExpiresAt);
+    if (!Number.isFinite(t) || t > now.getTime()) return "pvg_access_not_expired";
+  }
+  return null;
+}
