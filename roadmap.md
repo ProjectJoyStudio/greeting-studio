@@ -1,8 +1,9 @@
 # PVG Preview end-to-end R2/B2 verification (2026-11-30)
 - [x] Confirm global routing remains legacy; create disposable sign-in; run existing PVG regression tests without provider costs.
 - [x] Fix PVG-only header overflow (23/84 initial cases); repeat 84 Chromium layout/language checks with zero overflow/raw keys/runtime exceptions; verify scene/greeting save, refresh and Cabinet readback without generators; 110 unit tests passed.
-- [ ] Isolated expiring PVG override before creating the paid-test project, minimum authorized bonus credits, scene/voice/5-second video/music and R2/B2 SHA-256/Admin verification: waiting for explicit external-cost budget; initial inspection created an empty legacy-pinned draft, which must not be repinned.
-- [ ] Full non-empty customer flow and physical-device/browser acceptance: blocked on paid media and unavailable physical devices.
+- [x] Isolated expiring PVG-only override for a disposable account; 10 test credits via Admin; one R2-pinned project: scene, library voice, one 5-second video, platform music mix; 8/8 files R2+B2 SHA-256 match; Storage Admin search by user/project; override and temporary admin role removed; global routing legacy.
+- [x] Fixed mix key losing ".mp4" (80-char name limit) and PVG Cabinet header overflow on tablet landscape/laptop; 108/108 viewport×language×page checks; 110 unit tests.
+- [ ] Real share sheet (navigator.share mocked only; delivery after download closes the project), finished-film access after delivery (Cabinet hides delivered projects — owner decision), physical devices/Safari/Edge: not done.
 
 # Memory Book expiration and recovery reserve (2026-11-28)
 - [x] Authoritative entitlements, locked 30-day lifecycle and server access gates; real books dry-run and protected IDs.
