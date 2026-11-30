@@ -104,3 +104,8 @@
 - [x] Scheduler on service-only credential; admin attention list
 - [ ] Remove the public key from the scheduler call once the new version is live (blocked: deploy)
 - [ ] Real paid generation and physical-device/six-language browser matrix (not run)
+
+# Finish and enable safe automatic cleanup (2026-11-30)
+- [x] Active-rights check (fail-closed) now runs for automatic and manual cleanup, before each delete and before finalization; covers R2 pins, sharing, scheduled delivery, unfinished jobs, dependent animations and PVG 7-day access.
+- [x] Focused tests 29/29; read-only real-data rights check; typecheck/build OK; commit b8011b41.
+- [x] Owner-authorized reactivation: cron job 1 and card_purge_dispatch_config enabled; other schedules unchanged; routing legacy; not published.
