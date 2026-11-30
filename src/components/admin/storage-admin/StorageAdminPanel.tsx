@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { storageAdminOverview, storageAdminAction, storageAdminFiles } from "@/lib/storage/storage-admin.functions";
 import { overallStatus, EMERGENCY_PHRASE, RETURN_PHRASE, PRICE_BASIS } from "@/lib/storage/storage-admin-policy";
 import { saT } from "./i18n";
+import { CustomerFilesSection } from "./CustomerFilesSection";
+import { cfT } from "./customer-files-i18n";
 
 type Any = any; // server DTOs are plain JSON
 const card = "rounded-2xl border border-border/60 bg-card/80 p-4 sm:p-5 shadow-sm";
@@ -111,6 +113,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
       <Tabs defaultValue="overview">
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           {["overview", "providers", "emergency", "backup", "files", "cleanup", "history", "config"].map(k => <TabsTrigger key={k} value={k} className="min-h-10">{t(`tab_${k}`)}</TabsTrigger>)}
+          <TabsTrigger value="customers" className="min-h-10">{cfT(lang)("tab")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -201,6 +204,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           <div className={card}><h3 className="font-semibold">{t("ops_h")}</h3><OpsTable ops={data.history.operations} t={t} /></div>
         </TabsContent>
 
+        <TabsContent value="customers"><CustomerFilesSection lang={lang} /></TabsContent>
         <TabsContent value="files" className="space-y-4">
           <div className={card}>
             <h3 className="font-semibold">{t("files_h")}</h3>

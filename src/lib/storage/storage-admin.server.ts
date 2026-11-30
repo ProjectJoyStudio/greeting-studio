@@ -386,3 +386,45 @@ export async function advanceChecksumBackfill(actor: string, budgetMs = 25000) {
   await audit(actor, "checksum_backfill_batch", null, null, { done, matched, mismatched, skipped, remaining: count ?? null });
   return { pending: (count ?? 0) > 0 && done > 0, done, matched, mismatched, skipped, remaining: count ?? 0 };
 }
+
+/* ---------------- Unified customer file search (read-only registry view) ---------------- */
+const REG_PRODUCTS = ["create_card", "live_card", "pvg", "memory_book"] as const;
+const REG_COLS = "product,project_id,owner_user_id,file_id,source_table,category,stage,bucket,object_path,created_at,delivered_at,delivery_status,recycle_deadline,cleanup_state,primary_provider,primary_status,primary_verified_at,size_bytes,backup_provider,backup_status,backup_verified_at,ownership_state";
+export async function searchCustomerFiles(filter: { query: string; product?: string; status?: string; page: number; pageSize: number }, actor: string) {
+  const client = await db();
+  const v = filter.query.trim();
+  const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  if (!isId && v.length < 3) throw new Error("query_too_short");
+  const match = (q: any) => isId ? q.or(`owner_user_id.eq.${v},project_id.eq.${v},file_id.eq.${v}`) : q.like("object_path", `${v.replace(/[%_,()]/g, "")}%`);
+  // Owners that the query resolves to (exact match only, no guessing).
+  const { data: ownerRows, error: oe } = await match(client.from("storage_file_registry").select("owner_user_id")).limit(2000);
+  if (oe) throw new Error("registry_read_failed");
+  const owners = [...new Set((ownerRows ?? []).map((r: Row) => r.owner_user_id).filter(Boolean))] as string[];
+  // Per-product project counts for the matched owner(s): real rows only.
+  const summary: Record<string, { projects: number; files: number }> = Object.fromEntries(REG_PRODUCTS.map(p => [p, { projects: 0, files: 0 }]));
+  const projects: Record<string, { product: string; projectId: string | null; ownerId: string | null; files: number; bytes: number }> = {};
+  if (owners.length) {
+    const { data: all, error } = await client.from("storage_file_registry").select("product,project_id,owner_user_id,size_bytes").in("owner_user_id", owners.slice(0, 20)).limit(20000);
+    if (error) throw new Error("registry_read_failed");
+    for (const r of all ?? []) {
+      const k = `${r.product}:${r.project_id ?? "none"}`;
+      projects[k] ??= { product: r.product, projectId: r.project_id, ownerId: r.owner_user_id, files: 0, bytes: 0 };
+      projects[k].files++; projects[k].bytes += Number(r.size_bytes ?? 0);
+      if (summary[r.product]) summary[r.product].files++;
+    }
+    for (const p of Object.values(projects)) if (summary[p.product]) summary[p.product].projects++;
+  }
+  let fq = match(client.from("storage_file_registry").select(REG_COLS, { count: "exact" }));
+  if (isId && owners.includes(v)) fq = client.from("storage_file_registry").select(REG_COLS, { count: "exact" }).eq("owner_user_id", v);
+  if (filter.product && (REG_PRODUCTS as readonly string[]).includes(filter.product)) fq = fq.eq("product", filter.product);
+  if (filter.status === "needs_review") fq = fq.eq("ownership_state", "needs_review");
+  else if (filter.status === "backup_verified") fq = fq.eq("backup_status", "verified");
+  else if (filter.status === "backup_missing") fq = fq.in("backup_status", ["missing", "failed", "pending", "unknown"]);
+  else if (filter.status === "not_found") fq = fq.in("primary_status", ["not_found", "missing", "unknown"]);
+  else if (filter.status === "in_recycle_bin") fq = fq.in("cleanup_state", ["in_recycle_bin", "permanently_deleted", "deleted"]);
+  const { data: files, count, error: fe } = await fq.order("product").order("project_id").order("object_path").range(filter.page * filter.pageSize, filter.page * filter.pageSize + filter.pageSize - 1);
+  if (fe) throw new Error("registry_read_failed");
+  const { data: retention } = await client.from("product_retention_settings").select("product,key,value,enforced").order("product");
+  await audit(actor, "customer_file_search", v.slice(0, 120), null, { product: filter.product ?? null, status: filter.status ?? null, owners: owners.length, total: count ?? 0 });
+  return { owners, summary, projects: Object.values(projects).sort((a, b) => a.product.localeCompare(b.product)), files: files ?? [], total: count ?? 0, retention: retention ?? [] };
+}

@@ -6632,7 +6632,55 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      storage_file_refs: {
+        Row: {
+          bucket: string | null
+          category: string | null
+          created_at: string | null
+          deleted_at: string | null
+          delivered_at: string | null
+          delivery_status: string | null
+          file_id: string | null
+          object_path: string | null
+          owner_user_id: string | null
+          permanently_deleted: boolean | null
+          product: string | null
+          project_id: string | null
+          recycle_deadline: string | null
+          source_table: string | null
+          stage: string | null
+        }
+        Relationships: []
+      }
+      storage_file_registry: {
+        Row: {
+          backup_provider: string | null
+          backup_status: string | null
+          backup_verified_at: string | null
+          bucket: string | null
+          category: string | null
+          cleanup_state: string | null
+          created_at: string | null
+          deleted_at: string | null
+          delivered_at: string | null
+          delivery_status: string | null
+          file_id: string | null
+          object_path: string | null
+          owner_user_id: string | null
+          ownership_state: string | null
+          permanently_deleted: boolean | null
+          primary_provider: string | null
+          primary_status: string | null
+          primary_verified_at: string | null
+          product: string | null
+          project_id: string | null
+          recycle_deadline: string | null
+          size_bytes: number | null
+          source_table: string | null
+          stage: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       activate_memory_book_storage: {

@@ -63,3 +63,16 @@ export const storageAdminFiles = createServerFn({ method: "POST" }).middleware([
     await assertSuperAdmin(context);
     return JSON.parse(JSON.stringify(await (await core()).listFiles({ ...data, pageSize: 25 })));
   });
+
+/** Read-only cross-customer file search; super_admin only, enforced here on the server. */
+export const storageAdminCustomerFiles = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((input: { query?: string; product?: string; status?: string; page?: number }) => ({
+    query: String(input.query ?? "").trim().slice(0, 300),
+    product: ["create_card", "live_card", "pvg", "memory_book"].includes(String(input.product)) ? String(input.product) : "",
+    status: ["needs_review", "backup_verified", "backup_missing", "not_found", "in_recycle_bin"].includes(String(input.status)) ? String(input.status) : "",
+    page: Math.max(0, Math.min(10000, Number(input.page ?? 0) | 0)),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context);
+    return safe(async () => JSON.parse(JSON.stringify(await (await core()).searchCustomerFiles({ ...data, pageSize: 25 }, context.userId))));
+  });
