@@ -563,9 +563,10 @@ export const preparePvgVideoMix = createServerFn({ method: "POST" })
       const { R2_BUCKET_MARKER, pvgSignedUrl, pvgSignedUpload } = await import("./storage.server");
       if (video.storage_bucket === R2_BUCKET_MARKER) {
         // R2 film: the mix goes to its own new completed key (the original is never overwritten).
+        // The name must stay within the 80-character key segment limit, or ".mp4" is cut off.
         const sourceUrl = await pvgSignedUrl(video.storage_bucket, video.storage_path, pvgSignedUrlTtl(), { userId, projectId: video.project_id });
         try {
-          const slot = await pvgSignedUpload(userId, video.project_id, "completed", `mix-${video.id}-${crypto.randomUUID()}.mp4`, "video/mp4");
+          const slot = await pvgSignedUpload(userId, video.project_id, "completed", `mix-${video.id}-${crypto.randomUUID().slice(0, 12)}.mp4`, "video/mp4");
           if (!sourceUrl) throw new Error("source_unavailable");
           return { ok: true, sourceUrl, bucket: R2_BUCKET_MARKER, path: slot.key, token: null, uploadUrl: slot.url };
         } catch {
