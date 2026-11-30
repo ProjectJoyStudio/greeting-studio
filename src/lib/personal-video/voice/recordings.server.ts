@@ -16,9 +16,8 @@ async function admin(): Promise<Admin> {
 
 async function signed(bucket: string | null, path: string | null): Promise<string | null> {
   if (!bucket || !path) return null;
-  const db = await admin();
-  const res = await db.storage.from(bucket).createSignedUrl(path, SIGNED_TTL);
-  return res.data?.signedUrl ?? null;
+  const { pvgSignedUrl } = await import("../storage.server");
+  return pvgSignedUrl(bucket, path, SIGNED_TTL);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,18 +62,15 @@ export async function listRecordings(projectId: string): Promise<PvgVoiceRecordi
 }
 
 async function upload(
-  bucket: string,
+  target: { projectId: string; userId: string; stage: "source" | "working"; fileName: string },
   path: string,
   base64: string,
   mimeType: string,
-): Promise<void> {
-  const db = await admin();
+): Promise<{ bucket: string; path: string }> {
   const bytes = new Uint8Array(Buffer.from(base64, "base64"));
   if (bytes.byteLength === 0) throw new Error("recording_empty");
-  const res = await db.storage
-    .from(bucket)
-    .upload(path, bytes, { contentType: mimeType, upsert: true });
-  if (res.error) throw new Error(res.error.message);
+  const { storePvgFile } = await import("../storage.server");
+  return storePvgFile({ ...target, bytes, contentType: mimeType, legacyBucket: RECORDING_BUCKET, legacyPath: path, upsert: true });
 }
 
 /**
@@ -123,15 +119,17 @@ export async function savePersonRecording(args: {
     { onConflict: "person_id" },
   );
 
+  let original: { bucket: string; path: string };
+  let processed: { bucket: string; path: string };
   try {
-    await upload(
-      RECORDING_BUCKET,
+    original = await upload(
+      { projectId: args.projectId, userId: args.userId, stage: "source", fileName: `recording-original.${safe}` },
       originalPath,
       args.originalBase64,
       args.originalMime || "audio/webm",
     );
-    await upload(
-      RECORDING_BUCKET,
+    processed = await upload(
+      { projectId: args.projectId, userId: args.userId, stage: "working", fileName: "recording-prepared.wav" },
       processedPath,
       args.processedBase64,
       args.processedMime || "audio/wav",
@@ -150,11 +148,11 @@ export async function savePersonRecording(args: {
   const { error } = await db
     .from("pvg_voice_recordings")
     .update({
-      original_bucket: RECORDING_BUCKET,
-      original_path: originalPath,
+      original_bucket: original.bucket,
+      original_path: original.path,
       original_mime: args.originalMime || "audio/webm",
-      processed_bucket: RECORDING_BUCKET,
-      processed_path: processedPath,
+      processed_bucket: processed.bucket,
+      processed_path: processed.path,
       processed_mime: args.processedMime || "audio/wav",
       active_version: "processed",
       duration_seconds: args.durationSeconds,
@@ -171,8 +169,8 @@ export async function savePersonRecording(args: {
       voice_source: "recording",
       voice_id: null,
       voice_name: null,
-      recording_bucket: RECORDING_BUCKET,
-      recording_path: processedPath,
+      recording_bucket: processed.bucket,
+      recording_path: processed.path,
       recording_mime: args.processedMime || "audio/wav",
       recording_duration_seconds: args.durationSeconds,
     })
@@ -180,13 +178,14 @@ export async function savePersonRecording(args: {
     .eq("project_id", args.projectId);
 
   const old = previous as Record<string, string | null> | null;
-  const stale = [
-    old?.["original_path"] && old["original_path"] !== originalPath ? old["original_path"] : null,
-    old?.["processed_path"] && old["processed_path"] !== processedPath
-      ? old["processed_path"]
-      : null,
-  ].filter((p): p is string => Boolean(p));
-  if (stale.length) await db.storage.from(RECORDING_BUCKET).remove(stale);
+  // Superseded Lovable Cloud recordings are removed; R2 files are never deleted here.
+  const { removeLegacyPvgFiles } = await import("../storage.server");
+  await removeLegacyPvgFiles([
+    old?.["original_path"] && old["original_path"] !== original.path
+      ? { bucket: old["original_bucket"] ?? RECORDING_BUCKET, path: old["original_path"] } : { bucket: null, path: null },
+    old?.["processed_path"] && old["processed_path"] !== processed.path
+      ? { bucket: old["processed_bucket"] ?? RECORDING_BUCKET, path: old["processed_path"] } : { bucket: null, path: null },
+  ]);
 
   const { data: fresh } = await db
     .from("pvg_voice_recordings")
@@ -226,10 +225,12 @@ export async function deletePersonRecording(projectId: string, personId: string)
     .eq("project_id", projectId)
     .maybeSingle();
   const row = data as Record<string, string | null> | null;
-  const paths = [row?.["original_path"], row?.["processed_path"], row?.["enhanced_path"]].filter(
-    (p): p is string => Boolean(p),
-  );
-  if (paths.length) await db.storage.from(RECORDING_BUCKET).remove(paths);
+  const { removeLegacyPvgFiles } = await import("../storage.server");
+  await removeLegacyPvgFiles([
+    { bucket: row?.["original_bucket"] ?? RECORDING_BUCKET, path: row?.["original_path"] },
+    { bucket: row?.["processed_bucket"] ?? RECORDING_BUCKET, path: row?.["processed_path"] },
+    { bucket: row?.["enhanced_bucket"] ?? RECORDING_BUCKET, path: row?.["enhanced_path"] },
+  ]);
 
   await db
     .from("pvg_voice_recordings")

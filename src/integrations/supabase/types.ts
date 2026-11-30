@@ -4801,6 +4801,7 @@ export type Database = {
           single_speaker_person_id: string | null
           speech_mode: string
           status: string
+          storage_routing: string | null
           sync_mode: string
           updated_at: string
           user_id: string
@@ -4844,6 +4845,7 @@ export type Database = {
           single_speaker_person_id?: string | null
           speech_mode?: string
           status?: string
+          storage_routing?: string | null
           sync_mode?: string
           updated_at?: string
           user_id: string
@@ -4887,6 +4889,7 @@ export type Database = {
           single_speaker_person_id?: string | null
           speech_mode?: string
           status?: string
+          storage_routing?: string | null
           sync_mode?: string
           updated_at?: string
           user_id?: string

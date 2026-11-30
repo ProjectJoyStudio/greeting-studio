@@ -186,10 +186,8 @@ export const listDeletedPvgDrafts = createServerFn({ method: "GET" })
         .maybeSingle();
       let previewUrl: string | null = null;
       if (scene?.storage_bucket && scene.storage_path) {
-        const signed = await supabaseAdmin.storage
-          .from(scene.storage_bucket)
-          .createSignedUrl(scene.storage_path, 3600);
-        previewUrl = signed.data?.signedUrl ?? null;
+        const { pvgSignedUrl } = await import("./storage.server");
+        previewUrl = await pvgSignedUrl(scene.storage_bucket, scene.storage_path, 3600);
       }
       rows.push({
         id: row.id,
@@ -240,8 +238,8 @@ export const previewDeletedPvgDraft = createServerFn({ method: "POST" })
     const sign = async (bucket: string | null, path: string | null) => {
       if (!bucket || !path) return null;
       files.push({ bucket, path });
-      const res = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, 3600);
-      return res.data?.signedUrl ?? null;
+      const { pvgSignedUrl } = await import("./storage.server");
+      return pvgSignedUrl(bucket, path, 3600);
     };
 
     const peopleOut = [];

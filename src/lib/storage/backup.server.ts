@@ -63,13 +63,14 @@ const TABLE = "storage_placements";
 
 /**
  * Keys that use the leased, SHA-256-verified, automatically retried backup
- * path: Memory Book files and new Create Card and Live Card files. Must match the key
+ * path: Memory Book files and new Create Card, Live Card and PVG files. Must match the key
  * filter in claim_memory_book_backup.
  */
 export function isDurableBackupKey(objectKey: string): boolean {
   return /^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/standard-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
-    || /^users\/[0-9a-fA-F-]{36}\/live-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey);
+    || /^users\/[0-9a-fA-F-]{36}\/live-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
+    || /^users\/[0-9a-fA-F-]{36}\/personal-video-greeting\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey);
 }
 
 /** One placement row, or null when this file was never recorded there. */

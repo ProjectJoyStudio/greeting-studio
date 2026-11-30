@@ -1,0 +1,3 @@
+# Personal Video Greetings
+
+- PVG storage is pinned per project (pvg_projects.storage_routing, set at creation; pre-existing projects backfilled legacy; guard trigger blocks customer-session writes of the pin or any "r2" file reference). All project-owned writes/reads/removals go through ./storage.server.ts (storePvgFile, pvgSignedUrl, removeLegacyPvgFiles); R2 files are never deleted outside the verified cleanup stage, and R2-pinned projects are blocked from cleanup finalization — keeps projects on one provider and prevents orphaned R2/B2 files. Shared voice library and reusable personal voice profiles stay on Lovable Cloud.

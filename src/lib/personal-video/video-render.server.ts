@@ -80,15 +80,12 @@ export async function toVideoJob(row: VideoRow): Promise<PvgVideoJob> {
   const status = statusOf(row.status);
   let videoUrl: string | null = null;
   if (status === "ready" && row.storage_bucket && row.storage_path) {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { pvgSignedUrlTtl } = await import("./env.server");
+    const { pvgSignedUrl } = await import("./storage.server");
     // The mixed film — voice and music together — is the authoritative asset
     // as soon as it exists; the page and the download both play this one.
     const path = row.mix_storage_path ?? row.storage_path;
-    const signed = await supabaseAdmin.storage
-      .from(row.storage_bucket)
-      .createSignedUrl(path, pvgSignedUrlTtl());
-    videoUrl = signed.data?.signedUrl ?? null;
+    videoUrl = await pvgSignedUrl(row.storage_bucket, path, pvgSignedUrlTtl(), { userId: row.user_id, projectId: row.project_id });
   }
   return {
     id: row.id,
@@ -328,15 +325,16 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
       const res = await fetch(progress.url);
       if (!res.ok) throw new Error(`download_failed_${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
-      const storagePath = `${row.user_id}/${row.project_id}/${crypto.randomUUID()}.${progress.fileExtension}`;
-      const upload = await supabaseAdmin.storage
-        .from(bucket)
-        .upload(storagePath, bytes, { contentType: progress.contentType, upsert: false });
-      if (upload.error) throw new Error(upload.error.message);
+      const { storePvgFile } = await import("./storage.server");
+      const stored = await storePvgFile({
+        projectId: row.project_id, userId: row.user_id, stage: "completed",
+        fileName: `video-${row.id}.${progress.fileExtension}`, bytes, contentType: progress.contentType,
+        legacyBucket: bucket, legacyPath: `${row.user_id}/${row.project_id}/${crypto.randomUUID()}.${progress.fileExtension}`,
+      });
       await patch({
         status: "ready",
-        storage_bucket: bucket,
-        storage_path: storagePath,
+        storage_bucket: stored.bucket,
+        storage_path: stored.path,
         video_predict_seconds: progress.predictSeconds,
         video_cost_usd: finalVideoCostUsd(
           row.video_generator_key ?? "",

@@ -18,9 +18,12 @@ async function admin(): Promise<Admin> {
 }
 
 async function signed(bucket: string, path: string): Promise<string | null> {
-  const db = await admin();
-  const res = await db.storage.from(bucket).createSignedUrl(path, SIGNED_TTL);
-  return res.data?.signedUrl ?? null;
+  const { pvgSignedUrl } = await import("../storage.server");
+  return pvgSignedUrl(bucket, path, SIGNED_TTL);
+}
+
+async function pvgStorage() {
+  return import("../storage.server");
 }
 
 /**
@@ -241,11 +244,17 @@ export async function saveMergedVoiceover(args: {
     .maybeSingle();
 
   const extension = args.mimeType.includes("wav") ? "wav" : "mp3";
-  const path = `${args.userId}/${args.projectId}/voice-${Date.now()}.${extension}`;
-  const upload = await db.storage
-    .from(BUCKET)
-    .upload(path, audio, { contentType: args.mimeType, upsert: true });
-  if (upload.error) throw new Error(`voice_storage_failed:${upload.error.message}`);
+  const { storePvgFile, removeLegacyPvgFiles } = await pvgStorage();
+  let stored: { bucket: string; path: string };
+  try {
+    stored = await storePvgFile({
+      projectId: args.projectId, userId: args.userId, stage: "working", fileName: `voice.${extension}`,
+      bytes: audio, contentType: args.mimeType, legacyBucket: BUCKET,
+      legacyPath: `${args.userId}/${args.projectId}/voice-${Date.now()}.${extension}`, upsert: true,
+    });
+  } catch (e) {
+    throw new Error(`voice_storage_failed:${e instanceof Error ? e.message : "unknown"}`);
+  }
 
   const generatedAt = new Date().toISOString();
   const { error } = await db.from("pvg_voiceovers").upsert(
@@ -259,8 +268,8 @@ export async function saveMergedVoiceover(args: {
       model_id: "",
       model_label: "",
       credits_used: 0,
-      storage_bucket: BUCKET,
-      storage_path: path,
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
       mime_type: args.mimeType,
       duration_seconds: args.durationSeconds,
       character_count: args.characterCount,
@@ -273,13 +282,13 @@ export async function saveMergedVoiceover(args: {
     { onConflict: "project_id" },
   );
   if (error) {
-    await db.storage.from(BUCKET).remove([path]);
+    await removeLegacyPvgFiles([stored]);
     throw new Error(`voice_persistence_failed:${error.message}`);
   }
 
   const old = previous as { storage_bucket?: string; storage_path?: string } | null;
-  if (old?.storage_path && old.storage_path !== path) {
-    await db.storage.from(old.storage_bucket ?? BUCKET).remove([old.storage_path]);
+  if (old?.storage_path && old.storage_path !== stored.path) {
+    await removeLegacyPvgFiles([{ bucket: old.storage_bucket ?? BUCKET, path: old.storage_path }]);
   }
 
   const voiceover: PvgVoiceover = {
@@ -293,7 +302,7 @@ export async function saveMergedVoiceover(args: {
     modelId: "",
     modelLabel: "",
     creditsUsed: 0,
-    audioUrl: await signed(BUCKET, path),
+    audioUrl: await signed(stored.bucket, stored.path),
     greetingText: args.greetingText,
     speechMode: args.speechMode,
     syncMode: args.syncMode,
@@ -364,11 +373,19 @@ export async function generateVoiceover(args: {
     .eq("project_id", args.projectId)
     .maybeSingle();
 
-  const path = `${args.userId}/${args.projectId}/voice-${Date.now()}.${result.extension}`;
-  const upload = await db.storage
-    .from(BUCKET)
-    .upload(path, result.audio, { contentType: result.mimeType, upsert: true });
-  if (upload.error) {
+  const { storePvgFile, removeLegacyPvgFiles } = await pvgStorage();
+  let stored: { bucket: string; path: string } | null = null;
+  let storeError = "";
+  try {
+    stored = await storePvgFile({
+      projectId: args.projectId, userId: args.userId, stage: "working", fileName: `voice.${result.extension}`,
+      bytes: result.audio, contentType: result.mimeType, legacyBucket: BUCKET,
+      legacyPath: `${args.userId}/${args.projectId}/voice-${Date.now()}.${result.extension}`, upsert: true,
+    });
+  } catch (e) {
+    storeError = e instanceof Error ? e.message : "unknown";
+  }
+  if (!stored) {
     await logVoiceRequest({
       projectId: args.projectId,
       userId: args.userId,
@@ -378,9 +395,9 @@ export async function generateVoiceover(args: {
       characterCount: text.length,
       generationMs: Date.now() - started,
       success: false,
-      errorMessage: `voice_storage_failed:${upload.error.message}`,
+      errorMessage: `voice_storage_failed:${storeError}`,
     });
-    throw new Error(`voice_storage_failed:${upload.error.message}`);
+    throw new Error(`voice_storage_failed:${storeError}`);
   }
 
   const generatedAt = new Date().toISOString();
@@ -395,8 +412,8 @@ export async function generateVoiceover(args: {
       model_id: result.modelId,
       model_label: result.modelLabel,
       credits_used: result.creditsUsed ?? Math.round(text.length * result.creditMultiplier),
-      storage_bucket: BUCKET,
-      storage_path: path,
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
       mime_type: result.mimeType,
       duration_seconds: result.durationSeconds,
       character_count: text.length,
@@ -406,7 +423,7 @@ export async function generateVoiceover(args: {
     { onConflict: "project_id" },
   );
   if (error) {
-    await db.storage.from(BUCKET).remove([path]);
+    await removeLegacyPvgFiles([stored]);
     await logVoiceRequest({
       projectId: args.projectId,
       userId: args.userId,
@@ -423,8 +440,8 @@ export async function generateVoiceover(args: {
 
   // Only after the new voice is safely stored is the old file removed.
   const old = previous as { storage_bucket?: string; storage_path?: string } | null;
-  if (old?.storage_path && old.storage_path !== path) {
-    await db.storage.from(old.storage_bucket ?? BUCKET).remove([old.storage_path]);
+  if (old?.storage_path && old.storage_path !== stored.path) {
+    await removeLegacyPvgFiles([{ bucket: old.storage_bucket ?? BUCKET, path: old.storage_path }]);
   }
 
   await logVoiceRequest({
@@ -449,7 +466,7 @@ export async function generateVoiceover(args: {
     modelId: result.modelId,
     modelLabel: result.modelLabel,
     creditsUsed: result.creditsUsed ?? Math.round(text.length * result.creditMultiplier),
-    audioUrl: await signed(BUCKET, path),
+    audioUrl: await signed(stored.bucket, stored.path),
     greetingText: text,
   };
   if (!isPlayablePvgVoiceover(voiceover)) throw new Error("voice_empty_response");
@@ -499,11 +516,15 @@ export async function storeRenderAudio(
   userId: string,
   audio: { bytes: Uint8Array; mimeType: string; extension: string },
 ): Promise<string | null> {
-  const db = await admin();
-  const path = `${userId}/${projectId}/render-${Date.now()}.${audio.extension}`;
-  const upload = await db.storage
-    .from(BUCKET)
-    .upload(path, audio.bytes, { contentType: audio.mimeType, upsert: true });
-  if (upload.error) return null;
-  return signed(BUCKET, path);
+  const { storePvgFile } = await pvgStorage();
+  try {
+    const stored = await storePvgFile({
+      projectId, userId, stage: "working", fileName: `render-audio.${audio.extension}`,
+      bytes: audio.bytes, contentType: audio.mimeType, legacyBucket: BUCKET,
+      legacyPath: `${userId}/${projectId}/render-${Date.now()}.${audio.extension}`, upsert: true,
+    });
+    return signed(stored.bucket, stored.path);
+  } catch {
+    return null;
+  }
 }

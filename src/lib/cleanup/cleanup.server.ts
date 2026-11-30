@@ -129,6 +129,9 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         if (data?.scheduled_send_at && Date.parse(data.scheduled_send_at) > Date.now() && data.delivery_status !== "sent") return "scheduled_delivery_pending";
       }
       if (type === "pvg_project") {
+        // R2-pinned projects are never finalized here: deleting their records would orphan R2/B2 files.
+        const { data: pin } = await db.from("pvg_projects").select("storage_routing").eq("id", id).maybeSingle();
+        if ((pin as { storage_routing?: string | null } | null)?.storage_routing === "r2") return "r2_cleanup_not_supported";
         const { data } = await db.from("pvg_videos").select("id").eq("project_id", id).or("needs_review.eq.true,status.in.(pending,processing)").limit(1);
         if ((data ?? []).length > 0) return "video_job_unresolved";
       }

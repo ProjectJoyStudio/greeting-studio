@@ -171,6 +171,11 @@ export const openPvgProject = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     const mine = created as ProjectRow;
+    // Storage is pinned once, before the project's first file is written.
+    {
+      const { pinNewPvgProject } = await import("./storage.server");
+      await pinNewPvgProject(mine.id, userId);
+    }
 
     // Two calls can pass the check above at the very same moment and each add
     // an empty draft — twins. Both then agree on the oldest of the two, so the
@@ -329,34 +334,36 @@ export const savePvgPerson = createServerFn({ method: "POST" })
 
     const ext = extensionFor(data.contentType);
     const base = `${userId}/${data.projectId}/${crypto.randomUUID()}`;
-    const optimizedPath = `${base}-optimized.${ext}`;
-    const up = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(optimizedPath, bytesFromBase64(data.optimizedBase64), {
-        contentType: data.contentType,
-        upsert: false,
-      });
-    if (up.error) throw new Error(up.error.message);
+    const { pvgProjectRouting, storePvgFile } = await import("./storage.server");
+    const routing = await pvgProjectRouting(data.projectId);
+    const optimized = await storePvgFile({
+      projectId: data.projectId, userId, stage: "working", fileName: `photo-optimized.${ext}`,
+      bytes: bytesFromBase64(data.optimizedBase64), contentType: data.contentType,
+      legacyBucket: bucket, legacyPath: `${base}-optimized.${ext}`, routing,
+    });
 
     // The picture exactly as it was uploaded is kept safely; only the
     // lightweight copy above ever reaches the picture engine.
-    let originalPath: string | null = null;
+    let original: { bucket: string; path: string } | null = null;
     if (data.originalBase64) {
-      originalPath = `${base}-original.${ext}`;
-      const orig = await supabaseAdmin.storage
-        .from(bucket)
-        .upload(originalPath, bytesFromBase64(data.originalBase64), {
-          contentType: data.contentType,
-          upsert: false,
+      try {
+        original = await storePvgFile({
+          projectId: data.projectId, userId, stage: "source", fileName: `photo-original.${ext}`,
+          bytes: bytesFromBase64(data.originalBase64), contentType: data.contentType,
+          legacyBucket: bucket, legacyPath: `${base}-original.${ext}`, routing,
         });
-      if (orig.error) originalPath = null;
+      } catch {
+        original = null;
+      }
     }
+    // R2 file references are written with server rights only (guarded columns).
+    const writer = routing === "r2" ? supabaseAdmin : supabase;
 
     const values = {
-      optimized_bucket: bucket,
-      optimized_path: optimizedPath,
-      original_bucket: originalPath ? bucket : null,
-      original_path: originalPath,
+      optimized_bucket: optimized.bucket,
+      optimized_path: optimized.path,
+      original_bucket: original?.bucket ?? null,
+      original_path: original?.path ?? null,
       face_quality: data.faceQuality ?? "unknown",
       source: data.source ?? "individual",
       role: "speaker",
@@ -364,14 +371,14 @@ export const savePvgPerson = createServerFn({ method: "POST" })
     };
 
     if (data.personId) {
-      const { error } = await supabase.from("pvg_people").update(values).eq("id", data.personId);
+      const { error } = await writer.from("pvg_people").update(values).eq("id", data.personId).eq("project_id", data.projectId);
       if (error) throw new Error(error.message);
     } else {
       const { count } = await supabase
         .from("pvg_people")
         .select("id", { count: "exact", head: true })
         .eq("project_id", data.projectId);
-      const { error } = await supabase.from("pvg_people").insert({
+      const { error } = await writer.from("pvg_people").insert({
         project_id: data.projectId,
         user_id: userId,
         position: count ?? 0,
@@ -392,12 +399,20 @@ export const addPvgPersonPhoto = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { pvgPhotoBucket } = await import("./env.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const bucket = pvgPhotoBucket();
-    const path = `${userId}/${data.projectId}/${crypto.randomUUID()}-extra.${extensionFor(data.contentType)}`;
-    const up = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(path, bytesFromBase64(data.base64), { contentType: data.contentType, upsert: false });
-    if (up.error) throw new Error(up.error.message);
+    const { data: owned } = await supabase
+      .from("pvg_projects")
+      .select("id")
+      .eq("id", data.projectId)
+      .maybeSingle();
+    if (!owned) throw new Error("project_not_found");
+    const ext = extensionFor(data.contentType);
+    const { pvgProjectRouting, storePvgFile } = await import("./storage.server");
+    const routing = await pvgProjectRouting(data.projectId);
+    const { bucket, path } = await storePvgFile({
+      projectId: data.projectId, userId, stage: "source", fileName: `photo-extra.${ext}`,
+      bytes: bytesFromBase64(data.base64), contentType: data.contentType,
+      legacyBucket: pvgPhotoBucket(), legacyPath: `${userId}/${data.projectId}/${crypto.randomUUID()}-extra.${ext}`, routing,
+    });
 
     const { data: person } = await supabase
       .from("pvg_people")
@@ -408,10 +423,11 @@ export const addPvgPersonPhoto = createServerFn({ method: "POST" })
     const current: { bucket: string; path: string }[] = Array.isArray(raw)
       ? (raw as unknown as { bucket: string; path: string }[])
       : [];
-    await supabase
+    await (routing === "r2" ? supabaseAdmin : supabase)
       .from("pvg_people")
       .update({ extra_photos: [...current, { bucket, path }] })
-      .eq("id", data.personId);
+      .eq("id", data.personId)
+      .eq("project_id", data.projectId);
     return { project: await loadProject(supabase, data.projectId) };
   });
 

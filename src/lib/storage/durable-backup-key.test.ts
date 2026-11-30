@@ -11,7 +11,8 @@ describe("durable (SHA-256, auto-retried) backup keys", () => {
   it("covers new Create Card source/working/completed files only", () => {
     for (const s of ["source", "working", "completed"]) expect(isDurableBackupKey(`users/${U}/standard-card/${C}/${s}/a.png`)).toBe(true);
     expect(isDurableBackupKey(`users/${U}/live-card/${C}/source/a.png`)).toBe(true);
-    expect(isDurableBackupKey(`users/${U}/personal-video-greeting/${C}/source/a.png`)).toBe(false);
+    for (const s of ["source", "working", "completed"]) expect(isDurableBackupKey(`users/${U}/personal-video-greeting/${C}/${s}/a.mp4`)).toBe(true);
+    expect(isDurableBackupKey(`users/${U}/personal-video-greeting/not-a-project/source/a.png`)).toBe(false);
     expect(isDurableBackupKey(`users/not-a-uuid/standard-card/${C}/source/a.png`)).toBe(false);
   });
 });

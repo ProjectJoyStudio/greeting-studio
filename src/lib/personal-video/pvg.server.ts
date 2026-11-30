@@ -98,10 +98,9 @@ export async function signedUrl(
   path: string | null,
 ): Promise<string | null> {
   if (!bucket || !path) return null;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { pvgSignedUrlTtl } = await import("./env.server");
-  const res = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, pvgSignedUrlTtl());
-  return res.data?.signedUrl ?? null;
+  const { pvgSignedUrl } = await import("./storage.server");
+  return pvgSignedUrl(bucket, path, pvgSignedUrlTtl());
 }
 
 export async function toPerson(row: PersonRow): Promise<PvgPerson> {
@@ -205,12 +204,13 @@ export async function reconcileScene(sceneId: string): Promise<PvgSceneStatus> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("pvg_scenes")
-    .select("id, user_id, status, prediction_id")
+    .select("id, user_id, project_id, status, prediction_id")
     .eq("id", sceneId)
     .maybeSingle();
   const row = data as {
     id: string;
     user_id: string;
+    project_id: string;
     status: string;
     prediction_id: string | null;
   } | null;
@@ -247,15 +247,16 @@ export async function reconcileScene(sceneId: string): Promise<PvgSceneStatus> {
     const res = await fetch(progress.url);
     if (!res.ok) throw new Error(`download_failed_${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const storagePath = `${row.user_id}/${crypto.randomUUID()}.${progress.fileExtension}`;
-    const upload = await supabaseAdmin.storage
-      .from(bucket)
-      .upload(storagePath, bytes, { contentType: progress.contentType, upsert: false });
-    if (upload.error) throw new Error(upload.error.message);
+    const { storePvgFile } = await import("./storage.server");
+    const stored = await storePvgFile({
+      projectId: row.project_id, userId: row.user_id, stage: "working",
+      fileName: `scene-${row.id}.${progress.fileExtension}`, bytes, contentType: progress.contentType,
+      legacyBucket: bucket, legacyPath: `${row.user_id}/${crypto.randomUUID()}.${progress.fileExtension}`,
+    });
     await patch({
       status: "ready",
-      storage_bucket: bucket,
-      storage_path: storagePath,
+      storage_bucket: stored.bucket,
+      storage_path: stored.path,
       completed_at: new Date().toISOString(),
     });
     return "ready";

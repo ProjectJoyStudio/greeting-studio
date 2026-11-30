@@ -139,7 +139,7 @@ export function FinalVideoPanel({
       setMixing(true);
       try {
         const slot = await prepareMix({ data: { projectId, videoId: selected.id } });
-        if (!slot.ok || !slot.sourceUrl || !slot.bucket || !slot.path || !slot.token) {
+        if (!slot.ok || !slot.sourceUrl || !slot.bucket || !slot.path || (!slot.token && !slot.uploadUrl)) {
           throw new Error("mix_slot_failed");
         }
         const original = await (await fetch(slot.sourceUrl)).blob();
@@ -147,10 +147,16 @@ export function FinalVideoPanel({
           hasMusicChoice(music) && trackUrl ? await (await fetch(trackUrl)).blob() : null;
         if (hasMusicChoice(music) && !track) throw new Error("music_missing");
         const mixed = await mixMusicIntoVideo(original, track, music);
-        const up = await supabase.storage
-          .from(slot.bucket)
-          .uploadToSignedUrl(slot.path, slot.token, mixed, { contentType: "video/mp4" });
-        if (up.error) throw new Error(up.error.message);
+        if (slot.uploadUrl) {
+          // R2 project: short-lived signed PUT to one server-issued key.
+          const put = await fetch(slot.uploadUrl, { method: "PUT", body: mixed, headers: { "Content-Type": "video/mp4" } });
+          if (!put.ok) throw new Error("mix_upload_failed");
+        } else {
+          const up = await supabase.storage
+            .from(slot.bucket)
+            .uploadToSignedUrl(slot.path, slot.token!, mixed, { contentType: "video/mp4" });
+          if (up.error) throw new Error(up.error.message);
+        }
         await attachMix({
           data: { projectId, videoId: selected.id, path: slot.path, signature },
         });

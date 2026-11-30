@@ -536,6 +536,7 @@ export const preparePvgVideoMix = createServerFn({ method: "POST" })
       bucket: string | null;
       path: string | null;
       token: string | null;
+      uploadUrl?: string | null;
     }> => {
       const { supabase, userId } = context;
       const { data: row } = await supabase
@@ -559,6 +560,18 @@ export const preparePvgVideoMix = createServerFn({ method: "POST" })
       }
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { pvgSignedUrlTtl } = await import("./env.server");
+      const { R2_BUCKET_MARKER, pvgSignedUrl, pvgSignedUpload } = await import("./storage.server");
+      if (video.storage_bucket === R2_BUCKET_MARKER) {
+        // R2 film: the mix goes to its own new completed key (the original is never overwritten).
+        const sourceUrl = await pvgSignedUrl(video.storage_bucket, video.storage_path, pvgSignedUrlTtl(), { userId, projectId: video.project_id });
+        try {
+          const slot = await pvgSignedUpload(userId, video.project_id, "completed", `mix-${video.id}-${crypto.randomUUID()}.mp4`, "video/mp4");
+          if (!sourceUrl) throw new Error("source_unavailable");
+          return { ok: true, sourceUrl, bucket: R2_BUCKET_MARKER, path: slot.key, token: null, uploadUrl: slot.url };
+        } catch {
+          return { ok: false, sourceUrl: null, bucket: null, path: null, token: null };
+        }
+      }
       const source = await supabaseAdmin.storage
         .from(video.storage_bucket)
         .createSignedUrl(video.storage_path, pvgSignedUrlTtl());
@@ -591,12 +604,18 @@ export const attachPvgVideoMix = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("pvg_videos")
-      .select("id, project_id, user_id")
+      .select("id, project_id, user_id, storage_bucket")
       .eq("id", data.videoId)
       .maybeSingle();
-    const video = row as { id: string; project_id: string; user_id: string } | null;
+    const video = row as { id: string; project_id: string; user_id: string; storage_bucket: string | null } | null;
     if (!video || video.user_id !== userId || video.project_id !== data.projectId) {
       throw new Error("video_not_found");
+    }
+    const { R2_BUCKET_MARKER, adoptPvgUpload } = await import("./storage.server");
+    if (video.storage_bucket === R2_BUCKET_MARKER) {
+      // Only a server-issued key inside this owner's project, verified by size and SHA-256.
+      if (!data.path.includes(`/completed/`) || !data.path.split("/").pop()?.startsWith(`mix-${video.id}-`)) throw new Error("invalid_storage_owner");
+      await adoptPvgUpload(data.path, userId, video.project_id);
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin

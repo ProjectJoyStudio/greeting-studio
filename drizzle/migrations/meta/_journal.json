@@ -302,6 +302,13 @@
       "when": 1796047324243,
       "tag": "0042_live_card_r2_pinning",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796049928057,
+      "tag": "0043_pvg_r2_pinning",
+      "breakpoints": true
     }
   ]
 }
