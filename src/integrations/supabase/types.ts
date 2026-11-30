@@ -5781,6 +5781,30 @@ export type Database = {
         }
         Relationships: []
       }
+      storage_product_routing: {
+        Row: {
+          mode: string
+          product: string
+          reason: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          mode?: string
+          product: string
+          reason?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          mode?: string
+          product?: string
+          reason?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       storage_provider_health: {
         Row: {
           actor_user_id: string | null

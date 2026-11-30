@@ -67,7 +67,7 @@ export const listDeletedCards = createServerFn({ method: "GET" })
       let imageUrl: string | null = null;
       let size = row.file_size ?? null;
       if (path) {
-        const signed = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, 3600);
+        const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(bucket, path, 3600) } };
         imageUrl = signed.data?.signedUrl ?? null;
         if (size == null) {
           const dir = path.split("/").slice(0, -1).join("/");

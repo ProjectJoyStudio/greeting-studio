@@ -217,26 +217,38 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       }
       bytes = new Uint8Array(await res.arrayBuffer());
     }
-    const storagePath = `${context.userId}/${crypto.randomUUID()}.${imageExtension}`;
-
+    const cardId = crypto.randomUUID();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const upload = await supabaseAdmin.storage
-      .from(USER_CARD_BUCKET)
-      .upload(storagePath, bytes, { contentType: imageContentType, upsert: false });
-    if (upload.error) {
-      return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
+    const cf = await import("@/lib/storage/customer-files.server");
+    let storageBucket: string = USER_CARD_BUCKET;
+    let storagePath = `${context.userId}/${crypto.randomUUID()}.${imageExtension}`;
+    if ((await cf.newFileProvider("create_card")) === "r2") {
+      try {
+        const stored = await cf.storeCustomerFileInR2({ userId: context.userId, product: "create_card", projectId: cardId, stage: "source", fileName: `artwork.${imageExtension}`, bytes, contentType: imageContentType });
+        storageBucket = stored.bucket; storagePath = stored.path;
+      } catch (e) {
+        return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
+      }
+    } else {
+      const upload = await supabaseAdmin.storage
+        .from(USER_CARD_BUCKET)
+        .upload(storagePath, bytes, { contentType: imageContentType, upsert: false });
+      if (upload.error) {
+        return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
+      }
     }
 
     const { data: row, error } = await context.supabase
       .from("user_greeting_cards")
       .insert({
+        id: cardId,
         user_id: context.userId,
         status: "preview",
         prompt: data.prompt,
         keywords: data.keywords,
         greeting_mode: data.greetingMode,
         greeting_text: data.greetingText,
-        storage_bucket: USER_CARD_BUCKET,
+        storage_bucket: storageBucket,
         storage_path: storagePath,
         // Every variant of one paid package carries that package's key, so the
         // person can come back and compare all of them.
@@ -246,7 +258,8 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       .select("id")
       .single();
     if (error || !row) {
-      await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([storagePath]);
+      // R2 copies stay recorded in storage placements; nothing is deleted there.
+      if (storageBucket === USER_CARD_BUCKET) await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([storagePath]);
       return {
         ok: false,
         errorCode: "db_failed",
@@ -254,9 +267,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       };
     }
 
-    const signed = await supabaseAdmin.storage
-      .from(USER_CARD_BUCKET)
-      .createSignedUrl(storagePath, 60 * 60 * 24);
+    const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(USER_CARD_BUCKET, storagePath, 60 * 60 * 24) } };
 
     // Only a genuinely successful generation costs an attempt. The package is
     // bound to this card project, so its rest travels with the card itself.
@@ -461,9 +472,7 @@ export const getOwnCard = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     if (!row) return null;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = await supabaseAdmin.storage
-      .from(row.storage_bucket)
-      .createSignedUrl(row.storage_path, 60 * 60 * 12);
+    const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(row.storage_bucket, row.storage_path, 60 * 60 * 12) } };
     return {
       ...row,
       keywords: row.keywords ?? [],
@@ -493,7 +502,7 @@ export const getSharedCard = createServerFn({ method: "POST" })
       ? (row.final_storage_bucket ?? USER_CARD_BUCKET)
       : row.storage_bucket;
     const path = row.final_storage_path ?? row.storage_path;
-    const signed = await supabaseAdmin.storage.from(bucket).createSignedUrl(path, 60 * 60 * 24);
+    const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(bucket, path, 60 * 60 * 24) } };
 
     await supabaseAdmin
       .from("user_greeting_cards")
@@ -568,7 +577,7 @@ export const rejectCard = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: card, error } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, user_id, prompt, keywords, greeting_text, storage_path")
+      .select("id, user_id, prompt, keywords, greeting_text, storage_bucket, storage_path")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .maybeSingle();
@@ -578,7 +587,9 @@ export const rejectCard = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const draftPath = `${context.userId}/${card.storage_path.split("/").pop() ?? `${card.id}.webp`}`;
 
-    const download = await supabaseAdmin.storage.from(USER_CARD_BUCKET).download(card.storage_path);
+    const cf = await import("@/lib/storage/customer-files.server");
+  const sourceBytes = await cf.readCustomerFile(card.storage_bucket ?? USER_CARD_BUCKET, card.storage_path);
+  const download = { data: sourceBytes ? { arrayBuffer: async () => sourceBytes } : null };
     if (download.data) {
       const bytes = new Uint8Array(await download.data.arrayBuffer());
       await supabaseAdmin.storage
@@ -597,7 +608,7 @@ export const rejectCard = createServerFn({ method: "POST" })
       source_card_id: card.id,
     });
 
-    await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([card.storage_path]);
+    if (card.storage_bucket !== cf.R2_BUCKET_MARKER) await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([card.storage_path]);
     await supabaseAdmin.from("user_greeting_cards").delete().eq("id", card.id);
 
     return { ok: true as const };
@@ -693,9 +704,7 @@ export const listOwnCards = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return Promise.all(
       (rows ?? []).map(async (r) => {
-        const signed = await supabaseAdmin.storage
-          .from(r.storage_bucket)
-          .createSignedUrl(r.storage_path, 60 * 60 * 12);
+        const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(r.storage_bucket, r.storage_path, 60 * 60 * 12) } };
         return {
           ...r,
           keywords: r.keywords ?? [],
@@ -799,9 +808,7 @@ export const listCardVariants = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return Promise.all(
       (rows ?? []).map(async (r) => {
-        const signed = await supabaseAdmin.storage
-          .from(r.storage_bucket)
-          .createSignedUrl(r.storage_path, 60 * 60 * 12);
+        const signed = { data: { signedUrl: await (await import("@/lib/storage/customer-files.server")).signedCustomerUrl(r.storage_bucket, r.storage_path, 60 * 60 * 12) } };
         return {
           id: r.id,
           created_at: r.created_at,

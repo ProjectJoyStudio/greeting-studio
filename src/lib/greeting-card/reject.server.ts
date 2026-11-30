@@ -11,14 +11,16 @@ export async function moveCardToDrafts(
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: card } = await supabaseAdmin
     .from("user_greeting_cards")
-    .select("id, user_id, prompt, keywords, greeting_text, storage_path")
+    .select("id, user_id, prompt, keywords, greeting_text, storage_bucket, storage_path")
     .eq("id", cardId)
     .eq("user_id", userId)
     .maybeSingle();
   if (!card) return;
 
   const draftPath = `${userId}/${card.storage_path.split("/").pop() ?? `${card.id}.webp`}`;
-  const download = await supabaseAdmin.storage.from(USER_CARD_BUCKET).download(card.storage_path);
+  const cf = await import("@/lib/storage/customer-files.server");
+  const sourceBytes = await cf.readCustomerFile(card.storage_bucket ?? USER_CARD_BUCKET, card.storage_path);
+  const download = { data: sourceBytes ? { arrayBuffer: async () => sourceBytes } : null };
   if (download.data) {
     const bytes = new Uint8Array(await download.data.arrayBuffer());
     await supabaseAdmin.storage
@@ -37,6 +39,6 @@ export async function moveCardToDrafts(
     source_card_id: card.id,
   });
 
-  await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([card.storage_path]);
+  if (card.storage_bucket !== cf.R2_BUCKET_MARKER) await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([card.storage_path]);
   await supabaseAdmin.from("user_greeting_cards").delete().eq("id", card.id);
 }
