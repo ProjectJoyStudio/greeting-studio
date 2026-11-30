@@ -519,6 +519,7 @@ export function FinalVideoPanel({
             type="button"
             disabled={disabled || starting || !state}
             onClick={() => setConfirm({ again: false })}
+            data-testid="pvg-create-video"
             className="h-auto w-full whitespace-normal rounded-full bg-gold-gradient px-6 py-4 text-base font-semibold text-primary-foreground shadow-warm disabled:opacity-60"
           >
             {starting ? t("pvr_creating") : t("pvr_create")}

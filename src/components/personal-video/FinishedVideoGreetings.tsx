@@ -135,7 +135,7 @@ export function FinishedVideoGreetings() {
                       </button>
                     </div>
                   )}
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pvd_read_only_note")}</p>
+                  {item.open && <p className="text-[11px] leading-relaxed text-muted-foreground">{t("pvd_read_only_note")}</p>}
                 </div>
               </article>
             );

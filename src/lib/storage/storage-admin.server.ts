@@ -466,12 +466,16 @@ async function enrichPvgDelivery(client: any, files: Row[]): Promise<Row[]> {
  */
 async function unreferencedPvgFiles(client: any, owners: string[]): Promise<Row[]> {
   if (!owners.length) return [];
-  const { data: placements } = await client
-    .from("storage_placements")
-    .select("object_key,provider,status,size_bytes,verified_at,checksum,user_id,created_at")
-    .in("user_id", owners)
-    .like("object_key", "users/%/personal-video-greeting/%")
-    .limit(5000);
+  // Backup rows may carry no user_id, so match on the owner's own key prefix.
+  const placements: Row[] = [];
+  for (const owner of owners) {
+    const { data } = await client
+      .from("storage_placements")
+      .select("object_key,provider,status,size_bytes,verified_at,checksum,user_id,created_at")
+      .like("object_key", `users/${owner}/personal-video-greeting/%`)
+      .limit(5000);
+    placements.push(...(data ?? []));
+  }
   const keys: string[] = [...new Set<string>((placements ?? []).map((r: Row) => String(r.object_key)))];
   if (!keys.length) return [];
   const known = new Set<string>();
@@ -483,7 +487,7 @@ async function unreferencedPvgFiles(client: any, owners: string[]): Promise<Row[
     const rows = (placements ?? []).filter((r: Row) => r.object_key === k);
     const r2 = rows.find((r: Row) => r.provider === "r2"); const b2 = rows.find((r: Row) => r.provider === "b2");
     return {
-      object_path: k, project_id: k.split("/")[3] ?? null, owner_user_id: (r2 ?? b2)?.user_id ?? null,
+      object_path: k, project_id: k.split("/")[3] ?? null, owner_user_id: k.split("/")[1] ?? null,
       category: /-render-audio\./.test(k) ? "render_audio" : "unreferenced_copy",
       r2_status: r2?.status ?? "missing", b2_status: b2?.status ?? "missing",
       b2_sha256: Boolean(b2?.checksum && String(b2.checksum).startsWith("sha256:")),
