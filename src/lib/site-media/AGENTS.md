@@ -1,0 +1,1 @@
+- Website media (catalog backgrounds, homepage hero, studio promos) live in R2 under system/catalog/ and system/other/site/ (bucket marker "r2"); readers sign them via src/lib/site-media (public signer accepts only those prefixes) and B2 copies come from the automatic system/ backup queue — keeps public signing from ever reaching customer files.
