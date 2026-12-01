@@ -11,7 +11,7 @@ export async function moveCardToDrafts(
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: card } = await supabaseAdmin
     .from("user_greeting_cards")
-    .select("id, user_id, prompt, keywords, greeting_text, storage_bucket, storage_path, storage_routing")
+    .select("id, user_id, prompt, keywords, greeting_text, storage_bucket, storage_path, storage_routing, attempt_session_key")
     .eq("id", cardId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -39,6 +39,7 @@ export async function moveCardToDrafts(
     storage_bucket: draft.bucket,
     storage_path: draft.path,
     source_card_id: card.id,
+    source_session_key: card.attempt_session_key,
   });
   if (isR2 && draftError) throw new Error("draft_record_failed");
 

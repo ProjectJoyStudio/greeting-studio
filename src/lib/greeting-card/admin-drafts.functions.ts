@@ -14,6 +14,8 @@ export type UserDraftRow = {
   keywords: string[];
   created_at: string;
   image_url: string | null;
+  deleted_at: string | null;
+  purge_after: string | null;
 };
 
 /**
@@ -33,6 +35,7 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
       .from("user_card_drafts")
       .select("id, storage_bucket, storage_path")
       .eq("id", data.draftId)
+      .is("deleted_at", null)
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) throw new Error("draft_not_found");
@@ -90,12 +93,16 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
 /** Administrator-only list of cards users rejected. Never public. */
 export const listUserDrafts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<UserDraftRow[]> => {
-    const { data: rows, error } = await context.supabase
+  .inputValidator((input: { deleted?: boolean } | undefined) => ({ deleted: input?.deleted === true }))
+  .handler(async ({ context, data }): Promise<UserDraftRow[]> => {
+    await assertAdmin(context as never);
+    let query = context.supabase
       .from("user_card_drafts")
-      .select("id, user_id, user_email, prompt, greeting_text, keywords, created_at, storage_bucket, storage_path")
+      .select("id, user_id, user_email, prompt, greeting_text, keywords, created_at, storage_bucket, storage_path, deleted_at, purge_after")
       .order("created_at", { ascending: false })
       .limit(300);
+    query = data.deleted ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);
+    const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -112,6 +119,8 @@ export const listUserDrafts = createServerFn({ method: "POST" })
           keywords: r.keywords ?? [],
           created_at: r.created_at,
           image_url: signed.data?.signedUrl ?? null,
+          deleted_at: r.deleted_at,
+          purge_after: r.purge_after,
         } satisfies UserDraftRow;
       }),
     );
@@ -124,7 +133,7 @@ async function assertAdmin(context: { supabase: { rpc: (fn: never, args: never) 
   if (data !== true) throw new Error("forbidden");
 }
 
-/** Deletes a single rejected draft: its image and its record. */
+/** Explicit retirement only. Physical deletion belongs to verified cleanup. */
 export const deleteUserDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { draftId: string }) => {
@@ -133,18 +142,10 @@ export const deleteUserDraft = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
-    const { data: row } = await context.supabase
-      .from("user_card_drafts")
-      .select("id, storage_bucket, storage_path")
-      .eq("id", data.draftId)
-      .maybeSingle();
-    if (!row) return { ok: true as const, deleted: 0 };
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // R2 copies are never deleted here; only legacy draft files are removed.
-    if (row.storage_bucket !== "r2") await supabaseAdmin.storage.from(row.storage_bucket ?? DRAFT_BUCKET).remove([row.storage_path]);
-    await context.supabase.from("user_card_drafts").delete().eq("id", row.id);
-    return { ok: true as const, deleted: 1 };
+    const { data: count, error } = await supabaseAdmin.rpc("retire_card_drafts", { _ids: [data.draftId], _actor: context.userId });
+    if (error) throw new Error(error.message);
+    return { ok: true as const, deleted: count };
   });
 
 /**
@@ -158,22 +159,27 @@ export const deleteAllUserDrafts = createServerFn({ method: "POST" })
     await assertAdmin(context as never);
     const { data: rows, error } = await context.supabase
       .from("user_card_drafts")
-      .select("id, storage_bucket, storage_path");
+      .select("id").is("deleted_at", null);
     if (error) throw new Error(error.message);
     if (!rows || rows.length === 0) return { ok: true as const, deleted: 0 };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const paths = rows
-      .filter((r) => (r.storage_bucket ?? DRAFT_BUCKET) === DRAFT_BUCKET)
-      .map((r) => r.storage_path);
-    if (paths.length > 0) {
-      for (let i = 0; i < paths.length; i += 100) {
-        await supabaseAdmin.storage.from(DRAFT_BUCKET).remove(paths.slice(i, i + 100));
-      }
-    }
-    await context.supabase
-      .from("user_card_drafts")
-      .delete()
-      .in("id", rows.map((r) => r.id));
-    return { ok: true as const, deleted: rows.length };
+    const { data: count, error: retireError } = await supabaseAdmin.rpc("retire_card_drafts", { _ids: rows.map((r) => r.id), _actor: context.userId });
+    if (retireError) throw new Error(retireError.message);
+    return { ok: true as const, deleted: count };
+  });
+
+export const purgeUserDraft = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { draftId: string; confirm: string }) => {
+    if (!input?.draftId || input.confirm !== "DELETE") throw new Error("confirmation_required");
+    return input;
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as never);
+    const { data: row, error } = await context.supabase.from("user_card_drafts").select("user_id").eq("id", data.draftId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row) throw new Error("draft_not_found");
+    const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
+    return adminManualPurge({ type: "card_draft", id: data.draftId, actorUserId: context.userId, affectedUserId: row.user_id, allowBeforeRetention: false, auditAction: "purge_card_draft", auditEntityType: "user_card_draft" });
   });

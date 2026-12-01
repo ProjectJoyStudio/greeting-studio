@@ -6,10 +6,11 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2026-12-01-create-card-r2-b2";
+export const CLEANUP_ENGINE_VERSION = "verified-2026-12-01-create-card-drafts";
+import { draftRetentionReached } from "./draft-retention";
 
-export type EntityType = "card" | "live_card" | "live_animation" | "pvg_project";
-export const ENTITY_TYPES: EntityType[] = ["card", "live_card", "live_animation", "pvg_project"];
+export type EntityType = "card" | "card_draft" | "live_card" | "live_animation" | "pvg_project";
+export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "live_card", "live_animation", "pvg_project"];
 
 export type ObjectStatus =
   | "PENDING"
@@ -38,6 +39,7 @@ export const LEASE_SECONDS = 300;
 /** Buckets each product may clean. Anything else is never deleted. */
 export const ALLOWED_BUCKETS: Record<EntityType, string[]> = {
   card: ["user-greeting-cards", "r2"],
+  card_draft: ["r2"],
   live_card: ["live-greeting-cards", "live-greeting-card-videos"],
   live_animation: ["live-greeting-card-videos"],
   pvg_project: ["pvg-photos", "pvg-scenes", "generated-videos", "generated-audio", "voice-samples"],
@@ -48,6 +50,7 @@ export interface EntityState {
   ownerUserId: string | null;
   deletedAt: string | null;
   purgeAfter: string | null;
+  storageProjectId?: string | null;
   permanentlyDeleted?: boolean;
 }
 export interface PlannedObject {
@@ -98,7 +101,7 @@ export interface CleanupDeps {
   activeRightsBlock?(type: EntityType, id: string): Promise<string | null>;
   finalize(type: EntityType, id: string): Promise<void>;
   present(bucket: string, key: string): Promise<Presence>;
-  remove(bucket: string, key: string): Promise<RemoveResult>;
+  remove(bucket: string, key: string, guard?: () => Promise<boolean>): Promise<RemoveResult>;
   referenceCount(bucket: string, key: string, type: EntityType, id: string): Promise<number>;
   store: {
     getOperation(type: EntityType, id: string): Promise<OperationRow | null>;
@@ -131,7 +134,7 @@ export function inScope(type: EntityType, owner: string | null, bucket: string, 
   if (!owner || !ALLOWED_BUCKETS[type].includes(bucket)) return false;
   if (key.includes("..") || key.startsWith("/")) return false;
   // R2 (with its B2 copy): only this card's own folder in the owner's standard-card namespace.
-  if (bucket === "r2") return type === "card" && !!entityId && key.startsWith(`users/${owner}/standard-card/${entityId}/`);
+  if (bucket === "r2") return (type === "card" || type === "card_draft") && !!entityId && key.startsWith(`users/${owner}/standard-card/${entityId}/`);
   return key.startsWith(`${owner}/`);
 }
 
@@ -180,7 +183,7 @@ export async function processObject(
     // Libraries, templates and other products' buckets are never touched.
     return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "bucket_not_owned_by_product", error: null, nextAttemptAt: null };
   }
-  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, entity.id)) {
+  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, type === "card_draft" ? entity.storageProjectId ?? undefined : entity.id)) {
     // A product bucket, but not this owner's folder: ambiguous, ask an administrator.
     return { status: "NEEDS_REVIEW", attempt, apiResult: "not_called", verification: "owner_folder_mismatch", error: null, nextAttemptAt: null };
   }
@@ -202,7 +205,11 @@ export async function processObject(
 
   let res: RemoveResult;
   try {
-    res = await deps.remove(obj.bucket, obj.key);
+    const guard = type === "card_draft" ? async () => {
+      const fresh = await deps.loadEntity(type, entity.id);
+      return !!fresh && sameInstant(fresh.deletedAt, entity.deletedAt) && draftRetentionReached(fresh.deletedAt, fresh.purgeAfter, deps.now()) && !(await rightsBlock(deps, type, entity.id)) && await deps.referenceCount(obj.bucket, obj.key, type, entity.id) === 0;
+    } : undefined;
+    res = await deps.remove(obj.bucket, obj.key, guard);
   } catch (e) {
     res = { ok: false, listed: false, message: (e as Error).message };
   }
@@ -258,8 +265,10 @@ export async function runEntity(deps: CleanupDeps, type: EntityType, id: string,
   const now = deps.now();
   const entity = await deps.loadEntity(type, id);
   let op = await deps.store.getOperation(type, id);
+  const draftDue = (e: EntityState | null, at: Date) => type !== "card_draft" || (!!e && draftRetentionReached(e.deletedAt, e.purgeAfter, at));
   const eligible = (e: EntityState | null, at: Date) =>
-    manual ? manualEligibility(e, at, manual.allowBeforeRetention) === "ok" : isEligible(e, at);
+    draftDue(e, at) && (manual ? manualEligibility(e, at, manual.allowBeforeRetention) === "ok" : isEligible(e, at));
+  if (type === "card_draft" && !draftDue(entity, now)) return manual ? "REFUSED_RETENTION" : "SKIPPED";
   if (manual) {
     const m = manualEligibility(entity, now, manual.allowBeforeRetention);
     if (m !== "ok") return m;
@@ -403,7 +412,7 @@ function count(rows: ObjectRow[]) {
 
 export async function runCleanup(deps: CleanupDeps, types: EntityType[] = ENTITY_TYPES): Promise<RunSummary> {
   const summary: RunSummary = {
-    completed: { card: 0, live_card: 0, live_animation: 0, pvg_project: 0 },
+    completed: { card: 0, card_draft: 0, live_card: 0, live_animation: 0, pvg_project: 0 },
     retrying: 0,
     failed: 0,
     notVerified: 0,

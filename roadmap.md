@@ -1,9 +1,10 @@
 # Obsolete Create Card Admin draft cleanup (2026-12-01)
 - [x] Inspect only Admin draft storage, verified cleanup and existing retention settings; no cleanup executed and no customer/Admin draft changed.
 - [x] Owner approved 30 days after explicit Admin draft deletion on 2026-12-01; saved the standing rule. One read-only schema check confirms no deletion/deadline columns and cleanup_operations accepts only existing non-draft entity types; no files or rows changed.
-- [ ] Await explicit exception to the no-migration restriction: minimally persist draft deletion/deadline and permit a distinct draft entity in verified cleanup; do not overload card IDs or infer deletion from creation/rejection.
-- [ ] After schema authorization, connect automatic/manual draft cleanup to the existing verified engine; preserve active references, unfinished orders, uncertain ownership, retries and all B2 versions; maximum three individual cases and one disposable draft only.
-- [ ] Global Create Card activation stays blocked pending authorized lifecycle storage and verified draft cleanup; global routing remains legacy. No deletion tests executed while blocked.
+- [x] Owner authorized minimal schema changes: immutable explicit retirement/deadline, retained source order identity, distinct draft entity, service-only exact-key backup freeze. New columns verified present; no existing draft backfill.
+- [x] Connect automatic/manual R2 draft cleanup to the verified engine and existing Admin monitor; source card/order, other draft/registry references, ownership, platform mode and backup leases fail closed. Existing schedule unchanged; legacy drafts retained.
+- [x] Three individual cases: two unit cases (exact 30-day boundary and uncertain/unfinished protection) passed; ONE 48-byte disposable draft with matching R2/B2 SHA-256 and two B2 versions tested automatic R2 deletion/interruption then signed-in manual retry, physical absence/zero B2 versions, VERIFIED_DELETED attempt 2, row finalization and refreshed UI/Admin readback. No historical cleanup.
+- [ ] Global routing remains legacy; hosted scheduler delivery of the new processor and a real newly rejected-card/source-order lifecycle have not been exercised. Historical drafts without source order identity and legacy files remain protected, not cleanup candidates; physical devices/Safari/Edge unverified (12 read-only Chromium viewport categories only). No global activation authorized in this task.
 
 # System R2 → B2 durable backups (2026-12-01)
 - [x] Extend system registration/CAS leases using existing placements, multipart transfer and private scheduler; no schema/routing/customer changes or historical recopy.

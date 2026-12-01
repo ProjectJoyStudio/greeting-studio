@@ -58,6 +58,7 @@ const T: Dict = {
   reload: { en: "Refresh", ru: "Обновить", uk: "Оновити", pl: "Odśwież", de: "Aktualisieren", fr: "Actualiser" },
   // Item types
   card: { en: "Postcard", ru: "Открытка", uk: "Листівка", pl: "Kartka", de: "Postkarte", fr: "Carte" },
+  card_draft: { en: "Postcard draft", ru: "Черновик открытки", uk: "Чернетка листівки", pl: "Szkic kartki", de: "Kartenentwurf", fr: "Brouillon de carte" },
   live_card: { en: "Live card image", ru: "Изображение живой открытки", uk: "Зображення живої листівки", pl: "Obraz żywej kartki", de: "Bild der Live-Karte", fr: "Image de carte animée" },
   live_animation: { en: "Live greeting", ru: "Живое поздравление", uk: "Живе привітання", pl: "Żywe życzenia", de: "Live-Gruß", fr: "Vœu animé" },
   pvg_project: { en: "Video greeting", ru: "Видеопоздравление", uk: "Відеопривітання", pl: "Wideo-życzenia", de: "Videogruß", fr: "Vidéo de vœux" },

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Trash2, X, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useI18n } from "@/lib/i18n";
 import {
@@ -10,6 +12,7 @@ import {
   deleteAllUserDrafts,
   deleteUserDraft,
   listUserDrafts,
+  purgeUserDraft,
   type UserDraftRow,
 } from "@/lib/greeting-card/admin-drafts.functions";
 
@@ -25,13 +28,16 @@ export function UserDraftsPage() {
   const removeOne = useServerFn(deleteUserDraft);
   const removeAll = useServerFn(deleteAllUserDrafts);
   const toCatalog = useServerFn(addUserDraftToCatalog);
+  const purge = useServerFn(purgeUserDraft);
+  const [deleted, setDeleted] = useState(false);
+  const labels = ({ en: ["Drafts", "Deleted", "Delete permanently", "Retained until"], ru: ["Черновики", "Удалённые", "Удалить окончательно", "Хранится до"], uk: ["Чернетки", "Видалені", "Видалити остаточно", "Зберігається до"], pl: ["Szkice", "Usunięte", "Usuń trwale", "Przechowywany do"], de: ["Entwürfe", "Gelöscht", "Endgültig löschen", "Aufbewahrt bis"], fr: ["Brouillons", "Supprimés", "Supprimer définitivement", "Conservé jusqu’au"] }[lang] ?? ["Drafts", "Deleted", "Delete permanently", "Retained until"]);
 
   const [preview, setPreview] = useState<UserDraftRow | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["admin-user-drafts"],
-    queryFn: () => fetchDrafts({ data: undefined }),
+    queryKey: ["admin-user-drafts", deleted],
+    queryFn: () => fetchDrafts({ data: { deleted } }),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-user-drafts"] });
@@ -63,6 +69,16 @@ export function UserDraftsPage() {
   });
 
   const drafts = data ?? [];
+  const permanent = useMutation({
+    mutationFn: (draftId: string) => purge({ data: { draftId, confirm: "DELETE" } }),
+    onSuccess: (res) => {
+      if (res.outcome === "COMPLETED") { toast.success(t("ud_deleted_one")); setPreview(null); }
+      else toast.error(res.outcome);
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["admin-cleanup"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Error"),
+  });
 
   return (
     <div className="space-y-6">
@@ -73,7 +89,7 @@ export function UserDraftsPage() {
         </div>
         <button
           type="button"
-          disabled={drafts.length === 0}
+          disabled={deleted || drafts.length === 0}
           onClick={() => setConfirmAll(true)}
           className="inline-flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive disabled:opacity-50"
         >
@@ -81,6 +97,9 @@ export function UserDraftsPage() {
           {t("ud_delete_all")}
         </button>
       </header>
+      <Tabs value={deleted ? "deleted" : "active"} onValueChange={(v) => { setDeleted(v === "deleted"); setPreview(null); }}>
+        <TabsList><TabsTrigger value="active">{labels[0]}</TabsTrigger><TabsTrigger value="deleted">{labels[1]}</TabsTrigger></TabsList>
+      </Tabs>
 
       {error && (
         <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -173,6 +192,14 @@ export function UserDraftsPage() {
               </div>
             </dl>
             <div className="mt-4 flex flex-wrap gap-2">
+              {preview.deleted_at ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-xs text-muted-foreground">{labels[3]} {preview.purge_after ? new Date(preview.purge_after).toLocaleString(lang) : "—"}</p>
+                  <Button variant="destructive" disabled={permanent.isPending || !preview.purge_after || Date.parse(preview.purge_after) > Date.now()} onClick={() => {
+                    if (window.prompt(`${labels[2]}: DELETE`) === "DELETE") permanent.mutate(preview.id);
+                  }}><Trash2 className="h-4 w-4" />{labels[2]}</Button>
+                </div>
+              ) : (<>
               <button
                 onClick={() => addToCatalog.mutate(preview.id)}
                 disabled={addToCatalog.isPending}
@@ -192,6 +219,7 @@ export function UserDraftsPage() {
               >
                 <Trash2 className="h-3.5 w-3.5" /> {t("ud_delete_one")}
               </button>
+              </>)}
             </div>
           </div>
         </div>

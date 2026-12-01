@@ -17,9 +17,10 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, live_card: 500, live_animation: 500, pvg_project: 200 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
+  card_draft: "user_card_drafts",
   live_card: "live_greeting_cards",
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
@@ -74,13 +75,15 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     async listCandidates(type) {
       let q = db.from(TABLE[type]).select("id").not("deleted_at", "is", null).lte("purge_after", new Date().toISOString());
       if (type === "pvg_project") q = q.eq("permanently_deleted", false);
+      // This stage enables R2 drafts only; legacy draft files are retained.
+      if (type === "card_draft") q = q.eq("storage_bucket", "r2");
       if (opts.onlyIds) q = q.in("id", opts.onlyIds);
       const { data, error } = await q.order("purge_after", { ascending: true }).limit(LIMITS[type]);
       if (error) throw new Error(`candidates ${type}: ${error.message}`);
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     async loadEntity(type, id): Promise<EntityState | null> {
-      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : "id, user_id, deleted_at, purge_after";
+      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
       if (error) throw new Error(`load ${type}: ${error.message}`);
       if (!data) return null;
@@ -90,6 +93,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         deletedAt: data.deleted_at ?? null,
         purgeAfter: data.purge_after ?? null,
         permanentlyDeleted: data.permanently_deleted === true,
+        ...(type === "card_draft" ? { storageProjectId: data.source_card_id ?? null } : {}),
       };
     },
     async planObjects(type, id): Promise<PlannedObject[]> {
@@ -103,6 +107,10 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
           add(data.storage_bucket || "user-greeting-cards", data.storage_path, "artwork");
           add(data.final_storage_bucket || "user-greeting-cards", data.final_storage_path, "final");
         }
+      } else if (type === "card_draft") {
+        const { data, error } = await db.from(TABLE.card_draft).select("storage_bucket, storage_path").eq("id", id).single();
+        if (error) throw new Error(error.message);
+        add(data.storage_bucket, data.storage_path, "admin_draft");
       } else if (type === "live_card") {
         const { data } = await db.from(TABLE.live_card).select("storage_bucket, storage_path, video_storage_bucket, video_storage_path").eq("id", id).maybeSingle();
         if (data) {
@@ -126,7 +134,12 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     },
     async activeRightsBlock(type, id) {
       const { rightsBlockFromFacts } = await import("./rights");
-      return rightsBlockFromFacts(type, await loadRightsFacts(db, type, id), new Date());
+      const blocked = rightsBlockFromFacts(type, await loadRightsFacts(db, type, id), new Date());
+      if (blocked || type !== "card_draft") return blocked;
+      for (const o of await deps.planObjects(type, id)) {
+        if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return "draft_still_referenced";
+      }
+      return null;
     },
     async beforeDelete(type, id) {
       if (type === "pvg_project") {
@@ -138,6 +151,8 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if (type === "card") {
         await must(db.from("user_card_events").delete().eq("card_id", id));
         await must(db.from(TABLE.card).delete().eq("id", id));
+      } else if (type === "card_draft") {
+        await must(db.from(TABLE.card_draft).delete().eq("id", id).not("deleted_at", "is", null));
       } else if (type === "live_card") {
         await must(db.from(TABLE.live_card).delete().eq("id", id));
       } else if (type === "live_animation") {
@@ -150,8 +165,8 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     present: opts.override?.present ?? present,
     remove:
       opts.override?.remove ??
-      (async (bucket, key) => {
-        if (bucket === "r2") return removeR2B2(db, key);
+      (async (bucket, key, guard) => {
+        if (bucket === "r2") return removeR2B2(db, key, guard);
         const { data, error } = await supabaseAdmin.storage.from(bucket).remove([key]);
         if (error) {
           const e = error as { status?: number; statusCode?: string };
@@ -163,7 +178,21 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     async referenceCount(bucket, key, type, id) {
       const { data, error } = await db.rpc("cleanup_object_reference_count", { _bucket: bucket, _key: key, _entity_type: type, _entity_id: id });
       if (error) throw new Error(error.message);
-      return Number(data ?? 0);
+      let refs = Number(data ?? 0);
+      if (type === "card" || type === "card_draft") {
+        let q = db.from(TABLE.card_draft).select("id").eq("storage_bucket", bucket).eq("storage_path", key);
+        if (type === "card_draft") q = q.neq("id", id);
+        const drafts = await q;
+        if (drafts.error) throw new Error(drafts.error.message);
+        refs += (drafts.data ?? []).length;
+      }
+      if (type === "card_draft") {
+        const other = await db.from("storage_file_refs").select("source_table, file_id").eq("bucket", bucket).eq("object_path", key);
+        if (other.error) throw new Error(other.error.message);
+        refs += (other.data ?? []).filter((r: { source_table: string; file_id: string }) => r.source_table !== TABLE.card_draft || r.file_id !== id).length;
+      }
+      if (!Number.isFinite(refs) || refs < 0) throw new Error("reference_count_unknown");
+      return refs;
     },
     store: {
       async getOperation(type, id) {
@@ -259,6 +288,16 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     return r.data;
   };
   try {
+    if (type === "card_draft") {
+      const d = await q(db.from(TABLE.card_draft).select("user_id, source_card_id, source_session_key, storage_bucket").eq("id", id).maybeSingle());
+      if (!d?.user_id || !d.source_card_id || !d.source_session_key || d.storage_bucket !== "r2") return { incomplete: true };
+      const source = await q(db.from(TABLE.card).select("id").eq("id", d.source_card_id).maybeSingle());
+      // A surviving source card is never made disposable by Admin retirement.
+      if (source) return { activeDependents: 1 };
+      const session = await q(db.from("user_card_attempt_sessions").select("closed_at").eq("user_id", d.user_id).eq("session_key", d.source_session_key).maybeSingle());
+      if (!session) return { incomplete: true };
+      return { routing: "r2", buckets: ["r2"], jobStatuses: [session.closed_at ? "completed" : "processing"] };
+    }
     if (type === "card") {
       const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at").eq("id", id).maybeSingle());
       if (!c) return null;
@@ -345,8 +384,11 @@ async function presentR2B2(db: Loose, key: string): Promise<Presence> {
   }
 }
 
-async function removeR2B2(db: Loose, key: string) {
-  const { r2, b2 } = await providers();
+async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>) {
+  const p = await providers();
+  const { storageFor } = await import("@/lib/storage/registry.server");
+  const r2 = guard ? storageFor("primary") : p.r2;
+  const b2 = p.b2;
   if (!r2?.isReady() || !b2?.isReady()) return { ok: false, listed: false, status: 503, message: "provider_not_ready" };
   const mark = (status: string, provider?: string) => {
     let q = db.from("storage_placements").update({ status, updated_at: new Date().toISOString() }).eq("object_key", key);
@@ -355,11 +397,19 @@ async function removeR2B2(db: Loose, key: string) {
   };
   try {
     // Stop the backup scheduler from copying it again while we delete.
-    await mark("deleting");
+    if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
+    if (guard) {
+      const frozen = await db.rpc("freeze_card_draft_backup", { _key: key });
+      if (frozen.error || frozen.data !== true) return { ok: false, listed: false, status: 503, message: "draft_backup_busy_or_unknown" };
+    } else await mark("deleting");
+    if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
     if (!(await r2.deleteObject(key))) return { ok: false, listed: false, status: 503, message: "r2_delete_failed" };
     await mark("deleted", "r2");
     // B2 keeps versions: remove every version of exactly this key, then the current object.
-    for (const v of (await b2.listVersions(key)).filter((x) => x.key === key)) await b2.deleteVersion(key, v.versionId);
+    for (const v of (await b2.listVersions(key)).filter((x) => x.key === key)) {
+      if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
+      await b2.deleteVersion(key, v.versionId);
+    }
     const rest = (await b2.listVersions(key)).filter((x) => x.key === key);
     if (rest.length > 0) return { ok: false, listed: false, status: 503, message: "b2_versions_remaining" };
     await mark("deleted", "b2");

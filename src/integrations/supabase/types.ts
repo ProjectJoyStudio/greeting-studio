@@ -6276,11 +6276,15 @@ export type Database = {
       user_card_drafts: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           greeting_text: string
           id: string
           keywords: string[]
           prompt: string
+          purge_after: string | null
           source_card_id: string | null
+          source_session_key: string | null
           storage_bucket: string
           storage_path: string
           user_email: string | null
@@ -6289,11 +6293,15 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           greeting_text?: string
           id?: string
           keywords?: string[]
           prompt?: string
+          purge_after?: string | null
           source_card_id?: string | null
+          source_session_key?: string | null
           storage_bucket?: string
           storage_path: string
           user_email?: string | null
@@ -6301,11 +6309,15 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           greeting_text?: string
           id?: string
           keywords?: string[]
           prompt?: string
+          purge_after?: string | null
           source_card_id?: string | null
+          source_session_key?: string | null
           storage_bucket?: string
           storage_path?: string
           user_email?: string | null
@@ -7275,6 +7287,7 @@ export type Database = {
         Args: { _operation: string; _verified: boolean }
         Returns: Json
       }
+      freeze_card_draft_backup: { Args: { _key: string }; Returns: boolean }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -7439,6 +7452,10 @@ export type Database = {
           _version: string
         }
         Returns: Json
+      }
+      retire_card_drafts: {
+        Args: { _actor: string; _ids: string[] }
+        Returns: number
       }
       save_memory_book_auto_renewal: {
         Args: {
