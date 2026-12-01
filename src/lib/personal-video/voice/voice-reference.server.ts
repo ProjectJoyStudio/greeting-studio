@@ -55,9 +55,18 @@ async function libraryReference(
   const code = language.slice(0, 2).toLowerCase();
   const row = rows.find((r) => r["language"] === code) ?? rows[0]!;
   const bucket = row["storage_bucket"] || "voice-previews";
-  const res = await db.storage.from(bucket).download(row["storage_path"]);
-  if (res.error || !res.data) return null;
-  const bytes = new Uint8Array(await res.data.arrayBuffer());
+  let bytes: Uint8Array;
+  if (bucket === "r2") {
+    // Library previews migrated to R2 system/voices/.
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    const got = await storageFor("primary")?.getBytes(row["storage_path"]);
+    if (!got) return null;
+    bytes = got;
+  } else {
+    const res = await db.storage.from(bucket).download(row["storage_path"]);
+    if (res.error || !res.data) return null;
+    bytes = new Uint8Array(await res.data.arrayBuffer());
+  }
   if (bytes.byteLength === 0) return null;
 
   const text = row["sample_text"] || voiceSample(row["language"] || code);
