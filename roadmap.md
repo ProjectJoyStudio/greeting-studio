@@ -1,3 +1,11 @@
+# Create Card 7-day retention & recovery (2026-12-01)
+- [x] Save final card with text to R2/B2 on download; 7-day keep after download
+- [x] Create Card-only 7-day bin (Live Cards keeps its setting); cleanup uses retention anchor
+- [x] Admin/Super Admin recovery + restricted assistant recovery permission (not all Editors), logged
+- [x] Free re-download of recovered card in cabinet
+- [x] Focused tests + build
+- [ ] Live check: a real download storing the final card in R2/B2 and a signed-in recovery + re-download (needs a new card download in Preview)
+
 # Create Card conditional global R2 activation (2026-12-01)
 - [x] Check 1: ordinary Chromium navigation to the actual Preview /dashboard/cards redirects to Lovable login/auth-bridge; the application and existing test order are inaccessible. No localhost substitution or security bypass.
 - [x] Check 2: existing daily cleanup schedule active at 03:00 UTC; dispatcher enabled; zero expired drafts (including R2), no recorded non-test automatic Create Card operations. No cleanup invoked or synthetic expiry created.

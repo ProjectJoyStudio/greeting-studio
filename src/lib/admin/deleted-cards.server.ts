@@ -54,3 +54,61 @@ export async function recordAdminAction(input: {
 
 
 
+
+/** Create Card's own keep period (download and deletion); Live Cards keeps RETENTION_KEY. */
+export async function readCardRetentionDays(): Promise<number> {
+  const { CARD_RETENTION_KEY, DEFAULT_CARD_RETENTION_DAYS } = await import("@/lib/greeting-card/retention");
+  const supabaseAdmin = await getAdmin();
+  const { data } = await supabaseAdmin.from("app_settings").select("value").eq("key", CARD_RETENTION_KEY).maybeSingle();
+  const days = Number((data?.value as { days?: unknown } | null)?.days);
+  return Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_CARD_RETENTION_DAYS;
+}
+
+/**
+ * Admin and Super Admin always; an Editor only with the explicit
+ * card_recovery permission (never every Editor).
+ */
+export async function assertCanRecoverCards(userId: string): Promise<void> {
+  const supabaseAdmin = await getAdmin();
+  const { data, error } = await supabaseAdmin.rpc("can_recover_cards" as never, { _user_id: userId } as never);
+  if (error || data !== true) throw new Error("forbidden");
+}
+
+/**
+ * Returns a deleted or downloaded card to its owner while its deadline lasts.
+ * The countdown is kept, never restarted; every recovery is logged.
+ */
+export async function recoverCardForOwner(cardId: string, actorUserId: string, reason: string | null) {
+  const { recoveryDecision } = await import("@/lib/greeting-card/retention");
+  const supabaseAdmin = await getAdmin();
+  const { data: card, error } = await supabaseAdmin
+    .from("user_greeting_cards")
+    .select("id, user_id, deleted_at, delivered_at, purge_after, retention_started_at, recovered_at")
+    .eq("id", cardId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!card) throw new Error("card_not_found");
+  const decision = recoveryDecision(card, new Date());
+  if (decision !== "ok") throw new Error(`not_recoverable_${decision}`);
+  const now = new Date().toISOString();
+  const next = {
+    deleted_at: null,
+    deleted_by: null,
+    recovered_at: now,
+    recovered_by: actorUserId,
+    retention_started_at: card.retention_started_at ?? card.deleted_at ?? card.delivered_at,
+    purge_after: card.purge_after,
+  };
+  const { error: upd } = await supabaseAdmin.from("user_greeting_cards").update(next).eq("id", card.id).eq("purge_after", card.purge_after!);
+  if (upd) throw new Error(upd.message);
+  await recordAdminAction({
+    actorUserId,
+    action: "user_card.recovered",
+    entityType: "user_greeting_card",
+    entityId: card.id,
+    affectedUserId: card.user_id,
+    previous: { deleted_at: card.deleted_at, delivered_at: card.delivered_at, purge_after: card.purge_after, recovered_at: card.recovered_at },
+    next: { ...next, reason },
+  });
+  return { ok: true as const, purgeAfter: card.purge_after };
+}

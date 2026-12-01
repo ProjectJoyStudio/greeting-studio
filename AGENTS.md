@@ -45,3 +45,5 @@
 - New Create Card/Live Card/PVG customer files go through src/lib/storage/customer-files.server.ts: per-product routing for NEW files lives in service-only storage_product_routing (default legacy); each file records its provider in its row's bucket column ("r2" = R2 primary + B2 backup), and all reads use signedCustomerUrl/readCustomerFile — so routing changes never move or misread existing files.
 - Create Card storage is pinned per order (storage_routing, server-only columns, no legacy fallback when R2 is chosen); new standard-card R2 keys use the durable SHA-256 backup path — keeps routing changes from splitting projects.
 
+- Create Card retention uses its own app_settings key create_card_retention_days and an immutable user_greeting_cards.retention_started_at anchor (first download or deletion) that cleanup treats as the deletion fence; recovery keeps purge_after, so countdowns never restart and Live Cards' shared bin setting stays independent.
+- Card recovery authorization is public.can_recover_cards (service-only): admin/super_admin, or editor with an admin_permissions 'card_recovery' row — never role-wide for Editors.

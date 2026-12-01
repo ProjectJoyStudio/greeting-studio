@@ -31,3 +31,22 @@ export async function uploadFinalCardImage(
   if (!res.ok) throw new Error(res.errorCode);
   return res.path;
 }
+
+/**
+ * Keeps the downloaded card (artwork + greeting) in storage for the 7-day
+ * keep period. Best effort: a storage problem never blocks the download.
+ */
+export async function keepFinalOnDownload(
+  store: StoreFinal,
+  cardId: string,
+  imageUrl: string | null | undefined,
+  text: string,
+  design: CardTextDesign,
+): Promise<void> {
+  if (!imageUrl) return;
+  try {
+    await uploadFinalCardImage(store, cardId, imageUrl, text, design);
+  } catch {
+    /* the download already happened; the artwork stays stored */
+  }
+}

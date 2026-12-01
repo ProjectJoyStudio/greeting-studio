@@ -15,12 +15,13 @@ import {
   listOwnCards,
   logCardEvent,
   markCardDelivered,
+  listRecoveredCards,
   saveCardProject,
   storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
 import { normalizeTextDesign } from "@/lib/greeting-card/types";
 import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
-import { uploadFinalCardImage } from "@/lib/greeting-card/save-final";
+import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
 
 export const Route = createFileRoute("/dashboard/cards")({
   component: MyCardsPage,
@@ -37,6 +38,32 @@ function MyCardsPage() {
   const storeFinal = useServerFn(storeFinalCardImage);
   const trackEvent = useServerFn(logCardEvent);
   const deliverCard = useServerFn(markCardDelivered);
+  const fetchRecovered = useServerFn(listRecoveredCards);
+  /** Downloaded cards our team recovered: free repeat download until the deadline. */
+  const { data: recovered } = useQuery({
+    queryKey: ["my-greeting-cards", "recovered"],
+    queryFn: () => fetchRecovered(),
+  });
+
+  async function downloadRecovered(c: NonNullable<typeof recovered>[number]) {
+    try {
+      if (c.final_url) {
+        const blob = await (await fetch(c.final_url)).blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `project-joy-${c.id}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } else if (c.image_url) {
+        await downloadFinalCard(c.image_url, c.greeting_text, normalizeTextDesign(c.text_design), `project-joy-${c.id}.png`);
+      }
+    } catch {
+      toast.error(t("gc_err_save"));
+    }
+  }
 
   const [open, setOpen] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -74,6 +101,10 @@ function MyCardsPage() {
    * leaves the personal account for good. Previewing never does this.
    */
   async function finishCard(cardId: string, channel: string) {
+    const done = cards.find((c) => c.id === cardId);
+    if (done && !done.final_storage_path) {
+      await keepFinalOnDownload(storeFinal, done.id, done.image_url, done.greeting_text, normalizeTextDesign(done.text_design));
+    }
     try {
       await deliverCard({ data: { cardId, channel } });
     } catch {
@@ -133,6 +164,30 @@ function MyCardsPage() {
         <Plus className="h-4 w-4" />
         {t("gc_new_card")}
       </Link>
+
+      {(recovered ?? []).length > 0 && (
+        <section className="mb-8" data-testid="recovered-cards">
+          <h2 className="mb-3 font-display text-lg font-semibold text-foreground">{t("gc_recovered_title")}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {(recovered ?? []).map((c) => (
+              <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border/60 bg-card p-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground">{c.title || t("gc_shared_title")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("gc_recovered_sub")} {c.purge_after ? new Date(c.purge_after).toLocaleString(lang) : "—"}
+                  </p>
+                </div>
+                <button
+                  onClick={() => void downloadRecovered(c)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 text-sm hover:bg-secondary"
+                >
+                  <Download className="h-3.5 w-3.5" /> {t("gc_recovered_download")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(drafts ?? []).length > 0 && (
         <section className="mb-8">

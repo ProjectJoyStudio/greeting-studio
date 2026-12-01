@@ -112,32 +112,11 @@ export const restoreDeletedCard = createServerFn({ method: "POST" })
     return { cardId: input.cardId };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
-    const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: card } = await supabaseAdmin
-      .from("user_greeting_cards")
-      .select("id, user_id, deleted_at, purge_after")
-      .eq("id", data.cardId)
-      .maybeSingle();
-    if (!card) throw new Error("card_not_found");
-
-    const { error } = await supabaseAdmin
-      .from("user_greeting_cards")
-      .update({ deleted_at: null, purge_after: null, deleted_by: null })
-      .eq("id", data.cardId);
-    if (error) throw new Error(error.message);
-
-    await recordAdminAction({
-      actorUserId: context.userId,
-      action: "user_card.restored",
-      entityType: "user_greeting_card",
-      entityId: card.id,
-      affectedUserId: card.user_id,
-      previous: { deleted_at: card.deleted_at, purge_after: card.purge_after },
-      next: { deleted_at: null },
-    });
+    // Same rule as the recovery panel: Admin/Super Admin or the explicit
+    // recovery permission; the deadline is kept, never restarted.
+    const { assertCanRecoverCards, recoverCardForOwner } = await import("./deleted-cards.server");
+    await assertCanRecoverCards(context.userId);
+    await recoverCardForOwner(data.cardId, context.userId, null);
     return { ok: true };
   });
 

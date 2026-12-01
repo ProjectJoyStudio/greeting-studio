@@ -57,7 +57,7 @@ import {
   type GreetingMode,
 } from "@/lib/greeting-card/types";
 import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
-import { uploadFinalCardImage } from "@/lib/greeting-card/save-final";
+import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
 
 type Stage = "edit" | "preview" | "design" | "done";
 
@@ -111,6 +111,9 @@ function CreateCardPage() {
   const runCompose = useServerFn(composeGreetingFromKeywords);
   const runSave = useServerFn(saveCardProject);
   const runStoreFinal = useServerFn(storeFinalCardImage);
+  /** Text + design of the last final picture stored for this card. */
+  const storedFinalSig = useRef<string | null>(null);
+  const finalSig = () => JSON.stringify([card?.id ?? null, greeting, design]);
   const runLoad = useServerFn(getOwnCard);
   const trackEvent = useServerFn(logCardEvent);
   const runAttempts = useServerFn(getCardAttempts);
@@ -562,6 +565,11 @@ function CreateCardPage() {
   /** Download or send finishes the order: the card leaves the workflow. */
   async function finishDelivery(channel: string) {
     if (!card) return;
+    // The finished card with its greeting is kept for the 7-day keep period;
+    // skipped when this exact text and design were already stored.
+    if (storedFinalSig.current !== finalSig()) {
+      await keepFinalOnDownload(runStoreFinal, card.id, card.imageUrl, greeting, design);
+    }
     try {
       await runDelivered({
         data: { cardId: card.id, channel, sessionKey: finishedSessionKey.current || sessionKey },
@@ -623,6 +631,7 @@ function CreateCardPage() {
       if (user) {
         try {
           finalPath = await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+          storedFinalSig.current = finalSig();
         } catch {
           // The editable project is still saved; the picture can be re-rendered later.
         }

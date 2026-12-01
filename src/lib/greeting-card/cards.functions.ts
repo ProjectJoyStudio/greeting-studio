@@ -348,13 +348,24 @@ export const markCardDelivered = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const deliveredAt = new Date();
+    const { data: updated, error } = await context.supabase
       .from("user_greeting_cards")
-      .update({ delivered_at: new Date().toISOString(), status: "delivered" })
+      .update({ delivered_at: deliveredAt.toISOString(), status: "delivered" })
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
-      .is("delivered_at", null);
+      .is("delivered_at", null)
+      .select("id");
     if (error) throw new Error(error.message);
+    // First download only: the completed card is kept for the Create Card
+    // retention period. Later (free) downloads never restart the countdown.
+    if ((updated ?? []).length > 0) {
+      const { getAdmin, readCardRetentionDays } = await import("@/lib/admin/deleted-cards.server");
+      const { startRetention } = await import("./retention");
+      const admin = await getAdmin();
+      const window = startRetention({ purge_after: null, retention_started_at: null }, deliveredAt, await readCardRetentionDays());
+      await admin.from("user_greeting_cards").update(window).eq("id", data.cardId).eq("user_id", context.userId).is("retention_started_at", null);
+    }
     // The order is complete: its attempt package is closed and its unused
     // attempts stay with this card instead of moving to the next one.
     if (data.sessionKey) {
@@ -612,24 +623,26 @@ export const deleteOwnCard = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: card } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, storage_path")
+      .select("id, storage_path, purge_after, retention_started_at")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .maybeSingle();
     if (!card) return { ok: true as const };
 
-    // Deleting moves the card into the administrator recycle bin instead of
-    // erasing it, so an accidental deletion can still be restored.
-    const { readRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-    const days = await readRetentionDays();
+    // Deleting moves the card into the recycle bin for the Create Card
+    // retention period (recoverable until then). A countdown that already
+    // started (download, or a recovered card) is kept, never restarted.
+    const { getAdmin, readCardRetentionDays } = await import("@/lib/admin/deleted-cards.server");
+    const { startRetention } = await import("./retention");
     const now = new Date();
-    const purgeAfter = new Date(now.getTime() + days * 86_400_000);
+    const window = startRetention(card, now, await readCardRetentionDays());
+    const admin = await getAdmin();
 
-    const { error } = await context.supabase
+    const { error } = await admin
       .from("user_greeting_cards")
       .update({
         deleted_at: now.toISOString(),
-        purge_after: purgeAfter.toISOString(),
+        ...window,
         deleted_by: context.userId,
         is_shared: false,
       })
@@ -857,4 +870,48 @@ export const storeFinalCardImage = createServerFn({ method: "POST" })
       .eq("user_id", context.userId);
     if (error) return { ok: false, errorCode: "db_failed" };
     return { ok: true, ...stored };
+  });
+
+export type RecoveredCardRow = {
+  id: string;
+  title: string | null;
+  greeting_text: string;
+  text_design: Record<string, number | string | boolean | null>;
+  purge_after: string | null;
+  /** Ready picture with greeting when stored, otherwise null. */
+  final_url: string | null;
+  /** Artwork used to compose the picture when no final file is stored. */
+  image_url: string | null;
+};
+
+/**
+ * Downloaded cards that staff recovered for the owner. They can be
+ * downloaded again for free until the original deadline; nothing restarts it.
+ */
+export const listRecoveredCards = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<RecoveredCardRow[]> => {
+    const { data: rows, error } = await context.supabase
+      .from("user_greeting_cards")
+      .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path")
+      .eq("user_id", context.userId)
+      .is("deleted_at", null)
+      .not("delivered_at", "is", null)
+      .not("recovered_at", "is", null)
+      .gt("purge_after", new Date().toISOString())
+      .order("purge_after", { ascending: true })
+      .limit(50);
+    if (error) throw new Error(error.message);
+    const { signCardFile } = await import("./storage-routing.server");
+    return Promise.all(
+      (rows ?? []).map(async (r) => ({
+        id: r.id,
+        title: r.title,
+        greeting_text: r.greeting_text ?? "",
+        text_design: (r.text_design ?? {}) as RecoveredCardRow["text_design"],
+        purge_after: r.purge_after,
+        final_url: r.final_storage_path ? await signCardFile(r.final_storage_bucket ?? USER_CARD_BUCKET, r.final_storage_path, context.userId, 3600) : null,
+        image_url: r.storage_path ? await signCardFile(r.storage_bucket, r.storage_path, context.userId, 3600) : null,
+      })),
+    );
   });

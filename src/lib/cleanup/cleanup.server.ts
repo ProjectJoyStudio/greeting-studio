@@ -73,7 +73,9 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     now: () => new Date(),
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
-      let q = db.from(TABLE[type]).select("id").not("deleted_at", "is", null).lte("purge_after", new Date().toISOString());
+      let q = db.from(TABLE[type]).select("id").lte("purge_after", new Date().toISOString());
+      // Create Card: deleted cards, plus cards whose 7-day countdown started at download.
+      q = type === "card" ? q.or("deleted_at.not.is.null,retention_started_at.not.is.null") : q.not("deleted_at", "is", null);
       if (type === "pvg_project") q = q.eq("permanently_deleted", false);
       // This stage enables R2 drafts only; legacy draft files are retained.
       if (type === "card_draft") q = q.eq("storage_bucket", "r2");
@@ -83,14 +85,15 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     async loadEntity(type, id): Promise<EntityState | null> {
-      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id" : "id, user_id, deleted_at, purge_after";
+      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
       if (error) throw new Error(`load ${type}: ${error.message}`);
       if (!data) return null;
       return {
         id: data.id,
         ownerUserId: data.user_id ?? null,
-        deletedAt: data.deleted_at ?? null,
+        // The card's immutable retention anchor fences cleanup like a deletion time.
+        deletedAt: (type === "card" ? data.retention_started_at ?? data.deleted_at : data.deleted_at) ?? null,
         purgeAfter: data.purge_after ?? null,
         permanentlyDeleted: data.permanently_deleted === true,
         ...(type === "card_draft" ? { storageProjectId: data.source_card_id ?? null } : {}),

@@ -94,6 +94,28 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_permissions: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          permission: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          permission: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          permission?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           created_at: string
@@ -6424,6 +6446,9 @@ export type Database = {
           last_viewed_at: string | null
           prompt: string
           purge_after: string | null
+          recovered_at: string | null
+          recovered_by: string | null
+          retention_started_at: string | null
           scheduled_send_at: string | null
           share_slug: string | null
           source_card_id: string | null
@@ -6458,6 +6483,9 @@ export type Database = {
           last_viewed_at?: string | null
           prompt?: string
           purge_after?: string | null
+          recovered_at?: string | null
+          recovered_by?: string | null
+          retention_started_at?: string | null
           scheduled_send_at?: string | null
           share_slug?: string | null
           source_card_id?: string | null
@@ -6491,6 +6519,9 @@ export type Database = {
           last_viewed_at?: string | null
           prompt?: string
           purge_after?: string | null
+          recovered_at?: string | null
+          recovered_by?: string | null
+          retention_started_at?: string | null
           scheduled_send_at?: string | null
           share_slug?: string | null
           source_card_id?: string | null
@@ -7099,6 +7130,7 @@ export type Database = {
         Args: { _price: number; _project_id: string; _user_id: string }
         Returns: Json
       }
+      can_recover_cards: { Args: { _user_id: string }; Returns: boolean }
       charge_live_card_animation: {
         Args: { _duration: number; _price: number; _user_id: string }
         Returns: Json
