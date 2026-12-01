@@ -71,7 +71,8 @@ export function isDurableBackupKey(objectKey: string): boolean {
   return isSystemBackupKey(objectKey) || /^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/standard-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/live-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
-    || /^users\/[0-9a-fA-F-]{36}\/personal-video-greeting\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey);
+    || /^users\/[0-9a-fA-F-]{36}\/personal-video-greeting\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
+    || /^users\/[0-9a-fA-F-]{36}\/voices\/[0-9a-fA-F-]{36}\/[^/]+$/.test(objectKey);
 }
 
 /** One placement row, or null when this file was never recorded there. */

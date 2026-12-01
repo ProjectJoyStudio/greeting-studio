@@ -316,6 +316,13 @@
       "when": 1796069550640,
       "tag": "0044_pvg_seven_day_access",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796144111716,
+      "tag": "0045_personal_voice_backup_claim",
+      "breakpoints": true
     }
   ]
 }

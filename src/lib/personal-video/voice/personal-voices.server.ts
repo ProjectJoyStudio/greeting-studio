@@ -20,8 +20,15 @@ async function admin(): Promise<Admin> {
   return supabaseAdmin as Admin;
 }
 
+/** Bucket marker of a file kept in R2 (primary) with an automatic B2 copy. */
+const R2 = "r2";
+
 async function signed(bucket: string | null, path: string | null): Promise<string | null> {
   if (!bucket || !path) return null;
+  if (bucket === R2) {
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    return (await storageFor("primary")?.signedReadUrl(path, SIGNED_TTL)) ?? null;
+  }
   const db = await admin();
   const res = await db.storage.from(bucket).createSignedUrl(path, SIGNED_TTL);
   return res.data?.signedUrl ?? null;
@@ -105,14 +112,42 @@ export async function listProjectVoices(
   return Promise.all((data as Record<string, any>[]).map(toVoice));
 }
 
-async function upload(path: string, base64: string, mimeType: string): Promise<void> {
-  const db = await admin();
+/**
+ * Writes one personal voice file to R2 users/{userId}/voices/{voiceId}/{name},
+ * verifies size and SHA-256, records the placement and queues the automatic
+ * B2 copy. Throws on any primary failure; never falls back to legacy storage.
+ */
+async function storeVoiceFile(
+  userId: string,
+  voiceId: string,
+  name: string,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<{ bucket: string; path: string }> {
+  const { personalVoiceKey, storeVerifiedR2 } = await import("./voice-storage.server");
+  const path = personalVoiceKey(userId, voiceId, name);
+  await storeVerifiedR2(path, bytes, mimeType);
+  return { bucket: R2, path };
+}
+
+async function upload(
+  userId: string,
+  voiceId: string,
+  name: string,
+  base64: string,
+  mimeType: string,
+): Promise<{ bucket: string; path: string }> {
   const bytes = new Uint8Array(Buffer.from(base64, "base64"));
   if (bytes.byteLength === 0) throw new Error("recording_empty");
-  const res = await db.storage
-    .from(VOICE_BUCKET)
-    .upload(path, bytes, { contentType: mimeType, upsert: true });
-  if (res.error) throw new Error(res.error.message);
+  return storeVoiceFile(userId, voiceId, name, bytes, mimeType);
+}
+
+/** Removes legacy copies only; R2 files belong to the verified cleanup stage. */
+async function removeLegacy(entries: { bucket?: string | null; path?: string | null }[]): Promise<void> {
+  const paths = entries
+    .filter((e) => e.path && (e.bucket || VOICE_BUCKET) !== R2)
+    .map((e) => e.path as string);
+  if (paths.length) await (await admin()).storage.from(VOICE_BUCKET).remove(paths);
 }
 
 /**
@@ -129,9 +164,14 @@ async function storeRendition(args: {
 }): Promise<Pick<StoredSample, "renditionBucket" | "renditionPath" | "renditionMime">> {
   if (!args.base64) return {};
   const mime = args.mime || "audio/wav";
-  const path = `${args.userId}/personal-voices/${args.voiceId}-sample${args.index + 1}-${Date.now()}-rendition.wav`;
-  await upload(path, args.base64, mime);
-  return { renditionBucket: VOICE_BUCKET, renditionPath: path, renditionMime: mime };
+  const stored = await upload(
+    args.userId,
+    args.voiceId,
+    `sample${args.index + 1}-${Date.now()}-rendition.wav`,
+    args.base64,
+    mime,
+  );
+  return { renditionBucket: stored.bucket, renditionPath: stored.path, renditionMime: mime };
 }
 
 async function readOwned(userId: string, voiceId: string) {
@@ -148,6 +188,12 @@ async function readOwned(userId: string, voiceId: string) {
 }
 
 async function downloadSample(sample: StoredSample): Promise<Uint8Array> {
+  if (sample.bucket === R2) {
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    const bytes = await storageFor("primary")?.getBytes(sample.path);
+    if (!bytes) throw new Error("voice_sample_missing");
+    return bytes;
+  }
   const db = await admin();
   const res = await db.storage.from(sample.bucket).download(sample.path);
   if (res.error || !res.data) throw new Error("voice_sample_missing");
@@ -209,13 +255,14 @@ async function generateAndStorePreview(args: {
     modelId: await getProductionVoiceModel(DEFAULT_VOICE_PROVIDER),
     style: args.style,
   });
-  const db = await admin();
-  const path = `${args.userId}/personal-voices/${args.voiceId}-preview-${Date.now()}.${result.extension}`;
-  const res = await db.storage
-    .from(VOICE_BUCKET)
-    .upload(path, result.audio, { contentType: result.mimeType, upsert: true });
-  if (res.error) throw new Error(res.error.message);
-  return { bucket: VOICE_BUCKET, path, mime: result.mimeType, text };
+  const stored = await storeVoiceFile(
+    args.userId,
+    args.voiceId,
+    `preview-${Date.now()}.${result.extension}`,
+    new Uint8Array(result.audio as unknown as ArrayBuffer),
+    result.mimeType,
+  );
+  return { bucket: stored.bucket, path: stored.path, mime: result.mimeType, text };
 }
 
 /**
@@ -273,11 +320,16 @@ export async function createVoiceProfile(args: {
     const stored: StoredSample[] = [];
     for (const [index, sample] of args.samples.entries()) {
       const safe = (sample.extension || "webm").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "webm";
-      const path = `${args.userId}/personal-voices/${voiceId}-sample${index + 1}-${Date.now()}.${safe}`;
-      await upload(path, sample.base64, sample.mimeType || "audio/webm");
+      const file = await upload(
+        args.userId,
+        voiceId,
+        `sample${index + 1}-${Date.now()}.${safe}`,
+        sample.base64,
+        sample.mimeType || "audio/webm",
+      );
       stored.push({
-        bucket: VOICE_BUCKET,
-        path,
+        bucket: file.bucket,
+        path: file.path,
         mime: sample.mimeType || "audio/webm",
         seconds: sample.durationSeconds,
         textId: sample.textId,
@@ -308,7 +360,7 @@ export async function createVoiceProfile(args: {
     const { error: updateError } = await db
       .from("pvg_personal_voices")
       .update({
-        samples: stored as unknown as import("@/integrations/supabase/types").Json,
+        samples: stored as unknown as NonNullable<import("@/integrations/supabase/types").Json>,
         sample_count: stored.length,
         duration_seconds: totalSeconds,
         provider_voice_id: providerVoiceId,
@@ -365,13 +417,18 @@ export async function addVoiceSample(args: {
 
   try {
     const safe = (args.sample.extension || "webm").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "webm";
-    const path = `${args.userId}/personal-voices/${args.voiceId}-sample${existing.length + 1}-${Date.now()}.${safe}`;
-    await upload(path, args.sample.base64, args.sample.mimeType || "audio/webm");
+    const file = await upload(
+      args.userId,
+      args.voiceId,
+      `sample${existing.length + 1}-${Date.now()}.${safe}`,
+      args.sample.base64,
+      args.sample.mimeType || "audio/webm",
+    );
     const stored: StoredSample[] = [
       ...existing,
       {
-        bucket: VOICE_BUCKET,
-        path,
+        bucket: file.bucket,
+        path: file.path,
         mime: args.sample.mimeType || "audio/webm",
         seconds: args.sample.durationSeconds,
         textId: args.sample.textId,
@@ -400,14 +457,12 @@ export async function addVoiceSample(args: {
       language: row["language"] ?? "en",
     });
 
-    const stalePreview =
-      row["preview_bucket"] && row["preview_path"] ? [row["preview_path"] as string] : [];
-    if (stalePreview.length) await db.storage.from(VOICE_BUCKET).remove(stalePreview);
+    await removeLegacy([{ bucket: row["preview_bucket"], path: row["preview_path"] }]);
 
     const { error } = await db
       .from("pvg_personal_voices")
       .update({
-        samples: stored as unknown as import("@/integrations/supabase/types").Json,
+        samples: stored as unknown as NonNullable<import("@/integrations/supabase/types").Json>,
         sample_count: stored.length,
         duration_seconds: totalSeconds,
         provider_voice_id: providerVoiceId,
@@ -455,8 +510,7 @@ export async function regeneratePreview(
     style,
   });
 
-  const stale = row["preview_bucket"] && row["preview_path"] ? [row["preview_path"] as string] : [];
-  if (stale.length) await db.storage.from(VOICE_BUCKET).remove(stale);
+  await removeLegacy([{ bucket: row["preview_bucket"], path: row["preview_path"] }]);
 
   const { error } = await db
     .from("pvg_personal_voices")
@@ -615,12 +669,12 @@ export async function deletePersonalVoice(
     }
   }
 
-  const samplePaths = samplesOf(row).map((sample) => sample.path);
-  const otherPaths = [row["source_path"], row["processed_path"], row["preview_path"]].filter(
-    (p): p is string => Boolean(p),
-  );
-  const paths = [...samplePaths, ...otherPaths];
-  if (paths.length) await db.storage.from(VOICE_BUCKET).remove(paths);
+  await removeLegacy([
+    ...samplesOf(row).map((sample) => ({ bucket: sample.bucket, path: sample.path })),
+    { bucket: row["source_bucket"], path: row["source_path"] },
+    { bucket: row["processed_bucket"], path: row["processed_path"] },
+    { bucket: row["preview_bucket"], path: row["preview_path"] },
+  ]);
 
   const { error } = await db
     .from("pvg_personal_voices")
@@ -688,7 +742,7 @@ export async function saveSampleRendition(args: {
   const next = samples.map((entry, i) => (i === args.index ? { ...entry, ...rendition } : entry));
   const { error } = await db
     .from("pvg_personal_voices")
-    .update({ samples: next as unknown as import("@/integrations/supabase/types").Json })
+    .update({ samples: next as unknown as NonNullable<import("@/integrations/supabase/types").Json> })
     .eq("id", args.voiceId)
     .eq("user_id", args.userId);
   if (error) throw new Error(error.message);
