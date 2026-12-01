@@ -45,4 +45,3 @@
 - New Create Card/Live Card/PVG customer files go through src/lib/storage/customer-files.server.ts: per-product routing for NEW files lives in service-only storage_product_routing (default legacy); each file records its provider in its row's bucket column ("r2" = R2 primary + B2 backup), and all reads use signedCustomerUrl/readCustomerFile — so routing changes never move or misread existing files.
 - Create Card storage is pinned per order (storage_routing, server-only columns, no legacy fallback when R2 is chosen); new standard-card R2 keys use the durable SHA-256 backup path — keeps routing changes from splitting projects.
 
-- Create Card is the only product whose cleanup deletes R2 files: same key in R2 and B2, R2 then every exact B2 version, absent only when both answer missing with no B2 version; in-flight backups count as unknown.

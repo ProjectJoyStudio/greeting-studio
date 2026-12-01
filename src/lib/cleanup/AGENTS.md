@@ -1,1 +1,2 @@
 - Cleanup rights checks (src/lib/cleanup/rights.ts) are fail-closed for automatic and manual runs, before every delete and finalization; early confirmation never bypasses them.
+- Only Create Card cleanup deletes R2 files: same key in R2 and B2; delete R2, then every exact B2 version; absent only when both answer missing with no B2 version; in-flight backups count as unknown — so a backup never recreates a deleted file.
