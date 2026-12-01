@@ -187,7 +187,7 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
       }
 
       // Wake the existing durable queue; the scheduler owns the actual B2 copy and retries.
-      await db.rpc("dispatch_memory_book_backups").catch(() => null);
+      try { await db.rpc("dispatch_memory_book_backups"); } catch { /* the scheduler still drains the queue */ }
       return { ok: true, bucket: "r2", path: data.key, backupQueued: true, ...(mediaAssetId ? { mediaAssetId } : {}) };
     } catch {
       return { ok: false, error: "site_media_finalize_failed" };
