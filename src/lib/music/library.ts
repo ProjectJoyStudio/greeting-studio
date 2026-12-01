@@ -4,7 +4,8 @@
 import { supabase } from "@/integrations/supabase/client";
 
 import { removeLibraryMusicFile, resolveMusicUrls } from "./library.functions";
-import { MUSIC_LIBRARY_BUCKET, MUSIC_UPLOAD_BUCKET, type MusicTrack } from "./types";
+import { finalizeCustomerMusicUpload, requestCustomerMusicUpload } from "./customer-music.functions";
+import { MUSIC_LIBRARY_BUCKET, type MusicTrack } from "./types";
 
 interface Row {
   id: string;
@@ -208,19 +209,22 @@ export async function uploadCustomerMusic(
   const userId = auth.user?.id;
   if (!userId) throw new Error("not_authenticated");
   const duration = await readAudioDuration(file);
-  const path = `${userId}/${projectId}/${Date.now()}.${extensionOf(file)}`;
-  const { error } = await supabase.storage
-    .from(MUSIC_UPLOAD_BUCKET)
-    .upload(path, file, { upsert: true, contentType: file.type || "audio/mpeg" });
-  if (error) throw error;
+  const ext = extensionOf(file).toLowerCase();
+  const contentType = file.type || "audio/mpeg";
+  const slot = await requestCustomerMusicUpload({ data: { projectId, ext, contentType } });
+  const put = await fetch(slot.url, { method: "PUT", body: file, headers: { "Content-Type": contentType } });
+  if (!put.ok) throw new Error("music_upload_failed");
+  const stored = await finalizeCustomerMusicUpload({ data: { projectId, key: slot.key } });
   return {
-    bucket: MUSIC_UPLOAD_BUCKET,
-    path,
+    bucket: stored.bucket,
+    path: stored.path,
     name: file.name,
     durationSeconds: duration,
   };
 }
 
 export async function removeCustomerMusic(bucket: string, path: string): Promise<void> {
+  // R2 files are removed only by the verified cleanup stage.
+  if (bucket === "r2") return;
   await supabase.storage.from(bucket).remove([path]);
 }

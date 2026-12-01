@@ -19,10 +19,16 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
       path: typeof item?.path === "string" ? item.path.slice(0, 400) : null,
     })),
   }))
-  .handler(async ({ data }): Promise<{ urls: (string | null)[] }> => {
+  .handler(async ({ data, context }): Promise<{ urls: (string | null)[] }> => {
     const { memoryBookFileUrl } = await import("@/lib/memory-book/storage.server");
+    const { pvgSignedUrl, pvgR2PathAllowed } = await import("@/lib/personal-video/storage.server");
     const urls: (string | null)[] = [];
     for (const item of data.items) {
+      // Customer-uploaded PVG music in R2: only the owner's own files are signed.
+      if (item.bucket === "r2" && item.path && pvgR2PathAllowed(item.path)) {
+        urls.push(await pvgSignedUrl(item.bucket, item.path, PLAY_SECONDS, { userId: context.userId }));
+        continue;
+      }
       urls.push(
         item.bucket && item.path
           ? await memoryBookFileUrl(item.bucket, item.path, PLAY_SECONDS)
