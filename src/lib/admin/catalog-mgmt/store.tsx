@@ -246,11 +246,22 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const updateBackground: Ctx["updateBackground"] = async (id, patch) => {
-    // Optimistic
-    setBackgrounds((list) =>
-      list.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b)),
-    );
     try {
+      let effectivePatch = patch;
+      if (patch.sourceImageUrl?.startsWith("data:")) {
+        const file = await dataUrlToFile(patch.sourceImageUrl, patch.internalName || "background");
+        const up = await uploadBackgroundImage(file, null, id);
+        effectivePatch = {
+          ...patch,
+          sourceImageUrl: up.signedUrl ?? patch.sourceImageUrl,
+          thumbnailUrl: up.signedUrl ?? patch.sourceImageUrl,
+          mediaAssetId: up.mediaAssetId,
+        };
+      }
+      // Optimistic only after the replacement is verified and registered for backup.
+      setBackgrounds((list) =>
+        list.map((b) => (b.id === id ? { ...b, ...effectivePatch, updatedAt: new Date().toISOString() } : b)),
+      );
       const dbPatch: Parameters<typeof patchBackgroundShallow>[1] = {};
       if (patch.internalName !== undefined) dbPatch.internal_name = patch.internalName;
       if (patch.orientation !== undefined) dbPatch.orientation = patch.orientation;

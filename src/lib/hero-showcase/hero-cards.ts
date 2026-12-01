@@ -8,6 +8,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isSiteMediaR2 } from "@/lib/site-media/site-media";
 import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
+import { uploadSiteMediaFile } from "@/lib/site-media/site-media-upload";
 
 export const HERO_BUCKET = "hero-showcase";
 
@@ -142,17 +143,7 @@ export async function deleteHeroCard(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Uploads an image into the hero bucket and points the card at it. */
+/** Uploads a new image straight to R2 and registers its automatic B2 copy. */
 export async function uploadHeroImage(id: string, file: File): Promise<void> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const path = `${id}/${Date.now()}.${ext}`;
-  const { error: upErr } = await supabase.storage
-    .from(HERO_BUCKET)
-    .upload(path, file, { upsert: true, contentType: file.type || undefined });
-  if (upErr) throw upErr;
-  await updateHeroCard(id, {
-    storage_bucket: HERO_BUCKET,
-    storage_path: path,
-    image_url: null,
-  });
+  await uploadSiteMediaFile({ category: "hero", targetId: id, file });
 }

@@ -7,6 +7,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { isSiteMediaR2 } from "@/lib/site-media/site-media";
 import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
+import { uploadSiteMediaFile } from "@/lib/site-media/site-media-upload";
 
 export const STUDIO_PROMO_BUCKET = "studio-promos";
 
@@ -103,19 +104,9 @@ export async function updatePromoWindow(
   if (error) throw error;
 }
 
-/** Uploads a promo video and points the window at it. */
+/** Uploads a new promo video straight to R2 and registers its automatic B2 copy. */
 export async function uploadPromoVideo(id: string, file: File): Promise<void> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "mp4";
-  const path = `${id}/${Date.now()}.${ext}`;
-  const { error: upErr } = await supabase.storage
-    .from(STUDIO_PROMO_BUCKET)
-    .upload(path, file, { upsert: true, contentType: file.type || "video/mp4" });
-  if (upErr) throw upErr;
-  await updatePromoWindow(id, {
-    storage_bucket: STUDIO_PROMO_BUCKET,
-    storage_path: path,
-    video_url: null,
-  });
+  await uploadSiteMediaFile({ category: "promo", targetId: id, file });
 }
 
 /** Removes the stored video, leaving the window empty (placeholder shown). */

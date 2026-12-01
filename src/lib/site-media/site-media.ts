@@ -8,3 +8,50 @@ export function isSiteMediaR2(bucket: string | null | undefined, path: string | 
   return bucket === SITE_MEDIA_R2_BUCKET && typeof path === "string" && !path.includes("..")
     && SITE_MEDIA_PREFIXES.some((p) => path.startsWith(p));
 }
+
+export type SiteMediaCategory = "catalog" | "hero" | "promo";
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function siteMediaCategory(value: unknown): SiteMediaCategory | null {
+  return value === "catalog" || value === "hero" || value === "promo" ? value : null;
+}
+
+export function validSiteMediaContentType(category: SiteMediaCategory, contentType: string): boolean {
+  return category === "promo" ? VIDEO_TYPES.has(contentType) : IMAGE_TYPES.has(contentType);
+}
+
+export function siteMediaExtension(contentType: string): string | null {
+  const extensions: Record<string, string> = {
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif",
+    "video/mp4": "mp4", "video/webm": "webm",
+  };
+  return extensions[contentType] ?? null;
+}
+
+/** Only the exact server-issued one-object address may be finalized. */
+export function isSiteMediaUploadKey(category: SiteMediaCategory, key: string, targetId: string): boolean {
+  const object = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(jpg|png|webp|gif|avif|mp4|webm)";
+  if (category === "catalog") return (targetId === "" || UUID.test(targetId)) && new RegExp(`^system/catalog/backgrounds/${object}$`, "i").test(key);
+  if (!UUID.test(targetId)) return false;
+  const folder = category === "hero" ? "hero" : "promos";
+  return new RegExp(`^system/other/site/${folder}/${targetId}/${object}$`, "i").test(key);
+}
+
+export interface SiteMediaUploadTicket {
+  ok: boolean;
+  key?: string;
+  uploadUrl?: string;
+  contentType?: string;
+  error?: string;
+}
+
+export interface SiteMediaUploadResult {
+  ok: boolean;
+  bucket?: string;
+  path?: string;
+  mediaAssetId?: string;
+  backupQueued?: boolean;
+  error?: string;
+}

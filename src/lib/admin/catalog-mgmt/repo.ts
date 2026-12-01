@@ -4,6 +4,7 @@
 
 import { isSiteMediaR2 } from "@/lib/site-media/site-media";
 import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
+import { uploadSiteMediaFile } from "@/lib/site-media/site-media-upload";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import type {
@@ -51,49 +52,20 @@ export async function getSignedUrl(bucket: string, path: string): Promise<string
 // ---------------------------------------------------------------------------
 export async function uploadBackgroundImage(
   file: File,
-  ownerUserId?: string | null,
+  _ownerUserId?: string | null,
+  backgroundId?: string,
 ): Promise<{ mediaAssetId: string; bucket: string; path: string; signedUrl: string | null }> {
-  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const path = `${crypto.randomUUID()}.${ext}`;
-  const bucket = BUCKET_CATALOG_IMAGES;
-
-  const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, {
-    contentType: file.type || undefined,
-    upsert: false,
-  });
-  if (upErr) throw upErr;
-
-  // Measure width/height client-side
   const dim = await measureImage(file);
-
-  const { data: asset, error: mErr } = await supabase
-    .from("media_assets")
-    .insert({
-      owner_user_id: ownerUserId ?? null,
-      asset_type: "image",
-      purpose: "catalog_background",
-      storage_bucket: bucket,
-      storage_path: path,
-      original_filename: file.name,
-      mime_type: file.type,
-      file_size: file.size,
-      width: dim?.w,
-      height: dim?.h,
-      visibility: "public",
-      processing_status: "ready",
-      moderation_status: "approved",
-    })
-    .select("id")
-    .single();
-
-  if (mErr) {
-    // Rollback: remove uploaded file so we don't leak orphans
-    await supabase.storage.from(bucket).remove([path]);
-    throw mErr;
-  }
-
-  const signedUrl = await getSignedUrl(bucket, path);
-  return { mediaAssetId: asset.id, bucket, path, signedUrl };
+  const uploaded = await uploadSiteMediaFile({
+    category: "catalog",
+    targetId: backgroundId ?? "",
+    file,
+    width: dim?.w ?? 0,
+    height: dim?.h ?? 0,
+  });
+  if (!uploaded.mediaAssetId || !uploaded.bucket || !uploaded.path) throw new Error("catalog_upload_unverified");
+  const signedUrl = await getSignedUrl(uploaded.bucket, uploaded.path);
+  return { mediaAssetId: uploaded.mediaAssetId, bucket: uploaded.bucket, path: uploaded.path, signedUrl };
 }
 
 function measureImage(file: File): Promise<{ w: number; h: number } | null> {
