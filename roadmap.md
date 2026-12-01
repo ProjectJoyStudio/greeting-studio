@@ -1,3 +1,10 @@
+# Create Card conditional global R2 activation (2026-12-01)
+- [x] Check 1: ordinary Chromium navigation to the actual Preview /dashboard/cards redirects to Lovable login/auth-bridge; the application and existing test order are inaccessible. No localhost substitution or security bypass.
+- [x] Check 2: existing daily cleanup schedule active at 03:00 UTC; dispatcher enabled; zero expired drafts (including R2), no recorded non-test automatic Create Card operations. No cleanup invoked or synthetic expiry created.
+- [x] Read back Create Card global routing: legacy. No generation, file/data changes, migration, deletion or publication.
+- [ ] Verify text-overlay final save and ordinary download using the retained R2 test order: blocked by real Preview access requiring a Lovable login session unavailable to this browser.
+- [ ] Activate R2 for NEW Create Card orders only after the actual Preview flow passes; activation intentionally withheld while verification is blocked.
+
 # Obsolete Create Card Admin draft cleanup (2026-12-01)
 - [x] Inspect only Admin draft storage, verified cleanup and existing retention settings; no cleanup executed and no customer/Admin draft changed.
 - [x] Owner approved 30 days after explicit Admin draft deletion on 2026-12-01; saved the standing rule. One read-only schema check confirms no deletion/deadline columns and cleanup_operations accepts only existing non-draft entity types; no files or rows changed.
