@@ -1,3 +1,4 @@
+import { isSiteMediaR2 } from "@/lib/site-media/site-media";
 import { createServerFn } from "@tanstack/react-start";
 
 import type { Database } from "@/integrations/supabase/types";
@@ -205,6 +206,12 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
 
     const signed = await Promise.all(
       (assets ?? []).map(async (asset) => {
+        if (isSiteMediaR2(asset.storage_bucket, asset.storage_path)) {
+          // Working-area copy: no image transformation there, the grid uses the full image.
+          const { signSiteMedia } = await import("@/lib/site-media/site-media.server");
+          const url = await signSiteMedia(asset.storage_path, 60 * 60);
+          return [asset.id, { full: url, thumb: url }] as const;
+        }
         const { data } = await supabaseAdmin.storage
           .from(asset.storage_bucket)
           .createSignedUrl(asset.storage_path, 60 * 60);

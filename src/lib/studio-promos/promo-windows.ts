@@ -5,6 +5,8 @@
 // Admin → Studio promos; nothing is ever published automatically.
 // ---------------------------------------------------------------------------
 import { supabase } from "@/integrations/supabase/client";
+import { isSiteMediaR2 } from "@/lib/site-media/site-media";
+import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
 
 export const STUDIO_PROMO_BUCKET = "studio-promos";
 
@@ -46,10 +48,17 @@ function mapRow(r: Row): StudioPromoWindow {
 }
 
 async function resolveVideos(items: StudioPromoWindow[]): Promise<StudioPromoWindow[]> {
+  const r2 = items.filter((w) => !w.videoUrl && isSiteMediaR2(w.storageBucket, w.storagePath));
+  const r2Urls = new Map<string, string | null>();
+  if (r2.length > 0) {
+    const { urls } = await resolveSiteMediaUrls({ data: { items: r2.map((w) => ({ bucket: w.storageBucket, path: w.storagePath })) } });
+    r2.forEach((w, i) => r2Urls.set(w.id, urls[i] ?? null));
+  }
   return Promise.all(
     items.map(async (w) => {
       if (w.videoUrl) return { ...w, resolvedVideo: w.videoUrl };
       if (!w.storagePath) return { ...w, resolvedVideo: null };
+      if (r2Urls.has(w.id)) return { ...w, resolvedVideo: r2Urls.get(w.id) ?? null };
       const { data } = await supabase.storage
         .from(w.storageBucket ?? STUDIO_PROMO_BUCKET)
         .createSignedUrl(w.storagePath, 60 * 60 * 24);
@@ -111,7 +120,7 @@ export async function uploadPromoVideo(id: string, file: File): Promise<void> {
 
 /** Removes the stored video, leaving the window empty (placeholder shown). */
 export async function deletePromoVideo(item: StudioPromoWindow): Promise<void> {
-  if (item.storagePath) {
+  if (item.storagePath && !isSiteMediaR2(item.storageBucket, item.storagePath)) {
     await supabase.storage
       .from(item.storageBucket ?? STUDIO_PROMO_BUCKET)
       .remove([item.storagePath]);

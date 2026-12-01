@@ -6,6 +6,8 @@
 // can be changed in Admin → Homepage → Hero Showcase without a code change.
 // ---------------------------------------------------------------------------
 import { supabase } from "@/integrations/supabase/client";
+import { isSiteMediaR2 } from "@/lib/site-media/site-media";
+import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
 
 export const HERO_BUCKET = "hero-showcase";
 
@@ -69,10 +71,17 @@ function mapRow(r: Row): HeroCard {
 }
 
 async function resolveImages(cards: HeroCard[]): Promise<HeroCard[]> {
+  const r2 = cards.filter((c) => !c.imageUrl && isSiteMediaR2(c.storageBucket, c.storagePath));
+  const r2Urls = new Map<string, string | null>();
+  if (r2.length > 0) {
+    const { urls } = await resolveSiteMediaUrls({ data: { items: r2.map((c) => ({ bucket: c.storageBucket, path: c.storagePath })) } });
+    r2.forEach((c, i) => r2Urls.set(c.id, urls[i] ?? null));
+  }
   return Promise.all(
     cards.map(async (c) => {
       if (c.imageUrl) return { ...c, resolvedImage: c.imageUrl };
       if (!c.storagePath) return { ...c, resolvedImage: null };
+      if (r2Urls.has(c.id)) return { ...c, resolvedImage: r2Urls.get(c.id) ?? null };
       const { data } = await supabase.storage
         .from(c.storageBucket ?? HERO_BUCKET)
         .createSignedUrl(c.storagePath, 60 * 60 * 24);

@@ -2,6 +2,8 @@
 // scatter them across UI components. Types map between local UI shapes (slug-
 // keyed) and DB rows (UUID + language_code junctions).
 
+import { isSiteMediaR2 } from "@/lib/site-media/site-media";
+import { resolveSiteMediaUrls } from "@/lib/site-media/site-media.functions";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import type {
@@ -32,6 +34,12 @@ export async function getSignedUrl(bucket: string, path: string): Promise<string
   const key = `${bucket}::${path}`;
   const cached = signedUrlCache.get(key);
   if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
+  if (isSiteMediaR2(bucket, path)) {
+    const { urls } = await resolveSiteMediaUrls({ data: { items: [{ bucket, path }] } });
+    const url = urls[0] ?? null;
+    if (url) signedUrlCache.set(key, { url, expiresAt: Date.now() + SIGNED_URL_TTL * 1000 });
+    return url;
+  }
   const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, SIGNED_URL_TTL);
   if (error || !data?.signedUrl) return null;
   signedUrlCache.set(key, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_URL_TTL * 1000 });
