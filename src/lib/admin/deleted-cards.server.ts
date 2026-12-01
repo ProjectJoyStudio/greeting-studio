@@ -112,3 +112,14 @@ export async function recoverCardForOwner(cardId: string, actorUserId: string, r
   });
   return { ok: true as const, purgeAfter: card.purge_after };
 }
+
+/** Global Create Card keep period in hours ("completed" = downloaded/shared, "deleted" = trash). */
+export async function readCardRetentionHours(kind: "completed" | "deleted"): Promise<number> {
+  const r = await import("@/lib/greeting-card/retention");
+  const supabaseAdmin = await getAdmin();
+  const key = kind === "completed" ? r.COMPLETED_RETENTION_KEY : r.DELETED_RETENTION_KEY;
+  const { data } = await supabaseAdmin.from("app_settings").select("value").eq("key", key).maybeSingle();
+  const hours = r.validRetentionHours((data?.value as { hours?: unknown } | null)?.hours);
+  if (hours) return hours;
+  return (await readCardRetentionDays()) * 24;
+}

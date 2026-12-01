@@ -360,10 +360,10 @@ export const markCardDelivered = createServerFn({ method: "POST" })
     // First download only: the completed card is kept for the Create Card
     // retention period. Later (free) downloads never restart the countdown.
     if ((updated ?? []).length > 0) {
-      const { getAdmin, readCardRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-      const { startRetention } = await import("./retention");
+      const { getAdmin, readCardRetentionHours } = await import("@/lib/admin/deleted-cards.server");
+      const { startCompletedRetention } = await import("./retention");
       const admin = await getAdmin();
-      const window = startRetention({ purge_after: null, retention_started_at: null }, deliveredAt, await readCardRetentionDays());
+      const window = startCompletedRetention({ purge_after: null, retention_started_at: null }, deliveredAt, await readCardRetentionHours("completed"));
       await admin.from("user_greeting_cards").update(window).eq("id", data.cardId).eq("user_id", context.userId).is("retention_started_at", null);
     }
     // The order is complete: its attempt package is closed and its unused
@@ -433,9 +433,9 @@ export const saveCardProject = createServerFn({ method: "POST" })
     if (readError) throw new Error(readError.message);
     if (!existing) throw new Error("card_not_found");
 
-    const shareSlug =
-      existing.share_slug ??
-      (data.enableShare ? crypto.randomUUID().replace(/-/g, "").slice(0, 22) : null);
+    // Create Card shares the image file itself: no new links are created.
+    // Links made before this change keep working until the card is deleted.
+    const shareSlug = existing.share_slug ?? null;
 
     const { error } = await context.supabase
       .from("user_greeting_cards")
@@ -449,14 +449,38 @@ export const saveCardProject = createServerFn({ method: "POST" })
         text_design: JSON.parse(JSON.stringify(data.textDesign)),
         status: "saved",
         // final_storage_bucket/path are written only by storeFinalCardImage.
-        share_slug: shareSlug,
-        is_shared: data.enableShare,
       })
       .eq("id", data.cardId)
       .eq("user_id", context.userId);
     if (error) throw new Error(error.message);
 
     return { ok: true as const, cardId: data.cardId, shareSlug };
+  });
+
+/**
+ * First successful share of the image file: starts the completed-card keep
+ * period once (like the first download) without closing the card.
+ */
+export const startCardShareRetention = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { cardId: string }) => {
+    if (!input?.cardId) throw new Error("cardId is required");
+    return { cardId: String(input.cardId).slice(0, 60) };
+  })
+  .handler(async ({ data, context }) => {
+    const { data: own } = await context.supabase
+      .from("user_greeting_cards")
+      .select("id")
+      .eq("id", data.cardId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!own) return { ok: false as const };
+    const { getAdmin, readCardRetentionHours } = await import("@/lib/admin/deleted-cards.server");
+    const { startCompletedRetention } = await import("./retention");
+    const window = startCompletedRetention({ purge_after: null, retention_started_at: null }, new Date(), await readCardRetentionHours("completed"));
+    const admin = await getAdmin();
+    await admin.from("user_greeting_cards").update(window).eq("id", data.cardId).eq("user_id", context.userId).is("retention_started_at", null);
+    return { ok: true as const };
   });
 
 /** Records a share, view or download for future history and statistics. */
@@ -632,10 +656,10 @@ export const deleteOwnCard = createServerFn({ method: "POST" })
     // Deleting moves the card into the recycle bin for the Create Card
     // retention period (recoverable until then). A countdown that already
     // started (download, or a recovered card) is kept, never restarted.
-    const { getAdmin, readCardRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-    const { startRetention } = await import("./retention");
+    const { getAdmin, readCardRetentionHours } = await import("@/lib/admin/deleted-cards.server");
+    const { startDeletedRetention } = await import("./retention");
     const now = new Date();
-    const window = startRetention(card, now, await readCardRetentionDays());
+    const window = startDeletedRetention(card, now, await readCardRetentionHours("deleted"));
     const admin = await getAdmin();
 
     const { error } = await admin

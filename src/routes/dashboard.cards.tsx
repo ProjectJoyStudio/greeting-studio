@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { CardPreview } from "@/components/greeting-card/CardPreview";
-import { ShareDialog } from "@/components/greeting-card/ShareDialog";
+import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDialog";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
@@ -15,6 +15,7 @@ import {
   listOwnCards,
   logCardEvent,
   markCardDelivered,
+  startCardShareRetention,
   listRecoveredCards,
   saveCardProject,
   storeFinalCardImage,
@@ -38,6 +39,7 @@ function MyCardsPage() {
   const storeFinal = useServerFn(storeFinalCardImage);
   const trackEvent = useServerFn(logCardEvent);
   const deliverCard = useServerFn(markCardDelivered);
+  const shareRetention = useServerFn(startCardShareRetention);
   const fetchRecovered = useServerFn(listRecoveredCards);
   /** Downloaded cards our team recovered: free repeat download until the deadline. */
   const { data: recovered } = useQuery({
@@ -67,7 +69,7 @@ function MyCardsPage() {
 
   const [open, setOpen] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [share, setShare] = useState<{ id: string; url: string; title: string } | null>(null);
+  const [share, setShare] = useState<{ id: string; title: string } | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -135,16 +137,12 @@ function MyCardsPage() {
           prompt: card.prompt,
           textDesign: design,
           finalStoragePath: finalPath,
-          enableShare: true,
+          enableShare: false,
         },
       });
+      void res;
       queryClient.invalidateQueries({ queryKey: ["my-greeting-cards"] });
-      if (!res.shareSlug) throw new Error("no_link");
-      setShare({
-        id: card.id,
-        url: `${window.location.origin}/c/${res.shareSlug}`,
-        title: card.title || t("gc_shared_title"),
-      });
+      setShare({ id: card.id, title: card.title || t("gc_shared_title") });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("gc_err_save"));
     } finally {
@@ -343,14 +341,14 @@ function MyCardsPage() {
       )}
 
       {share && (
-        <ShareDialog
+        <CardFileShareDialog
           open
           onClose={() => setShare(null)}
-          url={share.url}
           title={share.title}
-          // Sharing keeps the card in the cabinet: it can always be sent again.
-          onShared={(channel) => {
-            void trackEvent({ data: { cardId: share.id, eventType: "share", channel } });
+          // Sharing keeps the card in the cabinet; the first share starts the keep period.
+          onShared={() => {
+            void trackEvent({ data: { cardId: share.id, eventType: "share", channel: "file" } });
+            void shareRetention({ data: { cardId: share.id } }).catch(() => {});
           }}
           prepareFile={async () => {
             const card = cards.find((c) => c.id === share.id);

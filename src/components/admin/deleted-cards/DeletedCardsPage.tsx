@@ -7,6 +7,7 @@ import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cl
 
 import { useI18n } from "@/lib/i18n";
 import { CardRecoveryPanel } from "@/components/admin/card-recovery/CardRecoveryPanel";
+import { CardRetentionSettingsPanel } from "@/components/admin/card-retention/CardRetentionSettingsPanel";
 import {
   getRetentionDays,
   listDeletedCards,
@@ -92,7 +93,8 @@ export function DeletedCardsPage() {
     <div>
       <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{t("dc_title")}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{t("dc_sub")}</p>
-      <div className="mt-6"><CardRecoveryPanel /></div>
+      <div className="mt-6"><CardRetentionSettingsPanel />
+      <CardRecoveryPanel /></div>
 
       <section className="mt-6 rounded-2xl border border-border/60 bg-card/70 p-5">
         <h2 className="text-sm font-semibold text-foreground">{t("dc_retention_title")}</h2>

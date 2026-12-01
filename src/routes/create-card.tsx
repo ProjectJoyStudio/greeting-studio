@@ -12,7 +12,7 @@ import { CardPreview } from "@/components/greeting-card/CardPreview";
 import { TextStylePanel } from "@/components/greeting-card/TextStylePanel";
 import { MobileTextWorkspace } from "@/components/greeting-card/MobileTextWorkspace";
 import { GreetingKeywordsPanel } from "@/components/greeting-card/GreetingKeywordsPanel";
-import { ShareDialog } from "@/components/greeting-card/ShareDialog";
+import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDialog";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
@@ -22,6 +22,7 @@ import {
   logCardEvent,
   listCardVariants,
   markCardDelivered,
+  startCardShareRetention,
   saveCardProject,
   storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
@@ -135,6 +136,7 @@ function CreateCardPage() {
   const runSessionStatus = useServerFn(getCardSessionStatus);
   const runFindInterrupted = useServerFn(findInterruptedPaidCardSession);
   const runDelivered = useServerFn(markCardDelivered);
+  const runShareRetention = useServerFn(startCardShareRetention);
   const runStartFree = useServerFn(startFreeFirstCard);
   const runReleaseFree = useServerFn(releaseFreeFirstCard);
   const fetchFirstFree = useServerFn(getFirstFreeStatus);
@@ -159,7 +161,7 @@ function CreateCardPage() {
   const [keywords, setKeywords] = useState(search.keywords ?? "");
   const [design, setDesign] = useState<CardTextDesign>({ ...DEFAULT_TEXT_DESIGN });
   const [title, setTitle] = useState("");
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareReady, setShareReady] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
 
   const [generating, setGenerating] = useState(false);
@@ -350,7 +352,7 @@ function CreateCardPage() {
     setCard(null);
     setVariants([]);
     setRestoreCardId(null);
-    setShareUrl(null);
+    setShareReady(false);
     setShareOpen(false);
     setPrompt("");
     setGreeting("");
@@ -409,7 +411,7 @@ function CreateCardPage() {
           ? list
           : [...list, { id: res.cardId, imageUrl: res.imageUrl }],
       );
-      setShareUrl(null);
+      setShareReady(false);
       setAttempts((a) => {
         const used = Math.min(a.allowed, a.used + 1);
         return { ...a, used, remaining: Math.max(0, a.allowed - used) };
@@ -622,9 +624,9 @@ function CreateCardPage() {
     setStage("edit"); // back to the editor with every field still filled in
   }
 
-  /** Saves the picture and the editable project, then returns the share link. */
-  async function persist(finalize: boolean): Promise<string | null> {
-    if (!card) return null;
+  /** Saves the picture and the editable project; true when saved. */
+  async function persist(finalize: boolean): Promise<boolean> {
+    if (!card) return false;
     setSaving(true);
     try {
       let finalPath: string | null = null;
@@ -647,7 +649,7 @@ function CreateCardPage() {
           prompt,
           textDesign: design,
           finalStoragePath: finalPath,
-          enableShare: true,
+          enableShare: false,
         },
       });
       if (finalize) {
@@ -659,12 +661,12 @@ function CreateCardPage() {
         setSessionKey(resetCardSession());
         toast.success(t("gc_saved_toast"));
       }
-      const url = res.shareSlug ? `${window.location.origin}/c/${res.shareSlug}` : null;
-      setShareUrl(url);
-      return url;
+      void res;
+      setShareReady(true);
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("gc_err_save"));
-      return null;
+      return false;
     } finally {
       setSaving(false);
     }
@@ -672,8 +674,8 @@ function CreateCardPage() {
 
   /** Sharing saves first when the postcard is not stored yet. */
   async function handleShare() {
-    const url = shareUrl ?? (await persist(false));
-    if (!url) return;
+    const ok = shareReady || (await persist(false));
+    if (!ok) return;
     setShareOpen(true);
   }
 
@@ -1096,15 +1098,15 @@ function CreateCardPage() {
         </div>
       )}
 
-      {shareUrl && card && (
-        <ShareDialog
+      {shareReady && card && (
+        <CardFileShareDialog
           open={shareOpen}
           onClose={() => setShareOpen(false)}
-          url={shareUrl}
           title={title || t("gc_shared_title")}
-          // Sharing never closes the card: it stays available for another try.
-          onShared={(channel) => {
-            void trackEvent({ data: { cardId: card.id, eventType: "share", channel } });
+          // Sharing never closes the card; the first share starts the keep period.
+          onShared={() => {
+            void trackEvent({ data: { cardId: card.id, eventType: "share", channel: "file" } });
+            void runShareRetention({ data: { cardId: card.id } }).catch(() => {});
           }}
           prepareFile={async () => {
             const blob = await composeFinalCard(card.imageUrl, greeting, design);
