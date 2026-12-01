@@ -1,3 +1,9 @@
+# System R2 → B2 durable backups (2026-12-01)
+- [x] Extend system registration/CAS leases using existing placements, multipart transfer and private scheduler; no schema/routing/customer changes or historical recopy.
+- [x] Show system errors/retries and current-revision SHA-256 validation in existing Admin; focused checks plus one retained 59-byte file with matching hashes and real signed-in Admin readback; 26 existing asset records unchanged.
+- [ ] Hosted automatic recovery remains unverified: existing callback changed the test status to present without the new verified stage/attempt marker. Callback configuration is preserved; requires the updated preview processor and a subsequent exact-test-job recovery observation, not publication or new uploads.
+- [x] Report limited readiness and no deletion/generators/publication; large-file/interruption/conflict checks are automated simulations, not real-video or physical-device tests.
+
 # Daily cleanup safety check (2026-11-30)
 - [x] Found automatic cleanup missing active-rights checks; paused only cron job 1 and card_purge_dispatch_config, preserving configuration/history and all other jobs.
 - [x] Read-back confirms cron inactive/config disabled and no in-flight cleanup; zero due entities, all global routing legacy; test audit records and prior 39-PVG record finalizations distinguished from unknown physical history; Russian report delivered. Backup switch remains enabled, Memory Book jobs unchanged; no cleanup calls/files deleted/publication.

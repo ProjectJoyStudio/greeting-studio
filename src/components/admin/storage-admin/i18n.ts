@@ -67,6 +67,7 @@ export const SA_DICT: Record<string, Record<Lang, string>> = {
   backup_queue: { en: "Backup queue", ru: "Очередь резервирования", uk: "Черга резервування", pl: "Kolejka kopii", de: "Backup-Warteschlange", fr: "File de sauvegarde" },
   exhausted: { en: "Retries used up", ru: "Попытки исчерпаны", uk: "Спроби вичерпано", pl: "Wyczerpane próby", de: "Versuche aufgebraucht", fr: "Tentatives épuisées" },
   next_retry: { en: "Next retry", ru: "Следующая попытка", uk: "Наступна спроба", pl: "Następna próba", de: "Nächster Versuch", fr: "Prochaine tentative" },
+  backup_attempts: { en: "Backup attempts", ru: "Попытки резервирования", uk: "Спроби резервування", pl: "Próby kopii", de: "Backup-Versuche", fr: "Tentatives de sauvegarde" },
   cleanup_h: { en: "Automatic Memory Book cleanup", ru: "Автоматическая очистка книг", uk: "Автоматичне очищення книг", pl: "Automatyczne czyszczenie książek", de: "Automatische Buch-Bereinigung", fr: "Nettoyage automatique des livres" },
   files_deleted_r2: { en: "Deleted from R2", ru: "Удалено из R2", uk: "Видалено з R2", pl: "Usunięto z R2", de: "Aus R2 gelöscht", fr: "Supprimés de R2" },
   files_deleted_b2: { en: "Deleted from B2", ru: "Удалено из B2", uk: "Видалено з B2", pl: "Usunięto z B2", de: "Aus B2 gelöscht", fr: "Supprimés de B2" },

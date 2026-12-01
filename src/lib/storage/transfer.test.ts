@@ -16,6 +16,45 @@ function adapter(exists: boolean): StorageAdapter {
   };
 }
 describe("verified exact-object transfers", () => {
+  it("rejects a source changed since the system job was registered", async () => {
+    const source = adapter(true), destination = adapter(false);
+    await expect(transferObject({ source, destination, sourceKey: "system/videos/a", destinationKey: "system/videos/a", expectedSourceChecksum: "sha256:registered", save: async () => {} })).rejects.toThrow("transfer_source_changed");
+    expect(destination.beginMultipart).not.toHaveBeenCalled();
+  });
+  it("copies a large file using bounded 8 MiB ranges, never full-file reads", async () => {
+    const source = adapter(true), destination = adapter(false), size = 24 * 1024 * 1024;
+    vi.mocked(source.check).mockResolvedValue({ state: "exists", info: { key: "source", sizeBytes: size, contentType: "video/mp4", etag: "stable" } });
+    vi.mocked(source.head).mockResolvedValue({ key: "source", sizeBytes: size, contentType: "video/mp4", etag: "stable" });
+    vi.mocked(source.digest).mockResolvedValue({ checksum: "sha256:equal", sizeBytes: size });
+    vi.mocked(destination.digest).mockResolvedValue({ checksum: "sha256:equal", sizeBytes: size });
+    vi.mocked(destination.check).mockResolvedValueOnce({ state: "missing", status: 404 }).mockResolvedValueOnce({ state: "missing", status: 404 }).mockResolvedValue({ state: "exists", info: { key: "target", sizeBytes: size, contentType: "video/mp4" } });
+    await transferObject({ source, destination, sourceKey: "system/videos/a", destinationKey: "system/videos/a", save: async () => {} });
+    expect(source.readRange).toHaveBeenCalledTimes(3);
+    expect(source.readRange).toHaveBeenNthCalledWith(1, "system/videos/a", 0, 8 * 1024 * 1024 - 1);
+    expect(source.readRange).toHaveBeenNthCalledWith(3, "system/videos/a", 16 * 1024 * 1024, size - 1);
+    expect(source.getBytes).not.toHaveBeenCalled();
+  });
+  it("updates only a recorded verified system revision, without deleting the previous B2 version", async () => {
+    const source = adapter(true), destination = adapter(true);
+    vi.mocked(destination.digest).mockResolvedValueOnce({ checksum: "sha256:old", sizeBytes: 10 }).mockResolvedValueOnce({ checksum: "sha256:old", sizeBytes: 10 }).mockResolvedValue({ checksum: "sha256:equal", sizeBytes: 10 });
+    await transferObject({ source, destination, sourceKey: "system/video/a", destinationKey: "system/video/a", replaceVerifiedChecksum: "sha256:old", save: async () => {} });
+    expect(destination.completeMultipart).toHaveBeenCalledTimes(1);
+    expect(destination.deleteObject).not.toHaveBeenCalled();
+    expect(destination.getBytes).not.toHaveBeenCalled();
+  });
+  it("refuses an unrecorded changed destination despite replacement permission", async () => {
+    const source = adapter(true), destination = adapter(true);
+    vi.mocked(destination.digest).mockResolvedValue({ checksum: "sha256:unknown", sizeBytes: 10 });
+    await expect(transferObject({ source, destination, sourceKey: "system/video/a", destinationKey: "system/video/a", replaceVerifiedChecksum: "sha256:old", save: async () => {} })).rejects.toThrow("transfer_existing_integrity_mismatch");
+    expect(destination.beginMultipart).not.toHaveBeenCalled();
+  });
+  it("refuses a competing destination revision before completion", async () => {
+    const source = adapter(true), destination = adapter(true);
+    vi.mocked(destination.digest).mockResolvedValue({ checksum: "sha256:old", sizeBytes: 10 });
+    vi.mocked(destination.check).mockResolvedValueOnce({ state: "exists", info: { key: "target", sizeBytes: 10, contentType: "image/png", etag: "stable" } }).mockResolvedValue({ state: "exists", info: { key: "target", sizeBytes: 10, contentType: "image/png", etag: "competing" } });
+    await expect(transferObject({ source, destination, sourceKey: "system/video/a", destinationKey: "system/video/a", replaceVerifiedChecksum: "sha256:old", save: async () => {} })).rejects.toThrow("transfer_existing_integrity_mismatch");
+    expect(destination.completeMultipart).not.toHaveBeenCalled();
+  });
   it("reuses a matching copy without creating a duplicate", async () => {
     const source = adapter(true), destination = adapter(true);
     await transferObject({ source, destination, sourceKey: "source", destinationKey: "target", save: async () => {} });

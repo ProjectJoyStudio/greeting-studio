@@ -5,6 +5,7 @@ import { providerById, knownProviders, storageFor } from "./registry.server";
 import { readPlatformState, transitionPlatformState, type PlatformState } from "./platform-state.server";
 import { transferObject, deleteExactObjectVersions, type TransferState } from "./transfer.server";
 import { writePlacement } from "./backup.server";
+import { isSystemBackupKey, systemChecksumsMatch } from "./system-backup.server";
 import type { StorageAdapter } from "./types";
 import { classifyKey, recoveryReadiness, EMERGENCY_PHRASE, RETURN_PHRASE, HEALTH_FRESH_MS } from "./storage-admin-policy";
 
@@ -321,7 +322,8 @@ export async function listFiles(filter: { query?: string; area?: string; status?
   const files = keys.map((key: string) => {
     const mine = (rows ?? []).filter((r: Row) => r.object_key === key);
     const r2 = mine.find((r: Row) => r.provider === "r2"), b2 = mine.find((r: Row) => r.provider === "b2");
-    return { key, ...classifyKey(key), sizeBytes: Number((r2 ?? b2)?.size_bytes ?? 0) || null, r2: r2 ? { status: r2.status, verifiedAt: r2.verified_at, checksum: !!r2.checksum } : null, b2: b2 ? { status: b2.status, verifiedAt: b2.verified_at, checksum: !!b2.checksum, error: b2.last_error, retries: b2.backup_retry_count, retryAfter: b2.retry_after } : null };
+    const currentSystemCopy = !isSystemBackupKey(key) || systemChecksumsMatch(r2?.checksum, b2?.checksum);
+    return { key, ...classifyKey(key), sizeBytes: Number((r2 ?? b2)?.size_bytes ?? 0) || null, r2: r2 ? { status: r2.status, verifiedAt: r2.verified_at, checksum: !!r2.checksum } : null, b2: b2 ? { status: b2.status, verifiedAt: b2.verified_at, checksum: !!b2.checksum && currentSystemCopy, error: b2.last_error || (!currentSystemCopy ? "system_backup_revision_unverified" : null), retries: b2.backup_retry_count, retryAfter: b2.retry_after } : null };
   });
   return { files, total: count ?? 0 };
 }

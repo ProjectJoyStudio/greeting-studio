@@ -9,6 +9,7 @@
 
 import { storageFor } from "./registry.server";
 import { BACKUP_RETRY_LIMIT, backupRetryDelay, safeBackupError } from "./backup-policy";
+import { isSystemBackupKey, enqueueSystemBackup, claimSystemBackup } from "./system-backup.server";
 import type {
   StorageAdapter,
   StorageCheckResult,
@@ -63,11 +64,11 @@ const TABLE = "storage_placements";
 
 /**
  * Keys that use the leased, SHA-256-verified, automatically retried backup
- * path: Memory Book files and new Create Card, Live Card and PVG files. Must match the key
- * filter in claim_memory_book_backup.
+ * path: system files and customer files. Customer eligibility continues to
+ * match claim_memory_book_backup; system files use conditional placement leases.
  */
 export function isDurableBackupKey(objectKey: string): boolean {
-  return /^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)
+  return isSystemBackupKey(objectKey) || /^users\/[^/]+\/memory-book\/[^/]+\/(working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/standard-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/live-card\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey)
     || /^users\/[0-9a-fA-F-]{36}\/personal-video-greeting\/[0-9a-fA-F-]{36}\/(source|working|completed)\//.test(objectKey);
@@ -192,6 +193,13 @@ export async function recordPrimary(objectKey: string): Promise<boolean> {
     });
     return false;
   }
+  // Persist the retry intent before primary registration can return success.
+  // Digests use bounded range reads, including for large system videos.
+  const systemDigest = isSystemBackupKey(objectKey) ? await primary.digest(objectKey) : null;
+  if (systemDigest) {
+    if (systemDigest.sizeBytes !== info.sizeBytes) throw new Error("system_primary_changed");
+    await enqueueSystemBackup(objectKey, systemDigest.checksum, systemDigest.sizeBytes);
+  }
   await writePlacement(objectKey, primary.id, {
     role: "primary",
     status: "present",
@@ -199,6 +207,7 @@ export async function recordPrimary(objectKey: string): Promise<boolean> {
     contentType: info.contentType,
     verifiedAt: new Date().toISOString(),
     lastError: null,
+    ...(systemDigest ? { checksum: systemDigest.checksum } : {}),
   });
   return true;
 }
@@ -242,7 +251,10 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
   if (isDurableBackupKey(objectKey)) {
     const client = await db();
     const token = crypto.randomUUID();
-    const { data: claimed, error: claimError } = await client.rpc("claim_memory_book_backup", { _key: objectKey, _provider: backup.id, _token: token, _manual: options.manual ?? false });
+    const system = isSystemBackupKey(objectKey);
+    const { data: claimed, error: claimError } = system
+      ? await claimSystemBackup(objectKey, token, options.manual ?? false).then(row => ({ data: row ? [row] : [], error: null })).catch(() => ({ data: [], error: true }))
+      : await client.rpc("claim_memory_book_backup", { _key: objectKey, _provider: backup.id, _token: token, _manual: options.manual ?? false });
     if (claimError) return { ok: false, status: "failed", error: "backup_claim_failed" };
     const existing = claimed?.[0] as Record<string, unknown> | undefined;
     if (!existing) {
@@ -251,7 +263,7 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
     }
     const attempt = Number(existing.backup_retry_count);
     let stage = "claimed";
-    let diagnostics: Record<string, unknown> = { engine: BACKUP_ENGINE };
+    let diagnostics: Record<string, unknown> = { ...(system ? existing.backup_diagnostics as Record<string, unknown> : {}), engine: system ? "system-backup-cas-v1" : BACKUP_ENGINE };
     const history = Array.isArray(existing.backup_history) ? existing.backup_history : [];
     const update = async (patch: Record<string, unknown>) => {
       const { data, error } = await client.from(TABLE).update({ ...patch, backup_lease_until: new Date(Date.now() + 15 * 60_000).toISOString() }).eq("id", existing.id).eq("backup_lease_token", token).select("id");
@@ -267,6 +279,8 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
     try {
       const { transferObject } = await import("./transfer.server");
       const result = await transferObject({ source: primary, destination: backup, sourceKey: objectKey, destinationKey: objectKey,
+        ...(system && typeof existing.checksum === "string" ? { replaceVerifiedChecksum: existing.checksum } : {}),
+        ...(system && typeof diagnostics["sourceChecksum"] === "string" ? { expectedSourceChecksum: diagnostics["sourceChecksum"] } : {}),
         state: existing?.transfer_state as import("./transfer.server").TransferState | null,
         save: state => update({ transfer_state: state }),
         progress: async (next, detail) => { stage = next; diagnostics = { ...diagnostics, ...detail, provider: backup.id, role: "backup", attempt }; await update({ backup_stage: stage, backup_diagnostics: diagnostics }); },
@@ -277,7 +291,7 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
       return { ok: true, status: "present", skipped: existing?.status === "present", checksum: result.checksum, sizeBytes: result.sizeBytes };
     } catch (e) {
       const error = safeBackupError(e);
-      await finish({ status: "failed", last_error: error, retry_after: attempt < BACKUP_MAX_ATTEMPTS ? new Date(Date.now() + backupRetryDelay(attempt)).toISOString() : null });
+      await finish({ status: "failed", last_error: error, ...(system && error.includes("transfer_source_changed") ? { transfer_state: null } : {}), retry_after: attempt < BACKUP_MAX_ATTEMPTS ? new Date(Date.now() + backupRetryDelay(attempt)).toISOString() : null });
       return { ok: false, status: "failed", error };
     }
   }

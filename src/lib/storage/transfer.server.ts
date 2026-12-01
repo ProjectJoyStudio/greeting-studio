@@ -18,6 +18,9 @@ export async function transferObject(options: {
   state?: TransferState | null;
   save: (state: TransferState | null) => Promise<void>;
   progress?: (stage: string, detail?: Record<string, unknown>) => Promise<void>;
+  /** System revision only: previous independently verified B2 checksum. */
+  replaceVerifiedChecksum?: string;
+  expectedSourceChecksum?: string;
 }): Promise<{ checksum: string; sizeBytes: number }> {
   const { source, destination, sourceKey, destinationKey, save } = options;
   await options.progress?.("source_check");
@@ -33,16 +36,18 @@ export async function transferObject(options: {
   if (destinationInfo.state === "error") throw new Error(`transfer_destination_check:${destinationInfo.detail}`);
   await options.progress?.("source_digest");
   const sourceDigest = await source.digest(sourceKey);
+  if (options.expectedSourceChecksum && sourceDigest.checksum !== options.expectedSourceChecksum) throw new Error("transfer_source_changed");
   if (sourceDigest.sizeBytes !== sourceInfo.sizeBytes) throw new Error("transfer_source_changed");
   if (options.state?.sourceChecksum && options.state.sourceChecksum !== sourceDigest.checksum) throw new Error("transfer_source_changed");
   if (destinationInfo.state === "exists") {
     const existingDigest = await destination.digest(destinationKey);
     if (existingDigest.checksum !== sourceDigest.checksum || existingDigest.sizeBytes !== sourceDigest.sizeBytes) {
       // Never silently overwrite a pre-existing different object.
-      throw new Error("transfer_existing_integrity_mismatch");
+      if (!options.replaceVerifiedChecksum || existingDigest.checksum !== options.replaceVerifiedChecksum) throw new Error("transfer_existing_integrity_mismatch");
+    } else {
+      await save(null);
+      return sourceDigest;
     }
-    await save(null);
-    return sourceDigest;
   }
   let state = options.state;
   if (state && (state.sourceKey !== sourceKey || state.destinationKey !== destinationKey || state.sourceSize !== sourceInfo.sizeBytes || state.sourceEtag !== (sourceInfo.etag ?? null))) throw new Error("transfer_source_changed");
@@ -80,9 +85,12 @@ export async function transferObject(options: {
   if (beforeComplete.state === "error") throw new Error(`transfer_destination_check:${beforeComplete.detail}`);
   if (beforeComplete.state === "exists") {
     const existing = await destination.digest(destinationKey);
-    if (existing.checksum !== sourceDigest.checksum || existing.sizeBytes !== sourceDigest.sizeBytes) throw new Error("transfer_existing_integrity_mismatch");
-    await save(null);
-    return existing;
+    if (existing.checksum === sourceDigest.checksum && existing.sizeBytes === sourceDigest.sizeBytes) {
+      await save(null);
+      return existing;
+    }
+    if (!options.replaceVerifiedChecksum || existing.checksum !== options.replaceVerifiedChecksum
+      || destinationInfo.state !== "exists" || beforeComplete.info.etag !== destinationInfo.info.etag) throw new Error("transfer_existing_integrity_mismatch");
   }
   await destination.completeMultipart(destinationKey, state.uploadId, state.parts);
   await options.progress?.("destination_verify");
