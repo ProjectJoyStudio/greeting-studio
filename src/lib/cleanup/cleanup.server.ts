@@ -51,6 +51,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
   });
 
   const present = async (bucket: string, key: string): Promise<Presence> => {
+    if (bucket === "r2") return presentR2B2(db, key);
     const meta = await db.rpc("cleanup_object_present", { _bucket: bucket, _key: key });
     if (meta.error || typeof meta.data !== "boolean") return "unknown";
     let head: Presence;
@@ -150,6 +151,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     remove:
       opts.override?.remove ??
       (async (bucket, key) => {
+        if (bucket === "r2") return removeR2B2(db, key);
         const { data, error } = await supabaseAdmin.storage.from(bucket).remove([key]);
         if (error) {
           const e = error as { status?: number; statusCode?: string };
@@ -260,7 +262,7 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     if (type === "card") {
       const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at").eq("id", id).maybeSingle());
       if (!c) return null;
-      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered" };
+      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered", jobStatuses: [c.status] };
     }
     if (type === "live_card") {
       const c = await q(db.from(TABLE.live_card).select("status, video_status, storage_routing, storage_bucket, video_storage_bucket").eq("id", id).maybeSingle());
@@ -314,4 +316,55 @@ async function must(p: PromiseLike<{ error: { message: string } | null }>) {
 
 export async function runVerifiedCleanup(opts: ServerDepsOptions = {}) {
   return runCleanup(await serverDeps(opts));
+}
+
+// ---- Create Card R2 PRIMARY + B2 BACKUP ----------------------------------
+// One logical file = the same key in R2 and B2. It counts as absent only when
+// both providers authoritatively answer "missing" and B2 holds no version.
+async function providers() {
+  const { providerById } = await import("@/lib/storage/registry.server");
+  return { r2: providerById("r2"), b2: providerById("b2") };
+}
+
+async function presentR2B2(db: Loose, key: string): Promise<Presence> {
+  const { r2, b2 } = await providers();
+  if (!r2?.isReady() || !b2?.isReady()) return "unknown";
+  // A backup copy in flight could recreate the file after deletion: wait.
+  const { data: rows, error } = await db.from("storage_placements").select("status, backup_lease_until").eq("object_key", key);
+  if (error) return "unknown";
+  const now = Date.now();
+  if ((rows ?? []).some((r: { status: string; backup_lease_until: string | null }) => r.status === "copying" || (r.backup_lease_until && Date.parse(r.backup_lease_until) > now))) return "unknown";
+  try {
+    const [a, b] = await Promise.all([r2.check(key), b2.check(key)]);
+    if (a.state === "exists" || b.state === "exists") return "present";
+    if (a.state !== "missing" || b.state !== "missing") return "unknown";
+    const versions = (await b2.listVersions(key)).filter((v) => v.key === key);
+    return versions.length === 0 ? "absent" : "present";
+  } catch {
+    return "unknown";
+  }
+}
+
+async function removeR2B2(db: Loose, key: string) {
+  const { r2, b2 } = await providers();
+  if (!r2?.isReady() || !b2?.isReady()) return { ok: false, listed: false, status: 503, message: "provider_not_ready" };
+  const mark = (status: string, provider?: string) => {
+    let q = db.from("storage_placements").update({ status, updated_at: new Date().toISOString() }).eq("object_key", key);
+    if (provider) q = q.eq("provider", provider);
+    return q;
+  };
+  try {
+    // Stop the backup scheduler from copying it again while we delete.
+    await mark("deleting");
+    if (!(await r2.deleteObject(key))) return { ok: false, listed: false, status: 503, message: "r2_delete_failed" };
+    await mark("deleted", "r2");
+    // B2 keeps versions: remove every version of exactly this key, then the current object.
+    for (const v of (await b2.listVersions(key)).filter((x) => x.key === key)) await b2.deleteVersion(key, v.versionId);
+    const rest = (await b2.listVersions(key)).filter((x) => x.key === key);
+    if (rest.length > 0) return { ok: false, listed: false, status: 503, message: "b2_versions_remaining" };
+    await mark("deleted", "b2");
+    return { ok: true, listed: true };
+  } catch (e) {
+    return { ok: false, listed: false, status: 503, message: (e as Error).message };
+  }
 }

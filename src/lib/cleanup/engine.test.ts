@@ -253,6 +253,11 @@ describe("verified cleanup", () => {
   it("rules", () => {
     expect(isEligible({ id: "x", ownerUserId: OWNER, deletedAt: PAST, purgeAfter: PAST, permanentlyDeleted: true }, new Date())).toBe(false);
     expect(inScope("card", OWNER, "pvg-photos", K("a"))).toBe(false);
+    const CARD = "11111111-1111-4111-8111-111111111111";
+    expect(inScope("card", OWNER, "r2", `users/${OWNER}/standard-card/${CARD}/source/a.jpg`, CARD)).toBe(true);
+    expect(inScope("card", OWNER, "r2", `users/${OWNER}/standard-card/other/source/a.jpg`, CARD)).toBe(false);
+    expect(inScope("card", OWNER, "r2", `users/someone/standard-card/${CARD}/a.jpg`, CARD)).toBe(false);
+    expect(inScope("live_card", OWNER, "r2", `users/${OWNER}/live-card/${CARD}/a.jpg`, CARD)).toBe(false);
     expect(inScope("card", OWNER, "user-greeting-cards", `${OWNER}/../x`)).toBe(false);
     expect(inScope("pvg_project", OWNER, "memory-book-materials", K("a"))).toBe(false);
     expect(classifyFailure(429)).toBe("transient");
@@ -319,6 +324,8 @@ describe("active rights in automatic and manual cleanup", () => {
     expect(rightsBlockFromFacts("card", { incomplete: true }, NOW)).toBe("rights_unknown");
     expect(rightsBlockFromFacts("pvg_project", { routing: "r2" }, NOW)).toBe("r2_cleanup_not_supported");
     expect(rightsBlockFromFacts("live_card", { buckets: ["live-greeting-cards", "r2"] }, NOW)).toBe("r2_cleanup_not_supported");
+    expect(rightsBlockFromFacts("card", { routing: "r2", buckets: ["r2"] }, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("card", { routing: "r2", jobStatuses: ["generating"] }, NOW)).toBe("job_unfinished");
     expect(rightsBlockFromFacts("card", { isShared: true }, NOW)).toBe("shared_link_active");
     expect(rightsBlockFromFacts("live_animation", { scheduledSendAt: fut }, NOW)).toBe("scheduled_delivery_pending");
     expect(rightsBlockFromFacts("live_animation", { scheduledSendAt: fut, delivered: true }, NOW)).toBeNull();

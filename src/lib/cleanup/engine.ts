@@ -6,7 +6,7 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2026-11-30-active-rights-everywhere";
+export const CLEANUP_ENGINE_VERSION = "verified-2026-12-01-create-card-r2-b2";
 
 export type EntityType = "card" | "live_card" | "live_animation" | "pvg_project";
 export const ENTITY_TYPES: EntityType[] = ["card", "live_card", "live_animation", "pvg_project"];
@@ -37,7 +37,7 @@ export const LEASE_SECONDS = 300;
 
 /** Buckets each product may clean. Anything else is never deleted. */
 export const ALLOWED_BUCKETS: Record<EntityType, string[]> = {
-  card: ["user-greeting-cards"],
+  card: ["user-greeting-cards", "r2"],
   live_card: ["live-greeting-cards", "live-greeting-card-videos"],
   live_animation: ["live-greeting-card-videos"],
   pvg_project: ["pvg-photos", "pvg-scenes", "generated-videos", "generated-audio", "voice-samples"],
@@ -127,9 +127,11 @@ export function isEligible(e: EntityState | null, now: Date): boolean {
 }
 
 /** Only the item's own owner folder inside its product's buckets may be cleaned. */
-export function inScope(type: EntityType, owner: string | null, bucket: string, key: string): boolean {
+export function inScope(type: EntityType, owner: string | null, bucket: string, key: string, entityId?: string): boolean {
   if (!owner || !ALLOWED_BUCKETS[type].includes(bucket)) return false;
   if (key.includes("..") || key.startsWith("/")) return false;
+  // R2 (with its B2 copy): only this card's own folder in the owner's standard-card namespace.
+  if (bucket === "r2") return type === "card" && !!entityId && key.startsWith(`users/${owner}/standard-card/${entityId}/`);
   return key.startsWith(`${owner}/`);
 }
 
@@ -178,7 +180,7 @@ export async function processObject(
     // Libraries, templates and other products' buckets are never touched.
     return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "bucket_not_owned_by_product", error: null, nextAttemptAt: null };
   }
-  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key)) {
+  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, entity.id)) {
     // A product bucket, but not this owner's folder: ambiguous, ask an administrator.
     return { status: "NEEDS_REVIEW", attempt, apiResult: "not_called", verification: "owner_folder_mismatch", error: null, nextAttemptAt: null };
   }
