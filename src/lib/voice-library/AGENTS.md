@@ -1,1 +1,2 @@
 - Library voice previews migrate to R2 system/voices/<provider>/<voice>/<lang> (bucket marker "r2") only after a verified B2 SHA-256 copy; all readers (signing, size checks, speech reference) branch on the row's bucket — otherwise a size check would treat R2 rows as missing and pay to regenerate.
+- New library previews (generatePreview) are written straight to R2 system/voices/<provider>/<voice>/<lang> with bucket "r2"; recordPrimary queues the automatic B2 SHA-256 backup — no new legacy writes.

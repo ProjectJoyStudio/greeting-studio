@@ -189,17 +189,23 @@ export async function generatePreview(voiceRowId: string, language: string): Pro
     modelId: await getProductionVoiceModel(provider),
   });
 
-  const path = `${provider}/${row["external_voice_id"]}/${language}.${result.extension}`;
-  const upload = await db.storage
-    .from(VOICE_PREVIEW_BUCKET)
-    .upload(path, result.audio, { contentType: result.mimeType, upsert: true });
-  if (upload.error) throw new Error(upload.error.message);
+  // New previews go to R2 system/voices/ (primary); registering the primary
+  // queues the automatic SHA-256-verified B2 reserve copy.
+  const path = `system/voices/${provider}/${row["external_voice_id"]}/${language}.${result.extension}`;
+  const { storageFor } = await import("@/lib/storage/registry.server");
+  const { recordPrimary } = await import("@/lib/storage/backup.server");
+  const primary = storageFor("primary");
+  if (!primary) throw new Error("r2_not_configured");
+  if (!(await primary.put(path, result.audio as unknown as BodyInit, result.mimeType))) {
+    throw new Error("r2_write_failed");
+  }
+  if (!(await recordPrimary(path))) throw new Error("r2_write_unverified");
 
   const { error } = await db.from("voice_previews").upsert(
     {
       voice_id: voiceRowId,
       language,
-      storage_bucket: VOICE_PREVIEW_BUCKET,
+      storage_bucket: "r2",
       storage_path: path,
       mime_type: result.mimeType,
       duration_seconds: result.durationSeconds,
