@@ -17,6 +17,11 @@ async function admin(): Promise<Admin> {
 }
 
 async function signed(bucket: string, path: string): Promise<string | null> {
+  if (bucket === "r2") {
+    // Migrated previews live in R2 system/voices/ (B2 reserve verified first).
+    const { memoryBookFileUrl } = await import("@/lib/memory-book/storage.server");
+    return memoryBookFileUrl(bucket, path, SIGNED_TTL);
+  }
   const db = await admin();
   const res = await db.storage.from(bucket).createSignedUrl(path, SIGNED_TTL);
   return res.data?.signedUrl ?? null;
@@ -265,6 +270,19 @@ async function storedFiles(
   return out;
 }
 
+/** Size of a preview file wherever its row says it lives (legacy listing or R2). */
+async function previewSize(
+  files: Map<string, number>,
+  row: { storage_bucket?: string | null; storage_path: string },
+): Promise<number> {
+  if (row.storage_bucket === "r2") {
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    const head = await storageFor("primary")?.head(row.storage_path);
+    return Number(head?.sizeBytes ?? 0);
+  }
+  return files.get(row.storage_path) ?? 0;
+}
+
 /** A preview counts as playable only when a real, non-empty file is behind it. */
 const MIN_PREVIEW_BYTES = 1024;
 
@@ -288,9 +306,9 @@ export async function verifyPreviews(voiceRowIds?: string[]): Promise<{
 
   const { data: previewRows } = await db
     .from("voice_previews")
-    .select("voice_id, language, storage_path")
+    .select("voice_id, language, storage_bucket, storage_path")
     .in("voice_id", voices.map((v) => v.id));
-  const rows = (previewRows ?? []) as { voice_id: string; language: string; storage_path: string }[];
+  const rows = (previewRows ?? []) as { voice_id: string; language: string; storage_bucket: string; storage_path: string }[];
   const byKey = new Map(rows.map((r) => [`${r.voice_id}:${r.language}`, r]));
 
   let checked = 0;
@@ -304,7 +322,7 @@ export async function verifyPreviews(voiceRowIds?: string[]): Promise<{
     for (const language of PREVIEW_LANGUAGES) {
       checked += 1;
       const row = byKey.get(`${voice.id}:${language}`);
-      const size = row ? (files.get(row.storage_path) ?? 0) : 0;
+      const size = row ? await previewSize(files, row) : 0;
       if (row && size >= MIN_PREVIEW_BYTES) continue;
       try {
         await generatePreview(voice.id, language);
@@ -356,7 +374,7 @@ export async function ensurePreviewUrl(
     .maybeSingle();
   const row = rowData as { storage_bucket?: string; storage_path: string } | null;
 
-  if (!row || (files.get(row.storage_path) ?? 0) < MIN_PREVIEW_BYTES) {
+  if (!row || (await previewSize(files, row)) < MIN_PREVIEW_BYTES) {
     await generatePreview(voice.id, code);
     const { data: fresh } = await db
       .from("voice_previews")
