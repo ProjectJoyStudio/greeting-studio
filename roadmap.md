@@ -1,3 +1,9 @@
+# Obsolete Create Card Admin draft cleanup (2026-12-01)
+- [x] Inspect only Admin draft storage, verified cleanup and existing retention settings; no cleanup executed and no customer/Admin draft changed.
+- [ ] Await owner clarification of the existing draft retention rule: user_card_drafts has no retirement/deadline columns, create_card drafts_days is null and configuration-only; the 30-day deleted-card setting cannot silently be applied to Admin drafts.
+- [ ] Once clarified, connect automatic/manual draft cleanup to the existing verified engine; preserve active references, unfinished orders, uncertain ownership, retries and all B2 versions; maximum three individual cases and one disposable draft only.
+- [ ] Global Create Card activation stays blocked pending a defined draft-retirement rule and verified draft cleanup; global routing remains legacy.
+
 # System R2 → B2 durable backups (2026-12-01)
 - [x] Extend system registration/CAS leases using existing placements, multipart transfer and private scheduler; no schema/routing/customer changes or historical recopy.
 - [x] Show system errors/retries and current-revision SHA-256 validation in existing Admin; focused checks plus one retained 59-byte file with matching hashes and real signed-in Admin readback; 26 existing asset records unchanged.
