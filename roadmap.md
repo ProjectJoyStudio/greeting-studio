@@ -1,8 +1,9 @@
 # Obsolete Create Card Admin draft cleanup (2026-12-01)
 - [x] Inspect only Admin draft storage, verified cleanup and existing retention settings; no cleanup executed and no customer/Admin draft changed.
-- [ ] Await owner clarification of the existing draft retention rule: user_card_drafts has no retirement/deadline columns, create_card drafts_days is null and configuration-only; the 30-day deleted-card setting cannot silently be applied to Admin drafts.
-- [ ] Once clarified, connect automatic/manual draft cleanup to the existing verified engine; preserve active references, unfinished orders, uncertain ownership, retries and all B2 versions; maximum three individual cases and one disposable draft only.
-- [ ] Global Create Card activation stays blocked pending a defined draft-retirement rule and verified draft cleanup; global routing remains legacy.
+- [x] Owner approved 30 days after explicit Admin draft deletion on 2026-12-01; saved the standing rule. One read-only schema check confirms no deletion/deadline columns and cleanup_operations accepts only existing non-draft entity types; no files or rows changed.
+- [ ] Await explicit exception to the no-migration restriction: minimally persist draft deletion/deadline and permit a distinct draft entity in verified cleanup; do not overload card IDs or infer deletion from creation/rejection.
+- [ ] After schema authorization, connect automatic/manual draft cleanup to the existing verified engine; preserve active references, unfinished orders, uncertain ownership, retries and all B2 versions; maximum three individual cases and one disposable draft only.
+- [ ] Global Create Card activation stays blocked pending authorized lifecycle storage and verified draft cleanup; global routing remains legacy. No deletion tests executed while blocked.
 
 # System R2 → B2 durable backups (2026-12-01)
 - [x] Extend system registration/CAS leases using existing placements, multipart transfer and private scheduler; no schema/routing/customer changes or historical recopy.
