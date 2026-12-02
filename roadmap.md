@@ -1,3 +1,11 @@
+# Create Card Admin recovery/retention visibility (2026-12-02)
+- [x] Reproduce the current route as signed-in Super Admin; real Preview remains behind Lovable sign-in and is not claimed verified
+- [x] Keep recovery and assistant-permission panels visible with explicit loading/error/retry states
+- [x] Keep both active global Create Card periods visible; remove only the duplicate shared trash control from this page
+- [x] Surface real settings read errors instead of fallback values; preserve deadlines, R2/B2 and other products
+- [x] Verify existing-card search, real 7-day values, idempotent persistence/audit, simulated error/retry, six retention tests, typecheck and build
+- [ ] Authenticated real-Preview and separate Admin/authorized-assistant acceptance remain unverified; no recovery or grant mutation was performed
+
 # Create Card 7-day retention & recovery (2026-12-01)
 - [x] Save final card with text to R2/B2 on download; 7-day keep after download
 - [x] Create Card-only 7-day bin (Live Cards keeps its setting); cleanup uses retention anchor

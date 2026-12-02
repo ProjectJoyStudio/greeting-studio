@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, RotateCcw, Trash2, X } from "lucide-react";
@@ -9,16 +9,12 @@ import { useI18n } from "@/lib/i18n";
 import { CardRecoveryPanel } from "@/components/admin/card-recovery/CardRecoveryPanel";
 import { CardRetentionSettingsPanel } from "@/components/admin/card-retention/CardRetentionSettingsPanel";
 import {
-  getRetentionDays,
   listDeletedCards,
   logAdminCardView,
   purgeDeletedCard,
   restoreDeletedCard,
-  setRetentionDays,
   type DeletedCardRow,
 } from "@/lib/admin/deleted-cards.functions";
-
-const PRESETS = [3, 7, 15, 30, 60, 90];
 
 function fmtSize(bytes: number | null): string {
   if (!bytes) return "—";
@@ -30,28 +26,17 @@ export function DeletedCardsPage() {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const fetchCards = useServerFn(listDeletedCards);
-  const fetchRetention = useServerFn(getRetentionDays);
-  const saveRetention = useServerFn(setRetentionDays);
   const restore = useServerFn(restoreDeletedCard);
   const purge = useServerFn(purgeDeletedCard);
   const logView = useServerFn(logAdminCardView);
 
   const [preview, setPreview] = useState<DeletedCardRow | null>(null);
   const [confirmPurge, setConfirmPurge] = useState<DeletedCardRow | null>(null);
-  const [days, setDays] = useState(30);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-deleted-cards"],
     queryFn: () => fetchCards({ data: undefined }),
   });
-  const retention = useQuery({
-    queryKey: ["admin-retention-days"],
-    queryFn: () => fetchRetention({ data: undefined }),
-  });
-
-  useEffect(() => {
-    if (retention.data?.days) setDays(retention.data.days);
-  }, [retention.data?.days]);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-deleted-cards"] });
 
@@ -77,15 +62,6 @@ export function DeletedCardsPage() {
     onError: (e) => mp.error(e),
   });
 
-  const retentionM = useMutation({
-    mutationFn: (value: number) => saveRetention({ data: { days: value } }),
-    onSuccess: () => {
-      toast.success(t("dc_retention_saved"));
-      queryClient.invalidateQueries({ queryKey: ["admin-retention-days"] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Error"),
-  });
-
   const rows = data ?? [];
   const fmtDate = (v: string | null) => (v ? new Date(v).toLocaleString(lang) : "—");
 
@@ -93,46 +69,10 @@ export function DeletedCardsPage() {
     <div>
       <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{t("dc_title")}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{t("dc_sub")}</p>
-      <div className="mt-6"><CardRetentionSettingsPanel />
-      <CardRecoveryPanel /></div>
-
-      <section className="mt-6 rounded-2xl border border-border/60 bg-card/70 p-5">
-        <h2 className="text-sm font-semibold text-foreground">{t("dc_retention_title")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{t("dc_retention_desc")}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {PRESETS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setDays(p)}
-              className={`rounded-full border px-3 py-1.5 text-xs ${
-                days === p ? "border-primary bg-primary text-primary-foreground" : "border-border/60 hover:bg-secondary"
-              }`}
-            >
-              {p} {t("dc_days")}
-            </button>
-          ))}
-          <label className="ml-2 inline-flex items-center gap-2 text-xs text-muted-foreground">
-            {t("dc_retention_custom")}
-            <input
-              type="number"
-              min={1}
-              max={3650}
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              className="w-24 rounded-md border border-border/60 bg-background px-2 py-1.5 text-xs text-foreground"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => retentionM.mutate(days)}
-            disabled={retentionM.isPending}
-            className="rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60"
-          >
-            {t("dc_retention_save")}
-          </button>
-        </div>
-      </section>
+      <div className="mt-6">
+        <CardRetentionSettingsPanel />
+        <CardRecoveryPanel />
+      </div>
 
       {isLoading ? (
         <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">

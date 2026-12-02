@@ -23,7 +23,8 @@ async function runningCount(kind: "completed" | "deleted"): Promise<number> {
     .select("id", { count: "exact", head: true })
     .gt("purge_after", new Date().toISOString());
   q = kind === "deleted" ? q.not("deleted_at", "is", null) : q.is("deleted_at", null).not("retention_started_at", "is", null);
-  const { count } = await q;
+  const { count, error } = await q;
+  if (error) throw new Error(error.message);
   return count ?? 0;
 }
 

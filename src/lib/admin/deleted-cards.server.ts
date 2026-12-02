@@ -59,7 +59,8 @@ export async function recordAdminAction(input: {
 export async function readCardRetentionDays(): Promise<number> {
   const { CARD_RETENTION_KEY, DEFAULT_CARD_RETENTION_DAYS } = await import("@/lib/greeting-card/retention");
   const supabaseAdmin = await getAdmin();
-  const { data } = await supabaseAdmin.from("app_settings").select("value").eq("key", CARD_RETENTION_KEY).maybeSingle();
+  const { data, error } = await supabaseAdmin.from("app_settings").select("value").eq("key", CARD_RETENTION_KEY).maybeSingle();
+  if (error) throw new Error(error.message);
   const days = Number((data?.value as { days?: unknown } | null)?.days);
   return Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_CARD_RETENTION_DAYS;
 }
@@ -118,7 +119,8 @@ export async function readCardRetentionHours(kind: "completed" | "deleted"): Pro
   const r = await import("@/lib/greeting-card/retention");
   const supabaseAdmin = await getAdmin();
   const key = kind === "completed" ? r.COMPLETED_RETENTION_KEY : r.DELETED_RETENTION_KEY;
-  const { data } = await supabaseAdmin.from("app_settings").select("value").eq("key", key).maybeSingle();
+  const { data, error } = await supabaseAdmin.from("app_settings").select("value").eq("key", key).maybeSingle();
+  if (error) throw new Error(error.message);
   const hours = r.validRetentionHours((data?.value as { hours?: unknown } | null)?.hours);
   if (hours) return hours;
   return (await readCardRetentionDays()) * 24;

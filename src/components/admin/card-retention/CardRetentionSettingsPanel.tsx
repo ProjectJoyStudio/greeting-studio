@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { getCardRetentionSettings, setCardRetentionSetting } from "@/lib/admin/card-retention.functions";
@@ -85,6 +85,7 @@ function Row({ kind, hours, running }: { kind: RetentionKind; hours: number; run
           {t("crt_save")}
         </button>
       </div>
+      {m.isError && <p role="alert" className="text-sm text-destructive">{m.error.message}</p>}
       {confirm && (
         <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
           <p>{t("crt_shorten_warning").replace("{n}", String(confirm.affected))}</p>
@@ -106,13 +107,35 @@ export function CardRetentionSettingsPanel() {
   const { t } = useI18n();
   const fetch = useServerFn(getCardRetentionSettings);
   const q = useQuery({ queryKey: ["admin-card-retention"], queryFn: () => fetch(), retry: false });
-  if (q.isError || !q.data) return null;
   return (
-    <section className="mb-6 space-y-3 rounded-2xl border border-border/60 bg-card p-5">
+    <section className="mb-6 space-y-3 rounded-2xl border border-border/60 bg-card p-5" data-testid="card-retention">
       <h2 className="text-base font-semibold">{t("crt_title")}</h2>
       <p className="text-xs text-muted-foreground">{t("crt_note")}</p>
-      <Row kind="completed" hours={q.data.completed} running={q.data.completedRunning} />
-      <Row kind="deleted" hours={q.data.deleted} running={q.data.deletedRunning} />
+      {q.isPending ? (
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("crt_loading")}
+        </div>
+      ) : q.isError && !q.data ? (
+        <div role="alert" className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+          <p className="text-sm text-destructive">{t("crt_load_error")}</p>
+          <p className="text-xs text-muted-foreground">{q.error.message}</p>
+          <button
+            type="button"
+            onClick={() => void q.refetch()}
+            disabled={q.isFetching}
+            className="inline-flex items-center gap-2 rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-secondary disabled:opacity-50"
+          >
+            {q.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+            {t("crt_retry")}
+          </button>
+        </div>
+      ) : q.data ? (
+        <>
+          {q.isError && <p role="alert" className="text-sm text-destructive">{t("crt_load_error")}</p>}
+          <Row kind="completed" hours={q.data.completed} running={q.data.completedRunning} />
+          <Row kind="deleted" hours={q.data.deleted} running={q.data.deletedRunning} />
+        </>
+      ) : null}
     </section>
   );
 }
