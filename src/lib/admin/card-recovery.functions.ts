@@ -9,7 +9,11 @@ export type RecoverableCardRow = {
   user_id: string;
   title: string | null;
   status: string;
-  state: "in_progress" | "completed" | "downloaded" | "shared" | "deleted" | "recovered";
+  state: "in_progress" | "completed" | "downloaded" | "shared" | "deleted" | "recovered" | "draft";
+  /** "draft" rows come from user_card_drafts and are read-only here. */
+  kind: "card" | "draft";
+  /** For drafts: the card the draft was created from. */
+  source_card_id: string | null;
   deleted_at: string | null;
   delivered_at: string | null;
   purge_after: string | null;
@@ -50,10 +54,12 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
     await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_search", entityType: "user_greeting_card", next: { query: data.query || "(retained)", results: rows?.length ?? 0 } });
     const now = new Date();
     const storage = await Promise.all((rows ?? []).map((r) => inspectCard(r)));
-    return (rows ?? []).map((r, i) => {
+    const cards: RecoverableCardRow[] = (rows ?? []).map((r, i) => {
       const plan = planCardDeadline(r, 1, 1);
       return {
       id: r.id,
+      kind: "card" as const,
+      source_card_id: null,
       user_id: r.user_id,
       title: r.title,
       status: r.status,
@@ -73,6 +79,47 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
       can_purge: purger,
     };
     });
+    // Create Card drafts with files still stored are listed too (read-only:
+    // their own retention and deletion rules stay unchanged). A draft whose
+    // image is already shown as a card row is skipped to avoid duplicates.
+    let dq = db
+      .from("user_card_drafts")
+      .select("id, user_id, prompt, storage_bucket, storage_path, source_card_id, created_at, deleted_at, purge_after");
+    if (data.query) dq = dq.or(`id.eq.${data.query},user_id.eq.${data.query},source_card_id.eq.${data.query}`);
+    const { data: drafts, error: dErr } = await dq.order("created_at", { ascending: false }).limit(data.query ? 200 : 500);
+    if (dErr) throw new Error(dErr.message);
+    const cardIds = new Set(cards.map((c) => c.id));
+    const cardPaths = new Set((rows ?? []).flatMap((r) => [r.storage_path, r.final_storage_path]).filter(Boolean));
+    const uniqueDrafts = (drafts ?? []).filter(
+      (d) => !(d.source_card_id && cardIds.has(d.source_card_id)) && !(d.storage_path && cardPaths.has(d.storage_path)),
+    );
+    const draftStorage = await Promise.all(
+      uniqueDrafts.map((d) => inspectCard({ storage_bucket: d.storage_bucket, storage_path: d.storage_path, final_storage_bucket: null, final_storage_path: null })),
+    );
+    const draftRows: RecoverableCardRow[] = uniqueDrafts
+      .map((d, i) => ({
+        id: d.id,
+        kind: "draft" as const,
+        source_card_id: d.source_card_id,
+        user_id: d.user_id,
+        title: d.prompt ? d.prompt.slice(0, 80) : null,
+        status: "draft",
+        state: "draft" as const,
+        deleted_at: d.deleted_at,
+        delivered_at: null,
+        purge_after: d.purge_after,
+        recovered_at: null,
+        created_at: d.created_at,
+        event_at: null,
+        missing: d.purge_after ? null : "draft",
+        has_final: false,
+        is_shared: false,
+        recoverable: false,
+        storage: draftStorage[i]!,
+        can_purge: false,
+      }))
+      .filter((d) => d.storage.verdict !== "none");
+    return [...cards, ...draftRows].sort((a, b) => b.created_at.localeCompare(a.created_at));
   });
 
 /** Restores one card for its owner within the deadline. Free; logged. */
@@ -184,12 +231,17 @@ export const setRecoveryGrant = createServerFn({ method: "POST" })
 /** Short-lived signed URL for a card's thumbnail: final image with text, else the original. */
 export const getCardThumbnail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ cardId: uuid }).parse(d))
+  .inputValidator((d: unknown) => z.object({ cardId: uuid, draft: z.boolean().optional() }).parse(d))
   .handler(async ({ data, context }): Promise<{ url: string | null; kind: "final" | "original" | null }> => {
     const { assertCanRecoverCards, getAdmin } = await import("./deleted-cards.server");
     await assertCanRecoverCards(context.userId);
     const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
     const db = await getAdmin();
+    if (data.draft) {
+      const { data: d } = await db.from("user_card_drafts").select("storage_bucket, storage_path").eq("id", data.cardId).maybeSingle();
+      const url = d ? await signedCustomerUrl(d.storage_bucket, d.storage_path, 600).catch(() => null) : null;
+      return url ? { url, kind: "original" } : { url: null, kind: null };
+    }
     const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", data.cardId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) return { url: null, kind: null };

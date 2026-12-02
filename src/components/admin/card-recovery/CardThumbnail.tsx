@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getCardThumbnail } from "@/lib/admin/card-recovery.functions";
 
 /** 60×60 thumbnail loaded only when the row scrolls into view; click opens a larger preview. */
-export function CardThumbnail({ cardId }: { cardId: string }) {
+export function CardThumbnail({ cardId, draft = false }: { cardId: string; draft?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [visible, setVisible] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -21,8 +21,8 @@ export function CardThumbnail({ cardId }: { cardId: string }) {
     return () => io.disconnect();
   }, [visible]);
   const q = useQuery({
-    queryKey: ["admin-card-thumb", cardId],
-    queryFn: () => fetchThumb({ data: { cardId } }),
+    queryKey: ["admin-card-thumb", cardId, draft],
+    queryFn: () => fetchThumb({ data: { cardId, draft } }),
     enabled: visible,
     staleTime: 8 * 60 * 1000,
     retry: false,

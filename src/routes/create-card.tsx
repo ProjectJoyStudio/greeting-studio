@@ -21,6 +21,7 @@ import {
   getOwnCard,
   logCardEvent,
   listCardVariants,
+  selectCardVariant,
   markCardDelivered,
   startCardShareRetention,
   saveCardProject,
@@ -120,6 +121,19 @@ function CreateCardPage() {
   const runAttempts = useServerFn(getCardAttempts);
   const runAttemptsForCard = useServerFn(getAttemptsForCard);
   const runVariants = useServerFn(listCardVariants);
+  const runSelectVariant = useServerFn(selectCardVariant);
+  /** Newest local selection time; older pending choices can never win. */
+  const lastSelectionMs = useRef(0);
+  function persistSelection(cardId: string) {
+    if (!sessionKey) return;
+    const at = Math.max(Date.now(), lastSelectionMs.current + 1);
+    lastSelectionMs.current = at;
+    void runSelectVariant({ data: { sessionKey, cardId, selectedAtMs: at } }).catch(() => undefined);
+  }
+  function chooseVariant(v: { id: string; imageUrl: string }) {
+    setCard(v);
+    persistSelection(v.id);
+  }
 
   const runBuyPack = useServerFn(buyCardAttemptPack);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
@@ -313,6 +327,8 @@ function CreateCardPage() {
         setVariants(list);
         const latest = list[list.length - 1];
         if (latest) {
+          // The saved selection (restoreCardId) is applied by the project
+          // loader; until then show the newest variant.
           setCard((cur) => cur ?? latest);
         }
       })
@@ -330,8 +346,13 @@ function CreateCardPage() {
     enabled: Boolean(openCardId),
   });
 
+  // Applied once per opened card: a background refetch must never pull the
+  // editor back from a variant the person has chosen since.
+  const appliedExistingId = useRef<string | null>(null);
   useEffect(() => {
     if (!existing?.image_url) return;
+    if (appliedExistingId.current === existing.id) return;
+    appliedExistingId.current = existing.id;
     setCard({ id: existing.id, imageUrl: existing.image_url });
     setVariants((list) =>
       list.some((v) => v.id === existing.id)
@@ -349,6 +370,8 @@ function CreateCardPage() {
 
   /** Deliberately starting a new card: nothing of the old one travels along. */
   function startNewCard() {
+    appliedExistingId.current = null;
+    lastSelectionMs.current = 0;
     setCard(null);
     setVariants([]);
     setRestoreCardId(null);
@@ -406,6 +429,7 @@ function CreateCardPage() {
         return false;
       }
       setCard({ id: res.cardId, imageUrl: res.imageUrl });
+      persistSelection(res.cardId);
       setVariants((list) =>
         list.some((v) => v.id === res.cardId)
           ? list
@@ -1012,7 +1036,7 @@ function CreateCardPage() {
                       <button
                         key={v.id}
                         type="button"
-                        onClick={() => setCard(v)}
+                        onClick={() => chooseVariant(v)}
                         aria-pressed={active}
                         aria-label={t("gc_var_label").replace("{n}", String(i + 1))}
                         className={`shrink-0 overflow-hidden rounded-xl border-2 transition ${

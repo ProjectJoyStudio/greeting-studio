@@ -351,6 +351,13 @@
       "when": 1796158619236,
       "tag": "0049_card_recovery_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796252631922,
+      "tag": "0050_create_card_selection_and_generation_log",
+      "breakpoints": true
     }
   ]
 }

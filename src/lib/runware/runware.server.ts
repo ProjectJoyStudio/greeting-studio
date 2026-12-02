@@ -254,6 +254,7 @@ export async function runwareRenderImageBytes(input: RunwareImageInput): Promise
   fileExtension: string;
   model: string;
   costUsd: number;
+  taskUUID: string;
 }> {
   const rendered = await runwareRenderImage(input);
   const download = await fetch(rendered.url);
@@ -275,6 +276,7 @@ export async function runwareRenderImageBytes(input: RunwareImageInput): Promise
         : "jpg",
     model: rendered.model,
     costUsd: rendered.costUsd,
+    taskUUID: rendered.taskUUID,
   };
 }
 

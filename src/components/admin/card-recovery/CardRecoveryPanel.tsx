@@ -93,13 +93,14 @@ export function CardRecoveryPanel() {
             <tbody>
               {results.data.map((r) => (
                 <tr key={r.id} className="border-t border-border/40">
-                  <td className="py-2 pr-3"><CardThumbnail cardId={r.id} /></td>
-                  <td className="py-2 pr-3"><CardIdCell id={r.id} /></td>
+                  <td className="py-2 pr-3"><CardThumbnail cardId={r.id} draft={r.kind === "draft"} /></td>
+                  <td className="py-2 pr-3"><CardIdCell id={r.id} />{r.source_card_id && <div className="mt-1 font-mono text-[11px] text-muted-foreground">{t("cr_draft_source")}: {r.source_card_id.slice(0, 8)}</div>}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{r.user_id}</td>
                   <td className="py-2 pr-3">
                     <div>{t(`cr_state_${r.state}`)}{r.is_shared ? ` · ${t("cr_state_shared")}` : ""}</div>
                     {r.has_final && <div className="mt-1 text-xs text-muted-foreground">{t("cr_final_saved")}</div>}
                     {r.recovered_at && <div className="mt-1 text-xs text-muted-foreground">{t("cr_repeat_free")}</div>}
+                    {r.kind === "draft" && <div className="mt-1 text-xs text-muted-foreground">{t("cr_draft_readonly")}</div>}
                   </td>
                   <td className="py-2 pr-3 text-xs text-muted-foreground">{fmt(r.created_at)}</td>
                   <td className="py-2 pr-3 text-xs text-muted-foreground">{r.event_at ? fmt(r.event_at) : t("cr_no_event")}</td>

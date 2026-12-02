@@ -1767,6 +1767,76 @@ export type Database = {
           },
         ]
       }
+      create_card_generation_log: {
+        Row: {
+          card_completed_at: string | null
+          card_id: string | null
+          completed_at: string | null
+          error_code: string | null
+          error_message: string | null
+          generated_at: string | null
+          generator_key: string
+          id: string
+          model: string | null
+          outcome: string
+          provider: string
+          provider_attempt: number
+          provider_task_uuid: string | null
+          request_id: string
+          requested_at: string
+          saved_at: string | null
+          session_key: string | null
+          storage_bucket: string | null
+          storage_path: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_completed_at?: string | null
+          card_id?: string | null
+          completed_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          generated_at?: string | null
+          generator_key: string
+          id?: string
+          model?: string | null
+          outcome?: string
+          provider: string
+          provider_attempt: number
+          provider_task_uuid?: string | null
+          request_id: string
+          requested_at?: string
+          saved_at?: string | null
+          session_key?: string | null
+          storage_bucket?: string | null
+          storage_path?: string | null
+          user_id: string
+        }
+        Update: {
+          card_completed_at?: string | null
+          card_id?: string | null
+          completed_at?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          generated_at?: string | null
+          generator_key?: string
+          id?: string
+          model?: string | null
+          outcome?: string
+          provider?: string
+          provider_attempt?: number
+          provider_task_uuid?: string | null
+          request_id?: string
+          requested_at?: string
+          saved_at?: string | null
+          session_key?: string | null
+          storage_bucket?: string | null
+          storage_path?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       credit_purchase_orders: {
         Row: {
           amount_cents: number
@@ -6250,6 +6320,7 @@ export type Database = {
           id: string
           paid_attempts: number
           paid_credits: number
+          selected_at_ms: number | null
           session_key: string
           updated_at: string
           user_id: string
@@ -6266,6 +6337,7 @@ export type Database = {
           id?: string
           paid_attempts?: number
           paid_credits?: number
+          selected_at_ms?: number | null
           session_key: string
           updated_at?: string
           user_id: string
@@ -6281,6 +6353,7 @@ export type Database = {
           id?: string
           paid_attempts?: number
           paid_credits?: number
+          selected_at_ms?: number | null
           session_key?: string
           updated_at?: string
           user_id?: string

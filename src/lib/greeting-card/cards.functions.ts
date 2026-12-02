@@ -120,9 +120,33 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       };
     }
     const chosen = order;
+    const genLog = await import("./generation-log.server");
+    const requestId = crypto.randomUUID();
+    let providerAttempt = 0;
+    let winningAttempt = 0;
+    const failAttempt = (e: { code: string; message: string }, taskUuid?: string | null) =>
+      genLog.updateGenerationLog(requestId, providerAttempt, {
+        outcome: "failed",
+        error_code: e.code.slice(0, 80),
+        error_message: e.message.slice(0, 500),
+        provider_task_uuid: taskUuid ?? null,
+        completed_at: new Date().toISOString(),
+      });
 
     for (const key of chosen) {
       console.log(`[cards.image] routing: order=${chosen.join(",")} trying=${key}`);
+      const isKnown = isRunwareImageKey(key) || Boolean(GPT_BY_KEY[key]) || Boolean(MODEL_BY_KEY[key]);
+      if (isKnown) {
+        providerAttempt += 1;
+        await genLog.logGenerationRequest({
+          requestId,
+          attempt: providerAttempt,
+          userId: context.userId,
+          sessionKey: data.sessionKey || null,
+          generatorKey: key,
+          provider: isRunwareImageKey(key) ? "runware" : "replicate",
+        });
+      }
       if (isRunwareImageKey(key)) {
         try {
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
@@ -132,6 +156,13 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
           imageExtension = rendered.fileExtension;
+          winningAttempt = providerAttempt;
+          await genLog.updateGenerationLog(requestId, providerAttempt, {
+            outcome: "generated",
+            model: rendered.model,
+            provider_task_uuid: rendered.taskUUID,
+            generated_at: new Date().toISOString(),
+          });
           break;
         } catch (err) {
           const { RunwareError, isTerminalRunwareCode } = await import(
@@ -139,12 +170,14 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
           );
           if (err instanceof RunwareError) {
             lastError = { code: err.code, message: err.message };
+            await failAttempt(lastError, err.taskUUID);
             if (isTerminalRunwareCode(err.code)) break;
           } else {
             lastError = {
               code: "unknown",
               message: err instanceof Error ? err.message : "Unexpected error.",
             };
+            await failAttempt(lastError);
           }
           continue;
         }
@@ -159,18 +192,26 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
           imageExtension = rendered.fileExtension;
+          winningAttempt = providerAttempt;
+          await genLog.updateGenerationLog(requestId, providerAttempt, {
+            outcome: "generated",
+            model: "openai/gpt-image-1.5",
+            generated_at: new Date().toISOString(),
+          });
           break;
         } catch (err) {
           const { GptImageError, isTerminalGptImageCode } =
             await import("@/lib/replicate/gpt-image.server");
           if (err instanceof GptImageError) {
             lastError = { code: err.code, message: err.message };
+            await failAttempt(lastError);
             if (isTerminalGptImageCode(err.code)) break;
           } else {
             lastError = {
               code: "unknown",
               message: err instanceof Error ? err.message : "Unexpected error.",
             };
+            await failAttempt(lastError);
           }
           continue;
         }
@@ -180,10 +221,17 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       try {
         const { imageUrl } = await withGeneratorSlot(key, () => runModel(model, enginePrompt));
         imageSource = imageUrl;
+        winningAttempt = providerAttempt;
+        await genLog.updateGenerationLog(requestId, providerAttempt, {
+          outcome: "generated",
+          model,
+          generated_at: new Date().toISOString(),
+        });
         break;
       } catch (err) {
         if (err instanceof ReplicateError) {
           lastError = { code: err.code, message: err.message };
+          await failAttempt(lastError);
           if (
             err.code === "missing_token" ||
             err.code === "invalid_token" ||
@@ -196,9 +244,21 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
             code: "unknown",
             message: err instanceof Error ? err.message : "Unexpected error.",
           };
+          await failAttempt(lastError);
         }
       }
     }
+
+    // A generated picture that could not be stored is recorded as such.
+    const failSave = (code: string, message: string) =>
+      winningAttempt
+        ? genLog.updateGenerationLog(requestId, winningAttempt, {
+            outcome: "save_failed",
+            error_code: code,
+            error_message: message.slice(0, 500),
+            completed_at: new Date().toISOString(),
+          })
+        : Promise.resolve();
 
     if (!imageSource && !imageBytes)
       return { ok: false, errorCode: lastError.code, errorMessage: lastError.message };
@@ -209,6 +269,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
     } else {
       const res = await fetch(imageSource!);
       if (!res.ok) {
+        await failSave("download_failed", `status ${res.status}`);
         return {
           ok: false,
           errorCode: "download_failed",
@@ -229,6 +290,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       if (routing === "r2") cf.requireR2();
     } catch (e) {
       // No attempt is consumed: consumption happens only after a stored card.
+      await failSave("storage_failed", e instanceof Error ? e.message : "storage_failed");
       return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
     }
     let storageBucket: string = USER_CARD_BUCKET;
@@ -238,6 +300,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
         const stored = await cf.storeCustomerFileInR2({ userId: context.userId, product: "create_card", projectId: cardId, stage: "source", fileName: `artwork.${imageExtension}`, bytes, contentType: imageContentType });
         storageBucket = stored.bucket; storagePath = stored.path;
       } catch (e) {
+        await failSave("storage_failed", e instanceof Error ? e.message : "storage_failed");
         return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
       }
     } else {
@@ -245,6 +308,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
         .from(USER_CARD_BUCKET)
         .upload(storagePath, bytes, { contentType: imageContentType, upsert: false });
       if (upload.error) {
+        await failSave("storage_failed", upload.error.message);
         return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
       }
     }
@@ -273,12 +337,23 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
     if (error || !row) {
       // R2 copies stay recorded in storage placements; nothing is deleted there.
       if (storageBucket === USER_CARD_BUCKET) await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([storagePath]);
+      await failSave("db_failed", error?.message ?? "db_failed");
       return {
         ok: false,
         errorCode: "db_failed",
         errorMessage: error?.message ?? "Could not save the card.",
       };
     }
+
+    const savedAt = new Date().toISOString();
+    await genLog.updateGenerationLog(requestId, winningAttempt, {
+      outcome: "saved",
+      card_id: row.id,
+      storage_bucket: storageBucket,
+      storage_path: storagePath,
+      saved_at: savedAt,
+      completed_at: savedAt,
+    });
 
     const signed = { data: { signedUrl: await cf.signedCustomerUrl(storageBucket, storagePath, 60 * 60 * 24) } };
 
@@ -293,6 +368,10 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
         _attempts_per_pack: ATTEMPTS_PER_PACK_FOR_CONSUME,
         _free_attempts: FREE_FIRST_CARD_ATTEMPTS,
       });
+      await supabaseAdmin
+        .from("user_card_attempt_sessions")
+        .update({ card_id: row.id })
+        .eq("id", attemptRowId);
     }
 
 
@@ -357,6 +436,10 @@ export const markCardDelivered = createServerFn({ method: "POST" })
       .is("delivered_at", null)
       .select("id");
     if (error) throw new Error(error.message);
+    if ((updated ?? []).length > 0) {
+      const { markLoggedCardCompleted } = await import("./generation-log.server");
+      await markLoggedCardCompleted(data.cardId, deliveredAt.toISOString());
+    }
     // First download only: the completed card is kept for the Create Card
     // retention period. Later (free) downloads never restart the countdown.
     if ((updated ?? []).length > 0) {
@@ -938,4 +1021,39 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
         image_url: r.storage_path ? await signCardFile(r.storage_bucket, r.storage_path, context.userId, 3600) : null,
       })),
     );
+  });
+
+/**
+ * Saves which generated variant of this order the person has chosen. Fenced
+ * by the client's selection time, so a delayed, older request can never
+ * replace a newer choice. Choosing never generates or charges anything.
+ */
+export const selectCardVariant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { sessionKey: string; cardId: string; selectedAtMs: number }) => ({
+    sessionKey: String(input?.sessionKey ?? "").slice(0, 64),
+    cardId: String(input?.cardId ?? "").slice(0, 60),
+    selectedAtMs: Math.floor(Number(input?.selectedAtMs) || 0),
+  }))
+  .handler(async ({ data, context }) => {
+    if (!data.sessionKey || !data.cardId || data.selectedAtMs <= 0) return { ok: false as const };
+    const { data: card } = await context.supabase
+      .from("user_greeting_cards")
+      .select("id")
+      .eq("id", data.cardId)
+      .eq("user_id", context.userId)
+      .eq("attempt_session_key", data.sessionKey)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!card) return { ok: false as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: updated } = await supabaseAdmin
+      .from("user_card_attempt_sessions")
+      .update({ card_id: data.cardId, selected_at_ms: data.selectedAtMs })
+      .eq("user_id", context.userId)
+      .eq("session_key", data.sessionKey)
+      .is("closed_at", null)
+      .or(`selected_at_ms.is.null,selected_at_ms.lt.${data.selectedAtMs}`)
+      .select("id");
+    return { ok: (updated ?? []).length > 0 };
   });
