@@ -89,8 +89,9 @@ export async function recoverCardForOwner(cardId: string, actorUserId: string, r
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!card) throw new Error("card_not_found");
+  // Physical presence is checked by the caller; the deadline is never moved,
+  // so an expired or undated card is returned as-is (no countdown restart).
   const decision = recoveryDecision(card, new Date());
-  if (decision !== "ok") throw new Error(`not_recoverable_${decision}`);
   const now = new Date().toISOString();
   const next = {
     deleted_at: null,
@@ -100,7 +101,9 @@ export async function recoverCardForOwner(cardId: string, actorUserId: string, r
     retention_started_at: card.retention_started_at ?? card.deleted_at ?? card.delivered_at,
     purge_after: card.purge_after,
   };
-  const { error: upd } = await supabaseAdmin.from("user_greeting_cards").update(next).eq("id", card.id).eq("purge_after", card.purge_after!);
+  let cas = supabaseAdmin.from("user_greeting_cards").update(next).eq("id", card.id);
+  cas = card.purge_after ? cas.eq("purge_after", card.purge_after) : cas.is("purge_after", null);
+  const { error: upd } = await cas;
   if (upd) throw new Error(upd.message);
   await recordAdminAction({
     actorUserId,
@@ -109,7 +112,7 @@ export async function recoverCardForOwner(cardId: string, actorUserId: string, r
     entityId: card.id,
     affectedUserId: card.user_id,
     previous: { deleted_at: card.deleted_at, delivered_at: card.delivered_at, purge_after: card.purge_after, recovered_at: card.recovered_at },
-    next: { ...next, reason },
+    next: { ...next, reason, decision },
   });
   return { ok: true as const, purgeAfter: card.purge_after };
 }

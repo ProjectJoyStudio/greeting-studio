@@ -9,7 +9,7 @@ export type RecoverableCardRow = {
   user_id: string;
   title: string | null;
   status: string;
-  state: "active" | "downloaded" | "deleted" | "recovered";
+  state: "in_progress" | "completed" | "downloaded" | "shared" | "deleted" | "recovered";
   deleted_at: string | null;
   delivered_at: string | null;
   purge_after: string | null;
@@ -35,16 +35,15 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ query: z.union([uuid, z.literal("")]) }).parse(d))
   .handler(async ({ data, context }): Promise<RecoverableCardRow[]> => {
     const { assertCanRecoverCards, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const { recoveryDecision, planCardDeadline } = await import("@/lib/greeting-card/retention");
+    const { planCardDeadline } = await import("@/lib/greeting-card/retention");
     await assertCanRecoverCards(context.userId);
     const { inspectCard } = await import("./card-storage.server");
     const db = await getAdmin();
     let q = db
       .from("user_greeting_cards")
       .select("id, user_id, title, status, created_at, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, is_shared, storage_bucket, storage_path, final_storage_bucket, final_storage_path");
-    q = data.query
-      ? q.or(`id.eq.${data.query},user_id.eq.${data.query}`)
-      : q.or("deleted_at.not.is.null,delivered_at.not.is.null,recovered_at.not.is.null,is_shared.eq.true,retention_started_at.not.is.null,status.neq.preview");
+    // No status/date filter: every card of every age is listed; physical storage decides actions.
+    if (data.query) q = q.or(`id.eq.${data.query},user_id.eq.${data.query}`);
     const { data: rows, error } = await q.order("created_at", { ascending: false }).limit(data.query ? 200 : 500);
     if (error) throw new Error(error.message);
     const purger = await isAdminOrSuper(context.userId);
@@ -58,7 +57,7 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
       user_id: r.user_id,
       title: r.title,
       status: r.status,
-      state: r.deleted_at ? "deleted" : r.recovered_at ? "recovered" : r.delivered_at ? "downloaded" : "active",
+      state: r.deleted_at ? "deleted" : r.recovered_at ? "recovered" : r.is_shared ? "shared" : r.delivered_at || r.status === "delivered" ? "downloaded" : r.status === "preview" ? "in_progress" : "completed",
       deleted_at: r.deleted_at,
       delivered_at: r.delivered_at,
       purge_after: r.purge_after,
@@ -68,7 +67,8 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
       missing: r.purge_after ? null : plan.missing ?? "no_deadline_recorded",
       has_final: !!r.final_storage_path,
       is_shared: !!r.is_shared,
-      recoverable: recoveryDecision(r, now) === "ok" && (storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only"),
+      // Any physically stored card can be restored, whatever its age or status.
+      recoverable: storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only",
       storage: storage[i]!,
       can_purge: purger,
     };
@@ -123,6 +123,19 @@ export const purgeCardPermanently = createServerFn({ method: "POST" })
     const db = await getAdmin();
     const { data: card } = await db.from("user_greeting_cards").select("id, user_id").eq("id", data.cardId).maybeSingle();
     if (!card) throw new Error("card_not_found");
+    // Explicit, confirmed admin deletion: move a not-yet-retained card into the
+    // trash and revoke an active link so the verified engine may remove it.
+    // On partial failure the card stays in the trash and a rerun continues.
+    const { data: full } = await db.from("user_greeting_cards").select("deleted_at, retention_started_at, is_shared, share_slug").eq("id", card.id).maybeSingle();
+    if (full && (!full.deleted_at || full.is_shared)) {
+      const { recordAdminAction } = await import("./deleted-cards.server");
+      const patch: { deleted_at?: string; deleted_by?: string; is_shared?: boolean } = {};
+      if (!full.deleted_at) Object.assign(patch, { deleted_at: new Date().toISOString(), deleted_by: context.userId });
+      if (full.is_shared) Object.assign(patch, { is_shared: false });
+      const { error: upd } = await db.from("user_greeting_cards").update(patch).eq("id", card.id);
+      if (upd) throw new Error(upd.message);
+      await recordAdminAction({ actorUserId: context.userId, action: "user_card.purge_prepared", entityType: "user_greeting_card", entityId: card.id, affectedUserId: card.user_id, previous: { deleted_at: full.deleted_at, is_shared: full.is_shared, share_slug: full.share_slug }, next: patch });
+    }
     return adminManualPurge({ type: "card", id: card.id, actorUserId: context.userId, affectedUserId: card.user_id, allowBeforeRetention: true, auditAction: "user_card.purged", auditEntityType: "user_greeting_card" });
   });
 

@@ -21,13 +21,12 @@ export function CardRecoveryPanel() {
   const find = useServerFn(findRecoverableCards);
   const recover = useServerFn(recoverCard);
   const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<string>("");
   const [purgeTarget, setPurgeTarget] = useState<RecoverableCardRow | null>(null);
 
   const results = useQuery({
     queryKey: ["admin-card-recovery", submitted],
     queryFn: () => find({ data: { query: submitted ?? "" } }),
-    enabled: submitted !== null,
     retry: false,
   });
   const recoverM = useMutation({
@@ -62,9 +61,11 @@ export function CardRecoveryPanel() {
         <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
           <Search className="h-4 w-4" /> {t("cr_search")}
         </button>
-        <button type="button" onClick={() => { setQuery(""); setSubmitted(""); }} className="rounded-md border border-border/60 px-4 py-2 text-sm hover:bg-secondary">
-          {t("cr_list_all")}
-        </button>
+        {submitted && (
+          <button type="button" onClick={() => { setQuery(""); setSubmitted(""); }} className="rounded-md border border-border/60 px-4 py-2 text-sm hover:bg-secondary">
+            {t("cr_cancel_search")}
+          </button>
+        )}
       </form>
 
       {results.isFetching && <Loader2 className="mt-4 h-4 w-4 animate-spin" />}
@@ -115,10 +116,8 @@ export function CardRecoveryPanel() {
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> {t("cr_recover")}
                       </button>
-                    ) : r.purge_after && Date.parse(r.purge_after) <= Date.now() ? (
-                      <span className="text-xs text-muted-foreground">{t("cr_expired")}</span>
                     ) : null}
-                    {r.can_purge && (
+                    {r.can_purge && r.storage.verdict !== "none" && (
                       <button
                         type="button"
                         onClick={() => setPurgeTarget(r)}

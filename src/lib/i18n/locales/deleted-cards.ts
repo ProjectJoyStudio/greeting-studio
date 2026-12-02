@@ -3,7 +3,7 @@ import type { Dict, Lang } from "../types";
 /** Strings for the deleted-postcards recycle bin and the administrator activity log. */
 export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
   en: {
-    dc_title: "Deleted user postcards",
+    dc_title: "User cards",
     dc_sub: "Restore an accidental deletion or remove a postcard permanently.",
     dc_empty: "No deleted postcards.",
     dc_loading: "Loading…",
@@ -46,7 +46,7 @@ export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
     al_details: "Details",
   },
   ru: {
-    dc_title: "Удалённые открытки пользователей",
+    dc_title: "Открытки пользователей",
     dc_sub: "Восстановите случайно удалённую открытку или удалите её навсегда.",
     dc_empty: "Удалённых открыток нет.",
     dc_loading: "Загрузка…",
@@ -89,7 +89,7 @@ export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
     al_details: "Подробности",
   },
   de: {
-    dc_title: "Gelöschte Nutzerkarten",
+    dc_title: "Nutzerkarten",
     dc_sub: "Versehentlich gelöschte Karten wiederherstellen oder endgültig entfernen.",
     dc_empty: "Keine gelöschten Karten.",
     dc_loading: "Wird geladen…",
@@ -132,7 +132,7 @@ export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
     al_details: "Details",
   },
   uk: {
-    dc_title: "Видалені листівки користувачів",
+    dc_title: "Листівки користувачів",
     dc_sub: "Відновіть випадково видалену листівку або вилучіть її назавжди.",
     dc_empty: "Видалених листівок немає.",
     dc_loading: "Завантаження…",
@@ -175,7 +175,7 @@ export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
     al_details: "Деталі",
   },
   fr: {
-    dc_title: "Cartes supprimées des utilisateurs",
+    dc_title: "Cartes des utilisateurs",
     dc_sub: "Restaurez une suppression accidentelle ou supprimez définitivement une carte.",
     dc_empty: "Aucune carte supprimée.",
     dc_loading: "Chargement…",
@@ -218,7 +218,7 @@ export const DELETED_CARDS_I18N: Record<Lang, Dict> = {
     al_details: "Détails",
   },
   pl: {
-    dc_title: "Usunięte kartki użytkowników",
+    dc_title: "Kartki użytkowników",
     dc_sub: "Przywróć przypadkowo usuniętą kartkę lub usuń ją trwale.",
     dc_empty: "Brak usuniętych kartek.",
     dc_loading: "Ładowanie…",
