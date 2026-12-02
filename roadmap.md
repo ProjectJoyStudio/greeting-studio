@@ -1,3 +1,10 @@
+# Create Card storage audit, restore & permanent delete (2026-12-02)
+- [x] Read-only physical inventory of all 80 cards (R2/B2 HEAD, SHA-256, legacy)
+- [x] Recovery panel: list stored cards, search by User/Card ID, storage/backup columns, restore gated on real files with B2→R2 / R2→B2 repair
+- [x] Admin/Super Admin-only Delete permanently via verified engine; disposable test card restored from B2 and purged (all copies verified gone)
+- [ ] Signed-in click-through of the panel on the real Preview and on a real customer card (not done; no real card restored or deleted)
+- [ ] Two Dec-1 cards (3d6c45b0, 88fd9a2d) have no expiry deadline; left unchanged per "do not alter deadlines" — owner decision
+
 # Create Card Admin recovery/retention visibility (2026-12-02)
 - [x] Reproduce the current route as signed-in Super Admin; real Preview remains behind Lovable sign-in and is not claimed verified
 - [x] Keep recovery and assistant-permission panels visible with explicit loading/error/retry states

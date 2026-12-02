@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { MANUAL_CONFIRM_WORD } from "@/lib/cleanup/manual-input";
+import type { FileInventory, Restorable } from "./card-storage";
 
 export type RecoverableCardRow = {
   id: string;
@@ -13,30 +15,38 @@ export type RecoverableCardRow = {
   purge_after: string | null;
   recovered_at: string | null;
   has_final: boolean;
+  is_shared: boolean;
   recoverable: boolean;
+  /** Physically checked storage (R2/B2/legacy), never inferred from the row. */
+  storage: { original: FileInventory | null; final: FileInventory | null; verdict: Restorable };
+  can_purge: boolean;
 };
 
 const uuid = z.string().trim().regex(/^[0-9a-f-]{36}$/i, "invalid_id");
 
-/** Finds Create Cards by User ID or Card ID with status and deadline. */
+/** Finds Create Cards by User ID or Card ID (or, without a query, the latest retained ones). */
 export const findRecoverableCards = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ query: uuid }).parse(d))
+  .inputValidator((d: unknown) => z.object({ query: z.union([uuid, z.literal("")]) }).parse(d))
   .handler(async ({ data, context }): Promise<RecoverableCardRow[]> => {
     const { assertCanRecoverCards, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
     const { recoveryDecision } = await import("@/lib/greeting-card/retention");
     await assertCanRecoverCards(context.userId);
+    const { inspectCard } = await import("./card-storage.server");
     const db = await getAdmin();
-    const { data: rows, error } = await db
+    let q = db
       .from("user_greeting_cards")
-      .select("id, user_id, title, status, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, final_storage_path")
-      .or(`id.eq.${data.query},user_id.eq.${data.query}`)
-      .order("created_at", { ascending: false })
-      .limit(100);
+      .select("id, user_id, title, status, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, is_shared, storage_bucket, storage_path, final_storage_bucket, final_storage_path");
+    q = data.query
+      ? q.or(`id.eq.${data.query},user_id.eq.${data.query}`)
+      : q.or("deleted_at.not.is.null,delivered_at.not.is.null,recovered_at.not.is.null,is_shared.eq.true,retention_started_at.not.is.null");
+    const { data: rows, error } = await q.order("created_at", { ascending: false }).limit(data.query ? 100 : 40);
     if (error) throw new Error(error.message);
-    await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_search", entityType: "user_greeting_card", next: { query: data.query, results: rows?.length ?? 0 } });
+    const purger = await isAdminOrSuper(context.userId);
+    await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_search", entityType: "user_greeting_card", next: { query: data.query || "(retained)", results: rows?.length ?? 0 } });
     const now = new Date();
-    return (rows ?? []).map((r) => ({
+    const storage = await Promise.all((rows ?? []).map((r) => inspectCard(r)));
+    return (rows ?? []).map((r, i) => ({
       id: r.id,
       user_id: r.user_id,
       title: r.title,
@@ -47,7 +57,10 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
       purge_after: r.purge_after,
       recovered_at: r.recovered_at,
       has_final: !!r.final_storage_path,
-      recoverable: !r.recovered_at || !!r.deleted_at ? recoveryDecision(r, now) === "ok" : false,
+      is_shared: !!r.is_shared,
+      recoverable: (!r.recovered_at || !!r.deleted_at ? recoveryDecision(r, now) === "ok" : false) && (storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only"),
+      storage: storage[i]!,
+      can_purge: purger,
     }));
   });
 
@@ -56,21 +69,56 @@ export const recoverCard = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ cardId: uuid, reason: z.string().trim().max(300).optional() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { assertCanRecoverCards, recoverCardForOwner } = await import("./deleted-cards.server");
+    const { assertCanRecoverCards, recoverCardForOwner, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
     await assertCanRecoverCards(context.userId);
-    return recoverCardForOwner(data.cardId, context.userId, data.reason || null);
+    const { inspectCard, repairCopies } = await import("./card-storage.server");
+    const db = await getAdmin();
+    const { data: row, error } = await db.from("user_greeting_cards").select("id, user_id, storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", data.cardId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row) throw new Error("card_not_found");
+    // Physical check first: never restore a card whose files are gone.
+    const inv = await inspectCard(row);
+    if (inv.verdict === "none") throw new Error("Card file is no longer available in storage.");
+    if (inv.verdict === "unknown") throw new Error("storage_check_unavailable");
+    const repairs = (await Promise.all([repairCopies(inv.final), repairCopies(inv.original)])).filter(Boolean);
+    const res = await recoverCardForOwner(data.cardId, context.userId, data.reason || null);
+    await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_storage", entityType: "user_greeting_card", entityId: row.id, affectedUserId: row.user_id, next: { verdict: inv.verdict, repairs } });
+    return { ...res, verdict: inv.verdict, repairs: repairs as string[] };
   });
 
-export type RecoveryGrantRow = { user_id: string; email: string | null; granted_at: string };
-
-async function assertAdminOnly(userId: string) {
+async function isAdminOrSuper(userId: string): Promise<boolean> {
   const { getAdmin } = await import("./deleted-cards.server");
   const db = await getAdmin();
   const [a, s] = await Promise.all([
     db.rpc("has_role", { _user_id: userId, _role: "admin" }),
     db.rpc("has_role", { _user_id: userId, _role: "super_admin" }),
   ]);
-  if (a.data !== true && s.data !== true) throw new Error("forbidden");
+  return a.data === true || s.data === true;
+}
+
+/**
+ * Admin/Super Admin only: permanently delete one card (R2 + every B2 version,
+ * or the legacy copy) through the verified cleanup engine. The record is
+ * removed only after every file is verified gone; partial failures stay
+ * recorded and can be retried by running this again.
+ */
+export const purgeCardPermanently = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ cardId: uuid, confirm: z.literal(MANUAL_CONFIRM_WORD) }).parse(d))
+  .handler(async ({ data, context }) => {
+    if (!(await isAdminOrSuper(context.userId))) throw new Error("forbidden");
+    const { getAdmin } = await import("./deleted-cards.server");
+    const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
+    const db = await getAdmin();
+    const { data: card } = await db.from("user_greeting_cards").select("id, user_id").eq("id", data.cardId).maybeSingle();
+    if (!card) throw new Error("card_not_found");
+    return adminManualPurge({ type: "card", id: card.id, actorUserId: context.userId, affectedUserId: card.user_id, allowBeforeRetention: true, auditAction: "user_card.purged", auditEntityType: "user_greeting_card" });
+  });
+
+export type RecoveryGrantRow = { user_id: string; email: string | null; granted_at: string };
+
+async function assertAdminOnly(userId: string) {
+  if (!(await isAdminOrSuper(userId))) throw new Error("forbidden");
 }
 
 /** Assistants holding the restricted card-recovery permission. */

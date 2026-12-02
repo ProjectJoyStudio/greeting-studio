@@ -128,7 +128,14 @@ export const purgeDeletedCard = createServerFn({ method: "POST" })
     return { cardId: input.cardId, ...parseManualInputSync(input) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    // Permanent deletion: Admin and Super Admin only (never Editors).
+    const roleDb = (await import("./deleted-cards.server")).getAdmin;
+    const rdb = await roleDb();
+    const [ra, rs] = await Promise.all([
+      rdb.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
+      rdb.rpc("has_role", { _user_id: context.userId, _role: "super_admin" }),
+    ]);
+    if (ra.data !== true && rs.data !== true) throw new Error("forbidden");
     const { getAdmin } = await import("./deleted-cards.server");
     const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
     const supabaseAdmin = await getAdmin();
