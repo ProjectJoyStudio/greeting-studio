@@ -166,24 +166,46 @@ function MyCardsPage() {
       {(recovered ?? []).length > 0 && (
         <section className="mb-8" data-testid="recovered-cards">
           <h2 className="mb-3 font-display text-lg font-semibold text-foreground">{t("gc_recovered_title")}</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {(recovered ?? []).map((c) => (
-              <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border/60 bg-card p-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{c.title || t("gc_shared_title")}</p>
+              <article key={c.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card p-3">
+                {c.final_url ? (
+                  <img
+                    src={c.final_url}
+                    alt={c.title || t("gc_shared_title")}
+                    loading="lazy"
+                    className="block h-auto w-full rounded-xl bg-muted"
+                  />
+                ) : (
+                  <CardPreview
+                    imageUrl={c.image_url}
+                    text={c.greeting_text}
+                    design={normalizeTextDesign(c.text_design)}
+                    alt={c.title || t("gc_shared_title")}
+                  />
+                )}
+                <div className="mt-3 space-y-1 px-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="min-w-0 truncate font-display text-base font-semibold text-foreground">
+                      {c.title || t("gc_shared_title")}
+                    </h3>
+                    <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                      {t("cr_state_recovered")}
+                    </span>
+                  </div>
                   <p className="text-xs text-muted-foreground">
                     {t("gc_recovered_sub")} {c.purge_after ? new Date(c.purge_after).toLocaleString(lang) : "—"}
                   </p>
+                  <button
+                    onClick={() => void downloadRecovered(c)}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 text-sm hover:bg-secondary"
+                  >
+                    <Download className="h-3.5 w-3.5" /> {t("gc_recovered_download")}
+                  </button>
                 </div>
-                <button
-                  onClick={() => void downloadRecovered(c)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 text-sm hover:bg-secondary"
-                >
-                  <Download className="h-3.5 w-3.5" /> {t("gc_recovered_download")}
-                </button>
-              </li>
+              </article>
             ))}
-          </ul>
+          </div>
         </section>
       )}
 
