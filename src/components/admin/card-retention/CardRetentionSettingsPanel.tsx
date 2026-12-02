@@ -22,7 +22,7 @@ function Row({ kind, hours, running }: { kind: RetentionKind; hours: number; run
   const save = useServerFn(setCardRetentionSetting);
   const [amount, setAmount] = useState(split(hours).amount);
   const [unit, setUnit] = useState<RetentionUnit>(split(hours).unit);
-  const [confirm, setConfirm] = useState<{ affected: number } | null>(null);
+  const [confirm, setConfirm] = useState<{ affected: number; wouldExpire: number } | null>(null);
   useEffect(() => {
     const s = split(hours);
     setAmount(s.amount);
@@ -34,11 +34,11 @@ function Row({ kind, hours, running }: { kind: RetentionKind; hours: number; run
       save({ data: { kind, hours: toHours(amount, unit), confirmShorten } }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setConfirm({ affected: res.affected });
+        setConfirm({ affected: res.affected, wouldExpire: res.wouldExpire });
         return;
       }
       setConfirm(null);
-      toast.success(t("crt_saved"));
+      toast.success(`${t("crt_saved")} · ${t("crt_recalc_done").replace("{n}", String(res.updated))}`);
       qc.invalidateQueries({ queryKey: ["admin-card-retention"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "error"),
@@ -89,6 +89,9 @@ function Row({ kind, hours, running }: { kind: RetentionKind; hours: number; run
       {confirm && (
         <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
           <p>{t("crt_shorten_warning").replace("{n}", String(confirm.affected))}</p>
+          {confirm.wouldExpire > 0 && (
+            <p className="font-medium text-destructive">{t("crt_would_expire").replace("{n}", String(confirm.wouldExpire))}</p>
+          )}
           <button
             type="button"
             onClick={() => m.mutate(true)}
@@ -134,6 +137,9 @@ export function CardRetentionSettingsPanel() {
           {q.isError && <p role="alert" className="text-sm text-destructive">{t("crt_load_error")}</p>}
           <Row kind="completed" hours={q.data.completed} running={q.data.completedRunning} />
           <Row kind="deleted" hours={q.data.deleted} running={q.data.deletedRunning} />
+          {q.data.missingCount > 0 && (
+            <p className="text-xs text-amber-600">{t("crt_missing_dates").replace("{n}", String(q.data.missingCount))}</p>
+          )}
         </>
       ) : null}
     </section>

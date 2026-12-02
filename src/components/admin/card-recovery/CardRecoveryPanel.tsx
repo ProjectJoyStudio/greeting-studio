@@ -39,7 +39,7 @@ export function CardRecoveryPanel() {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "error"),
   });
-  const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(lang) : "—");
+  const fmt = (d: string | null) => (d ? new Date(d).toLocaleString(lang) : t("cr_no_event"));
 
   return (
     <section className="mb-8 rounded-2xl border border-border/60 bg-card p-5" data-testid="card-recovery">
@@ -78,9 +78,11 @@ export function CardRecoveryPanel() {
                 <th className="py-2 pr-3">Card ID</th>
                 <th className="py-2 pr-3">User ID</th>
                 <th className="py-2 pr-3">{t("cr_state")}</th>
-                <th className="py-2 pr-3">{t("cr_state_downloaded")}</th>
+                <th className="py-2 pr-3">{t("cr_created")}</th>
+                <th className="py-2 pr-3">{t("cr_event")}</th>
                 <th className="py-2 pr-3">{t("cr_state_deleted")}</th>
                 <th className="py-2 pr-3">{t("cr_storage")}</th>
+                <th className="py-2 pr-3">{t("cr_backup")}</th>
                 <th className="py-2 pr-3">{t("cr_deadline")}</th>
                 <th className="py-2" />
               </tr>
@@ -95,10 +97,12 @@ export function CardRecoveryPanel() {
                     {r.has_final && <div className="mt-1 text-xs text-muted-foreground">{t("cr_final_saved")}</div>}
                     {r.recovered_at && <div className="mt-1 text-xs text-muted-foreground">{t("cr_repeat_free")}</div>}
                   </td>
-                  <td className="py-2 pr-3 text-xs text-muted-foreground">{fmt(r.delivered_at)}</td>
-                  <td className="py-2 pr-3 text-xs text-muted-foreground">{fmt(r.deleted_at)}</td>
+                  <td className="py-2 pr-3 text-xs text-muted-foreground">{fmt(r.created_at)}</td>
+                  <td className="py-2 pr-3 text-xs text-muted-foreground">{r.event_at ? fmt(r.event_at) : t("cr_no_event")}</td>
+                  <td className="py-2 pr-3 text-xs text-muted-foreground">{r.deleted_at ? fmt(r.deleted_at) : t("cr_not_deleted")}</td>
                   <td className="py-2 pr-3"><StorageCell row={r} /></td>
-                  <td className="py-2 pr-3">{fmt(r.purge_after)}</td>
+                  <td className="py-2 pr-3 text-xs"><BackupCell row={r} /></td>
+                  <td className="py-2 pr-3">{r.purge_after ? fmt(r.purge_after) : <span className="text-xs text-amber-600">{t("cr_no_deadline")}</span>}</td>
                   <td className="space-y-1 py-2 text-right">
                     {r.storage.verdict === "none" ? (
                       <span className="block text-xs text-destructive">{t("cr_no_file")}</span>
@@ -136,8 +140,16 @@ export function CardRecoveryPanel() {
   );
 }
 
+function BackupCell({ row }: { row: RecoverableCardRow }) {
+  const { t } = useI18n();
+  const f = row.storage.final ?? row.storage.original;
+  if (!f) return <span className="text-muted-foreground">{t("cr_no_file")}</span>;
+  if (f.location !== "r2") return <span className="text-muted-foreground">{t("cr_backup_legacy")}</span>;
+  return <span>{f.backupStatus ?? `B2: ${f.b2}`}</span>;
+}
+
 function copies(f: RecoverableCardRow["storage"]["original"]): string {
-  if (!f) return "—";
+  if (!f) return "not recorded";
   return f.location === "r2" ? `R2: ${f.r2} · B2: ${f.b2}` : `Legacy: ${f.legacy}`;
 }
 
@@ -149,7 +161,7 @@ function StorageCell({ row }: { row: RecoverableCardRow }) {
   return (
     <div className="space-y-1 text-xs" data-testid="card-storage">
       <div><span className="text-muted-foreground">Original:</span> {copies(original)}{sha(original) ? ` · ${sha(original)}` : ""}</div>
-      <div><span className="text-muted-foreground">{t("cr_final_text")}:</span> {final ? `${copies(final)}${sha(final) ? ` · ${sha(final)}` : ""}` : "—"}</div>
+      <div><span className="text-muted-foreground">{t("cr_final_text")}:</span> {final ? `${copies(final)}${sha(final) ? ` · ${sha(final)}` : ""}` : t("cr_no_final")}</div>
       {verdict === "original_only" && <div className="text-amber-600">{t("cr_original_only")}</div>}
       {verdict === "unknown" && <div className="text-amber-600">{t("cr_check_unknown")}</div>}
     </div>

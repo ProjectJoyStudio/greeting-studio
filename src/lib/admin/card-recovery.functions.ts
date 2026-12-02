@@ -14,6 +14,11 @@ export type RecoverableCardRow = {
   delivered_at: string | null;
   purge_after: string | null;
   recovered_at: string | null;
+  created_at: string;
+  /** First download or share from recorded timestamps; null = not recorded. */
+  event_at: string | null;
+  /** Why there is no deadline, when none could be derived from records. */
+  missing: string | null;
   has_final: boolean;
   is_shared: boolean;
   recoverable: boolean;
@@ -30,23 +35,25 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ query: z.union([uuid, z.literal("")]) }).parse(d))
   .handler(async ({ data, context }): Promise<RecoverableCardRow[]> => {
     const { assertCanRecoverCards, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const { recoveryDecision } = await import("@/lib/greeting-card/retention");
+    const { recoveryDecision, planCardDeadline } = await import("@/lib/greeting-card/retention");
     await assertCanRecoverCards(context.userId);
     const { inspectCard } = await import("./card-storage.server");
     const db = await getAdmin();
     let q = db
       .from("user_greeting_cards")
-      .select("id, user_id, title, status, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, is_shared, storage_bucket, storage_path, final_storage_bucket, final_storage_path");
+      .select("id, user_id, title, status, created_at, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, is_shared, storage_bucket, storage_path, final_storage_bucket, final_storage_path");
     q = data.query
       ? q.or(`id.eq.${data.query},user_id.eq.${data.query}`)
-      : q.or("deleted_at.not.is.null,delivered_at.not.is.null,recovered_at.not.is.null,is_shared.eq.true,retention_started_at.not.is.null");
-    const { data: rows, error } = await q.order("created_at", { ascending: false }).limit(data.query ? 100 : 40);
+      : q.or("deleted_at.not.is.null,delivered_at.not.is.null,recovered_at.not.is.null,is_shared.eq.true,retention_started_at.not.is.null,status.neq.preview");
+    const { data: rows, error } = await q.order("created_at", { ascending: false }).limit(data.query ? 200 : 500);
     if (error) throw new Error(error.message);
     const purger = await isAdminOrSuper(context.userId);
     await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_search", entityType: "user_greeting_card", next: { query: data.query || "(retained)", results: rows?.length ?? 0 } });
     const now = new Date();
     const storage = await Promise.all((rows ?? []).map((r) => inspectCard(r)));
-    return (rows ?? []).map((r, i) => ({
+    return (rows ?? []).map((r, i) => {
+      const plan = planCardDeadline(r, 1, 1);
+      return {
       id: r.id,
       user_id: r.user_id,
       title: r.title,
@@ -56,12 +63,16 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
       delivered_at: r.delivered_at,
       purge_after: r.purge_after,
       recovered_at: r.recovered_at,
+      created_at: r.created_at,
+      event_at: plan.completedStart,
+      missing: r.purge_after ? null : plan.missing ?? "no_deadline_recorded",
       has_final: !!r.final_storage_path,
       is_shared: !!r.is_shared,
-      recoverable: (!r.recovered_at || !!r.deleted_at ? recoveryDecision(r, now) === "ok" : false) && (storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only"),
+      recoverable: recoveryDecision(r, now) === "ok" && (storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only"),
       storage: storage[i]!,
       can_purge: purger,
-    }));
+    };
+    });
   });
 
 /** Restores one card for its owner within the deadline. Free; logged. */
