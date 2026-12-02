@@ -13,6 +13,7 @@ import {
   recoverCard,
   setRecoveryGrant,
 } from "@/lib/admin/card-recovery.functions";
+import { CardIdCell, CardThumbnail } from "./CardThumbnail";
 
 /** Create Card recovery by User ID or Card ID within the existing deadline. */
 export function CardRecoveryPanel() {
@@ -76,6 +77,7 @@ export function CardRecoveryPanel() {
           <table className="w-full min-w-[1300px] text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
+                <th className="py-2 pr-3" />
                 <th className="py-2 pr-3">Card ID</th>
                 <th className="py-2 pr-3">User ID</th>
                 <th className="py-2 pr-3">{t("cr_state")}</th>
@@ -91,7 +93,8 @@ export function CardRecoveryPanel() {
             <tbody>
               {results.data.map((r) => (
                 <tr key={r.id} className="border-t border-border/40">
-                  <td className="py-2 pr-3 font-mono text-xs">{r.id}</td>
+                  <td className="py-2 pr-3"><CardThumbnail cardId={r.id} /></td>
+                  <td className="py-2 pr-3"><CardIdCell id={r.id} /></td>
                   <td className="py-2 pr-3 font-mono text-xs">{r.user_id}</td>
                   <td className="py-2 pr-3">
                     <div>{t(`cr_state_${r.state}`)}{r.is_shared ? ` · ${t("cr_state_shared")}` : ""}</div>

@@ -180,3 +180,21 @@ export const setRecoveryGrant = createServerFn({ method: "POST" })
     await recordAdminAction({ actorUserId: context.userId, action: data.grant ? "permission.card_recovery_granted" : "permission.card_recovery_revoked", entityType: "admin_permission", entityId: data.userId, affectedUserId: data.userId });
     return { ok: true as const };
   });
+
+/** Short-lived signed URL for a card's thumbnail: final image with text, else the original. */
+export const getCardThumbnail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ cardId: uuid }).parse(d))
+  .handler(async ({ data, context }): Promise<{ url: string | null; kind: "final" | "original" | null }> => {
+    const { assertCanRecoverCards, getAdmin } = await import("./deleted-cards.server");
+    await assertCanRecoverCards(context.userId);
+    const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
+    const db = await getAdmin();
+    const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", data.cardId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row) return { url: null, kind: null };
+    const fin = await signedCustomerUrl(row.final_storage_bucket, row.final_storage_path, 600).catch(() => null);
+    if (fin) return { url: fin, kind: "final" };
+    const orig = await signedCustomerUrl(row.storage_bucket, row.storage_path, 600).catch(() => null);
+    return orig ? { url: orig, kind: "original" } : { url: null, kind: null };
+  });
