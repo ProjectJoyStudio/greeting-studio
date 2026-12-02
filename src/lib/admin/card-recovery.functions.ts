@@ -101,7 +101,7 @@ export const findRecoverableCards = createServerFn({ method: "POST" })
         id: d.id,
         kind: "draft" as const,
         source_card_id: d.source_card_id,
-        user_id: d.user_id,
+        user_id: d.user_id ?? "",
         title: d.prompt ? d.prompt.slice(0, 80) : null,
         status: "draft",
         state: "draft" as const,
