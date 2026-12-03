@@ -19,11 +19,9 @@ import {
   composeGreetingFromKeywords,
   generateCardImage,
   getOwnCard,
-  logCardEvent,
   listCardVariants,
   selectCardVariant,
   markCardDelivered,
-  startCardShareRetention,
   saveCardProject,
   storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
@@ -117,7 +115,6 @@ function CreateCardPage() {
   const storedFinalSig = useRef<string | null>(null);
   const finalSig = () => JSON.stringify([card?.id ?? null, greeting, design]);
   const runLoad = useServerFn(getOwnCard);
-  const trackEvent = useServerFn(logCardEvent);
   const runAttempts = useServerFn(getCardAttempts);
   const runAttemptsForCard = useServerFn(getAttemptsForCard);
   const runVariants = useServerFn(listCardVariants);
@@ -150,7 +147,6 @@ function CreateCardPage() {
   const runSessionStatus = useServerFn(getCardSessionStatus);
   const runFindInterrupted = useServerFn(findInterruptedPaidCardSession);
   const runDelivered = useServerFn(markCardDelivered);
-  const runShareRetention = useServerFn(startCardShareRetention);
   const runStartFree = useServerFn(startFreeFirstCard);
   const runReleaseFree = useServerFn(releaseFreeFirstCard);
   const fetchFirstFree = useServerFn(getFirstFreeStatus);
@@ -1127,10 +1123,9 @@ function CreateCardPage() {
           open={shareOpen}
           onClose={() => setShareOpen(false)}
           title={title || t("gc_shared_title")}
-          // Sharing never closes the card; the first share starts the keep period.
+          // The first successful file share is this order's single delivery.
           onShared={() => {
-            void trackEvent({ data: { cardId: card.id, eventType: "share", channel: "file" } });
-            void runShareRetention({ data: { cardId: card.id } }).catch(() => {});
+            void finishDelivery("share");
           }}
           prepareFile={async () => {
             const blob = await composeFinalCard(card.imageUrl, greeting, design);

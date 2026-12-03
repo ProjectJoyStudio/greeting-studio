@@ -1,6 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-input";
-
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export type DeletedCardRow = {
@@ -102,60 +100,6 @@ export const listDeletedCards = createServerFn({ method: "GET" })
       });
     }
     return rows;
-  });
-
-/** Returns the postcard to the owner's dashboard with the project intact. */
-export const restoreDeletedCard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { cardId: string }) => {
-    if (!input?.cardId) throw new Error("cardId is required");
-    return { cardId: input.cardId };
-  })
-  .handler(async ({ data, context }) => {
-    // Same rule as the recovery panel: Admin/Super Admin or the explicit
-    // recovery permission; the deadline is kept, never restarted.
-    const { assertCanRecoverCards, recoverCardForOwner } = await import("./deleted-cards.server");
-    await assertCanRecoverCards(context.userId);
-    await recoverCardForOwner(data.cardId, context.userId, null);
-    return { ok: true };
-  });
-
-/** Irreversible removal of record, project and every stored file. */
-export const purgeDeletedCard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { cardId: string; confirm: string; allowBeforeRetention?: boolean }) => {
-    if (!input?.cardId) throw new Error("cardId is required");
-    return { cardId: input.cardId, ...parseManualInputSync(input) };
-  })
-  .handler(async ({ data, context }) => {
-    // Permanent deletion: Admin and Super Admin only (never Editors).
-    const roleDb = (await import("./deleted-cards.server")).getAdmin;
-    const rdb = await roleDb();
-    const [ra, rs] = await Promise.all([
-      rdb.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
-      rdb.rpc("has_role", { _user_id: context.userId, _role: "super_admin" }),
-    ]);
-    if (ra.data !== true && rs.data !== true) throw new Error("forbidden");
-    const { getAdmin } = await import("./deleted-cards.server");
-    const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: card } = await supabaseAdmin
-      .from("user_greeting_cards")
-      .select("id, user_id, title")
-      .eq("id", data.cardId)
-      .maybeSingle();
-    if (!card) throw new Error("card_not_found");
-
-    return adminManualPurge({
-      type: "card",
-      id: card.id,
-      actorUserId: context.userId,
-      affectedUserId: card.user_id,
-      allowBeforeRetention: data.allowBeforeRetention === true,
-      auditAction: "user_card.purged",
-      auditEntityType: "user_greeting_card",
-    });
   });
 
 /** Logged whenever an administrator opens a user postcard. */

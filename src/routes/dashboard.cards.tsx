@@ -13,9 +13,7 @@ import { useAuth } from "@/lib/auth/AuthContext";
 import {
   deleteOwnCard,
   listOwnCards,
-  logCardEvent,
   markCardDelivered,
-  startCardShareRetention,
   listRecoveredCards,
   saveCardProject,
   storeFinalCardImage,
@@ -37,9 +35,7 @@ function MyCardsPage() {
   const removeCard = useServerFn(deleteOwnCard);
   const saveProject = useServerFn(saveCardProject);
   const storeFinal = useServerFn(storeFinalCardImage);
-  const trackEvent = useServerFn(logCardEvent);
   const deliverCard = useServerFn(markCardDelivered);
-  const shareRetention = useServerFn(startCardShareRetention);
   const fetchRecovered = useServerFn(listRecoveredCards);
   /** Downloaded cards our team recovered: free repeat download until the deadline. */
   const { data: recovered } = useQuery({
@@ -280,6 +276,9 @@ function MyCardsPage() {
                   <button onClick={() => setOpen(c.id)} className="rounded-full border border-border/60 px-3 py-1.5 hover:bg-secondary">
                     {t("gc_open")}
                   </button>
+                  <Link to="/create-card" search={{ cardId: c.id }} className="rounded-full border border-border/60 px-3 py-1.5 hover:bg-secondary">
+                    {t("gc_continue")}
+                  </Link>
                   <button
                     onClick={() => handleShare(c)}
                     disabled={sharing === c.id}
@@ -367,10 +366,9 @@ function MyCardsPage() {
           open
           onClose={() => setShare(null)}
           title={share.title}
-          // Sharing keeps the card in the cabinet; the first share starts the keep period.
+          // Sharing the file completes this order; no second variant can be delivered.
           onShared={() => {
-            void trackEvent({ data: { cardId: share.id, eventType: "share", channel: "file" } });
-            void shareRetention({ data: { cardId: share.id } }).catch(() => {});
+            void finishCard(share.id, "share");
           }}
           prepareFile={async () => {
             const card = cards.find((c) => c.id === share.id);

@@ -2,147 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MANUAL_CONFIRM_WORD } from "@/lib/cleanup/manual-input";
-import type { FileInventory, Restorable } from "./card-storage";
-
-export type RecoverableCardRow = {
-  id: string;
-  user_id: string;
-  title: string | null;
-  status: string;
-  state: "in_progress" | "completed" | "downloaded" | "shared" | "deleted" | "recovered" | "draft";
-  /** "draft" rows come from user_card_drafts and are read-only here. */
-  kind: "card" | "draft";
-  /** For drafts: the card the draft was created from. */
-  source_card_id: string | null;
-  deleted_at: string | null;
-  delivered_at: string | null;
-  purge_after: string | null;
-  recovered_at: string | null;
-  created_at: string;
-  /** First download or share from recorded timestamps; null = not recorded. */
-  event_at: string | null;
-  /** Why there is no deadline, when none could be derived from records. */
-  missing: string | null;
-  has_final: boolean;
-  is_shared: boolean;
-  recoverable: boolean;
-  /** Physically checked storage (R2/B2/legacy), never inferred from the row. */
-  storage: { original: FileInventory | null; final: FileInventory | null; verdict: Restorable };
-  can_purge: boolean;
-};
+import { cardStorageVerdict } from "./card-storage";
+import type { CreateCardOrderDetails, CreateCardOrderSummary, CreateCardOrderVariant, CreateCardVariantStatus } from "./card-orders";
 
 const uuid = z.string().trim().regex(/^[0-9a-f-]{36}$/i, "invalid_id");
-
-/** Finds Create Cards by User ID or Card ID (or, without a query, the latest retained ones). */
-export const findRecoverableCards = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ query: z.union([uuid, z.literal("")]) }).parse(d))
-  .handler(async ({ data, context }): Promise<RecoverableCardRow[]> => {
-    const { assertCanRecoverCards, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const { planCardDeadline } = await import("@/lib/greeting-card/retention");
-    await assertCanRecoverCards(context.userId);
-    const { inspectCard } = await import("./card-storage.server");
-    const db = await getAdmin();
-    let q = db
-      .from("user_greeting_cards")
-      .select("id, user_id, title, status, created_at, deleted_at, delivered_at, purge_after, recovered_at, retention_started_at, is_shared, storage_bucket, storage_path, final_storage_bucket, final_storage_path");
-    // No status/date filter: every card of every age is listed; physical storage decides actions.
-    if (data.query) q = q.or(`id.eq.${data.query},user_id.eq.${data.query}`);
-    const { data: rows, error } = await q.order("created_at", { ascending: false }).limit(data.query ? 200 : 500);
-    if (error) throw new Error(error.message);
-    const purger = await isAdminOrSuper(context.userId);
-    await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_search", entityType: "user_greeting_card", next: { query: data.query || "(retained)", results: rows?.length ?? 0 } });
-    const now = new Date();
-    const storage = await Promise.all((rows ?? []).map((r) => inspectCard(r)));
-    const cards: RecoverableCardRow[] = (rows ?? []).map((r, i) => {
-      const plan = planCardDeadline(r, 1, 1);
-      return {
-      id: r.id,
-      kind: "card" as const,
-      source_card_id: null,
-      user_id: r.user_id,
-      title: r.title,
-      status: r.status,
-      state: r.deleted_at ? "deleted" : r.recovered_at ? "recovered" : r.is_shared ? "shared" : r.delivered_at || r.status === "delivered" ? "downloaded" : r.status === "preview" ? "in_progress" : "completed",
-      deleted_at: r.deleted_at,
-      delivered_at: r.delivered_at,
-      purge_after: r.purge_after,
-      recovered_at: r.recovered_at,
-      created_at: r.created_at,
-      event_at: plan.completedStart,
-      missing: r.purge_after ? null : plan.missing ?? "no_deadline_recorded",
-      has_final: !!r.final_storage_path,
-      is_shared: !!r.is_shared,
-      // Any physically stored card can be restored, whatever its age or status.
-      recoverable: storage[i]!.verdict === "final" || storage[i]!.verdict === "original_only",
-      storage: storage[i]!,
-      can_purge: purger,
-    };
-    });
-    // Create Card drafts with files still stored are listed too (read-only:
-    // their own retention and deletion rules stay unchanged). A draft whose
-    // image is already shown as a card row is skipped to avoid duplicates.
-    let dq = db
-      .from("user_card_drafts")
-      .select("id, user_id, prompt, storage_bucket, storage_path, source_card_id, created_at, deleted_at, purge_after");
-    if (data.query) dq = dq.or(`id.eq.${data.query},user_id.eq.${data.query},source_card_id.eq.${data.query}`);
-    const { data: drafts, error: dErr } = await dq.order("created_at", { ascending: false }).limit(data.query ? 200 : 500);
-    if (dErr) throw new Error(dErr.message);
-    const cardIds = new Set(cards.map((c) => c.id));
-    const cardPaths = new Set((rows ?? []).flatMap((r) => [r.storage_path, r.final_storage_path]).filter(Boolean));
-    const uniqueDrafts = (drafts ?? []).filter(
-      (d) => !(d.source_card_id && cardIds.has(d.source_card_id)) && !(d.storage_path && cardPaths.has(d.storage_path)),
-    );
-    const draftStorage = await Promise.all(
-      uniqueDrafts.map((d) => inspectCard({ storage_bucket: d.storage_bucket, storage_path: d.storage_path, final_storage_bucket: null, final_storage_path: null })),
-    );
-    const draftRows: RecoverableCardRow[] = uniqueDrafts
-      .map((d, i) => ({
-        id: d.id,
-        kind: "draft" as const,
-        source_card_id: d.source_card_id,
-        user_id: d.user_id ?? "",
-        title: d.prompt ? d.prompt.slice(0, 80) : null,
-        status: "draft",
-        state: "draft" as const,
-        deleted_at: d.deleted_at,
-        delivered_at: null,
-        purge_after: d.purge_after,
-        recovered_at: null,
-        created_at: d.created_at,
-        event_at: null,
-        missing: d.purge_after ? null : "draft",
-        has_final: false,
-        is_shared: false,
-        recoverable: false,
-        storage: draftStorage[i]!,
-        can_purge: false,
-      }))
-      .filter((d) => d.storage.verdict !== "none");
-    return [...cards, ...draftRows].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  });
-
-/** Restores one card for its owner within the deadline. Free; logged. */
-export const recoverCard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ cardId: uuid, reason: z.string().trim().max(300).optional() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { assertCanRecoverCards, recoverCardForOwner, getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    await assertCanRecoverCards(context.userId);
-    const { inspectCard, repairCopies } = await import("./card-storage.server");
-    const db = await getAdmin();
-    const { data: row, error } = await db.from("user_greeting_cards").select("id, user_id, storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", data.cardId).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!row) throw new Error("card_not_found");
-    // Physical check first: never restore a card whose files are gone.
-    const inv = await inspectCard(row);
-    if (inv.verdict === "none") throw new Error("Card file is no longer available in storage.");
-    if (inv.verdict === "unknown") throw new Error("storage_check_unavailable");
-    const repairs = (await Promise.all([repairCopies(inv.final), repairCopies(inv.original)])).filter(Boolean);
-    const res = await recoverCardForOwner(data.cardId, context.userId, data.reason || null);
-    await recordAdminAction({ actorUserId: context.userId, action: "user_card.recovery_storage", entityType: "user_greeting_card", entityId: row.id, affectedUserId: row.user_id, next: { verdict: inv.verdict, repairs } });
-    return { ...res, verdict: inv.verdict, repairs: repairs as string[] };
-  });
+const orderKeyInput = z.string().trim().min(1).max(220);
 
 async function isAdminOrSuper(userId: string): Promise<boolean> {
   const { getAdmin } = await import("./deleted-cards.server");
@@ -154,40 +18,298 @@ async function isAdminOrSuper(userId: string): Promise<boolean> {
   return a.data === true || s.data === true;
 }
 
-/**
- * Admin/Super Admin only: permanently delete one card (R2 + every B2 version,
- * or the legacy copy) through the verified cleanup engine. The record is
- * removed only after every file is verified gone; partial failures stay
- * recorded and can be retried by running this again.
- */
+async function mapPool<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!);
+    }
+  }));
+  return out;
+}
+
+/** All users, all ages and all states. Search covers order/user/card/draft IDs. */
+export const findRecoverableCards = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ query: z.string().trim().max(120), direction: z.enum(["asc", "desc"]).optional() }).parse(d))
+  .handler(async ({ data, context }): Promise<CreateCardOrderSummary[]> => {
+    const { assertCanRecoverCards, recordAdminAction } = await import("./deleted-cards.server");
+    const { loadCreateCardOrders } = await import("./card-orders.server");
+    await assertCanRecoverCards(context.userId);
+    const query = data.query.toLowerCase();
+    const orders = (await loadCreateCardOrders()).filter((o) => !query || [o.id, o.user_id, ...o.cards.map((c) => c.id), ...o.drafts.map((d) => d.id)].some((id) => id.toLowerCase() === query || id.toLowerCase().includes(query)));
+    orders.sort((a, b) => (data.direction === "asc" ? 1 : -1) * a.created_at.localeCompare(b.created_at));
+    await recordAdminAction({ actorUserId: context.userId, action: "user_card.order_search", entityType: "create_card_order", next: { query: data.query || "(all)", results: orders.length } });
+    return orders.map(({ session: _session, cards: _cards, drafts: _drafts, ...summary }) => summary);
+  });
+
+/** Expands one order and physically inspects every variant, without a 12-item cap. */
+export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput }).parse(d))
+  .handler(async ({ data, context }): Promise<CreateCardOrderDetails> => {
+    const { assertCanRecoverCards, getAdmin } = await import("./deleted-cards.server");
+    const { findCreateCardOrder } = await import("./card-orders.server");
+    const { inspectCard } = await import("./card-storage.server");
+    await assertCanRecoverCards(context.userId);
+    const order = await findCreateCardOrder(data.orderKey);
+    if (!order) throw new Error("order_not_found");
+    const db = await getAdmin();
+    const [purger, draftAdmin] = await Promise.all([isAdminOrSuper(context.userId), db.rpc("is_admin", { _user_id: context.userId })]);
+    const generationIds = [...order.cards.map((c) => c.id), ...order.drafts.map((d) => d.source_card_id).filter((x): x is string => !!x)];
+    const { data: logs, error: logError } = generationIds.length
+      ? await db.from("create_card_generation_log").select("card_id, saved_at, requested_at").in("card_id", generationIds)
+      : { data: [], error: null };
+    if (logError) throw new Error(logError.message);
+    const generatedAt = new Map<string, string>();
+    for (const log of logs ?? []) {
+      if (log.card_id && log.saved_at) generatedAt.set(log.card_id, log.saved_at);
+      else if (log.card_id && !generatedAt.has(log.card_id)) generatedAt.set(log.card_id, log.requested_at);
+    }
+
+    type Item = { id: string; kind: "card" | "draft"; card?: (typeof order.cards)[number]; draft?: (typeof order.drafts)[number] };
+    const items: Item[] = [
+      ...order.cards.map((card): Item => ({ id: card.id, kind: "card", card })),
+      ...order.drafts.filter((draft) => !draft.restored_to_card_id).map((draft): Item => ({ id: draft.id, kind: "draft", draft })),
+    ];
+    const variants = await mapPool(items, async (item): Promise<CreateCardOrderVariant> => {
+      const card = item.card;
+      const draft = item.draft;
+      const isDelivered = Boolean(card && order.delivery_identity_reliable && order.delivered_card_id === card.id);
+      const deliveredFinalBucket = card?.delivered_final_storage_bucket ?? (card?.delivered_at ? card.final_storage_bucket : null);
+      const deliveredFinalPath = card?.delivered_final_storage_path ?? (card?.delivered_at ? card.final_storage_path : null);
+      const storage = card
+        ? await inspectCard({ storage_bucket: card.storage_bucket, storage_path: card.storage_path, final_storage_bucket: deliveredFinalBucket, final_storage_path: deliveredFinalPath })
+        : await (async () => {
+            const source = await inspectCard({ storage_bucket: draft!.source_storage_bucket, storage_path: draft!.source_storage_path, final_storage_bucket: null, final_storage_path: null });
+            if (source.verdict === "original_only") return source;
+            return inspectCard({ storage_bucket: draft!.storage_bucket, storage_path: draft!.storage_path, final_storage_bucket: null, final_storage_path: null });
+          })();
+      const permanentlyDeleted = card?.permanently_deleted_at ?? draft?.permanently_deleted_at ?? null;
+      const selected = Boolean(card && order.session?.card_id === card.id && order.status === "in_progress");
+      let status: CreateCardVariantStatus;
+      if (permanentlyDeleted) status = "unavailable";
+      else if (draft) status = "draft";
+      else if (order.status === "completed") status = isDelivered ? (order.delivery_channel === "share" || card?.is_shared ? "shared" : "downloaded") : "completed_unselected";
+      else if (card?.deleted_at) status = "deleted";
+      else if (card?.recovered_at) status = "restored";
+      else status = selected ? "selected" : "unselected";
+      const canRecover = !permanentlyDeleted && (order.status === "in_progress"
+        ? storage.verdict === "final" || storage.verdict === "original_only"
+        : isDelivered && cardStorageVerdict(null, storage.final) === "final");
+      const recoveryReason = canRecover ? null : permanentlyDeleted ? "permanently_deleted" : order.status === "completed" && !isDelivered ? "completed_unselected" : order.status === "completed" && !order.delivery_identity_reliable ? "delivered_variant_unknown" : order.status === "completed" ? "delivered_final_unavailable" : "storage_unavailable";
+      const deadlines = [card?.purge_after ?? null, draft?.purge_after ?? null, draft?.order_purge_after ?? null].filter((x): x is string => !!x && Number.isFinite(Date.parse(x)));
+      return {
+        id: item.id,
+        kind: item.kind,
+        source_card_id: draft?.source_card_id ?? null,
+        created_at: generatedAt.get(card?.id ?? draft?.source_card_id ?? "") ?? card?.created_at ?? draft!.created_at,
+        status,
+        selected,
+        deleted_at: card?.deleted_at ?? draft?.deleted_at ?? null,
+        delivered_at: isDelivered ? card?.delivered_at ?? order.completed_at : null,
+        recovered_at: card?.recovered_at ?? null,
+        purge_after: deadlines.length ? new Date(Math.min(...deadlines.map(Date.parse))).toISOString() : null,
+        permanently_deleted_at: permanentlyDeleted,
+        has_final: Boolean(storage.final),
+        storage,
+        can_recover: canRecover,
+        recovery_reason: recoveryReason,
+        can_purge: card ? purger : draftAdmin.data === true,
+        in_use: selected,
+      };
+    });
+    variants.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const { session: _session, cards: _cards, drafts: _drafts, ...summary } = order;
+    return { ...summary, variants };
+  });
+
+async function recoverVariant(input: { actorUserId: string; orderKey: string; imageId: string; kind: "card" | "draft"; reason: string | null }) {
+  const { assertCanRecoverCards, getAdmin, recordAdminAction, recoverCardForOwner } = await import("./deleted-cards.server");
+  const { findCreateCardOrder } = await import("./card-orders.server");
+  const { inspectCard, inspectFile, repairCopies } = await import("./card-storage.server");
+  await assertCanRecoverCards(input.actorUserId);
+  const order = await findCreateCardOrder(input.orderKey);
+  if (!order) throw new Error("order_not_found");
+  const db = await getAdmin();
+
+  if (order.status === "completed") {
+    if (input.kind !== "card" || !order.delivery_identity_reliable || order.delivered_card_id !== input.imageId) throw new Error("completed_order_only_delivered_variant");
+    const card = order.cards.find((c) => c.id === input.imageId);
+    if (!card || card.permanently_deleted_at) throw new Error("card_not_found");
+    const bucket = card.delivered_final_storage_bucket ?? card.final_storage_bucket;
+    const path = card.delivered_final_storage_path ?? card.final_storage_path;
+    if (!path) throw new Error("delivered_final_unavailable");
+    const final = await inspectFile(bucket, path);
+    if (cardStorageVerdict(null, final) !== "final") throw new Error("delivered_final_unavailable");
+    const repair = await repairCopies(final);
+    if (!card.delivered_final_storage_path) {
+      const { error } = await db.from("user_greeting_cards").update({ delivered_final_storage_bucket: bucket, delivered_final_storage_path: path }).eq("id", card.id).is("delivered_final_storage_path", null);
+      if (error) throw new Error(error.message);
+    }
+    const res = await recoverCardForOwner(card.id, input.actorUserId, input.reason);
+    await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.delivered_variant_recovered", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, next: { card_id: card.id, final_path: path, repair, retention_unchanged: true, editing_reopened: false } });
+    return { ...res, mode: "redownload" as const, verdict: "final" as const, repairs: repair ? [repair] : [] };
+  }
+
+  if (order.session?.closed_at) throw new Error("order_already_completed");
+  if (input.kind === "card") {
+    const card = order.cards.find((c) => c.id === input.imageId);
+    if (!card || card.permanently_deleted_at) throw new Error("card_not_found");
+    const inv = await inspectCard({ ...card, final_storage_bucket: null, final_storage_path: null });
+    if (inv.verdict === "none") throw new Error("Card file is no longer available in storage.");
+    if (inv.verdict === "unknown") throw new Error("storage_check_unavailable");
+    const repair = await repairCopies(inv.original);
+    const now = new Date().toISOString();
+    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId, retention_started_at: null, purge_after: null }).eq("id", card.id).eq("user_id", order.user_id).is("permanently_deleted_at", null);
+    if (error) throw new Error(error.message);
+    if (order.session) {
+      const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: card.id, selected_at_ms: Date.now(), retention_started_at: null, purge_after: null, updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
+      if (selectError) throw new Error(selectError.message);
+      if (!selected?.length) throw new Error("order_already_completed");
+    }
+    await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.open_order_variant_recovered", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { deleted_at: card.deleted_at, purge_after: card.purge_after }, next: { card_id: card.id, selected: true, credits_charged: 0, repair, reason: input.reason } });
+    return { ok: true as const, mode: "edit" as const, purgeAfter: null, verdict: inv.verdict, repairs: repair ? [repair] : [] };
+  }
+
+  const draft = order.drafts.find((d) => d.id === input.imageId);
+  if (!draft || draft.permanently_deleted_at || draft.restored_to_card_id) throw new Error("draft_not_found");
+  if (!draft.user_id || !draft.source_card_id || !draft.source_session_key || !order.session || order.session.closed_at) throw new Error("draft_order_unavailable");
+  const source = await inspectFile(draft.source_storage_bucket, draft.source_storage_path);
+  const draftCopy = await inspectFile(draft.storage_bucket, draft.storage_path);
+  const sourceAvailable = cardStorageVerdict(source, null) === "original_only";
+  const original = sourceAvailable ? source : draftCopy;
+  if (cardStorageVerdict(original, null) === "none") throw new Error("Card file is no longer available in storage.");
+  if (cardStorageVerdict(original, null) === "unknown") throw new Error("storage_check_unavailable");
+  const repair = await repairCopies(original);
+  const chosenBucket = sourceAvailable ? draft.source_storage_bucket ?? "user-greeting-cards" : draft.storage_bucket;
+  const chosenPath = sourceAvailable ? draft.source_storage_path! : draft.storage_path;
+  const existing = order.cards.find((c) => c.id === draft.source_card_id);
+  if (existing && (existing.storage_bucket !== chosenBucket || existing.storage_path !== chosenPath)) throw new Error("draft_identity_conflict");
+  const cardId = existing?.id ?? draft.source_card_id;
+  const now = new Date().toISOString();
+  if (!existing) {
+    const { data: log } = await db.from("create_card_generation_log").select("saved_at").eq("card_id", draft.source_card_id).order("saved_at", { ascending: false }).limit(1).maybeSingle();
+    const { error } = await db.from("user_greeting_cards").insert({
+      id: draft.source_card_id,
+      user_id: draft.user_id,
+      status: "preview",
+      prompt: draft.prompt,
+      keywords: draft.keywords ?? [],
+      greeting_text: draft.greeting_text ?? "",
+      greeting_mode: "manual",
+      language: "en",
+      text_design: {},
+      storage_bucket: chosenBucket,
+      storage_path: chosenPath,
+      storage_routing: chosenBucket === "r2" ? "r2" : "legacy",
+      attempt_session_key: draft.source_session_key,
+      created_at: log?.saved_at ?? draft.created_at,
+      recovered_at: now,
+      recovered_by: input.actorUserId,
+    });
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId, retention_started_at: null, purge_after: null }).eq("id", existing.id);
+    if (error) throw new Error(error.message);
+  }
+  // Keep the draft as a linked storage/audit record, not a second generation.
+  // Parent-card cleanup covers both this working copy and the original file.
+  const { error: draftUpdateError } = await db.from("user_card_drafts").update({ restored_to_card_id: cardId, restored_at: now, restored_by: input.actorUserId }).eq("id", draft.id).is("restored_to_card_id", null);
+  if (draftUpdateError) throw new Error(draftUpdateError.message);
+  const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: cardId, selected_at_ms: Date.now(), retention_started_at: null, purge_after: null, updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
+  if (selectError) throw new Error(selectError.message);
+  if (!selected?.length) throw new Error("order_already_completed");
+  await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.draft_recovered_to_order", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { draft_id: draft.id, source_card_id: draft.source_card_id }, next: { card_id: cardId, selected: true, credits_charged: 0, files_deleted: false, repair, reason: input.reason } });
+  return { ok: true as const, mode: "edit" as const, purgeAfter: null, verdict: "original_only" as const, repairs: repair ? [repair] : [] };
+}
+
+export const recoverCardVariant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput, imageId: uuid, kind: z.enum(["card", "draft"]), reason: z.string().trim().max(300).optional() }).parse(d))
+  .handler(async ({ data, context }) => recoverVariant({ actorUserId: context.userId, orderKey: data.orderKey, imageId: data.imageId, kind: data.kind, reason: data.reason ?? null }));
+
+/** Backward-compatible card action, now subject to the same order rules. */
+export const recoverCard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ cardId: uuid, reason: z.string().trim().max(300).optional() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { orderKeyForCard } = await import("./card-orders.server");
+    const key = await orderKeyForCard(data.cardId);
+    if (!key) throw new Error("card_not_found");
+    return recoverVariant({ actorUserId: context.userId, orderKey: key, imageId: data.cardId, kind: "card", reason: data.reason ?? null });
+  });
+
+async function purgeVariant(input: { actorUserId: string; orderKey: string; imageId: string; kind: "card" | "draft" }) {
+  const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
+  const { findCreateCardOrder } = await import("./card-orders.server");
+  const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
+  const order = await findCreateCardOrder(input.orderKey);
+  if (!order) throw new Error("order_not_found");
+  const db = await getAdmin();
+
+  if (input.kind === "draft") {
+    // Existing draft permissions and the explicit 30-day retirement rule stay
+    // intact. Active drafts are retired first; physical deletion is due later.
+    const { data: allowed } = await db.rpc("is_admin", { _user_id: input.actorUserId });
+    if (allowed !== true) throw new Error("forbidden");
+    const draft = order.drafts.find((d) => d.id === input.imageId);
+    if (!draft) throw new Error("draft_not_found");
+    if (draft.restored_to_card_id) throw new Error("draft_parent_cleanup_required");
+    if (draft.permanently_deleted_at) return { outcome: "SKIPPED" as const, counts: null };
+    if (!draft.deleted_at) {
+      const { data: retired, error } = await db.rpc("retire_card_drafts", { _ids: [draft.id], _actor: input.actorUserId });
+      if (error) throw new Error(error.message);
+      await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.order_draft_retired", entityType: "user_card_draft", entityId: draft.id, affectedUserId: draft.user_id, previous: { deleted_at: null }, next: { retired, files_deleted: false } });
+      return { outcome: "REFUSED_RETENTION" as const, counts: null };
+    }
+    return adminManualPurge({ type: "card_draft", id: draft.id, actorUserId: input.actorUserId, affectedUserId: draft.user_id, allowBeforeRetention: false, auditAction: "user_card.order_draft_purged", auditEntityType: "user_card_draft" });
+  }
+
+  if (!(await isAdminOrSuper(input.actorUserId))) throw new Error("forbidden");
+  const card = order.cards.find((c) => c.id === input.imageId);
+  if (!card) throw new Error("card_not_found");
+  if (card.permanently_deleted_at) return { outcome: "SKIPPED" as const, counts: null };
+
+  // If the selected image in an open order is deleted, atomically move the
+  // durable selection to another valid variant (or clear it) before cleanup.
+  if (order.status === "in_progress" && order.session?.card_id === card.id) {
+    const replacement = [...order.cards].filter((c) => c.id !== card.id && !c.deleted_at && !c.delivered_at && !c.permanently_deleted_at).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    const { data: changed, error } = await db.from("user_card_attempt_sessions").update({ card_id: replacement?.id ?? null, selected_at_ms: Date.now(), updated_at: new Date().toISOString() }).eq("id", order.session.id).is("closed_at", null).eq("card_id", card.id).select("id");
+    if (error) throw new Error(error.message);
+    if (!changed?.length) throw new Error("active_variant_changed_retry");
+    await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.active_variant_reassigned", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { card_id: card.id }, next: { card_id: replacement?.id ?? null, other_variants_preserved: true } });
+  }
+
+  const now = new Date().toISOString();
+  const patch: { deleted_at: string; deleted_by?: string; is_shared: boolean } = { deleted_at: card.deleted_at ?? now, is_shared: false };
+  if (!card.deleted_at) patch.deleted_by = input.actorUserId;
+  const { error } = await db.from("user_greeting_cards").update(patch).eq("id", card.id).eq("user_id", order.user_id).is("permanently_deleted_at", null);
+  if (error) throw new Error(error.message);
+  await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.variant_purge_prepared", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { card_id: card.id, deleted_at: card.deleted_at, is_shared: card.is_shared }, next: { deleted_at: card.deleted_at ?? now, only_this_variant: true } });
+  return adminManualPurge({ type: "card", id: card.id, actorUserId: input.actorUserId, affectedUserId: card.user_id, allowBeforeRetention: true, auditAction: "user_card.variant_purged", auditEntityType: "user_greeting_card" });
+}
+
+export const purgeCardVariant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput, imageId: uuid, kind: z.enum(["card", "draft"]), confirm: z.literal(MANUAL_CONFIRM_WORD) }).parse(d))
+  .handler(async ({ data, context }) => purgeVariant({ actorUserId: context.userId, orderKey: data.orderKey, imageId: data.imageId, kind: data.kind }));
+
+/** Backward-compatible card purge, using the same variant-safe implementation. */
 export const purgeCardPermanently = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ cardId: uuid, confirm: z.literal(MANUAL_CONFIRM_WORD) }).parse(d))
   .handler(async ({ data, context }) => {
-    if (!(await isAdminOrSuper(context.userId))) throw new Error("forbidden");
-    const { getAdmin } = await import("./deleted-cards.server");
-    const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
-    const db = await getAdmin();
-    const { data: card } = await db.from("user_greeting_cards").select("id, user_id").eq("id", data.cardId).maybeSingle();
-    if (!card) throw new Error("card_not_found");
-    // Explicit, confirmed admin deletion: move a not-yet-retained card into the
-    // trash and revoke an active link so the verified engine may remove it.
-    // On partial failure the card stays in the trash and a rerun continues.
-    const { data: full } = await db.from("user_greeting_cards").select("deleted_at, retention_started_at, is_shared, share_slug").eq("id", card.id).maybeSingle();
-    if (full && (!full.deleted_at || full.is_shared)) {
-      const { recordAdminAction } = await import("./deleted-cards.server");
-      const patch: { deleted_at?: string; deleted_by?: string; is_shared?: boolean } = {};
-      if (!full.deleted_at) Object.assign(patch, { deleted_at: new Date().toISOString(), deleted_by: context.userId });
-      if (full.is_shared) Object.assign(patch, { is_shared: false });
-      const { error: upd } = await db.from("user_greeting_cards").update(patch).eq("id", card.id);
-      if (upd) throw new Error(upd.message);
-      await recordAdminAction({ actorUserId: context.userId, action: "user_card.purge_prepared", entityType: "user_greeting_card", entityId: card.id, affectedUserId: card.user_id, previous: { deleted_at: full.deleted_at, is_shared: full.is_shared, share_slug: full.share_slug }, next: patch });
-    }
-    return adminManualPurge({ type: "card", id: card.id, actorUserId: context.userId, affectedUserId: card.user_id, allowBeforeRetention: true, auditAction: "user_card.purged", auditEntityType: "user_greeting_card" });
+    const { orderKeyForCard } = await import("./card-orders.server");
+    const key = await orderKeyForCard(data.cardId);
+    if (!key) throw new Error("card_not_found");
+    return purgeVariant({ actorUserId: context.userId, orderKey: key, imageId: data.cardId, kind: "card" });
   });
 
 export type RecoveryGrantRow = { user_id: string; email: string | null; granted_at: string };
-
 async function assertAdminOnly(userId: string) {
   if (!(await isAdminOrSuper(userId))) throw new Error("forbidden");
 }
@@ -228,7 +350,7 @@ export const setRecoveryGrant = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-/** Short-lived signed URL for a card's thumbnail: final image with text, else the original. */
+/** Short-lived signed URL: exact delivered final, otherwise the original variant. */
 export const getCardThumbnail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ cardId: uuid, draft: z.boolean().optional() }).parse(d))
@@ -238,15 +360,19 @@ export const getCardThumbnail = createServerFn({ method: "POST" })
     const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
     const db = await getAdmin();
     if (data.draft) {
-      const { data: d } = await db.from("user_card_drafts").select("storage_bucket, storage_path").eq("id", data.cardId).maybeSingle();
-      const url = d ? await signedCustomerUrl(d.storage_bucket, d.storage_path, 600).catch(() => null) : null;
+      const { data: d } = await db.from("user_card_drafts").select("storage_bucket, storage_path, permanently_deleted_at").eq("id", data.cardId).maybeSingle();
+      const url = d && !d.permanently_deleted_at ? await signedCustomerUrl(d.storage_bucket, d.storage_path, 600).catch(() => null) : null;
       return url ? { url, kind: "original" } : { url: null, kind: null };
     }
-    const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", data.cardId).maybeSingle();
+    const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path, delivered_at, permanently_deleted_at").eq("id", data.cardId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!row) return { url: null, kind: null };
-    const fin = await signedCustomerUrl(row.final_storage_bucket, row.final_storage_path, 600).catch(() => null);
-    if (fin) return { url: fin, kind: "final" };
+    if (!row || row.permanently_deleted_at) return { url: null, kind: null };
+    if (row.delivered_at) {
+      const bucket = row.delivered_final_storage_bucket ?? row.final_storage_bucket;
+      const path = row.delivered_final_storage_path ?? row.final_storage_path;
+      const fin = await signedCustomerUrl(bucket, path, 600).catch(() => null);
+      return fin ? { url: fin, kind: "final" } : { url: null, kind: null };
+    }
     const orig = await signedCustomerUrl(row.storage_bucket, row.storage_path, 600).catch(() => null);
     return orig ? { url: orig, kind: "original" } : { url: null, kind: null };
   });

@@ -57,10 +57,10 @@ export function CardThumbnail({ cardId, draft = false }: { cardId: string; draft
   );
 }
 
-export function CardIdCell({ id }: { id: string }) {
+export function CardIdCell({ id, full = false }: { id: string; full?: boolean }) {
   return (
-    <div className="flex items-center gap-1">
-      <span className="font-mono text-xs font-semibold" title={id}>{id.slice(0, 8)}</span>
+    <div className="flex min-w-0 items-center gap-1">
+      <span className="break-all font-mono text-xs font-semibold" title={id}>{full ? id : id.slice(0, 8)}</span>
       <button
         type="button"
         aria-label="Copy card ID"

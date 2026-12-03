@@ -40,6 +40,8 @@ export async function moveCardToDrafts(
     storage_path: draft.path,
     source_card_id: card.id,
     source_session_key: card.attempt_session_key,
+    source_storage_bucket: card.storage_bucket,
+    source_storage_path: card.storage_path,
   });
   if (isR2 && draftError) throw new Error("draft_record_failed");
 

@@ -427,45 +427,8 @@ export const markCardDelivered = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    const deliveredAt = new Date();
-    const { data: updated, error } = await context.supabase
-      .from("user_greeting_cards")
-      .update({ delivered_at: deliveredAt.toISOString(), status: "delivered" })
-      .eq("id", data.cardId)
-      .eq("user_id", context.userId)
-      .is("delivered_at", null)
-      .select("id");
-    if (error) throw new Error(error.message);
-    if ((updated ?? []).length > 0) {
-      const { markLoggedCardCompleted } = await import("./generation-log.server");
-      await markLoggedCardCompleted(data.cardId, deliveredAt.toISOString());
-    }
-    // First download only: the completed card is kept for the Create Card
-    // retention period. Later (free) downloads never restart the countdown.
-    if ((updated ?? []).length > 0) {
-      const { getAdmin, readCardRetentionHours } = await import("@/lib/admin/deleted-cards.server");
-      const { startCompletedRetention } = await import("./retention");
-      const admin = await getAdmin();
-      const window = startCompletedRetention({ purge_after: null, retention_started_at: null }, deliveredAt, await readCardRetentionHours("completed"));
-      await admin.from("user_greeting_cards").update(window).eq("id", data.cardId).eq("user_id", context.userId).is("retention_started_at", null);
-    }
-    // The order is complete: its attempt package is closed and its unused
-    // attempts stay with this card instead of moving to the next one.
-    if (data.sessionKey) {
-      await context.supabase
-        .from("user_card_attempt_sessions")
-        .update({ closed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .eq("user_id", context.userId)
-        .eq("session_key", data.sessionKey)
-        .is("closed_at", null);
-    }
-    await context.supabase.from("user_card_events").insert({
-      card_id: data.cardId,
-      owner_user_id: context.userId,
-      event_type: "delivered",
-      channel: data.channel,
-    });
-    return { ok: true as const };
+    const { completeCardOrder } = await import("./order-completion.server");
+    return completeCardOrder({ cardId: data.cardId, userId: context.userId, sessionKey: data.sessionKey || undefined, channel: data.channel || "download" });
   });
 
 /**
@@ -509,12 +472,16 @@ export const saveCardProject = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: existing, error: readError } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, share_slug, final_storage_path")
+      .select("id, share_slug, final_storage_path, attempt_session_key, delivered_at, permanently_deleted_at")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .maybeSingle();
     if (readError) throw new Error(readError.message);
-    if (!existing) throw new Error("card_not_found");
+    if (!existing || existing.delivered_at || existing.permanently_deleted_at) throw new Error("card_not_found");
+    if (existing.attempt_session_key) {
+      const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", existing.attempt_session_key).maybeSingle();
+      if (session?.closed_at) throw new Error("order_already_completed");
+    }
 
     // Create Card shares the image file itself: no new links are created.
     // Links made before this change keep working until the card is deleted.
@@ -541,8 +508,8 @@ export const saveCardProject = createServerFn({ method: "POST" })
   });
 
 /**
- * First successful share of the image file: starts the completed-card keep
- * period once (like the first download) without closing the card.
+ * First successful share of the image file completes the order and starts the
+ * original order-wide keep period once, like the first download.
  */
 export const startCardShareRetention = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -551,19 +518,10 @@ export const startCardShareRetention = createServerFn({ method: "POST" })
     return { cardId: String(input.cardId).slice(0, 60) };
   })
   .handler(async ({ data, context }) => {
-    const { data: own } = await context.supabase
-      .from("user_greeting_cards")
-      .select("id")
-      .eq("id", data.cardId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (!own) return { ok: false as const };
-    const { getAdmin, readCardRetentionHours } = await import("@/lib/admin/deleted-cards.server");
-    const { startCompletedRetention } = await import("./retention");
-    const window = startCompletedRetention({ purge_after: null, retention_started_at: null }, new Date(), await readCardRetentionHours("completed"));
-    const admin = await getAdmin();
-    await admin.from("user_greeting_cards").update(window).eq("id", data.cardId).eq("user_id", context.userId).is("retention_started_at", null);
-    return { ok: true as const };
+    // A successful image-file share is the one delivery of this order, just
+    // like Download. The exact shared final and original time are preserved.
+    const { completeCardOrder } = await import("./order-completion.server");
+    return completeCardOrder({ cardId: data.cardId, userId: context.userId, channel: "share" });
   });
 
 /** Records a share, view or download for future history and statistics. */
@@ -598,9 +556,14 @@ export const getOwnCard = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .is("deleted_at", null)
       .is("delivered_at", null)
+      .is("permanently_deleted_at", null)
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) return null;
+    if (row.attempt_session_key) {
+      const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", row.attempt_session_key).maybeSingle();
+      if (session?.closed_at) return null;
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const signed = { data: { signedUrl: await (await import("./storage-routing.server")).signCardFile(row.storage_bucket, row.storage_path, context.userId, 60 * 60 * 12) } };
     return {
@@ -678,6 +641,12 @@ export const saveCardDetails = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
+    const { data: card } = await context.supabase.from("user_greeting_cards").select("id, attempt_session_key, delivered_at, permanently_deleted_at").eq("id", data.cardId).eq("user_id", context.userId).is("deleted_at", null).maybeSingle();
+    if (!card || card.delivered_at || card.permanently_deleted_at) throw new Error("card_not_found");
+    if (card.attempt_session_key) {
+      const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", card.attempt_session_key).maybeSingle();
+      if (session?.closed_at) throw new Error("order_already_completed");
+    }
     const { error } = await context.supabase
       .from("user_greeting_cards")
       .update({
@@ -730,7 +699,7 @@ export const deleteOwnCard = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: card } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, storage_path, purge_after, retention_started_at")
+      .select("id, storage_path, purge_after, retention_started_at, attempt_session_key")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .maybeSingle();
@@ -744,6 +713,18 @@ export const deleteOwnCard = createServerFn({ method: "POST" })
     const now = new Date();
     const window = startDeletedRetention(card, now, await readCardRetentionHours("deleted"));
     const admin = await getAdmin();
+
+    // Deleting the selected variant must not leave an open order pointing at
+    // a missing image. Select another surviving variant, or clear the choice.
+    if (card.attempt_session_key) {
+      const { data: session } = await admin.from("user_card_attempt_sessions").select("id, card_id, closed_at").eq("user_id", context.userId).eq("session_key", card.attempt_session_key).maybeSingle();
+      if (session && !session.closed_at && session.card_id === card.id) {
+        const { data: alternatives } = await admin.from("user_greeting_cards").select("id").eq("user_id", context.userId).eq("attempt_session_key", card.attempt_session_key).neq("id", card.id).is("deleted_at", null).is("delivered_at", null).is("permanently_deleted_at", null).order("created_at", { ascending: false }).limit(1);
+        const { data: changed, error: selectError } = await admin.from("user_card_attempt_sessions").update({ card_id: alternatives?.[0]?.id ?? null, selected_at_ms: Date.now(), updated_at: now.toISOString() }).eq("id", session.id).is("closed_at", null).eq("card_id", card.id).select("id");
+        if (selectError) throw new Error(selectError.message);
+        if (!changed?.length) throw new Error("active_variant_changed_retry");
+      }
+    }
 
     const { error } = await admin
       .from("user_greeting_cards")
@@ -776,6 +757,7 @@ export type OwnCardRow = {
   is_shared: boolean;
   final_storage_path: string | null;
   view_count: number;
+  attempt_session_key: string | null;
   image_url: string | null;
 };
 
@@ -784,28 +766,43 @@ export const listOwnCards = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { status?: string } | undefined) => ({ status: input?.status }))
   .handler(async ({ data, context }): Promise<OwnCardRow[]> => {
-    let query = context.supabase
+    const { data: allRows, error } = await context.supabase
       .from("user_greeting_cards")
       .select(CARD_COLUMNS)
       .eq("user_id", context.userId)
       .is("deleted_at", null)
       .is("delivered_at", null)
+      .is("permanently_deleted_at", null)
       .order("created_at", { ascending: false })
-      .limit(200);
-    if (data.status) query = query.eq("status", data.status);
-    const { data: allRows, error } = await query;
+      .limit(1000);
     if (error) throw new Error(error.message);
+    const { data: sessions, error: sessionError } = await context.supabase
+      .from("user_card_attempt_sessions")
+      .select("session_key, card_id, closed_at")
+      .eq("user_id", context.userId);
+    if (sessionError) throw new Error(sessionError.message);
+    const sessionByKey = new Map((sessions ?? []).map((s) => [s.session_key, s]));
 
-    // One unfinished card order shows up once, even when the person already
-    // generated several variants inside its paid package.
-    const seen = new Set<string>();
-    const rows = (allRows ?? []).filter((r) => {
-      const key = (r as { attempt_session_key?: string | null }).attempt_session_key;
-      if (data.status !== "preview" || !key) return true;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // One open order appears once, at its durably selected variant. Completed
+    // orders and their unselected variants never re-enter customer editing.
+    const groups = new Map<string, typeof allRows>();
+    const singles: NonNullable<typeof allRows> = [];
+    for (const row of allRows ?? []) {
+      const key = row.attempt_session_key;
+      const session = key ? sessionByKey.get(key) : undefined;
+      if (!key || session?.closed_at) {
+        if (!key) singles.push(row);
+        continue;
+      }
+      groups.set(key, [...(groups.get(key) ?? []), row]);
+    }
+    const grouped = [...groups.entries()].map(([key, rows]) => {
+      const selectedId = sessionByKey.get(key)?.card_id;
+      return rows?.find((r) => r.id === selectedId) ?? rows?.[0];
+    }).filter((r): r is NonNullable<typeof r> => Boolean(r));
+    const rows = [...singles, ...grouped]
+      .filter((r) => !data.status || r.status === data.status)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 
 
@@ -902,6 +899,8 @@ export const listCardVariants = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }): Promise<CardVariantRow[]> => {
     if (!data.sessionKey) return [];
+    const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", data.sessionKey).maybeSingle();
+    if (session?.closed_at) return [];
     const { data: rows, error } = await context.supabase
       .from("user_greeting_cards")
       .select("id, created_at, storage_bucket, storage_path")
@@ -909,8 +908,8 @@ export const listCardVariants = createServerFn({ method: "POST" })
       .eq("attempt_session_key", data.sessionKey)
       .is("deleted_at", null)
       .is("delivered_at", null)
-      .order("created_at", { ascending: true })
-      .limit(12);
+      .is("permanently_deleted_at", null)
+      .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -945,12 +944,16 @@ export const storeFinalCardImage = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: card } = await supabaseAdmin
       .from("user_greeting_cards")
-      .select("id, user_id, storage_bucket, storage_routing")
+      .select("id, user_id, storage_bucket, storage_routing, attempt_session_key, delivered_at, permanently_deleted_at")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .is("deleted_at", null)
       .maybeSingle();
-    if (!card) return { ok: false, errorCode: "card_not_found" };
+    if (!card || card.delivered_at || card.permanently_deleted_at) return { ok: false, errorCode: "card_not_found" };
+    if (card.attempt_session_key) {
+      const { data: session } = await supabaseAdmin.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", card.attempt_session_key).maybeSingle();
+      if (session?.closed_at) return { ok: false, errorCode: "order_already_completed" };
+    }
     const bytes = Uint8Array.from(Buffer.from(data.pngBase64, "base64"));
     const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
     if (bytes.byteLength < 16 || PNG.some((b, i) => bytes[i] !== b)) return { ok: false, errorCode: "invalid_image" };
@@ -1000,10 +1003,12 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<RecoveredCardRow[]> => {
     const { data: rows, error } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path")
+      .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path")
       .eq("user_id", context.userId)
       .is("deleted_at", null)
+      .is("permanently_deleted_at", null)
       .not("delivered_at", "is", null)
+      .not("delivered_final_storage_path", "is", null)
       .not("recovered_at", "is", null)
       .gt("purge_after", new Date().toISOString())
       .order("purge_after", { ascending: true })
@@ -1017,8 +1022,8 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
         greeting_text: r.greeting_text ?? "",
         text_design: (r.text_design ?? {}) as RecoveredCardRow["text_design"],
         purge_after: r.purge_after,
-        final_url: r.final_storage_path ? await signCardFile(r.final_storage_bucket ?? USER_CARD_BUCKET, r.final_storage_path, context.userId, 3600) : null,
-        image_url: r.storage_path ? await signCardFile(r.storage_bucket, r.storage_path, context.userId, 3600) : null,
+        final_url: r.delivered_final_storage_path ? await signCardFile(r.delivered_final_storage_bucket ?? USER_CARD_BUCKET, r.delivered_final_storage_path, context.userId, 3600) : null,
+        image_url: null,
       })),
     );
   });
@@ -1044,6 +1049,8 @@ export const selectCardVariant = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .eq("attempt_session_key", data.sessionKey)
       .is("deleted_at", null)
+      .is("delivered_at", null)
+      .is("permanently_deleted_at", null)
       .maybeSingle();
     if (!card) return { ok: false as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

@@ -99,6 +99,8 @@ export const listUserDrafts = createServerFn({ method: "POST" })
     let query = context.supabase
       .from("user_card_drafts")
       .select("id, user_id, user_email, prompt, greeting_text, keywords, created_at, storage_bucket, storage_path, deleted_at, purge_after")
+      .is("permanently_deleted_at", null)
+      .is("restored_to_card_id", null)
       .order("created_at", { ascending: false })
       .limit(300);
     query = data.deleted ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);

@@ -6313,13 +6313,18 @@ export type Database = {
           attempts_used: number
           card_id: string | null
           closed_at: string | null
+          completed_at: string | null
           created_at: string
+          delivered_card_id: string | null
+          delivery_channel: string | null
           extra_packs: number
           free_grant: boolean
           free_order_id: string | null
           id: string
           paid_attempts: number
           paid_credits: number
+          purge_after: string | null
+          retention_started_at: string | null
           selected_at_ms: number | null
           session_key: string
           updated_at: string
@@ -6330,13 +6335,18 @@ export type Database = {
           attempts_used?: number
           card_id?: string | null
           closed_at?: string | null
+          completed_at?: string | null
           created_at?: string
+          delivered_card_id?: string | null
+          delivery_channel?: string | null
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
           paid_attempts?: number
           paid_credits?: number
+          purge_after?: string | null
+          retention_started_at?: string | null
           selected_at_ms?: number | null
           session_key: string
           updated_at?: string
@@ -6346,13 +6356,18 @@ export type Database = {
           attempts_used?: number
           card_id?: string | null
           closed_at?: string | null
+          completed_at?: string | null
           created_at?: string
+          delivered_card_id?: string | null
+          delivery_channel?: string | null
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
           paid_attempts?: number
           paid_credits?: number
+          purge_after?: string | null
+          retention_started_at?: string | null
           selected_at_ms?: number | null
           session_key?: string
           updated_at?: string
@@ -6376,10 +6391,18 @@ export type Database = {
           greeting_text: string
           id: string
           keywords: string[]
+          order_purge_after: string | null
+          order_retention_started_at: string | null
+          permanently_deleted_at: string | null
           prompt: string
           purge_after: string | null
+          restored_at: string | null
+          restored_by: string | null
+          restored_to_card_id: string | null
           source_card_id: string | null
           source_session_key: string | null
+          source_storage_bucket: string | null
+          source_storage_path: string | null
           storage_bucket: string
           storage_path: string
           user_email: string | null
@@ -6393,10 +6416,18 @@ export type Database = {
           greeting_text?: string
           id?: string
           keywords?: string[]
+          order_purge_after?: string | null
+          order_retention_started_at?: string | null
+          permanently_deleted_at?: string | null
           prompt?: string
           purge_after?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          restored_to_card_id?: string | null
           source_card_id?: string | null
           source_session_key?: string | null
+          source_storage_bucket?: string | null
+          source_storage_path?: string | null
           storage_bucket?: string
           storage_path: string
           user_email?: string | null
@@ -6409,10 +6440,18 @@ export type Database = {
           greeting_text?: string
           id?: string
           keywords?: string[]
+          order_purge_after?: string | null
+          order_retention_started_at?: string | null
+          permanently_deleted_at?: string | null
           prompt?: string
           purge_after?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          restored_to_card_id?: string | null
           source_card_id?: string | null
           source_session_key?: string | null
+          source_storage_bucket?: string | null
+          source_storage_path?: string | null
           storage_bucket?: string
           storage_path?: string
           user_email?: string | null
@@ -6506,6 +6545,8 @@ export type Database = {
           deleted_at: string | null
           deleted_by: string | null
           delivered_at: string | null
+          delivered_final_storage_bucket: string | null
+          delivered_final_storage_path: string | null
           file_size: number | null
           final_storage_bucket: string | null
           final_storage_path: string | null
@@ -6517,6 +6558,7 @@ export type Database = {
           keywords: string[]
           language: string
           last_viewed_at: string | null
+          permanently_deleted_at: string | null
           prompt: string
           purge_after: string | null
           recovered_at: string | null
@@ -6543,6 +6585,8 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           delivered_at?: string | null
+          delivered_final_storage_bucket?: string | null
+          delivered_final_storage_path?: string | null
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
@@ -6554,6 +6598,7 @@ export type Database = {
           keywords?: string[]
           language?: string
           last_viewed_at?: string | null
+          permanently_deleted_at?: string | null
           prompt?: string
           purge_after?: string | null
           recovered_at?: string | null
@@ -6579,6 +6624,8 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           delivered_at?: string | null
+          delivered_final_storage_bucket?: string | null
+          delivered_final_storage_path?: string | null
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
@@ -6590,6 +6637,7 @@ export type Database = {
           keywords?: string[]
           language?: string
           last_viewed_at?: string | null
+          permanently_deleted_at?: string | null
           prompt?: string
           purge_after?: string | null
           recovered_at?: string | null

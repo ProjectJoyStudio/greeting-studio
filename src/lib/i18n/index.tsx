@@ -22,6 +22,7 @@ import { SHOWCASE_I18N } from "./locales/showcase";
 import { FIRST_FREE_I18N } from "./locales/first-free";
 import { GREETING_CARDS_I18N } from "./locales/greeting-cards";
 import { DELETED_CARDS_I18N } from "./locales/deleted-cards";
+import { CARD_ORDERS_I18N } from "./locales/card-orders";
 import { HERO_CREDITS_I18N } from "./locales/hero-credits";
 import { LIVE_CARDS_I18N } from "./locales/live-cards";
 import { LIVE_ANIMATION_I18N } from "./locales/live-animation";
@@ -74,6 +75,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.en,
     ...GREETING_CARDS_I18N.en,
     ...DELETED_CARDS_I18N.en,
+    ...CARD_ORDERS_I18N.en,
     ...LIVE_CARDS_I18N.en,
     ...LIVE_ANIMATION_I18N.en,
     ...LIVE_LIBRARY_I18N.en,
@@ -118,6 +120,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.ru,
     ...GREETING_CARDS_I18N.ru,
     ...DELETED_CARDS_I18N.ru,
+    ...CARD_ORDERS_I18N.ru,
     ...LIVE_CARDS_I18N.ru,
     ...LIVE_ANIMATION_I18N.ru,
     ...LIVE_LIBRARY_I18N.ru,
@@ -162,6 +165,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.de,
     ...GREETING_CARDS_I18N.de,
     ...DELETED_CARDS_I18N.de,
+    ...CARD_ORDERS_I18N.de,
     ...LIVE_CARDS_I18N.de,
     ...LIVE_ANIMATION_I18N.de,
     ...LIVE_LIBRARY_I18N.de,
@@ -206,6 +210,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.uk,
     ...GREETING_CARDS_I18N.uk,
     ...DELETED_CARDS_I18N.uk,
+    ...CARD_ORDERS_I18N.uk,
     ...LIVE_CARDS_I18N.uk,
     ...LIVE_ANIMATION_I18N.uk,
     ...LIVE_LIBRARY_I18N.uk,
@@ -250,6 +255,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.fr,
     ...GREETING_CARDS_I18N.fr,
     ...DELETED_CARDS_I18N.fr,
+    ...CARD_ORDERS_I18N.fr,
     ...LIVE_CARDS_I18N.fr,
     ...LIVE_ANIMATION_I18N.fr,
     ...LIVE_LIBRARY_I18N.fr,
@@ -294,6 +300,7 @@ const DICTS: Record<Lang, Dict> = {
     ...HERO_CREDITS_I18N.pl,
     ...GREETING_CARDS_I18N.pl,
     ...DELETED_CARDS_I18N.pl,
+    ...CARD_ORDERS_I18N.pl,
     ...LIVE_CARDS_I18N.pl,
     ...LIVE_ANIMATION_I18N.pl,
     ...LIVE_LIBRARY_I18N.pl,

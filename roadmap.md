@@ -1,3 +1,11 @@
+# Unified Create Card order management (2026-12-03)
+- [x] Replace the flat Admin list with expandable all-user orders, search and creation-date sorting; show every variant and draft without the 12-image customer limit
+- [x] Add safe variant recovery into the same unfinished order; completed orders expose only the exact delivered final for free re-download
+- [x] Make variant deletion reference-aware and preserve other order files; keep existing authorization, DELETE confirmation, verification and audit; retain unavailable tombstones as the owner confirmed
+- [x] Move completed retention to one original order-wide deadline covering variants, drafts and final files; preserve explicit trash deadlines and unknown-history protection
+- [x] Preserve one-order/one-delivery, selected-variant persistence, R2/B2, global settings, prices, generators and all other products
+- [x] No tests, browser runs, generation, cleanup, deletion, file migration or publication performed per task; automatic build log is OK, real devices and actual recovery/deletion remain unverified by explicit restriction
+
 # Create Card storage audit, restore & permanent delete (2026-12-02)
 - [x] Read-only physical inventory of all 80 cards (R2/B2 HEAD, SHA-256, legacy)
 - [x] Recovery panel: list stored cards, search by User/Card ID, storage/backup columns, restore gated on real files with B2→R2 / R2→B2 repair

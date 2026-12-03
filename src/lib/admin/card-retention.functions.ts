@@ -95,7 +95,7 @@ export const setCardRetentionSetting = createServerFn({ method: "POST" })
       entityType: "app_setting",
       entityId: key,
       previous: { hours: previous },
-      next: { hours: data.hours, applies_to: "all_stored_cards_from_original_events", recalc: { ...recalc, failed: recalc.failed.length } },
+      next: { hours: data.hours, applies_to: "all_create_card_orders_variants_and_drafts_from_original_events", recalc: { ...recalc, failed: recalc.failed.length } },
     });
     if (recalc.failed.length) throw new Error(`Setting saved, but ${recalc.failed.length} card deadlines could not be updated. Save again to retry.`);
     return { ok: true as const, hours: data.hours, updated: recalc.updated, wouldExpire: recalc.wouldExpire };

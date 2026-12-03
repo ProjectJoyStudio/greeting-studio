@@ -73,19 +73,25 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     now: () => new Date(),
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
-      let q = db.from(TABLE[type]).select("id").lte("purge_after", new Date().toISOString());
-      // Create Card: deleted cards, plus cards whose 7-day countdown started at download.
-      q = type === "card" ? q.or("deleted_at.not.is.null,retention_started_at.not.is.null") : q.not("deleted_at", "is", null);
+      const now = new Date().toISOString();
+      let q = db.from(TABLE[type]).select("id");
+      if (type === "card_draft") {
+        // Explicit R2 retirement uses the existing 30-day rule. A completed
+        // order's drafts (R2 or legacy) use their separate order deadline.
+        q = q.or(`and(storage_bucket.eq.r2,deleted_at.not.is.null,purge_after.lte.${now}),order_purge_after.lte.${now}`).is("permanently_deleted_at", null).is("restored_to_card_id", null);
+      } else {
+        q = q.lte("purge_after", now);
+        // Create Card: deleted cards, plus every variant covered by the order countdown.
+        q = type === "card" ? q.or("deleted_at.not.is.null,retention_started_at.not.is.null").is("permanently_deleted_at", null) : q.not("deleted_at", "is", null);
+      }
       if (type === "pvg_project") q = q.eq("permanently_deleted", false);
-      // This stage enables R2 drafts only; legacy draft files are retained.
-      if (type === "card_draft") q = q.eq("storage_bucket", "r2");
       if (opts.onlyIds) q = q.in("id", opts.onlyIds);
       const { data, error } = await q.order("purge_after", { ascending: true }).limit(LIMITS[type]);
       if (error) throw new Error(`candidates ${type}: ${error.message}`);
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     async loadEntity(type, id): Promise<EntityState | null> {
-      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at" : "id, user_id, deleted_at, purge_after";
+      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id, order_retention_started_at, order_purge_after, permanently_deleted_at" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at, permanently_deleted_at" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
       if (error) throw new Error(`load ${type}: ${error.message}`);
       if (!data) return null;
@@ -93,10 +99,10 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         id: data.id,
         ownerUserId: data.user_id ?? null,
         // The card's immutable retention anchor fences cleanup like a deletion time.
-        deletedAt: (type === "card" ? data.retention_started_at ?? data.deleted_at : data.deleted_at) ?? null,
-        purgeAfter: data.purge_after ?? null,
-        permanentlyDeleted: data.permanently_deleted === true,
-        ...(type === "card_draft" ? { storageProjectId: data.source_card_id ?? null } : {}),
+        deletedAt: (type === "card" ? data.retention_started_at ?? data.deleted_at : type === "card_draft" ? data.deleted_at ?? data.order_retention_started_at : data.deleted_at) ?? null,
+        purgeAfter: (type === "card_draft" ? data.deleted_at ? data.purge_after : data.order_purge_after : data.purge_after) ?? null,
+        permanentlyDeleted: type === "card" || type === "card_draft" ? data.permanently_deleted_at !== null : data.permanently_deleted === true,
+        ...(type === "card_draft" ? { storageProjectId: data.source_card_id ?? null, retentionKind: data.deleted_at ? "explicit_retirement" as const : "order_completed" as const } : {}),
       };
     },
     async planObjects(type, id): Promise<PlannedObject[]> {
@@ -105,15 +111,33 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
       if (type === "card") {
-        const { data } = await db.from(TABLE.card).select("storage_bucket, storage_path, final_storage_bucket, final_storage_path").eq("id", id).maybeSingle();
+        const { data } = await db.from(TABLE.card).select("user_id, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path").eq("id", id).maybeSingle();
         if (data) {
           add(data.storage_bucket || "user-greeting-cards", data.storage_path, "artwork");
           add(data.final_storage_bucket || "user-greeting-cards", data.final_storage_path, "final");
+          add(data.delivered_final_storage_bucket || "user-greeting-cards", data.delivered_final_storage_path, "delivered_final");
+          // Every recorded R2 revision/temp file of this exact variant, including
+          // superseded composed finals, without treating them as new generations.
+          const { data: owned, error: ownedError } = await db.from("storage_placements").select("object_key").like("object_key", `users/${data.user_id}/standard-card/${id}/%`);
+          if (ownedError) throw new Error(ownedError.message);
+          for (const file of owned ?? []) add("r2", file.object_key, "variant_owned_revision");
+          const { data: restoredDrafts, error: restoredError } = await db.from(TABLE.card_draft).select("storage_bucket, storage_path, source_storage_bucket, source_storage_path").eq("restored_to_card_id", id);
+          if (restoredError) throw new Error(restoredError.message);
+          for (const draft of restoredDrafts ?? []) {
+            add(draft.storage_bucket, draft.storage_path, "restored_draft_copy");
+            add(draft.source_storage_bucket, draft.source_storage_path, "restored_draft_source");
+          }
         }
       } else if (type === "card_draft") {
-        const { data, error } = await db.from(TABLE.card_draft).select("storage_bucket, storage_path").eq("id", id).single();
+        const { data, error } = await db.from(TABLE.card_draft).select("user_id, source_card_id, storage_bucket, storage_path, source_storage_bucket, source_storage_path").eq("id", id).single();
         if (error) throw new Error(error.message);
         add(data.storage_bucket, data.storage_path, "admin_draft");
+        add(data.source_storage_bucket, data.source_storage_path, "admin_draft_source");
+        if (data.user_id && data.source_card_id) {
+          const { data: owned, error: ownedError } = await db.from("storage_placements").select("object_key").like("object_key", `users/${data.user_id}/standard-card/${data.source_card_id}/%`);
+          if (ownedError) throw new Error(ownedError.message);
+          for (const file of owned ?? []) add("r2", file.object_key, "draft_owned_revision");
+        }
       } else if (type === "live_card") {
         const { data } = await db.from(TABLE.live_card).select("storage_bucket, storage_path, video_storage_bucket, video_storage_path").eq("id", id).maybeSingle();
         if (data) {
@@ -152,10 +176,12 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     },
     async finalize(type, id) {
       if (type === "card") {
-        await must(db.from("user_card_events").delete().eq("card_id", id));
-        await must(db.from(TABLE.card).delete().eq("id", id));
+        // Keep an unavailable tombstone in the unified Admin order; the audit
+        // and cleanup objects retain the exact verified deletion history.
+        await must(db.from(TABLE.card).update({ permanently_deleted_at: new Date().toISOString(), is_shared: false }).eq("id", id).is("permanently_deleted_at", null));
+        await must(db.from(TABLE.card_draft).update({ permanently_deleted_at: new Date().toISOString() }).eq("restored_to_card_id", id).is("permanently_deleted_at", null));
       } else if (type === "card_draft") {
-        await must(db.from(TABLE.card_draft).delete().eq("id", id).not("deleted_at", "is", null));
+        await must(db.from(TABLE.card_draft).update({ permanently_deleted_at: new Date().toISOString() }).eq("id", id).is("permanently_deleted_at", null));
       } else if (type === "live_card") {
         await must(db.from(TABLE.live_card).delete().eq("id", id));
       } else if (type === "live_animation") {
@@ -183,8 +209,9 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if (error) throw new Error(error.message);
       let refs = Number(data ?? 0);
       if (type === "card" || type === "card_draft") {
-        let q = db.from(TABLE.card_draft).select("id").eq("storage_bucket", bucket).eq("storage_path", key);
+        let q = db.from(TABLE.card_draft).select("id").eq("storage_bucket", bucket).eq("storage_path", key).is("permanently_deleted_at", null);
         if (type === "card_draft") q = q.neq("id", id);
+        else q = q.or(`restored_to_card_id.is.null,restored_to_card_id.neq.${id}`);
         const drafts = await q;
         if (drafts.error) throw new Error(drafts.error.message);
         refs += (drafts.data ?? []).length;
@@ -292,19 +319,38 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
   };
   try {
     if (type === "card_draft") {
-      const d = await q(db.from(TABLE.card_draft).select("user_id, source_card_id, source_session_key, storage_bucket").eq("id", id).maybeSingle());
-      if (!d?.user_id || !d.source_card_id || !d.source_session_key || d.storage_bucket !== "r2") return { incomplete: true };
-      const source = await q(db.from(TABLE.card).select("id").eq("id", d.source_card_id).maybeSingle());
-      // A surviving source card is never made disposable by Admin retirement.
-      if (source) return { activeDependents: 1 };
-      const session = await q(db.from("user_card_attempt_sessions").select("closed_at").eq("user_id", d.user_id).eq("session_key", d.source_session_key).maybeSingle());
+      const d = await q(db.from(TABLE.card_draft).select("user_id, source_card_id, source_session_key, storage_bucket, deleted_at, order_retention_started_at, order_purge_after").eq("id", id).maybeSingle());
+      if (!d?.user_id || !d.source_card_id || !d.source_session_key) return { incomplete: true };
+      const session = await q(db.from("user_card_attempt_sessions").select("closed_at, completed_at, delivered_card_id").eq("user_id", d.user_id).eq("session_key", d.source_session_key).maybeSingle());
       if (!session) return { incomplete: true };
+      if (!d.deleted_at) {
+        // Completed-order draft cleanup is independent of the separate explicit
+        // retirement rule, but still requires a recorded, identifiable delivery.
+        const due = d.order_retention_started_at && d.order_purge_after && Date.parse(d.order_purge_after) <= Date.now();
+        let delivered = !!session.delivered_card_id;
+        if (!delivered) {
+          const deliveredCards = await q(db.from(TABLE.card).select("id").eq("user_id", d.user_id).eq("attempt_session_key", d.source_session_key).not("delivered_at", "is", null));
+          delivered = (deliveredCards ?? []).length === 1;
+        }
+        if (!due || !session.closed_at || !(session.completed_at || delivered)) return { incomplete: true };
+        return { routing: d.storage_bucket === "r2" ? "r2" : "legacy", buckets: [d.storage_bucket], jobStatuses: ["completed"] };
+      }
+      // Existing explicit retirement remains R2-only and requires the source
+      // card to be gone; legacy explicitly retired drafts stay protected.
+      if (d.storage_bucket !== "r2") return { incomplete: true };
+      const source = await q(db.from(TABLE.card).select("id").eq("id", d.source_card_id).maybeSingle());
+      if (source) return { activeDependents: 1 };
       return { routing: "r2", buckets: ["r2"], jobStatuses: [session.closed_at ? "completed" : "processing"] };
     }
     if (type === "card") {
-      const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at").eq("id", id).maybeSingle());
+      const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at, deleted_at, attempt_session_key, user_id").eq("id", id).maybeSingle());
       if (!c) return null;
-      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered", jobStatuses: [c.status] };
+      let openOrder = false;
+      if (c.attempt_session_key) {
+        const session = await q(db.from("user_card_attempt_sessions").select("closed_at").eq("user_id", c.user_id).eq("session_key", c.attempt_session_key).maybeSingle());
+        openOrder = !!session && !session.closed_at && !c.deleted_at;
+      }
+      return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered", jobStatuses: [c.status], activeDependents: openOrder ? 1 : 0 };
     }
     if (type === "live_card") {
       const c = await q(db.from(TABLE.live_card).select("status, video_status, storage_routing, storage_bucket, video_storage_bucket").eq("id", id).maybeSingle());
