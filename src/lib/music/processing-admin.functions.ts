@@ -23,7 +23,15 @@ export const getProductMusicAdministration = createServerFn({ method: "POST" }).
   ]);
   if (signal.error || providers.error || mp4.error) throw new Error("music_administration_unavailable");
   const finance = await musicFinance(db, data.product);
-  return { history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4.data, finance };
+  const statusRows = await db.from("music_generation_operations").select("status,refund_error").eq("product", data.product).limit(10000);
+  if (statusRows.error) throw new Error("music_administration_unavailable");
+  const queueCounts: Record<string, number> = {};
+  for (const row of statusRows.data) { queueCounts[row.status] = (queueCounts[row.status] ?? 0) + 1; if (row.refund_error === "music_refund_needs_review") queueCounts.needs_review = (queueCounts.needs_review ?? 0) + 1; }
+  const last = signal.data.last_callback_at ? Date.parse(signal.data.last_callback_at) : null;
+  const interval = (signal.data.schedule_interval_seconds ?? 120) * 1000;
+  // Only a recent authenticated heartbeat proves the managed schedule runs; never assume it.
+  const scheduler = last === null ? "unavailable" : Date.now() - last <= interval * 3 ? "active" : "inactive";
+  return { scheduler, queueCounts, history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4.data, finance };
 });
 export const saveMusicProcessingLimits = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => limitsSchema.parse(d)).handler(async ({ data, context }) => {
   await authorize(context.supabase, context.userId);

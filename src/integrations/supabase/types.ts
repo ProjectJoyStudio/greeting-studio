@@ -4685,8 +4685,11 @@ export type Database = {
           desired_state: string
           external_reason: string | null
           id: boolean
+          last_callback_at: string | null
+          last_callback_result: string | null
           next_attempt_at: string | null
           revision: number
+          schedule_interval_seconds: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -4694,16 +4697,22 @@ export type Database = {
           desired_state?: string
           external_reason?: string | null
           id?: boolean
+          last_callback_at?: string | null
+          last_callback_result?: string | null
           next_attempt_at?: string | null
           revision?: number
+          schedule_interval_seconds?: number | null
           updated_at?: string
         }
         Update: {
           desired_state?: string
           external_reason?: string | null
           id?: boolean
+          last_callback_at?: string | null
+          last_callback_result?: string | null
           next_attempt_at?: string | null
           revision?: number
+          schedule_interval_seconds?: number | null
           updated_at?: string
         }
         Relationships: []

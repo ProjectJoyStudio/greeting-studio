@@ -498,6 +498,13 @@
       "when": 1796488126445,
       "tag": "0070_music_unlimited_paid_regeneration",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796488813338,
+      "tag": "0071_music_queue_callback_heartbeat",
+      "breakpoints": true
     }
   ]
 }

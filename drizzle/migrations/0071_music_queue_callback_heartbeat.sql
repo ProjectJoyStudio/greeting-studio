@@ -1,0 +1,2 @@
+ALTER TABLE public.music_queue_signal ADD COLUMN IF NOT EXISTS last_callback_at timestamptz, ADD COLUMN IF NOT EXISTS last_callback_result text, ADD COLUMN IF NOT EXISTS schedule_interval_seconds integer;
+COMMENT ON COLUMN public.music_queue_signal.last_callback_at IS 'Written only by the authenticated managed music-process callback; Admin treats the schedule as active only from recent heartbeats.';
