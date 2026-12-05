@@ -34,6 +34,7 @@ export async function musicProviderOrder(request: MusicRequest): Promise<MusicGe
     if (!generator || entry?.enabled !== true) return false;
     if (request.kind === "instrumental" && !generator.instrumental) return false;
     if (request.kind === "vocal" && !entry.songLanguages?.includes(request.language)) return false;
+    if (request.kind === "vocal" && generator.officialLanguages && !(generator.officialLanguages as readonly string[]).includes(request.language)) return false;
     if (request.kind === "vocal" && !generator.automaticLyrics && !request.lyrics.trim()) return false;
     return true;
   };

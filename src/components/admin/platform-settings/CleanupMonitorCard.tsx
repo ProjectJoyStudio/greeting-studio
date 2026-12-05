@@ -59,6 +59,7 @@ const T: Dict = {
   // Item types
   card: { en: "Postcard", ru: "Открытка", uk: "Листівка", pl: "Kartka", de: "Postkarte", fr: "Carte" },
   card_draft: { en: "Postcard draft", ru: "Черновик открытки", uk: "Чернетка листівки", pl: "Szkic kartki", de: "Kartenentwurf", fr: "Brouillon de carte" },
+  card_order_media: { en: "Card order audio / MP4", ru: "Аудио / MP4 заказа открытки", uk: "Аудіо / MP4 замовлення листівки", pl: "Audio / MP4 zamówienia kartki", de: "Audio / MP4 des Kartenauftrags", fr: "Audio / MP4 de la commande de carte" },
   live_card: { en: "Live card image", ru: "Изображение живой открытки", uk: "Зображення живої листівки", pl: "Obraz żywej kartki", de: "Bild der Live-Karte", fr: "Image de carte animée" },
   live_animation: { en: "Live greeting", ru: "Живое поздравление", uk: "Живе привітання", pl: "Żywe życzenia", de: "Live-Gruß", fr: "Vœu animé" },
   pvg_project: { en: "Video greeting", ru: "Видеопоздравление", uk: "Відеопривітання", pl: "Wideo-życzenia", de: "Videogruß", fr: "Vidéo de vœux" },

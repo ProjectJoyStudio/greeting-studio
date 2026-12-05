@@ -1,5 +1,5 @@
 import { musicDb, musicRuntime } from "./operations.server";
-import { adoptUploadedCustomerFile, isOwnedCustomerKey, signedCustomerUpload, signedCustomerUrl } from "@/lib/storage/customer-files.server";
+import { adoptUploadedCustomerFile, isOwnedCustomerKey, signedCustomerUpload, signedCustomerUrl, readCustomerFile } from "@/lib/storage/customer-files.server";
 import { storageFor } from "@/lib/storage/registry.server";
 
 type Snapshot = { imageBucket: string; imagePath: string; audioBucket: string; audioPath: string; generationId: string | null; libraryTrackId: string | null; audioDuration: number | null };
@@ -35,7 +35,7 @@ async function processCardMp4(id: string) {
   const claim = await db.rpc("claim_create_card_mp4", { _id: id, _token: token });
   if (claim.error || claim.data !== true) return;
   async function update(patch: Record<string, unknown>) {
-    const result = await db.from("create_card_mp4_jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("lease_token", token).gt("lease_until", new Date().toISOString()).select("id");
+    const result = await db.from("create_card_mp4_jobs").update({ ...patch, next_attempt_at: new Date(Date.now() + 60_000).toISOString(), updated_at: new Date().toISOString() }).eq("id", id).eq("lease_token", token).gt("lease_until", new Date().toISOString()).select("id");
     if (result.error || !result.data?.length) throw new Error("card_mp4_lease_lost");
   }
   try {
@@ -49,7 +49,9 @@ async function processCardMp4(id: string) {
       return;
     }
     let result: Awaited<ReturnType<typeof runpod>>;
-    if (job.status === "queued") {
+    if (job.status === "verifying" && job.output_receipt) {
+      result = { status: "COMPLETED", output: job.output_receipt };
+    } else if (job.status === "queued") {
       const [imageUrl, audioUrl, outputUrl] = await Promise.all([
         signedCustomerUrl(snapshot.imageBucket, snapshot.imagePath, 3600),
         signedCustomerUrl(snapshot.audioBucket, snapshot.audioPath, 3600),
@@ -68,10 +70,20 @@ async function processCardMp4(id: string) {
       await update({ status: "failed", error_code: "card_mp4_processing_failed" }); return;
     }
     if (result.status !== "COMPLETED") return;
+    if (result.output && typeof result.output === "object" && "error" in result.output) {
+      await update({ status: "failed", error_code: "card_mp4_processing_failed" });
+      return;
+    }
     const receipt = validateReceipt(result.output);
-    await update({ status: "verifying" });
+    if (snapshot.audioDuration && Math.abs(receipt.audio_duration_seconds - snapshot.audioDuration) > 0.25) throw new Error("card_mp4_audio_duration_mismatch");
+    await update({ status: "verifying", output_receipt: receipt });
     const primary = storageFor("primary");
     if (!primary) throw new Error("r2_unavailable");
+    const image = snapshot.imageBucket === "r2" ? await primary.readRange(snapshot.imagePath, 0, 23) : await readCustomerFile(snapshot.imageBucket, snapshot.imagePath);
+    if (!image || image.byteLength < 24) throw new Error("card_mp4_inputs_unavailable");
+    const header = new DataView(image.buffer, image.byteOffset, image.byteLength);
+    const width = header.getUint32(16), height = header.getUint32(20);
+    if (receipt.width !== width + width % 2 || receipt.height !== height + height % 2) throw new Error("card_mp4_aspect_ratio_mismatch");
     // Independent, bounded digest of the actual R2 file before adopting it.
     const digest = await primary.digest(job.output_key);
     if (digest.sizeBytes !== receipt.size_bytes || digest.checksum !== receipt.sha256) throw new Error("card_mp4_storage_checksum_mismatch");
@@ -82,13 +94,14 @@ async function processCardMp4(id: string) {
     await update({ status: copiesVerified ? "ready" : "verifying", size_bytes: receipt.size_bytes, sha256: receipt.sha256, duration_seconds: receipt.duration_seconds, error_code: copiesVerified ? null : "card_mp4_backup_pending" });
   } catch (e) {
     const message = e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "card_mp4_processing_interrupted";
-    await db.from("create_card_mp4_jobs").update({ error_code: message }).eq("id", id).eq("lease_token", token);
+    const invalid = /receipt_invalid|duration_mismatch|aspect_ratio_mismatch|checksum_mismatch/.test(message);
+    await db.from("create_card_mp4_jobs").update({ error_code: message, ...(invalid ? { status: "needs_review" } : {}), next_attempt_at: new Date(Date.now() + 60_000).toISOString() }).eq("id", id).eq("lease_token", token);
   } finally { await db.from("create_card_mp4_jobs").update({ lease_token: null, lease_until: null }).eq("id", id).eq("lease_token", token); }
 }
 export async function processCardMp4Queue() {
   if (!(await musicRuntime()).mp4_enabled) return { processed: 0, enabled: false };
   config();
-  const { data, error } = await (await musicDb()).from("create_card_mp4_jobs").select("id").in("status", ["queued", "submitting", "processing", "verifying"]).order("created_at").limit(1);
+  const { data, error } = await (await musicDb()).from("create_card_mp4_jobs").select("id").in("status", ["queued", "submitting", "processing", "verifying"]).lte("next_attempt_at", new Date().toISOString()).order("next_attempt_at").limit(1);
   if (error) throw new Error("card_mp4_queue_unavailable");
   for (const row of data) await processCardMp4(row.id);
   return { processed: data.length, enabled: true };

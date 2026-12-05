@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { getCardMusic, requestCardMusic, selectCardMusic } from "@/lib/music/operations.functions";
+import { getCardMusic, requestCardMusic, selectCardMusic, saveCardMusicBrief } from "@/lib/music/operations.functions";
 import { fetchActiveTracks } from "@/lib/music/library";
 import { musicCopy } from "@/lib/music/ui-copy";
 import { MusicBriefForm } from "@/components/music/MusicBriefForm";
@@ -18,10 +18,18 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   const load = useServerFn(getCardMusic);
   const choose = useServerFn(selectCardMusic);
   const request = useServerFn(requestCardMusic);
+  const saveBrief = useServerFn(saveCardMusicBrief);
   const [view, setView] = useState<"none" | "library" | "instrumental" | "vocal">("none");
   const [busy, setBusy] = useState(false);
   const requestKey = useRef<string | null>(null);
-  const data = useQuery({ queryKey: ["card-music", sessionKey], queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(sessionKey), retry: false });
+  const data = useQuery({ queryKey: ["card-music", sessionKey], queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(sessionKey), retry: false, refetchInterval: query => query.state.data?.history.some(item => ["queued", "submitting", "processing", "saving"].includes(item.status)) ? 5000 : false });
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (!data.data || initialized.current) return;
+    initialized.current = true;
+    const selection = data.data.selection;
+    setView(selection.mode === "generated" ? (data.data.history.find(h => h.id === selection.generationId)?.kind === "vocal" ? "vocal" : "instrumental") : selection.mode);
+  }, [data.data]);
   const tracks = useQuery({ queryKey: ["music-library-active"], queryFn: fetchActiveTracks, enabled: view === "library", retry: false });
   async function select(mode: "none" | "library" | "generated", id: string | null) {
     if (busy) return;
@@ -47,7 +55,7 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
       {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{c.offline}</p>}
       {data.data.selection.mode !== "none" && <p className="text-sm">{c.selected}: {data.data.selection.trackId ?? data.data.selection.generationId}</p>}
       {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
-      {(view === "instrumental" || view === "vocal") && <MusicBriefForm kind={view} maximumSeconds={data.data.tariffs[view].seconds} price={data.data.tariffs[view].price} busy={busy} ready={data.data.generationReady && data.data.tariffs[view].enabled && !data.data.closed} onGenerate={generate} />}
+      {(view === "instrumental" || view === "vocal") && !data.data.closed && <MusicBriefForm key={view} kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); }} maximumSeconds={data.data.tariffs[view].seconds} price={data.data.tariffs[view].price} busy={busy} ready={data.data.generationReady && data.data.tariffs[view].enabled} onGenerate={generate} />}
       <MusicHistory items={data.data.history} {...(data.data.deliveryReady && !data.data.closed ? { onSelect: (id: string) => void select("generated", id) } : {})} />
     </>}
   </section>;

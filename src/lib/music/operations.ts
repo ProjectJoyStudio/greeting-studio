@@ -30,6 +30,7 @@ export type MusicHistoryItem = {
 };
 export type CardMusicState = {
   orderId: string; closed: boolean; selection: { mode: "none" | "library" | "generated"; trackId: string | null; generationId: string | null };
+  briefs: Partial<Record<"vocal" | "instrumental", MusicBrief>>;
   history: MusicHistoryItem[]; tariffs: MusicTariffs;
   generationReady: boolean; deliveryReady: boolean;
 };

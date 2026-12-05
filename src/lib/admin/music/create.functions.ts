@@ -129,6 +129,12 @@ export const publishAdminMusicDraft = createServerFn({ method: "POST" })
         return { ok: false, error: "failed", drafts: await listDrafts() };
       }
 
+      if (draft.music_operation_id) {
+        const published = await db.rpc("publish_music_operation_draft", { _actor: context.userId, _draft_id: data.draftId, _title: data.title, _category: data.category, _rights: data.distributionRightsConfirmed });
+        if (published.error || !published.data) throw new Error(published.error?.message ?? "music_publish_failed");
+        return { ok: true, drafts: await listDrafts() };
+      }
+
       const { data: last } = await db
         .from("music_tracks")
         .select("sort_order")

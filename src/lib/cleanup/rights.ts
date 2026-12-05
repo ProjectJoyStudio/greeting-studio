@@ -28,7 +28,7 @@ const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selec
 export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
   if (!f || f.incomplete) return "rights_unknown";
   // R2/B2 cleanup is supported for Create Card only.
-  if (type !== "card" && type !== "card_draft" && (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2"))) return "r2_cleanup_not_supported";
+  if (type !== "card" && type !== "card_draft" && type !== "card_order_media" && (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2"))) return "r2_cleanup_not_supported";
   if (f.isShared) return "shared_link_active";
   if (f.scheduledSendAt && !f.delivered && Date.parse(f.scheduledSendAt) > now.getTime()) return "scheduled_delivery_pending";
   if (f.reviewPending) return "video_job_unresolved";

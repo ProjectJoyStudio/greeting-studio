@@ -24,6 +24,14 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
     const { pvgSignedUrl, pvgR2PathAllowed } = await import("@/lib/personal-video/storage.server");
     const urls: (string | null)[] = [];
     for (const item of data.items) {
+      if (item.bucket === "r2" && item.path?.startsWith("system/music/")) {
+        const track = await context.supabase.from("music_tracks").select("id").eq("storage_bucket", "r2").eq("storage_path", item.path).eq("is_active", true).maybeSingle();
+        if (track.error) throw new Error("music_library_unavailable");
+        if (!track.data) {
+          const permitted = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+          if (permitted.data !== true) { urls.push(null); continue; }
+        }
+      }
       // New Create Card order music must not inherit the generic shared-library
       // signer. RLS, the exact stored reference and the order deadline all apply.
       if (item.bucket === "r2" && item.path?.includes("/standard-card/")) {

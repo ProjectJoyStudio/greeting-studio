@@ -6,11 +6,11 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2026-12-03-create-card-order-retention";
+export const CLEANUP_ENGINE_VERSION = "verified-2026-12-05-create-card-order-media";
 import { draftRetentionReached } from "./draft-retention";
 
-export type EntityType = "card" | "card_draft" | "live_card" | "live_animation" | "pvg_project";
-export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "live_card", "live_animation", "pvg_project"];
+export type EntityType = "card" | "card_draft" | "card_order_media" | "live_card" | "live_animation" | "pvg_project";
+export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "card_order_media", "live_card", "live_animation", "pvg_project"];
 
 export type ObjectStatus =
   | "PENDING"
@@ -40,6 +40,7 @@ export const LEASE_SECONDS = 300;
 export const ALLOWED_BUCKETS: Record<EntityType, string[]> = {
   card: ["user-greeting-cards", "r2"],
   card_draft: ["r2", "user-card-drafts"],
+  card_order_media: ["r2", "user-greeting-cards", "user-card-drafts"],
   live_card: ["live-greeting-cards", "live-greeting-card-videos"],
   live_animation: ["live-greeting-card-videos"],
   pvg_project: ["pvg-photos", "pvg-scenes", "generated-videos", "generated-audio", "voice-samples"],
@@ -136,7 +137,7 @@ export function inScope(type: EntityType, owner: string | null, bucket: string, 
   if (!owner || !ALLOWED_BUCKETS[type].includes(bucket)) return false;
   if (key.includes("..") || key.startsWith("/")) return false;
   // R2 (with its B2 copy): only this card's own folder in the owner's standard-card namespace.
-  if (bucket === "r2") return (type === "card" || type === "card_draft") && !!entityId && key.startsWith(`users/${owner}/standard-card/${entityId}/`);
+  if (bucket === "r2") return (type === "card" || type === "card_draft" || type === "card_order_media") && !!entityId && key.startsWith(`users/${owner}/standard-card/${entityId}/`);
   return key.startsWith(`${owner}/`);
 }
 
@@ -212,9 +213,9 @@ export async function processObject(
 
   let res: RemoveResult;
   try {
-    const guard = type === "card_draft" ? async () => {
+    const guard = type === "card_draft" || type === "card_order_media" ? async () => {
       const fresh = await deps.loadEntity(type, entity.id);
-      const due = fresh?.retentionKind === "order_completed" ? isEligible(fresh, deps.now()) : draftRetentionReached(fresh?.deletedAt ?? null, fresh?.purgeAfter ?? null, deps.now());
+      const due = type === "card_order_media" || fresh?.retentionKind === "order_completed" ? isEligible(fresh, deps.now()) : draftRetentionReached(fresh?.deletedAt ?? null, fresh?.purgeAfter ?? null, deps.now());
       return !!fresh && sameInstant(fresh.deletedAt, entity.deletedAt) && due && !(await rightsBlock(deps, type, entity.id)) && await deps.referenceCount(obj.bucket, obj.key, type, entity.id) === 0;
     } : undefined;
     res = await deps.remove(obj.bucket, obj.key, guard);
@@ -420,7 +421,7 @@ function count(rows: ObjectRow[]) {
 
 export async function runCleanup(deps: CleanupDeps, types: EntityType[] = ENTITY_TYPES): Promise<RunSummary> {
   const summary: RunSummary = {
-    completed: { card: 0, card_draft: 0, live_card: 0, live_animation: 0, pvg_project: 0 },
+    completed: { card: 0, card_draft: 0, card_order_media: 0, live_card: 0, live_animation: 0, pvg_project: 0 },
     retrying: 0,
     failed: 0,
     notVerified: 0,

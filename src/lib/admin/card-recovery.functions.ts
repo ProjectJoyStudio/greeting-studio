@@ -364,12 +364,12 @@ export const getCardThumbnail = createServerFn({ method: "POST" })
       const url = d && !d.permanently_deleted_at ? await signedCustomerUrl(d.storage_bucket, d.storage_path, 600).catch(() => null) : null;
       return url ? { url, kind: "original" } : { url: null, kind: null };
     }
-    const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path, delivered_at, permanently_deleted_at").eq("id", data.cardId).maybeSingle();
+    const { data: row, error } = await db.from("user_greeting_cards").select("storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path, delivered_media_type, delivered_at, permanently_deleted_at").eq("id", data.cardId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!row || row.permanently_deleted_at) return { url: null, kind: null };
     if (row.delivered_at) {
-      const bucket = row.delivered_final_storage_bucket ?? row.final_storage_bucket;
-      const path = row.delivered_final_storage_path ?? row.final_storage_path;
+      const bucket = row.delivered_media_type === "video/mp4" ? row.final_storage_bucket : row.delivered_final_storage_bucket ?? row.final_storage_bucket;
+      const path = row.delivered_media_type === "video/mp4" ? row.final_storage_path : row.delivered_final_storage_path ?? row.final_storage_path;
       const fin = await signedCustomerUrl(bucket, path, 600).catch(() => null);
       return fin ? { url: fin, kind: "final" } : { url: null, kind: null };
     }

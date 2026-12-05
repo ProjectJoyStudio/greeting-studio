@@ -124,7 +124,17 @@ export async function processMusicOperation(id: string) {
       try { result = await submitMusic(next, request, taskUuid); }
       catch (e) {
         const failure = e instanceof MusicProviderError ? e : new MusicProviderError("music_provider_outcome_uncertain", false, null);
-        await checkpoint(db, id, token, { status: failure.confirmedRejection ? "queued" : model.provider === "Runware" ? "processing" : "needs_review", error_code: failure.message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", provider_task_id: failure.taskId ?? row.provider_task_id, error_code: failure.message });
+        if (failure.message === "music_provider_http_429") await db.rpc("record_music_rate_limit");
+        if (/music_provider_http_(402|403)$/.test(failure.message)) {
+          await db.from("music_runtime_state").update({ generation_enabled: false, pause_reason: failure.message, updated_at: new Date().toISOString() }).eq("id", true);
+          await checkpoint(db, id, token, { status: failure.confirmedRejection ? "failed" : "needs_review", error_code: failure.message, completed_at: new Date().toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", error_code: failure.message });
+          if (failure.confirmedRejection) {
+            const refund = await db.rpc("refund_music_operation", { _id: id });
+            if (refund.error) throw new Error("music_refund_pending");
+          }
+          return;
+        }
+        await checkpoint(db, id, token, { status: failure.confirmedRejection ? "queued" : failure.taskId || row.provider_task_id ? "processing" : "needs_review", error_code: failure.message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", provider_task_id: failure.taskId ?? row.provider_task_id, error_code: failure.message });
         return;
       }
     } else {
@@ -142,7 +152,17 @@ export async function processMusicOperation(id: string) {
     // Persist a successful temporary URL before doing any storage transfer.
     await checkpoint(db, id, token, { status: result.status === "succeeded" ? "saving" : result.status === "failed" ? "queued" : "processing", next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, attemptPatch);
     if (result.status !== "succeeded") return;
-    const stored = await persistAudio(op, result);
+    const stored = op.storage_path && op.storage_bucket && op.sha256 && op.size_bytes && op.duration_seconds
+      ? { storage_path: op.storage_path, storage_bucket: op.storage_bucket, sha256: op.sha256, size_bytes: op.size_bytes, duration_seconds: op.duration_seconds }
+      : await persistAudio(op, result);
+    // Persist the permanent identity before waiting for reserve repair. A
+    // temporary provider URL is never needed again after this checkpoint.
+    await checkpoint(db, id, token, { ...stored, status: "saving", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
+    const copies = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", stored.storage_path);
+    if (copies.error || !["r2", "b2"].every(provider => copies.data?.some(c => c.provider === provider && c.status === "present" && c.checksum === stored.sha256 && Number(c.size_bytes) === Number(stored.size_bytes)))) {
+      await checkpoint(db, id, token, { status: "saving", error_code: "music_backup_pending", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
+      return;
+    }
     if (op.origin === "admin") await completeAdminDraft(db, { ...op, ...stored });
     const allCosts = [...attempts.filter(a => a.attempt !== active.attempt).map(a => a.cost_usd), result.costUsd];
     const totalCost = allCosts.every(c => c !== null) ? allCosts.reduce<number>((sum, c) => sum + (c ?? 0), 0) : null;
@@ -152,6 +172,8 @@ export async function processMusicOperation(id: string) {
     // Storage/status-read failure is not provider failure; retain successful
     // attempt/output for retry, never generate or refund again here.
     const message = e instanceof MusicProviderError ? e.message : e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "music_processing_interrupted";
+    if (message === "music_provider_http_429") await db.rpc("record_music_rate_limit");
+    if (/music_provider_http_(402|403)$/.test(message)) await db.from("music_runtime_state").update({ generation_enabled: false, pause_reason: message, updated_at: new Date().toISOString() }).eq("id", true);
     await db.from("music_generation_operations").update({ error_code: message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }).eq("id", id).eq("lease_token", token);
   } finally {
     await db.from("music_generation_operations").update({ lease_token: null, lease_until: null }).eq("id", id).eq("lease_token", token);
@@ -160,7 +182,6 @@ export async function processMusicOperation(id: string) {
 
 export async function processMusicQueue() {
   const db = await musicDb();
-  if (!(await musicRuntime()).generation_enabled) return { processed: 0, enabled: false };
   // Refund recovery is independent of provider retries, always charge-linked.
   const refunds = await db.from("music_generation_operations").select("id").eq("status", "failed").not("charge_txn_id", "is", null).is("refund_txn_id", null).limit(2);
   if (refunds.error) throw new Error("music_queue_unavailable");
@@ -168,6 +189,7 @@ export async function processMusicQueue() {
     const res = await db.rpc("refund_music_operation", { _id: r.id });
     if (res.error) throw new Error("music_refund_pending");
   }
+  if (!(await musicRuntime()).generation_enabled) return { processed: 0, enabled: false };
   const due = await db.from("music_generation_operations").select("id").in("status", ["queued", "submitting", "processing", "saving"]).lte("next_attempt_at", new Date().toISOString()).order("next_attempt_at").limit(2);
   if (due.error) throw new Error("music_queue_unavailable");
   for (const op of due.data) await processMusicOperation(op.id);

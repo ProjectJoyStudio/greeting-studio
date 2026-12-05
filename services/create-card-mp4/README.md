@@ -53,10 +53,15 @@ or close an order by itself.
 
 The shared `/api/public/music-process` managed callback is prepared but has
 NO schedule. The service-only `music_runtime_state` flags remain false.
-Do not enable them just because the endpoint has been deployed: wake-on-enqueue
-and drain-unscheduled background dispatch, verified order-owned audio/MP4
-cleanup and exact MP4 Download/Share/recovery must also be completed and
-approved. No customer call currently invokes this worker.
+Exact MP4 Download/Share/recovery and existing-engine order-owned cleanup are
+now wired in application code. PNG delivery reserves one immutable order
+snapshot; MP4 uses its existing per-order job identity. The callback holds a
+global processing lease and returns pending/nextAttemptAt for orchestration.
+Managed wake/retry/drain scheduling is still NOT configured: the platform
+refused hand-authored HTTP cron SQL. Use the managed schedule tools and keep
+generated authenticateCronRequest, never reserved dispatch credentials.
+Do not activate customer work until that background dependency and this
+separately approved endpoint are operational. No worker was invoked.
 
 Keep `CREATE_CARD_MP4_ENDPOINT_ID` absent until separate service approval.
 The worker's existing Dockerfile/requirements are the deployment source;

@@ -990,6 +990,9 @@ export type RecoveredCardRow = {
   purge_after: string | null;
   /** Ready picture with greeting when stored, otherwise null. */
   final_url: string | null;
+  media_type: "image/png" | "video/mp4";
+  final_sha256: string | null;
+  final_size_bytes: number | null;
   /** Artwork used to compose the picture when no final file is stored. */
   image_url: string | null;
 };
@@ -1003,7 +1006,7 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<RecoveredCardRow[]> => {
     const { data: rows, error } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path")
+      .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path, delivered_media_type")
       .eq("user_id", context.userId)
       .is("deleted_at", null)
       .is("permanently_deleted_at", null)
@@ -1016,7 +1019,10 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const { signCardFile } = await import("./storage-routing.server");
     return Promise.all(
-      (rows ?? []).map(async (r) => ({
+      (rows ?? []).map(async (r) => {
+        const mp4 = r.delivered_media_type === "video/mp4" ? await context.supabase.from("create_card_mp4_jobs").select("sha256,size_bytes").eq("owner_user_id", context.userId).eq("card_id", r.id).eq("output_key", r.delivered_final_storage_path ?? "").eq("status", "delivered").is("files_deleted_at", null).maybeSingle() : { data: null, error: null };
+        if (mp4.error) throw new Error("card_delivery_unavailable");
+        return {
         id: r.id,
         title: r.title,
         greeting_text: r.greeting_text ?? "",
@@ -1024,7 +1030,10 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
         purge_after: r.purge_after,
         final_url: r.delivered_final_storage_path ? await signCardFile(r.delivered_final_storage_bucket ?? USER_CARD_BUCKET, r.delivered_final_storage_path, context.userId, 3600) : null,
         image_url: null,
-      })),
+        media_type: r.delivered_media_type === "video/mp4" ? "video/mp4" as const : "image/png" as const,
+        final_sha256: mp4.data?.sha256 ?? null,
+        final_size_bytes: mp4.data?.size_bytes ?? null,
+      }; }),
     );
   });
 

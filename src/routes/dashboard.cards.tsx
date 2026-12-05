@@ -21,8 +21,17 @@ import {
 import { normalizeTextDesign } from "@/lib/greeting-card/types";
 import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
 import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
+import { verifiedMp4File, downloadDeliveryFile } from "@/lib/music/delivery-file";
 
 export const Route = createFileRoute("/dashboard/cards")({
+  head: () => ({ meta: [
+    { title: "My greeting cards — Project Joy" },
+    { name: "description", content: "Continue your greeting card orders and download the exact recovered PNG or musical MP4." },
+    { property: "og:title", content: "My greeting cards — Project Joy" },
+    { property: "og:description", content: "Manage your own Project Joy greeting cards and recovered final files." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: MyCardsPage,
 });
 
@@ -46,6 +55,10 @@ function MyCardsPage() {
   async function downloadRecovered(c: NonNullable<typeof recovered>[number]) {
     try {
       if (c.final_url) {
+        if (c.media_type === "video/mp4") {
+          downloadDeliveryFile(await verifiedMp4File(c.final_url, c.id, c.final_sha256, c.final_size_bytes));
+          return;
+        }
         const blob = await (await fetch(c.final_url)).blob();
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -165,7 +178,9 @@ function MyCardsPage() {
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {(recovered ?? []).map((c) => (
               <article key={c.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card p-3">
-                {c.final_url ? (
+                {c.media_type === "video/mp4" && c.final_url ? (
+                  <video controls preload="metadata" src={c.final_url} className="block h-auto w-full rounded-xl bg-muted" />
+                ) : c.final_url ? (
                   <img
                     src={c.final_url}
                     alt={c.title || t("gc_shared_title")}

@@ -60,6 +60,10 @@ import {
 } from "@/lib/greeting-card/types";
 import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
 import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
+import { getCardDelivery, requestCardMp4, markCardMp4Delivered, reserveCardPng } from "@/lib/music/card-delivery.functions";
+import { verifiedMp4File, downloadDeliveryFile } from "@/lib/music/delivery-file";
+import { musicCopy } from "@/lib/music/ui-copy";
+import { Button } from "@/components/ui/button";
 
 type Stage = "edit" | "preview" | "design" | "done";
 
@@ -184,6 +188,17 @@ function CreateCardPage() {
   /** Every picture generated inside the current paid package, oldest first. */
   const [variants, setVariants] = useState<{ id: string; imageUrl: string }[]>([]);
   const [sessionKey, setSessionKey] = useState("");
+  const loadDelivery = useServerFn(getCardDelivery);
+  const requestMp4 = useServerFn(requestCardMp4);
+  const deliverMp4 = useServerFn(markCardMp4Delivered);
+  const reservePng = useServerFn(reserveCardPng);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const deliveryFile = useRef<File | null>(null);
+  const mp4DeliveryJob = useRef<string | null>(null);
+  const delivery = useQuery({ queryKey: ["card-delivery", sessionKey, card?.id], enabled: Boolean(sessionKey && card), retry: false, queryFn: () => {
+    if (!card) throw new Error("card_not_found");
+    return loadDelivery({ data: { sessionKey, cardId: card.id } });
+  }, refetchInterval: query => query.state.data?.jobId && ["queued", "submitting", "processing", "verifying"].includes(query.state.data.status) ? 5000 : false });
   const [attempts, setAttempts] = useState<CardAttemptState>(attemptState(0, 0));
   const [buying, setBuying] = useState(false);
   /** True while this card creation runs on the one-time free entitlement. */
@@ -589,6 +604,16 @@ function CreateCardPage() {
   /** Download or send finishes the order: the card leaves the workflow. */
   async function finishDelivery(channel: string) {
     if (!card) return;
+    if (mp4DeliveryJob.current) {
+      try {
+        await deliverMp4({ data: { cardId: card.id, sessionKey: finishedSessionKey.current || sessionKey, jobId: mp4DeliveryJob.current, channel: channel === "share" ? "share" : "download" } });
+        mp4DeliveryJob.current = null;
+        deliveryFile.current = null;
+        startNewCard();
+        toast.success(t("gc_delivered_toast"));
+      } catch { toast.error(t("gc_err_save")); }
+      return;
+    }
     // The finished card with its greeting is kept for the 7-day keep period;
     // skipped when this exact text and design were already stored.
     if (storedFinalSig.current !== finalSig()) {
@@ -598,24 +623,60 @@ function CreateCardPage() {
       await runDelivered({
         data: { cardId: card.id, channel, sessionKey: finishedSessionKey.current || sessionKey },
       });
-    } catch {
-      // The delivery itself already happened; nothing to undo here.
-    }
+    } catch { toast.error(t("gc_err_save")); return; }
     startNewCard();
     toast.success(t("gc_delivered_toast"));
 
   }
 
-  /** Renders and downloads the final picture, then closes the order. */
+  async function prepareDelivery(): Promise<File | null> {
+    if (!card) return null;
+    mp4DeliveryJob.current = null;
+    const state = await loadDelivery({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
+    if (state.video) {
+      if (!state.jobId) {
+        await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+        storedFinalSig.current = finalSig();
+        await requestMp4({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
+        await delivery.refetch();
+        toast.info(`${musicCopy(lang).status}: MP4`);
+        return null;
+      }
+      if (!state.url) {
+        await delivery.refetch();
+        toast.info(`${musicCopy(lang).status}: ${state.error ?? state.status}`);
+        return null;
+      }
+      const file = await verifiedMp4File(state.url, card.id, state.sha256, state.sizeBytes);
+      mp4DeliveryJob.current = state.jobId;
+      return file;
+    }
+    let url = state.url;
+    if (!url) {
+      if (state.reserved) throw new Error("final_delivery_locked");
+      await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+      storedFinalSig.current = finalSig();
+      url = (await reservePng({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } })).url;
+    }
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("card_download_failed");
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("card_download_empty");
+    return new File([blob], `project-joy-${card.id}.png`, { type: "image/png" });
+  }
+
+  /** One stored MP4 with music, or the existing PNG without music. */
   async function handleDownloadAndFinish() {
-    if (!card) return;
+    if (!card || deliveryBusy) return;
+    setDeliveryBusy(true);
     try {
-      await downloadFinalCard(card.imageUrl, greeting, design);
+      const file = await prepareDelivery();
+      if (!file) return;
+      downloadDeliveryFile(file);
+      await finishDelivery("download");
     } catch {
       toast.error(t("gc_err_save"));
-      return;
-    }
-    await finishDelivery("download");
+    } finally { setDeliveryBusy(false); }
   }
 
   async function handleCompose() {
@@ -696,9 +757,17 @@ function CreateCardPage() {
 
   /** Sharing saves first when the postcard is not stored yet. */
   async function handleShare() {
+    if (deliveryBusy) return;
     const ok = shareReady || (await persist(false));
     if (!ok) return;
-    setShareOpen(true);
+    setDeliveryBusy(true);
+    try {
+      const file = await prepareDelivery();
+      if (!file) return;
+      deliveryFile.current = file;
+      setShareOpen(true);
+    } catch { toast.error(t("gc_err_save")); }
+    finally { setDeliveryBusy(false); }
   }
 
   return (
@@ -1087,14 +1156,16 @@ function CreateCardPage() {
 
             {(stage === "design" || stage === "done") && card && (
               <div className="mt-4 space-y-2">
-                <button
+                <Button
                   type="button"
                   onClick={handleDownloadAndFinish}
+                  disabled={deliveryBusy || saving}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border/60 px-5 py-3 text-sm hover:bg-secondary"
                 >
                   <Download className="h-4 w-4" />
-                  {t("gc_download")}
-                </button>
+                  {deliveryBusy ? "…" : t("gc_download")}{delivery.data?.video ? " MP4" : ""}
+                </Button>
+                {delivery.data?.video && <p role="status" className="text-center text-xs text-muted-foreground">MP4 · {delivery.data.error ?? delivery.data.status}</p>}
                 <p className="text-center text-xs text-muted-foreground">{t("gc_delivery_hint")}</p>
               </div>
             )}
@@ -1132,13 +1203,14 @@ function CreateCardPage() {
           open={shareOpen}
           onClose={() => setShareOpen(false)}
           title={title || t("gc_shared_title")}
+          mediaType={mp4DeliveryJob.current ? "video/mp4" : "image/png"}
           // The first successful file share is this order's single delivery.
           onShared={() => {
             void finishDelivery("share");
           }}
           prepareFile={async () => {
-            const blob = await composeFinalCard(card.imageUrl, greeting, design);
-            return new File([blob], `project-joy-${card.id}.png`, { type: "image/png" });
+            if (!deliveryFile.current) throw new Error("card_delivery_file_missing");
+            return deliveryFile.current;
           }}
           onDownload={() => {
             void handleDownloadAndFinish();

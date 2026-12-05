@@ -17,10 +17,11 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
   card_draft: "user_card_drafts",
+  card_order_media: "user_card_attempt_sessions",
   live_card: "live_greeting_cards",
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
@@ -73,6 +74,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     now: () => new Date(),
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
+      if (type === "card_order_media") {
+        const due = await db.rpc("list_due_card_order_media", {});
+        if (due.error) throw new Error(due.error.message);
+        return (due.data ?? []).filter((id: string) => !opts.onlyIds || opts.onlyIds.includes(id));
+      }
       const now = new Date().toISOString();
       let q = db.from(TABLE[type]).select("id");
       if (type === "card_draft") {
@@ -91,6 +97,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     async loadEntity(type, id): Promise<EntityState | null> {
+      if (type === "card_order_media") {
+        const { data, error } = await db.from(TABLE.card_order_media).select("id,user_id,completed_at,purge_after,music_files_deleted_at").eq("id", id).maybeSingle();
+        if (error) throw new Error(error.message);
+        return data ? { id: data.id, ownerUserId: data.user_id, deletedAt: data.completed_at, purgeAfter: data.purge_after, permanentlyDeleted: Boolean(data.music_files_deleted_at), retentionKind: "order_completed" } : null;
+      }
       const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id, order_retention_started_at, order_purge_after, permanently_deleted_at" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at, permanently_deleted_at" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
       if (error) throw new Error(`load ${type}: ${error.message}`);
@@ -110,12 +121,32 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       const add = (bucket: unknown, key: unknown, role: string) => {
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
-      if (type === "card") {
+      if (type === "card_order_media") {
+        const { data: order, error } = await db.from(TABLE.card_order_media).select("id,user_id").eq("id", id).single();
+        if (error) throw new Error(error.message);
+        const [audio, jobs, placements] = await Promise.all([
+          db.from("music_generation_operations").select("storage_bucket,storage_path").eq("order_id", id).eq("owner_user_id", order.user_id).eq("origin", "customer"),
+          db.from("create_card_mp4_jobs").select("output_key").eq("order_id", id).eq("owner_user_id", order.user_id),
+          db.from("storage_placements").select("object_key").like("object_key", `users/${order.user_id}/standard-card/${id}/%`),
+        ]);
+        for (const result of [audio, jobs, placements]) if (result.error) throw new Error(result.error.message);
+        for (const file of audio.data ?? []) add(file.storage_bucket, file.storage_path, "order_audio");
+        for (const job of jobs.data ?? []) add("r2", job.output_key, "order_mp4");
+        for (const file of placements.data ?? []) add("r2", file.object_key, "order_owned_intermediate");
+        // Provider listing is authoritative for uploads interrupted before a
+        // placement could be recorded; never enumerate outside this order.
+        const { providerById } = await import("@/lib/storage/registry.server");
+        for (const provider of [providerById("r2"), providerById("b2")]) {
+          if (!provider?.isReady() || !provider.listKeys) throw new Error("order_media_inventory_unknown");
+          for (const key of await provider.listKeys(`users/${order.user_id}/standard-card/${id}/`)) add("r2", key, "order_owned_physical");
+        }
+      } else if (type === "card") {
         const { data } = await db.from(TABLE.card).select("user_id, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path").eq("id", id).maybeSingle();
         if (data) {
           add(data.storage_bucket || "user-greeting-cards", data.storage_path, "artwork");
           add(data.final_storage_bucket || "user-greeting-cards", data.final_storage_path, "final");
-          add(data.delivered_final_storage_bucket || "user-greeting-cards", data.delivered_final_storage_path, "delivered_final");
+          // An MP4 belongs to the order, not the image variant's namespace.
+          if (!data.delivered_final_storage_path?.startsWith(`users/${data.user_id}/standard-card/`) || data.delivered_final_storage_path.startsWith(`users/${data.user_id}/standard-card/${id}/`)) add(data.delivered_final_storage_bucket || "user-greeting-cards", data.delivered_final_storage_path, "delivered_final");
           // Every recorded R2 revision/temp file of this exact variant, including
           // superseded composed finals, without treating them as new generations.
           const { data: owned, error: ownedError } = await db.from("storage_placements").select("object_key").like("object_key", `users/${data.user_id}/standard-card/${id}/%`);
@@ -175,7 +206,18 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       }
     },
     async finalize(type, id) {
-      if (type === "card") {
+      if (type === "card_order_media") {
+        const at = new Date().toISOString();
+        // Re-plan after the pass: a late upload cannot disappear from the audit
+        // merely because the initial inventory was empty or incomplete.
+        for (const file of await deps.planObjects(type, id)) {
+          const refs = await deps.referenceCount(file.bucket, file.key, type, id);
+          if (refs === 0 && await present(file.bucket, file.key) !== "absent") throw new Error("order_media_still_present");
+        }
+        await must(db.from("music_generation_operations").update({ files_deleted_at: at }).eq("order_id", id).eq("origin", "customer"));
+        await must(db.from("create_card_mp4_jobs").update({ files_deleted_at: at }).eq("order_id", id));
+        await must(db.from(TABLE.card_order_media).update({ music_files_deleted_at: at }).eq("id", id));
+      } else if (type === "card") {
         // Keep an unavailable tombstone in the unified Admin order; the audit
         // and cleanup objects retain the exact verified deletion history.
         await must(db.from(TABLE.card).update({ permanently_deleted_at: new Date().toISOString(), is_shared: false }).eq("id", id).is("permanently_deleted_at", null));
@@ -318,6 +360,15 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     return r.data;
   };
   try {
+    if (type === "card_order_media") {
+      const order = await q(db.from(TABLE.card_order_media).select("user_id,closed_at,completed_at,purge_after").eq("id", id).maybeSingle());
+      if (!order?.closed_at || !order.completed_at || !order.purge_after || Date.parse(order.purge_after) > Date.now()) return { incomplete: true };
+      const [music, jobs] = await Promise.all([
+        q(db.from("music_generation_operations").select("status").eq("order_id", id)),
+        q(db.from("create_card_mp4_jobs").select("status").eq("order_id", id)),
+      ]);
+      return { routing: "r2", buckets: ["r2"], jobStatuses: [...music.map((m: { status: string }) => m.status), ...jobs.map((j: { status: string }) => j.status)] };
+    }
     if (type === "card_draft") {
       const d = await q(db.from(TABLE.card_draft).select("user_id, source_card_id, source_session_key, storage_bucket, deleted_at, order_retention_started_at, order_purge_after").eq("id", id).maybeSingle());
       if (!d?.user_id || !d.source_card_id || !d.source_session_key) return { incomplete: true };
@@ -448,7 +499,10 @@ async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>
     // Stop the backup scheduler from copying it again while we delete.
     if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
     if (guard) {
-      const frozen = await db.rpc("freeze_card_draft_backup", { _key: key });
+      const match = key.match(/^users\/([0-9a-f-]+)\/standard-card\/([0-9a-f-]+)\//i);
+      const order = match?.[2] ? await db.from("user_card_attempt_sessions").select("id").eq("id", match[2]).maybeSingle() : { data: null, error: null };
+      if (order.error) return { ok: false, listed: false, status: 503, message: "order_scope_unknown" };
+      const frozen = await db.rpc(order.data ? "freeze_create_card_order_backup" : "freeze_card_draft_backup", { _key: key });
       if (frozen.error || frozen.data !== true) return { ok: false, listed: false, status: 503, message: "draft_backup_busy_or_unknown" };
     } else await mark("deleting");
     if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };

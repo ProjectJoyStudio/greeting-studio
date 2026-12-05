@@ -4,6 +4,26 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { musicBriefSchema } from "./operations";
 
 const orderInput = z.object({ sessionKey: z.string().min(1).max(64) });
+const editableBrief = musicBriefSchema.omit({ seconds: true }).extend({ prompt: z.string().trim().max(1200), seconds: z.number().int().min(0).max(3600) });
+export const saveCardMusicBrief = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => orderInput.extend({ brief: editableBrief }).parse(d)).handler(async ({ data, context }) => {
+  const { ownMusicOrder, musicDb } = await import("./operations.server");
+  const order = await ownMusicOrder(context.userId, data.sessionKey);
+  const { error } = await (await musicDb()).rpc("save_create_card_music_brief", { _user_id: context.userId, _order_id: order.id, _kind: data.brief.kind, _brief: data.brief });
+  if (error) throw new Error(error.message);
+  return { ok: true };
+});
+export const prepareMusicLyrics = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object({ sessionKey: z.string().min(1).max(64).optional(), brief: editableBrief }).parse(d)).handler(async ({ data, context }) => {
+  if (data.brief.prompt.length < 3) throw new Error("music_description_required");
+  if (data.sessionKey) {
+    const { ownMusicOrder } = await import("./operations.server");
+    if ((await ownMusicOrder(context.userId, data.sessionKey)).closed_at) throw new Error("order_not_open");
+  } else {
+    const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+    if (permitted !== true) throw new Error("forbidden");
+  }
+  const { prepareLyrics } = await import("./lyrics.server");
+  return { lyrics: await prepareLyrics(data.brief) };
+});
 export const getCardMusic = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => orderInput.parse(d)).handler(async ({ data, context }) => {
   const { cardMusicState } = await import("./operations.server");
   return cardMusicState(context.userId, data.sessionKey);

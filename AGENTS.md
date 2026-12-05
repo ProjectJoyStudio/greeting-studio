@@ -44,4 +44,5 @@
 - Unified customer file search reads the derived views storage_file_refs/storage_file_registry (service_role only, no copied rows): owner/product/project come from existing product records, physical status from storage.objects (Lovable Cloud) or storage_placements (R2/B2). New product file columns must be added to storage_file_refs; never write a separate registry or move files — avoids duplicate, drifting registries.
 - New Create Card/Live Card/PVG customer files go through src/lib/storage/customer-files.server.ts: per-product routing for NEW files lives in service-only storage_product_routing (default legacy); each file records its provider in its row's bucket column ("r2" = R2 primary + B2 backup), and all reads use signedCustomerUrl/readCustomerFile — so routing changes never move or misread existing files.
 - Create Card storage is pinned per order (storage_routing, server-only columns, no legacy fallback when R2 is chosen); new standard-card R2 keys use the durable SHA-256 backup path — keeps routing changes from splitting projects.
+- Music delivery: see src/lib/music/AGENTS.md.
 

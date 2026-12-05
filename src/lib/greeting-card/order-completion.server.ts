@@ -8,6 +8,8 @@ export async function completeCardOrder(input: {
   userId: string;
   sessionKey?: string;
   channel: string;
+  mediaType?: "image/png" | "video/mp4";
+  mp4JobId?: string;
 }) {
   const db = await getAdmin();
   const { data: card, error } = await db
@@ -42,42 +44,15 @@ export async function completeCardOrder(input: {
   const orderPurgeAfter = new Date(Date.parse(completedAt) + completedHours * 3_600_000).toISOString();
 
   if (session) {
-    let write;
-    if (!session.closed_at) {
-      write = await db
-        .from("user_card_attempt_sessions")
-        .update({
-          card_id: card.id,
-          closed_at: completedAt,
-          completed_at: completedAt,
-          delivered_card_id: card.id,
-          delivery_channel: input.channel,
-          retention_started_at: completedAt,
-          purge_after: orderPurgeAfter,
-          updated_at: now,
-        })
-        .eq("id", session.id)
-        .is("closed_at", null)
-        .select("id");
-    } else {
-      // Idempotent retry of the same delivery can repair an interrupted write,
-      // but can never replace the recorded delivered variant or timestamp.
-      write = await db
-        .from("user_card_attempt_sessions")
-        .update({
-          completed_at: session.completed_at ?? completedAt,
-          delivered_card_id: session.delivered_card_id ?? card.id,
-          delivery_channel: session.delivery_channel ?? input.channel,
-          retention_started_at: session.retention_started_at ?? completedAt,
-          purge_after: session.purge_after ?? orderPurgeAfter,
-          updated_at: now,
-        })
-        .eq("id", session.id)
-        .select("id");
-    }
-    if (write.error) throw new Error(write.error.message);
-    if (!session.closed_at && !write.data?.length) throw new Error("order_already_completed");
+    const done = await db.rpc("complete_create_card_delivery", { _user_id: input.userId, _order_id: session.id, _card_id: card.id, _channel: input.channel, _format: input.mediaType ?? "image/png", _job_id: input.mp4JobId as string, _hours: completedHours });
+    if (done.error || !done.data) throw new Error(done.error?.message ?? "card_delivery_failed");
+    const original = done.data;
+    await applyOrderDeadline(db, { userId: input.userId, sessionKey, completedAt: original, orderPurgeAfter: session.purge_after ?? new Date(Date.parse(original) + completedHours * 3_600_000).toISOString(), completedHours, deletedHours });
+    const { markLoggedCardCompleted } = await import("./generation-log.server");
+    await markLoggedCardCompleted(card.id, original);
+    return { ok: true as const, completedAt: original, deliveredCardId: card.id, finalStored: input.mediaType === "video/mp4" || Boolean(finalPath) };
   }
+
 
   const cardPatch: {
     delivered_at?: string;

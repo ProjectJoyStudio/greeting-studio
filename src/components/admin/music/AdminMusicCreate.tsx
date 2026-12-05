@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,7 +19,9 @@ export function AdminMusicCreate({ onPublished }: { onPublished: () => void }) {
   const publish = useServerFn(publishAdminMusicDraft);
   const discard = useServerFn(discardAdminMusicDraft);
   const drafts = useQuery({ queryKey: ["admin-music-drafts"], queryFn: () => list(), retry: false });
-  const history = useQuery({ queryKey: ["admin-music-operations"], queryFn: () => operations(), retry: false });
+  const history = useQuery({ queryKey: ["admin-music-operations"], queryFn: () => operations(), retry: false, refetchInterval: query => query.state.data?.history.some(item => ["queued", "submitting", "processing", "saving"].includes(item.status)) ? 5000 : false });
+  const completedIds = history.data?.history.filter(h => h.status === "succeeded").map(h => h.id).join(",");
+  useEffect(() => { if (completedIds) void drafts.refetch(); }, [completedIds]);
   const [kind, setKind] = useState<"instrumental" | "vocal">("instrumental");
   const [busy, setBusy] = useState(false);
   const [rights, setRights] = useState<Record<string, boolean>>({});
@@ -33,7 +35,7 @@ export function AdminMusicCreate({ onPublished }: { onPublished: () => void }) {
   }
   return <section className="space-y-5 border-t border-border pt-5"><h2 className="font-display text-lg font-semibold">{t("mus_admin_create_title")}</h2>
     <div className="flex flex-wrap gap-3">{(["instrumental", "vocal"] as const).map(k => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" checked={kind === k} name="admin-music-kind" onChange={() => setKind(k)} />{c[k]}</label>)}</div>
-    <MusicBriefForm kind={kind} busy={busy} ready={history.data?.runtime.generation_enabled === true} maximumSeconds={3600} price={null} onGenerate={generate} />
+    <MusicBriefForm key={kind} kind={kind} busy={busy} ready={history.data?.runtime.generation_enabled === true} maximumSeconds={3600} price={null} onGenerate={generate} />
     {(drafts.isError || history.isError) && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{c.error}</p><Button variant="outline" onClick={() => { void drafts.refetch(); void history.refetch(); }}>{c.retry}</Button></div>}
     <h3 className="font-medium">{t("mus_admin_drafts")}</h3>{drafts.data?.drafts.map(d => <article key={d.id} className="space-y-3 rounded-md border border-border p-3">
       <p className="break-words text-sm font-medium">{d.title}</p><p className="text-xs text-muted-foreground">{d.kind === "vocal" ? c.vocal : c.instrumental} · {d.language ?? "—"}</p>

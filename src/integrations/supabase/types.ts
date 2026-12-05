@@ -1870,12 +1870,15 @@ export type Database = {
           delivered_at: string | null
           duration_seconds: number | null
           error_code: string | null
+          files_deleted_at: string | null
           id: string
           input_snapshot: NonNullable<Json>
           lease_token: string | null
           lease_until: string | null
+          next_attempt_at: string
           order_id: string
           output_key: string
+          output_receipt: Json | null
           owner_user_id: string
           provider_job_id: string | null
           sha256: string | null
@@ -1890,12 +1893,15 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          files_deleted_at?: string | null
           id?: string
           input_snapshot: NonNullable<Json>
           lease_token?: string | null
           lease_until?: string | null
+          next_attempt_at?: string
           order_id: string
           output_key: string
+          output_receipt?: Json | null
           owner_user_id: string
           provider_job_id?: string | null
           sha256?: string | null
@@ -1909,12 +1915,15 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          files_deleted_at?: string | null
           id?: string
           input_snapshot?: NonNullable<Json>
           lease_token?: string | null
           lease_until?: string | null
+          next_attempt_at?: string
           order_id?: string
           output_key?: string
+          output_receipt?: Json | null
           owner_user_id?: string
           provider_job_id?: string | null
           sha256?: string | null
@@ -4407,6 +4416,7 @@ export type Database = {
           created_at: string
           duration_seconds: number | null
           error_code: string | null
+          files_deleted_at: string | null
           id: string
           lease_token: string | null
           lease_until: string | null
@@ -4433,6 +4443,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number | null
           error_code?: string | null
+          files_deleted_at?: string | null
           id?: string
           lease_token?: string | null
           lease_until?: string | null
@@ -4458,6 +4469,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number | null
           error_code?: string | null
+          files_deleted_at?: string | null
           id?: string
           lease_token?: string | null
           lease_until?: string | null
@@ -4563,24 +4575,45 @@ export type Database = {
       music_runtime_state: {
         Row: {
           customer_enabled: boolean
+          dispatch_enabled: boolean
+          dispatch_endpoint: string | null
+          dispatch_secret: string
           generation_enabled: boolean
           id: boolean
           mp4_enabled: boolean
+          pause_reason: string | null
+          processing_lease_token: string | null
+          processing_lease_until: string | null
+          rate_limit_count: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           customer_enabled?: boolean
+          dispatch_enabled?: boolean
+          dispatch_endpoint?: string | null
+          dispatch_secret?: string
           generation_enabled?: boolean
           id?: boolean
           mp4_enabled?: boolean
+          pause_reason?: string | null
+          processing_lease_token?: string | null
+          processing_lease_until?: string | null
+          rate_limit_count?: number
           updated_at?: string
         }
         Update: {
           customer_enabled?: boolean
+          dispatch_enabled?: boolean
+          dispatch_endpoint?: string | null
+          dispatch_secret?: string
           generation_enabled?: boolean
           id?: boolean
           mp4_enabled?: boolean
+          pause_reason?: string | null
+          processing_lease_token?: string | null
+          processing_lease_until?: string | null
+          rate_limit_count?: number
           updated_at?: string
         }
         Relationships: []
@@ -6655,10 +6688,13 @@ export type Database = {
           created_at: string
           delivered_card_id: string | null
           delivery_channel: string | null
+          delivery_snapshot: Json | null
           extra_packs: number
           free_grant: boolean
           free_order_id: string | null
           id: string
+          music_briefs: NonNullable<Json>
+          music_files_deleted_at: string | null
           paid_attempts: number
           paid_credits: number
           purge_after: string | null
@@ -6677,10 +6713,13 @@ export type Database = {
           created_at?: string
           delivered_card_id?: string | null
           delivery_channel?: string | null
+          delivery_snapshot?: Json | null
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
+          music_briefs?: NonNullable<Json>
+          music_files_deleted_at?: string | null
           paid_attempts?: number
           paid_credits?: number
           purge_after?: string | null
@@ -6698,10 +6737,13 @@ export type Database = {
           created_at?: string
           delivered_card_id?: string | null
           delivery_channel?: string | null
+          delivery_snapshot?: Json | null
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
           id?: string
+          music_briefs?: NonNullable<Json>
+          music_files_deleted_at?: string | null
           paid_attempts?: number
           paid_credits?: number
           purge_after?: string | null
@@ -6885,6 +6927,7 @@ export type Database = {
           delivered_at: string | null
           delivered_final_storage_bucket: string | null
           delivered_final_storage_path: string | null
+          delivered_media_type: string
           file_size: number | null
           final_storage_bucket: string | null
           final_storage_path: string | null
@@ -6925,6 +6968,7 @@ export type Database = {
           delivered_at?: string | null
           delivered_final_storage_bucket?: string | null
           delivered_final_storage_path?: string | null
+          delivered_media_type?: string
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
@@ -6964,6 +7008,7 @@ export type Database = {
           delivered_at?: string | null
           delivered_final_storage_bucket?: string | null
           delivered_final_storage_path?: string | null
+          delivered_media_type?: string
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
@@ -7727,6 +7772,7 @@ export type Database = {
         Args: { _id: string; _token: string }
         Returns: boolean
       }
+      claim_music_queue: { Args: { _token: string }; Returns: boolean }
       claim_pvg_scene_attempt: {
         Args: {
           _attempts_per_pack: number
@@ -7758,6 +7804,18 @@ export type Database = {
           _key: string
         }
         Returns: number
+      }
+      complete_create_card_delivery: {
+        Args: {
+          _card_id: string
+          _channel: string
+          _format: string
+          _hours: number
+          _job_id: string
+          _order_id: string
+          _user_id: string
+        }
+        Returns: string
       }
       confirm_credit_purchase: {
         Args: {
@@ -7813,6 +7871,10 @@ export type Database = {
         Returns: Json
       }
       freeze_card_draft_backup: { Args: { _key: string }; Returns: boolean }
+      freeze_create_card_order_backup: {
+        Args: { _key: string }
+        Returns: boolean
+      }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -7838,6 +7900,10 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      list_due_card_order_media: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       memory_book_effective_expiration: {
         Args: { _book: string }
         Returns: string
@@ -7872,6 +7938,16 @@ export type Database = {
       product_tariff: {
         Args: { _key: string; _product: string }
         Returns: number
+      }
+      publish_music_operation_draft: {
+        Args: {
+          _actor: string
+          _category: string
+          _draft_id: string
+          _rights: boolean
+          _title: string
+        }
+        Returns: string
       }
       purchase_memory_book_extra_leaf: {
         Args: {
@@ -7945,6 +8021,10 @@ export type Database = {
         Args: { _book: string; _cycle: string; _version: string }
         Returns: undefined
       }
+      record_music_rate_limit: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       refund_live_card_animation: {
         Args: { _price: number; _reason: string; _user_id: string }
         Returns: number
@@ -7983,9 +8063,22 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_create_card_png: {
+        Args: { _card_id: string; _order_id: string; _user_id: string }
+        Returns: Json
+      }
       retire_card_drafts: {
         Args: { _actor: string; _ids: string[] }
         Returns: number
+      }
+      save_create_card_music_brief: {
+        Args: {
+          _brief: Json
+          _kind: string
+          _order_id: string
+          _user_id: string
+        }
+        Returns: undefined
       }
       save_memory_book_auto_renewal: {
         Args: {

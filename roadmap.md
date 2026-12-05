@@ -1,6 +1,8 @@
 # Shared music generators and Create Card MP4 (2026-12-05)
+- [x] Current continuation: editable automatic lyrics, saved cross-device briefs/choices, exact PNG/MP4 delivery/recovery, provider reconciliation/circuit breaker, atomic library publication and existing-engine order-media cleanup; no tests, provider calls, deletion, pricing changes or activation
+- [ ] Automatic queue wake/retry/drain: managed HTTP scheduling needs separate configuration; SQL-authored HTTP scheduling was refused, no schedule was created and all runtime switches stay false
 - [x] Prepare durable private music operations, charge-linked refund functions, token-fenced provider attempts, existing Admin vocal/draft/tariff controls, order music panel/history and separate MP4 integration; all activation flags remain false and no actual generation/delivery is claimed
-- [ ] Finish wake-on-enqueue/drain background dispatch, exact MP4 Download/Share/recovery, verified order-owned music/MP4 cleanup and automatic lyrics; activation is held because accepting paid work before these are finished would be unsafe, and verification/service launch await separate owner approval
+- [ ] Activate externally managed background dispatch and separately approved MP4 endpoint; hosted wake/retry/drain and actual delivery remain unverified and disabled
 - [x] Read requested scope, existing shared library, generator controls, server-only credentials and provider documentation; no provider calls made
 - [x] Owner approved preparing a separate static-image/full-audio MP4 processor; service launch must be agreed separately, and the existing Memory Book endpoint stays untouched
 - [x] Prepare separate RunPod worker source for static final PNG + full stored audio, H.264/AAC, strict allowed storage hosts and returned SHA-256/size; no service launch or invocation
@@ -9,7 +11,7 @@
 - [ ] Deploy separately approved MP4 endpoint and supply its endpoint ID; launch is explicitly held for a separate owner decision
 - [x] Prepare durable provider attempts/history, private audio persistence and charge-linked refunds; generation remains disabled until dispatch, cleanup and delivery are complete and separately verified
 - [x] Extend existing Admin library/vocal creation and pricing controls without setting customer prices; real song generation remains disabled
-- [ ] Implement private order-owned music, one-final-file PNG/MP4 delivery, Admin inventory and verified order-wide cleanup
+- [x] Implement private order-owned music, one-final-file PNG/MP4 delivery/recovery, Admin inventory and verified order-media cleanup code; no actual generation/delivery/deletion performed
 - [x] No existing prices/settings/credentials/customer files changed; no tests, browser, paid requests, cleanup, deletion or publication performed
 
 # Unified Create Card order management (2026-12-03)

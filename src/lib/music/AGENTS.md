@@ -5,3 +5,6 @@
 - music_runtime_state is a service-only activation fence; leave generation/customer/MP4 disabled until background dispatch, verified order-media cleanup and exact-file recovery are operational, because prepared code must not accept undeliverable paid work.
 - Provider operations use token-fenced database checkpoints before submit and retain uncertain/successful attempts; the prepared managed callback stays unscheduled until activation, because browser departures cannot own paid completion.
 - Music/audio/MP4 inventory derives deadlines from the original order session in storage_file_refs, because global retention recalculation must not create a second clock.
+- Musical delivery uses one persisted MP4 input/output identity and PNG delivery reserves an immutable order snapshot before file access, because concurrent devices must not deliver different variants.
+- Order audio/MP4 uses the existing cleanup engine's card_order_media entity, provider listings and exact-key backup freeze; shared system/music tracks are never order cleanup targets.
+- Managed music callbacks keep generated authenticateCronRequest; schedule creation/activation is external, never hand-author HTTP cron SQL or replace it with reserved dispatch credentials.

@@ -16,6 +16,7 @@ export function CardFileShareDialog({
   prepareFile,
   onShared,
   onDownload,
+  mediaType = "image/png",
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,6 +24,7 @@ export function CardFileShareDialog({
   prepareFile: () => Promise<File>;
   onShared: () => void;
   onDownload: () => void;
+  mediaType?: "image/png" | "video/mp4";
 }) {
   const { t } = useI18n();
   const [canFile, setCanFile] = useState(false);
@@ -65,7 +67,7 @@ export function CardFileShareDialog({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="text-sm text-muted-foreground">{t(canFile ? "gc_share_file_note" : "gc_share_file_fallback")}</p>
+        <p className="text-sm text-muted-foreground">{mediaType === "video/mp4" ? "MP4" : t(canFile ? "gc_share_file_note" : "gc_share_file_fallback")}</p>
         {canFile && (
           <button
             type="button"
@@ -74,7 +76,7 @@ export function CardFileShareDialog({
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-medium text-primary-foreground disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
-            {busy ? t("sh_preparing") : t("sh_share_image")}
+            {busy ? t("sh_preparing") : t(mediaType === "video/mp4" ? "sh_share_video" : "sh_share_image")}
           </button>
         )}
         <button
