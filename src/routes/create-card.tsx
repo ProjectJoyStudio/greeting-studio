@@ -738,10 +738,14 @@ function CreateCardPage() {
           {stage === "edit" || stage === "preview" ? (
             <div className="space-y-5 rounded-2xl border border-border/60 bg-card/70 p-5">
               <div>
-                <label className="mb-2 block font-display text-lg font-semibold text-foreground">
-                  {t("gc_prompt_label")}
-                </label>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="card-image-description" className="font-display text-lg font-semibold text-foreground">
+                    {t("gc_prompt_label")}
+                  </label>
+                  <VoiceInputButton value={prompt} onChange={setPrompt} />
+                </div>
                 <textarea
+                  id="card-image-description"
                   rows={6}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
