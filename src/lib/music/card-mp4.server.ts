@@ -1,0 +1,95 @@
+import { musicDb, musicRuntime } from "./operations.server";
+import { adoptUploadedCustomerFile, isOwnedCustomerKey, signedCustomerUpload, signedCustomerUrl } from "@/lib/storage/customer-files.server";
+import { storageFor } from "@/lib/storage/registry.server";
+
+type Snapshot = { imageBucket: string; imagePath: string; audioBucket: string; audioPath: string; generationId: string | null; libraryTrackId: string | null; audioDuration: number | null };
+type Receipt = { contract: string; size_bytes: number; sha256: string; duration_seconds: number; audio_duration_seconds: number; video_codec: string; audio_codec: string; width: number; height: number };
+
+function config() {
+  const endpoint = process.env["CREATE_CARD_MP4_ENDPOINT_ID"];
+  const token = process.env["RUNPOD_API_KEY"];
+  if (!endpoint || !/^[a-zA-Z0-9_-]{1,100}$/.test(endpoint) || !token) throw new Error("card_mp4_service_not_configured");
+  return { endpoint, token };
+}
+/** Prepares one immutable render snapshot; caller must already authenticate the owner. */
+export async function prepareCardMp4(userId: string, orderId: string, cardId: string) {
+  config(); // Fail before creating a job when the separately approved service is absent.
+  const { data, error } = await (await musicDb()).rpc("prepare_create_card_mp4", { _user_id: userId, _order_id: orderId, _card_id: cardId });
+  if (error || !data) throw new Error(error?.message ?? "card_mp4_prepare_failed");
+  return data;
+}
+function validateReceipt(raw: unknown): Receipt {
+  const receipt = raw as Partial<Receipt> | null;
+  if (!receipt || receipt.contract !== "create-card-static-mp4-v1" || receipt.video_codec !== "h264" || receipt.audio_codec !== "aac" || typeof receipt.size_bytes !== "number" || !Number.isSafeInteger(receipt.size_bytes) || receipt.size_bytes <= 0 || typeof receipt.sha256 !== "string" || !/^sha256:[a-f0-9]{64}$/.test(receipt.sha256) || typeof receipt.duration_seconds !== "number" || !Number.isFinite(receipt.duration_seconds) || receipt.duration_seconds <= 0 || typeof receipt.audio_duration_seconds !== "number" || !Number.isFinite(receipt.audio_duration_seconds) || Math.abs(receipt.audio_duration_seconds - receipt.duration_seconds) > 0.15 || typeof receipt.width !== "number" || typeof receipt.height !== "number" || receipt.width <= 0 || receipt.height <= 0) throw new Error("card_mp4_receipt_invalid");
+  return receipt as Receipt;
+}
+async function runpod(path: string, token: string, body?: unknown) {
+  const response = await fetch(`https://api.runpod.ai/v2/${path}`, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25_000) });
+  if (!response.ok) throw new Error("card_mp4_provider_outcome_uncertain");
+  return await response.json() as { id?: string; status?: string; output?: unknown };
+}
+async function processCardMp4(id: string) {
+  const { endpoint, token: providerToken } = config();
+  const db = await musicDb();
+  const token = crypto.randomUUID();
+  const claim = await db.rpc("claim_create_card_mp4", { _id: id, _token: token });
+  if (claim.error || claim.data !== true) return;
+  async function update(patch: Record<string, unknown>) {
+    const result = await db.from("create_card_mp4_jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("lease_token", token).gt("lease_until", new Date().toISOString()).select("id");
+    if (result.error || !result.data?.length) throw new Error("card_mp4_lease_lost");
+  }
+  try {
+    const { data: job, error } = await db.from("create_card_mp4_jobs").select("*").eq("id", id).single();
+    if (error || !job) throw new Error("card_mp4_job_unavailable");
+    const snapshot = job.input_snapshot as unknown as Snapshot;
+    if (!isOwnedCustomerKey(job.output_key, job.owner_user_id, "create_card", job.order_id)) throw new Error("card_mp4_owner_mismatch");
+    if (job.status === "submitting" && !job.provider_job_id) {
+      // RunPod has no documented caller-issued idempotency key here.
+      await update({ status: "needs_review", error_code: "card_mp4_submission_identity_unknown" });
+      return;
+    }
+    let result: Awaited<ReturnType<typeof runpod>>;
+    if (job.status === "queued") {
+      const [imageUrl, audioUrl, outputUrl] = await Promise.all([
+        signedCustomerUrl(snapshot.imageBucket, snapshot.imagePath, 3600),
+        signedCustomerUrl(snapshot.audioBucket, snapshot.audioPath, 3600),
+        signedCustomerUpload(job.output_key, "video/mp4", 3600),
+      ]);
+      if (!imageUrl || !audioUrl) throw new Error("card_mp4_inputs_unavailable");
+      await update({ status: "submitting" });
+      try { result = await runpod(`${endpoint}/run`, providerToken, { input: { contract: "create-card-static-mp4-v1", image_url: imageUrl, audio_url: audioUrl, output_put_url: outputUrl } }); }
+      catch { await update({ status: "needs_review", error_code: "card_mp4_submission_uncertain" }); return; }
+      if (!result.id || !/^[a-zA-Z0-9_-]{1,150}$/.test(result.id)) { await update({ status: "needs_review", error_code: "card_mp4_submission_uncertain" }); return; }
+      await update({ provider_job_id: result.id, status: "processing" });
+    } else if (job.provider_job_id) {
+      result = await runpod(`${endpoint}/status/${encodeURIComponent(job.provider_job_id)}`, providerToken);
+    } else { throw new Error("card_mp4_provider_identity_missing"); }
+    if (result.status === "FAILED" || result.status === "CANCELLED" || result.status === "TIMED_OUT") {
+      await update({ status: "failed", error_code: "card_mp4_processing_failed" }); return;
+    }
+    if (result.status !== "COMPLETED") return;
+    const receipt = validateReceipt(result.output);
+    await update({ status: "verifying" });
+    const primary = storageFor("primary");
+    if (!primary) throw new Error("r2_unavailable");
+    // Independent, bounded digest of the actual R2 file before adopting it.
+    const digest = await primary.digest(job.output_key);
+    if (digest.sizeBytes !== receipt.size_bytes || digest.checksum !== receipt.sha256) throw new Error("card_mp4_storage_checksum_mismatch");
+    await adoptUploadedCustomerFile(job.output_key);
+    const { data: copies, error: copyError } = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", job.output_key);
+    if (copyError) throw new Error("card_mp4_copy_status_unknown");
+    const copiesVerified = ["r2", "b2"].every(provider => copies.some(c => c.provider === provider && c.status === "present" && c.checksum === receipt.sha256 && Number(c.size_bytes) === receipt.size_bytes));
+    await update({ status: copiesVerified ? "ready" : "verifying", size_bytes: receipt.size_bytes, sha256: receipt.sha256, duration_seconds: receipt.duration_seconds, error_code: copiesVerified ? null : "card_mp4_backup_pending" });
+  } catch (e) {
+    const message = e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "card_mp4_processing_interrupted";
+    await db.from("create_card_mp4_jobs").update({ error_code: message }).eq("id", id).eq("lease_token", token);
+  } finally { await db.from("create_card_mp4_jobs").update({ lease_token: null, lease_until: null }).eq("id", id).eq("lease_token", token); }
+}
+export async function processCardMp4Queue() {
+  if (!(await musicRuntime()).mp4_enabled) return { processed: 0, enabled: false };
+  config();
+  const { data, error } = await (await musicDb()).from("create_card_mp4_jobs").select("id").in("status", ["queued", "submitting", "processing", "verifying"]).order("created_at").limit(1);
+  if (error) throw new Error("card_mp4_queue_unavailable");
+  for (const row of data) await processCardMp4(row.id);
+  return { processed: data.length, enabled: true };
+}

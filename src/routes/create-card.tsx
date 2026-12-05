@@ -14,6 +14,7 @@ import { MobileTextWorkspace } from "@/components/greeting-card/MobileTextWorksp
 import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { GreetingKeywordsPanel } from "@/components/greeting-card/GreetingKeywordsPanel";
 import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDialog";
+import { CardMusicPanel } from "@/components/greeting-card/CardMusicPanel";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
@@ -997,6 +998,7 @@ function CreateCardPage() {
               </div>
             </div>
           )}
+          {card && (finishedSessionKey.current || sessionKey) && <CardMusicPanel key={finishedSessionKey.current || sessionKey} sessionKey={finishedSessionKey.current || sessionKey} />}
         </div>
 
         {/* Right: live preview */}

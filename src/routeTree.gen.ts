@@ -99,6 +99,7 @@ import { Route as ApiPublicMemoryBookBackupRetryRouteImport } from './routes/api
 import { Route as ApiPublicMemoryBookCleanupRouteImport } from './routes/api/public/memory-book-cleanup'
 import { Route as ApiPublicMemoryBookExpirationRouteImport } from './routes/api/public/memory-book-expiration'
 import { Route as ApiPublicMemoryBookStorageRenewalRouteImport } from './routes/api/public/memory-book-storage-renewal'
+import { Route as ApiPublicMusicProcessRouteImport } from './routes/api/public/music-process'
 import { Route as ApiPublicPurgeDeletedCardsRouteImport } from './routes/api/public/purge-deleted-cards'
 import { Route as ApiPublicPvgProviderCallbackRouteImport } from './routes/api/public/pvg-provider-callback'
 import { Route as ApiPublicPvgReconcileRouteImport } from './routes/api/public/pvg-reconcile'
@@ -573,6 +574,11 @@ const ApiPublicMemoryBookStorageRenewalRoute =
     path: '/api/public/memory-book-storage-renewal',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMusicProcessRoute = ApiPublicMusicProcessRouteImport.update({
+  id: '/api/public/music-process',
+  path: '/api/public/music-process',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPurgeDeletedCardsRoute =
   ApiPublicPurgeDeletedCardsRouteImport.update({
     id: '/api/public/purge-deleted-cards',
@@ -743,6 +749,7 @@ export interface FileRoutesByFullPath {
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
   '/api/public/memory-book-expiration': typeof ApiPublicMemoryBookExpirationRoute
   '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
+  '/api/public/music-process': typeof ApiPublicMusicProcessRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -845,6 +852,7 @@ export interface FileRoutesByTo {
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
   '/api/public/memory-book-expiration': typeof ApiPublicMemoryBookExpirationRoute
   '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
+  '/api/public/music-process': typeof ApiPublicMusicProcessRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -952,6 +960,7 @@ export interface FileRoutesById {
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
   '/api/public/memory-book-expiration': typeof ApiPublicMemoryBookExpirationRoute
   '/api/public/memory-book-storage-renewal': typeof ApiPublicMemoryBookStorageRenewalRoute
+  '/api/public/music-process': typeof ApiPublicMusicProcessRoute
   '/api/public/purge-deleted-cards': typeof ApiPublicPurgeDeletedCardsRoute
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
@@ -1060,6 +1069,7 @@ export interface FileRouteTypes {
     | '/api/public/memory-book-cleanup'
     | '/api/public/memory-book-expiration'
     | '/api/public/memory-book-storage-renewal'
+    | '/api/public/music-process'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1162,6 +1172,7 @@ export interface FileRouteTypes {
     | '/api/public/memory-book-cleanup'
     | '/api/public/memory-book-expiration'
     | '/api/public/memory-book-storage-renewal'
+    | '/api/public/music-process'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1268,6 +1279,7 @@ export interface FileRouteTypes {
     | '/api/public/memory-book-cleanup'
     | '/api/public/memory-book-expiration'
     | '/api/public/memory-book-storage-renewal'
+    | '/api/public/music-process'
     | '/api/public/purge-deleted-cards'
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
@@ -1327,6 +1339,7 @@ export interface RootRouteChildren {
   ApiPublicMemoryBookCleanupRoute: typeof ApiPublicMemoryBookCleanupRoute
   ApiPublicMemoryBookExpirationRoute: typeof ApiPublicMemoryBookExpirationRoute
   ApiPublicMemoryBookStorageRenewalRoute: typeof ApiPublicMemoryBookStorageRenewalRoute
+  ApiPublicMusicProcessRoute: typeof ApiPublicMusicProcessRoute
   ApiPublicPurgeDeletedCardsRoute: typeof ApiPublicPurgeDeletedCardsRoute
   ApiPublicPvgProviderCallbackRoute: typeof ApiPublicPvgProviderCallbackRoute
   ApiPublicPvgReconcileRoute: typeof ApiPublicPvgReconcileRoute
@@ -1966,6 +1979,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMemoryBookStorageRenewalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/music-process': {
+      id: '/api/public/music-process'
+      path: '/api/public/music-process'
+      fullPath: '/api/public/music-process'
+      preLoaderRoute: typeof ApiPublicMusicProcessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/purge-deleted-cards': {
       id: '/api/public/purge-deleted-cards'
       path: '/api/public/purge-deleted-cards'
@@ -2276,6 +2296,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMemoryBookExpirationRoute: ApiPublicMemoryBookExpirationRoute,
   ApiPublicMemoryBookStorageRenewalRoute:
     ApiPublicMemoryBookStorageRenewalRoute,
+  ApiPublicMusicProcessRoute: ApiPublicMusicProcessRoute,
   ApiPublicPurgeDeletedCardsRoute: ApiPublicPurgeDeletedCardsRoute,
   ApiPublicPvgProviderCallbackRoute: ApiPublicPvgProviderCallbackRoute,
   ApiPublicPvgReconcileRoute: ApiPublicPvgReconcileRoute,

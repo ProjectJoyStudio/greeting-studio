@@ -1,184 +1,47 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Music, Pause, Play, Sparkles, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-
 import { useI18n } from "@/lib/i18n";
-import {
-  createAdminMusic,
-  discardAdminMusicDraft,
-  listAdminMusicDrafts,
-  publishAdminMusicDraft,
-  type AdminMusicDraft,
-} from "@/lib/admin/music/create.functions";
-import { MUSIC_CATEGORIES } from "@/lib/music/types";
+import { Button } from "@/components/ui/button";
+import { listAdminMusicDrafts, publishAdminMusicDraft, discardAdminMusicDraft } from "@/lib/admin/music/create.functions";
+import { getAdminMusicOperations, requestAdminSong } from "@/lib/music/operations.functions";
+import { MusicBriefForm } from "@/components/music/MusicBriefForm";
+import { MusicHistory } from "@/components/music/MusicHistory";
+import { musicCopy } from "@/lib/music/ui-copy";
+import type { MusicBrief } from "@/lib/music/operations";
 
-/**
- * Creating music for the EXISTING Project Joy Music Library. A result stays a
- * private draft until an administrator explicitly adds it to the library.
- */
 export function AdminMusicCreate({ onPublished }: { onPublished: () => void }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n(); const c = musicCopy(lang);
   const list = useServerFn(listAdminMusicDrafts);
-  const create = useServerFn(createAdminMusic);
+  const operations = useServerFn(getAdminMusicOperations);
+  const start = useServerFn(requestAdminSong);
   const publish = useServerFn(publishAdminMusicDraft);
   const discard = useServerFn(discardAdminMusicDraft);
-
-  const [drafts, setDrafts] = useState<AdminMusicDraft[]>([]);
-  const [prompt, setPrompt] = useState("");
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("background");
+  const drafts = useQuery({ queryKey: ["admin-music-drafts"], queryFn: () => list(), retry: false });
+  const history = useQuery({ queryKey: ["admin-music-operations"], queryFn: () => operations(), retry: false });
+  const [kind, setKind] = useState<"instrumental" | "vocal">("instrumental");
   const [busy, setBusy] = useState(false);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    void list({ data: {} } as never)
-      .then((res) => setDrafts(res.drafts))
-      .catch(() => undefined);
-    return () => {
-      audioRef.current?.pause();
-      audioRef.current = null;
-    };
-  }, [list]);
-
-  function preview(draft: AdminMusicDraft) {
-    if (playing === draft.id) {
-      audioRef.current?.pause();
-      setPlaying(null);
-      return;
-    }
-    audioRef.current?.pause();
-    if (!draft.url) return;
-    const audio = new Audio(draft.url);
-    audio.addEventListener("ended", () => setPlaying(null));
-    audioRef.current = audio;
-    void audio.play().catch(() => setPlaying(null));
-    setPlaying(draft.id);
+  const [rights, setRights] = useState<Record<string, boolean>>({});
+  const requestKey = useRef<string | null>(null);
+  async function generate(brief: MusicBrief) {
+    if (busy || !history.data?.runtime.generation_enabled) return;
+    setBusy(true); requestKey.current ??= crypto.randomUUID();
+    try { await start({ data: { requestKey: requestKey.current, brief } }); requestKey.current = null; await history.refetch(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
+    finally { setBusy(false); }
   }
-
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/70 p-5">
-      <p className="flex items-center gap-2 font-medium">
-        <Sparkles className="h-4 w-4 text-primary" />
-        {t("mus_admin_create_title")}
-      </p>
-      <p className="mt-1 text-sm text-muted-foreground">{t("mus_admin_create_hint")}</p>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t("mus_admin_track_title")}
-          className="rounded-lg border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
-        />
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          aria-label={t("mus_admin_category")}
-          className="rounded-lg border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
-        >
-          {MUSIC_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {t(`mus_cat_${c}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <textarea
-        value={prompt}
-        rows={3}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder={t("mbmu_describe_example")}
-        className="mt-3 w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
-      />
-      <button
-        type="button"
-        disabled={busy || !prompt.trim()}
-        onClick={async () => {
-          setBusy(true);
-          const res = await create({ data: { prompt, title, category } }).catch(() => null);
-          setBusy(false);
-          if (!res?.ok) {
-            toast.error(t("mus_admin_create_failed"));
-            if (res?.drafts) setDrafts(res.drafts);
-            return;
-          }
-          setDrafts(res.drafts);
-          setPrompt("");
-          setTitle("");
-        }}
-        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {busy ? t("mus_admin_creating") : t("mus_admin_create_cta")}
-      </button>
-
-      <div className="mt-6 space-y-2">
-        <p className="text-sm font-medium">{t("mus_admin_drafts")}</p>
-        {drafts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("mus_admin_drafts_empty")}</p>
-        ) : (
-          <ul className="space-y-2">
-            {drafts.map((draft) => (
-              <li
-                key={draft.id}
-                className="flex flex-wrap items-center gap-3 rounded-lg border border-border/60 px-3 py-2"
-              >
-                <Music className="h-4 w-4 text-primary" />
-                <span className="flex-1 text-sm">{draft.title}</span>
-                <button
-                  type="button"
-                  onClick={() => preview(draft)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border/60 px-3 py-1.5 text-xs"
-                >
-                  {playing === draft.id ? (
-                    <>
-                      <Pause className="h-3.5 w-3.5" /> {t("mus_pause")}
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5" /> {t("mus_play")}
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    const res = await publish({
-                      data: { draftId: draft.id, title: draft.title, category: draft.category },
-                    }).catch(() => null);
-                    setBusy(false);
-                    if (!res?.ok) return;
-                    setDrafts(res.drafts);
-                    toast.success(t("mus_admin_published"));
-                    onPublished();
-                  }}
-                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60"
-                >
-                  {t("mus_admin_publish")}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    const res = await discard({ data: { draftId: draft.id } }).catch(() => null);
-                    setBusy(false);
-                    if (res?.drafts) setDrafts(res.drafts);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-destructive/50 px-3 py-1.5 text-xs text-destructive"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {t("mus_admin_discard")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
+  return <section className="space-y-5 border-t border-border pt-5"><h2 className="font-display text-lg font-semibold">{t("mus_admin_create_title")}</h2>
+    <div className="flex flex-wrap gap-3">{(["instrumental", "vocal"] as const).map(k => <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" checked={kind === k} name="admin-music-kind" onChange={() => setKind(k)} />{c[k]}</label>)}</div>
+    <MusicBriefForm kind={kind} busy={busy} ready={history.data?.runtime.generation_enabled === true} maximumSeconds={3600} price={null} onGenerate={generate} />
+    {(drafts.isError || history.isError) && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{c.error}</p><Button variant="outline" onClick={() => { void drafts.refetch(); void history.refetch(); }}>{c.retry}</Button></div>}
+    <h3 className="font-medium">{t("mus_admin_drafts")}</h3>{drafts.data?.drafts.map(d => <article key={d.id} className="space-y-3 rounded-md border border-border p-3">
+      <p className="break-words text-sm font-medium">{d.title}</p><p className="text-xs text-muted-foreground">{d.kind === "vocal" ? c.vocal : c.instrumental} · {d.language ?? "—"}</p>
+      {d.url && <audio controls preload="none" src={d.url} className="h-10 w-full" />}
+      {d.generated && <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={rights[d.id] === true} onChange={e => setRights(r => ({ ...r, [d.id]: e.target.checked }))} /><span>{c.rights}</span></label>}
+      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy || (d.generated && !rights[d.id])} onClick={async () => { setBusy(true); try { const r = await publish({ data: { draftId: d.id, title: d.title, category: d.category, distributionRightsConfirmed: rights[d.id] === true } }); if (!r.ok) throw new Error(t("mus_admin_create_failed")); await drafts.refetch(); onPublished(); } catch (e) { toast.error(e instanceof Error ? e.message : c.error); } finally { setBusy(false); } }}>{t("mus_admin_publish")}</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={async () => { setBusy(true); try { const r = await discard({ data: { draftId: d.id } }); if (!r.ok) throw new Error(c.error); await drafts.refetch(); } catch (e) { toast.error(e instanceof Error ? e.message : c.error); } finally { setBusy(false); } }}>{t("mus_admin_discard")}</Button></div>
+    </article>)}
+    {history.data && <MusicHistory items={history.data.history} admin />}
+  </section>;
 }

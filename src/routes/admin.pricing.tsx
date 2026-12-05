@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MusicTariffsPanel } from "@/components/admin/music/MusicTariffsPanel";
 import {
   Dialog,
   DialogContent,
@@ -101,6 +102,7 @@ function PricingPage() {
       </div>
       {query.isError && <p className="text-sm text-destructive">{t("pp_forbidden")}</p>}
       {query.data && <ProductPanel key={tab} product={tab} state={query.data} />}
+      {query.data && tab === "create_card" && <MusicTariffsPanel />}
       {query.data && <HistoryList state={query.data} />}
     </div>
   );

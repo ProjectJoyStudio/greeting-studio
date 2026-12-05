@@ -1,0 +1,54 @@
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { useI18n } from "@/lib/i18n";
+import { Button } from "@/components/ui/button";
+import { getCardMusic, requestCardMusic, selectCardMusic } from "@/lib/music/operations.functions";
+import { fetchActiveTracks } from "@/lib/music/library";
+import { musicCopy } from "@/lib/music/ui-copy";
+import { MusicBriefForm } from "@/components/music/MusicBriefForm";
+import { MusicHistory } from "@/components/music/MusicHistory";
+import type { MusicBrief } from "@/lib/music/operations";
+
+export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
+  const { lang } = useI18n();
+  const c = musicCopy(lang);
+  const qc = useQueryClient();
+  const load = useServerFn(getCardMusic);
+  const choose = useServerFn(selectCardMusic);
+  const request = useServerFn(requestCardMusic);
+  const [view, setView] = useState<"none" | "library" | "instrumental" | "vocal">("none");
+  const [busy, setBusy] = useState(false);
+  const requestKey = useRef<string | null>(null);
+  const data = useQuery({ queryKey: ["card-music", sessionKey], queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(sessionKey), retry: false });
+  const tracks = useQuery({ queryKey: ["music-library-active"], queryFn: fetchActiveTracks, enabled: view === "library", retry: false });
+  async function select(mode: "none" | "library" | "generated", id: string | null) {
+    if (busy) return;
+    setBusy(true);
+    try { const state = await choose({ data: { sessionKey, mode, trackId: mode === "library" ? id : null, generationId: mode === "generated" ? id : null } }); qc.setQueryData(["card-music", sessionKey], state); }
+    catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
+    finally { setBusy(false); }
+  }
+  async function generate(brief: MusicBrief) {
+    const tariff = data.data?.tariffs[brief.kind];
+    if (!tariff?.enabled || tariff.price === null || busy || !data.data?.generationReady) return;
+    setBusy(true);
+    requestKey.current ??= crypto.randomUUID();
+    try { await request({ data: { sessionKey, brief, expectedPrice: tariff.price, requestKey: requestKey.current } }); requestKey.current = null; await data.refetch(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-4 border-t border-border pt-5"><h2 className="font-display text-lg font-semibold">{c.music}</h2>
+    {data.isPending && <p role="status">…</p>}
+    {data.isError && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{c.error}</p><Button variant="outline" onClick={() => void data.refetch()}>{c.retry}</Button></div>}
+    {data.data && <>
+      <div className="grid gap-2 sm:grid-cols-2">{(["none", "library", "instrumental", "vocal"] as const).map(mode => <label key={mode} className="flex min-w-0 items-center gap-2 text-sm"><input type="radio" name={`card-music-${sessionKey}`} checked={view === mode} disabled={busy || data.data.closed} onChange={() => { setView(mode); if (mode === "none" && data.data.selection.mode !== "none") void select("none", null); }} /><span>{c[mode]}</span></label>)}</div>
+      {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{c.offline}</p>}
+      {data.data.selection.mode !== "none" && <p className="text-sm">{c.selected}: {data.data.selection.trackId ?? data.data.selection.generationId}</p>}
+      {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
+      {(view === "instrumental" || view === "vocal") && <MusicBriefForm kind={view} maximumSeconds={data.data.tariffs[view].seconds} price={data.data.tariffs[view].price} busy={busy} ready={data.data.generationReady && data.data.tariffs[view].enabled && !data.data.closed} onGenerate={generate} />}
+      <MusicHistory items={data.data.history} {...(data.data.deliveryReady && !data.data.closed ? { onSelect: (id: string) => void select("generated", id) } : {})} />
+    </>}
+  </section>;
+}

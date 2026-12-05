@@ -57,8 +57,14 @@ export type Database = {
           category: string
           created_at: string
           created_by: string | null
+          discarded_at: string | null
+          distribution_rights_confirmed_at: string | null
           duration_seconds: number
           id: string
+          kind: string
+          language: string | null
+          lyrics: string | null
+          music_operation_id: string | null
           path: string
           prompt: string
           published_track_id: string | null
@@ -71,8 +77,14 @@ export type Database = {
           category?: string
           created_at?: string
           created_by?: string | null
+          discarded_at?: string | null
+          distribution_rights_confirmed_at?: string | null
           duration_seconds?: number
           id?: string
+          kind?: string
+          language?: string | null
+          lyrics?: string | null
+          music_operation_id?: string | null
           path: string
           prompt?: string
           published_track_id?: string | null
@@ -84,15 +96,29 @@ export type Database = {
           category?: string
           created_at?: string
           created_by?: string | null
+          discarded_at?: string | null
+          distribution_rights_confirmed_at?: string | null
           duration_seconds?: number
           id?: string
+          kind?: string
+          language?: string | null
+          lyrics?: string | null
+          music_operation_id?: string | null
           path?: string
           prompt?: string
           published_track_id?: string | null
           title?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "admin_music_drafts_music_operation_id_fkey"
+            columns: ["music_operation_id"]
+            isOneToOne: false
+            referencedRelation: "music_generation_operations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       admin_permissions: {
         Row: {
@@ -1836,6 +1862,132 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      create_card_mp4_jobs: {
+        Row: {
+          card_id: string
+          created_at: string
+          delivered_at: string | null
+          duration_seconds: number | null
+          error_code: string | null
+          id: string
+          input_snapshot: NonNullable<Json>
+          lease_token: string | null
+          lease_until: string | null
+          order_id: string
+          output_key: string
+          owner_user_id: string
+          provider_job_id: string | null
+          sha256: string | null
+          size_bytes: number | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          created_at?: string
+          delivered_at?: string | null
+          duration_seconds?: number | null
+          error_code?: string | null
+          id?: string
+          input_snapshot: NonNullable<Json>
+          lease_token?: string | null
+          lease_until?: string | null
+          order_id: string
+          output_key: string
+          owner_user_id: string
+          provider_job_id?: string | null
+          sha256?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          delivered_at?: string | null
+          duration_seconds?: number | null
+          error_code?: string | null
+          id?: string
+          input_snapshot?: NonNullable<Json>
+          lease_token?: string | null
+          lease_until?: string | null
+          order_id?: string
+          output_key?: string
+          owner_user_id?: string
+          provider_job_id?: string | null
+          sha256?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "create_card_mp4_jobs_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "user_greeting_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "create_card_mp4_jobs_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      create_card_music_selections: {
+        Row: {
+          generation_id: string | null
+          library_track_id: string | null
+          mode: string
+          order_id: string
+          owner_user_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          generation_id?: string | null
+          library_track_id?: string | null
+          mode: string
+          order_id: string
+          owner_user_id: string
+          updated_at?: string
+        }
+        Update: {
+          generation_id?: string | null
+          library_track_id?: string | null
+          mode?: string
+          order_id?: string
+          owner_user_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "create_card_music_selections_generation_id_fkey"
+            columns: ["generation_id"]
+            isOneToOne: false
+            referencedRelation: "music_generation_operations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "create_card_music_selections_library_track_id_fkey"
+            columns: ["library_track_id"]
+            isOneToOne: false
+            referencedRelation: "music_tracks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "create_card_music_selections_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       credit_purchase_orders: {
         Row: {
@@ -4246,6 +4398,192 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      music_generation_operations: {
+        Row: {
+          charge_txn_id: string | null
+          completed_at: string | null
+          cost_usd: number | null
+          created_at: string
+          duration_seconds: number | null
+          error_code: string | null
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          order_id: string | null
+          origin: string
+          owner_user_id: string
+          provider_order: NonNullable<Json>
+          refund_txn_id: string | null
+          request: NonNullable<Json>
+          request_key: string
+          sha256: string | null
+          size_bytes: number | null
+          status: string
+          storage_bucket: string | null
+          storage_path: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          charge_txn_id?: string | null
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          duration_seconds?: number | null
+          error_code?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          order_id?: string | null
+          origin: string
+          owner_user_id: string
+          provider_order: NonNullable<Json>
+          refund_txn_id?: string | null
+          request: NonNullable<Json>
+          request_key: string
+          sha256?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_bucket?: string | null
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Update: {
+          charge_txn_id?: string | null
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          duration_seconds?: number | null
+          error_code?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          order_id?: string | null
+          origin?: string
+          owner_user_id?: string
+          provider_order?: NonNullable<Json>
+          refund_txn_id?: string | null
+          request?: NonNullable<Json>
+          request_key?: string
+          sha256?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_bucket?: string | null
+          storage_path?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "music_generation_operations_charge_txn_id_fkey"
+            columns: ["charge_txn_id"]
+            isOneToOne: false
+            referencedRelation: "credit_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "music_generation_operations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "music_generation_operations_refund_txn_id_fkey"
+            columns: ["refund_txn_id"]
+            isOneToOne: false
+            referencedRelation: "credit_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      music_provider_attempts: {
+        Row: {
+          attempt: number
+          audio_url: string | null
+          completed_at: string | null
+          cost_usd: number | null
+          created_at: string
+          error_code: string | null
+          generator_key: string
+          id: string
+          model: string
+          operation_id: string
+          provider: string
+          provider_task_id: string | null
+          status: string
+          task_uuid: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt: number
+          audio_url?: string | null
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          error_code?: string | null
+          generator_key: string
+          id?: string
+          model: string
+          operation_id: string
+          provider: string
+          provider_task_id?: string | null
+          status: string
+          task_uuid?: string
+        }
+        Update: {
+          attempt?: number
+          audio_url?: string | null
+          completed_at?: string | null
+          cost_usd?: number | null
+          created_at?: string
+          error_code?: string | null
+          generator_key?: string
+          id?: string
+          model?: string
+          operation_id?: string
+          provider?: string
+          provider_task_id?: string | null
+          status?: string
+          task_uuid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "music_provider_attempts_operation_id_fkey"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "music_generation_operations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      music_runtime_state: {
+        Row: {
+          customer_enabled: boolean
+          generation_enabled: boolean
+          id: boolean
+          mp4_enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          customer_enabled?: boolean
+          generation_enabled?: boolean
+          id?: boolean
+          mp4_enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          customer_enabled?: boolean
+          generation_enabled?: boolean
+          id?: boolean
+          mp4_enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
       }
       music_tracks: {
         Row: {
@@ -7160,6 +7498,16 @@ export type Database = {
         Args: { _prices: Json }
         Returns: undefined
       }
+      admin_save_music_tariffs: {
+        Args: {
+          _attempts: number
+          _enabled: boolean
+          _kind: string
+          _price: number
+          _seconds: number
+        }
+        Returns: undefined
+      }
       admin_save_product_retention: {
         Args: { _product: string; _values: Json }
         Returns: undefined
@@ -7218,6 +7566,18 @@ export type Database = {
         }
         Returns: Json
       }
+      begin_music_generation: {
+        Args: {
+          _expected_price: number
+          _order_id: string
+          _origin: string
+          _providers: Json
+          _request: Json
+          _request_key: string
+          _user_id: string
+        }
+        Returns: string
+      }
       buy_card_attempt_pack: {
         Args: {
           _attempts_per_pack: number
@@ -7265,8 +7625,16 @@ export type Database = {
         }
         Returns: Json
       }
+      checkpoint_music_operation: {
+        Args: { _attempt?: Json; _id: string; _patch: Json; _token: string }
+        Returns: boolean
+      }
       claim_cleanup_operation: {
         Args: { _op: string; _seconds: number; _token: string }
+        Returns: boolean
+      }
+      claim_create_card_mp4: {
+        Args: { _id: string; _token: string }
         Returns: boolean
       }
       claim_first_free_greeting: {
@@ -7354,6 +7722,10 @@ export type Database = {
           _user_id: string
         }
         Returns: Json
+      }
+      claim_music_operation: {
+        Args: { _id: string; _token: string }
+        Returns: boolean
       }
       claim_pvg_scene_attempt: {
         Args: {
@@ -7493,6 +7865,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      prepare_create_card_mp4: {
+        Args: { _card_id: string; _order_id: string; _user_id: string }
+        Returns: string
+      }
       product_tariff: {
         Args: { _key: string; _product: string }
         Returns: number
@@ -7577,6 +7953,7 @@ export type Database = {
         Args: { _charge_id: string; _reason: string; _user_id: string }
         Returns: Json
       }
+      refund_music_operation: { Args: { _id: string }; Returns: undefined }
       refund_pvg_video_credits: {
         Args: { _reason: string; _video_id: string }
         Returns: number
@@ -7622,6 +7999,16 @@ export type Database = {
           _version: string
         }
         Returns: Json
+      }
+      select_create_card_music: {
+        Args: {
+          _generation_id: string
+          _mode: string
+          _order_id: string
+          _track_id: string
+          _user_id: string
+        }
+        Returns: undefined
       }
       storage_admin_bucket_usage: {
         Args: Record<PropertyKey, never>

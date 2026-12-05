@@ -1,6 +1,6 @@
 # Separate Create Card MP4 processor
 
-Source only. Not deployed, built, invoked or verified. Do not point this code
+Prepared source and application integration only. Not deployed, built, invoked or verified. Do not point this code
 at the existing Memory Book endpoint; it has a different input contract.
 
 After the owner separately approves service launch, deploy this directory as
@@ -41,10 +41,24 @@ may the final MP4 be selected for actual-file Download/Share under the existing
 one-order/one-final-delivery lock. The worker response alone is not storage
 verification or permission to close the order.
 
-## Outstanding app wiring
+## Application integration and activation hold
 
-The processor source is not a working customer feature by itself. Durable
-render-job storage, authenticated submission/status functions, music pricing
-and order selection, permanent private audio persistence, callback recovery,
-Admin music history, and verified audio/MP4 cleanup must be implemented before
-customer music can be enabled. No customer RPC currently invokes this worker.
+`src/lib/music/card-mp4.server.ts` prepares a durable per-order snapshot,
+claims the render before submission, checkpoints the RunPod job ID and polls
+that exact job. Missing submission identity moves to `needs_review`, never a
+second paid render. It independently digests the R2 output and compares the
+worker receipt, then adopts it with existing customer storage and B2 retries.
+`ready` requires matching recorded R2/B2 size and SHA-256. It does not deliver
+or close an order by itself.
+
+The shared `/api/public/music-process` managed callback is prepared but has
+NO schedule. The service-only `music_runtime_state` flags remain false.
+Do not enable them just because the endpoint has been deployed: wake-on-enqueue
+and drain-unscheduled background dispatch, verified order-owned audio/MP4
+cleanup and exact MP4 Download/Share/recovery must also be completed and
+approved. No customer call currently invokes this worker.
+
+Keep `CREATE_CARD_MP4_ENDPOINT_ID` absent until separate service approval.
+The worker's existing Dockerfile/requirements are the deployment source;
+the application owns every signed URL and exact output key. Set the exact
+`CARD_MEDIA_ALLOWED_HOSTS` on the separate worker, not in browser code.

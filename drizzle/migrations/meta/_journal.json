@@ -386,6 +386,27 @@
       "when": 1796317101685,
       "tag": "0054_create_card_draft_revision_backup_fence",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796479846864,
+      "tag": "0055_private_create_card_music_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796479963783,
+      "tag": "0056_music_attempt_checkpoints_and_file_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796480248760,
+      "tag": "0057_create_card_mp4_durable_claims",
+      "breakpoints": true
     }
   ]
 }

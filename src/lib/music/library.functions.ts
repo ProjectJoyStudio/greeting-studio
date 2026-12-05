@@ -24,6 +24,21 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
     const { pvgSignedUrl, pvgR2PathAllowed } = await import("@/lib/personal-video/storage.server");
     const urls: (string | null)[] = [];
     for (const item of data.items) {
+      // New Create Card order music must not inherit the generic shared-library
+      // signer. RLS, the exact stored reference and the order deadline all apply.
+      if (item.bucket === "r2" && item.path?.includes("/standard-card/")) {
+        const operation = await context.supabase.from("music_generation_operations").select("order_id,storage_bucket,storage_path").eq("owner_user_id", context.userId).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
+        const order = operation.data?.order_id
+          ? await context.supabase.from("user_card_attempt_sessions").select("purge_after").eq("id", operation.data.order_id).eq("user_id", context.userId).maybeSingle()
+          : { data: null, error: null };
+        if (operation.error || order.error || !operation.data || !order.data || (order.data.purge_after && Date.parse(order.data.purge_after) <= Date.now())) {
+          urls.push(null);
+          continue;
+        }
+        const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
+        urls.push(await signedCustomerUrl(operation.data.storage_bucket, operation.data.storage_path, 600));
+        continue;
+      }
       // Customer-uploaded PVG music in R2: only the owner's own files are signed.
       if (item.bucket === "r2" && item.path && pvgR2PathAllowed(item.path)) {
         urls.push(await pvgSignedUrl(item.bucket, item.path, PLAY_SECONDS, { userId: context.userId }));
@@ -54,6 +69,8 @@ export const removeLibraryMusicFile = createServerFn({ method: "POST" })
     });
     if (isAdmin !== true) return { ok: false };
     if (!data.bucket || !data.path) return { ok: false };
+    // Order files belong exclusively to the verified Create Card cleanup path.
+    if (data.bucket === "r2" && data.path.includes("/standard-card/")) return { ok: false };
     const { memoryBookFileRemove } = await import("@/lib/memory-book/storage.server");
     await memoryBookFileRemove(data.bucket, data.path);
     return { ok: true };

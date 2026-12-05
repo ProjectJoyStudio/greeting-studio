@@ -2,3 +2,6 @@
 - New music providers default disabled with no Primary/Backup and no MiniMax language opt-in; only saved Admin configuration may select them, and Lyria song languages cannot be widened beyond official support.
 - Provider adapters never retry, charge, publish or persist output: a durable operation must claim and checkpoint each attempt before submission; uncertainty is not permission to fall back or refund.
 - Do not expose these adapters as customer RPCs until order locks, recorded-debit refunds, private persisted audio, verified cleanup and exact PNG/MP4 delivery are wired end to end.
+- music_runtime_state is a service-only activation fence; leave generation/customer/MP4 disabled until background dispatch, verified order-media cleanup and exact-file recovery are operational, because prepared code must not accept undeliverable paid work.
+- Provider operations use token-fenced database checkpoints before submit and retain uncertain/successful attempts; the prepared managed callback stays unscheduled until activation, because browser departures cannot own paid completion.
+- Music/audio/MP4 inventory derives deadlines from the original order session in storage_file_refs, because global retention recalculation must not create a second clock.

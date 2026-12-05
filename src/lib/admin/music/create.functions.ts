@@ -10,7 +10,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MEMORY_BOOK_R2_BUCKET } from "@/lib/memory-book/materials";
-import { MUSIC_LIBRARY_BUCKET } from "@/lib/music/types";
+import { musicBriefSchema } from "@/lib/music/operations";
 
 type Row = Record<string, unknown>;
 
@@ -45,15 +45,20 @@ export interface AdminMusicDraft {
   durationSeconds: number;
   url: string | null;
   createdAt: string;
+  kind: string;
+  language: string | null;
+  generated: boolean;
 }
 
 async function listDrafts(): Promise<AdminMusicDraft[]> {
   const db = await admin();
-  const { data } = await db
+  const { data, error } = await db
     .from("admin_music_drafts")
-    .select("id, title, prompt, category, duration_seconds, bucket, path, created_at")
+    .select("id, title, prompt, category, duration_seconds, bucket, path, created_at, kind, language, music_operation_id")
     .is("published_track_id", null)
+    .is("discarded_at", null)
     .order("created_at", { ascending: false });
+  if (error) throw new Error("music_drafts_unavailable");
   const out: AdminMusicDraft[] = [];
   for (const raw of (data ?? []) as unknown as Row[]) {
     out.push({
@@ -64,6 +69,9 @@ async function listDrafts(): Promise<AdminMusicDraft[]> {
       durationSeconds: Number(raw.duration_seconds ?? 0),
       url: await signed(String(raw.bucket ?? ""), String(raw.path ?? "")),
       createdAt: String(raw.created_at ?? ""),
+      kind: String(raw.kind ?? "instrumental"),
+      language: typeof raw.language === "string" ? raw.language : null,
+      generated: Boolean(raw.music_operation_id),
     });
   }
   return out;
@@ -77,85 +85,20 @@ export const listAdminMusicDrafts = createServerFn({ method: "POST" })
     return { ok: true, drafts: await listDrafts() };
   });
 
-/** Creates ONE composition through Eleven Music v2 and keeps it as a draft. */
+/** Compatibility entry point: new Admin generations use the durable four-model chain. */
 export const createAdminMusic = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (input: { prompt: string; title?: string; category?: string; seconds?: number }) => ({
-      prompt: String(input?.prompt ?? "").slice(0, 1500),
-      title: String(input?.title ?? "").slice(0, 120),
-      category: String(input?.category ?? "background").slice(0, 40),
-    }),
-  )
-  .handler(
-    async ({
-      data,
-      context,
-    }): Promise<{
-      ok: boolean;
-      error?: "forbidden" | "empty_prompt" | "failed";
-      drafts: AdminMusicDraft[];
-    }> => {
-      if (!(await isEditor(context.userId))) return { ok: false, error: "forbidden", drafts: [] };
-      if (!data.prompt.trim()) {
-        return { ok: false, error: "empty_prompt", drafts: await listDrafts() };
-      }
-
-      const db = await admin();
-      try {
-        const { createMusicComposition } = await import("@/lib/memory-book/music.server");
-        const created = await createMusicComposition(data.prompt);
-
-        // A new library track is written straight into the working area under
-        // the permanent address it will keep once published, and receives its
-        // own verified reserve copy. Only when that area is unavailable does
-        // the storage used before step in.
-        let bucket = MUSIC_LIBRARY_BUCKET;
-        let path = "";
-        const { storageFor } = await import("@/lib/storage/registry.server");
-        const primary = storageFor("primary");
-        if (primary) {
-          const key = `system/music/${crypto.randomUUID()}.${created.fileExtension}`;
-          const stored = await primary
-            .put(key, created.bytes as unknown as BodyInit, created.contentType)
-            .catch(() => false);
-          if (stored) {
-            const { recordPrimary, backupToReserve } = await import("@/lib/storage/backup.server");
-            const recorded = await recordPrimary(key);
-            if (recorded) {
-              bucket = MEMORY_BOOK_R2_BUCKET;
-              path = key;
-              // A reserve failure never destroys a good upload: it is recorded
-              // and stays retryable.
-              await backupToReserve(key).catch(() => undefined);
-            }
-          }
-        }
-
-        if (!path) {
-          path = `drafts/${crypto.randomUUID()}.${created.fileExtension}`;
-          const upload = await db.storage
-            .from(MUSIC_LIBRARY_BUCKET)
-            .upload(path, created.bytes, { contentType: created.contentType, upsert: false });
-          if (upload.error) throw new Error(upload.error.message);
-        }
-
-        await db.from("admin_music_drafts").insert({
-          created_by: context.userId,
-          title: data.title || data.prompt.trim().slice(0, 60),
-          prompt: data.prompt,
-          category: data.category,
-          bucket,
-          path,
-          duration_seconds: created.durationSeconds,
-        } as never);
-
-        return { ok: true, drafts: await listDrafts() };
-      } catch {
-        return { ok: false, error: "failed", drafts: await listDrafts() };
-      }
-    },
-  );
+  .inputValidator((input: unknown) => {
+    const parsed = input as { requestKey?: string; brief?: unknown };
+    if (!parsed.requestKey || !/^[0-9a-f-]{36}$/i.test(parsed.requestKey)) throw new Error("music_request_key_required");
+    return { requestKey: parsed.requestKey, brief: musicBriefSchema.parse(parsed.brief) };
+  })
+  .handler(async ({ data, context }) => {
+    const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+    if (permitted !== true) throw new Error("forbidden");
+    const { beginMusic } = await import("@/lib/music/operations.server");
+    return { ok: true, operationId: await beginMusic(context.userId, "admin", null, data.requestKey, data.brief, null), drafts: await listDrafts() };
+  });
 
 /**
  * Publishes one approved draft into the EXISTING Project Joy Music Library.
@@ -163,10 +106,11 @@ export const createAdminMusic = createServerFn({ method: "POST" })
  */
 export const publishAdminMusicDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { draftId: string; title?: string; category?: string }) => ({
+  .inputValidator((input: { draftId: string; title?: string; category?: string; distributionRightsConfirmed?: boolean }) => ({
     draftId: String(input?.draftId ?? "").slice(0, 64),
     title: String(input?.title ?? "").slice(0, 120),
     category: String(input?.category ?? "").slice(0, 40),
+    distributionRightsConfirmed: input?.distributionRightsConfirmed === true,
   }))
   .handler(
     async ({
@@ -177,11 +121,11 @@ export const publishAdminMusicDraft = createServerFn({ method: "POST" })
       const db = await admin();
       const { data: draftRow } = await db
         .from("admin_music_drafts")
-        .select("id, title, category, bucket, path, duration_seconds, published_track_id")
+        .select("id, title, category, bucket, path, duration_seconds, published_track_id, music_operation_id, discarded_at")
         .eq("id", data.draftId)
         .maybeSingle();
       const draft = (draftRow ?? null) as Row | null;
-      if (!draft || draft.published_track_id) {
+      if (!draft || draft.published_track_id || draft.discarded_at || (draft.music_operation_id && !data.distributionRightsConfirmed)) {
         return { ok: false, error: "failed", drafts: await listDrafts() };
       }
 
@@ -217,7 +161,7 @@ export const publishAdminMusicDraft = createServerFn({ method: "POST" })
 
       await db
         .from("admin_music_drafts")
-        .update({ published_track_id: String((track as Row).id) } as never)
+        .update({ published_track_id: String((track as Row).id), ...(draft.music_operation_id ? { distribution_rights_confirmed_at: new Date().toISOString() } : {}) } as never)
         .eq("id", data.draftId);
 
       return { ok: true, drafts: await listDrafts() };
@@ -239,10 +183,17 @@ export const discardAdminMusicDraft = createServerFn({ method: "POST" })
       const db = await admin();
       const { data: draftRow } = await db
         .from("admin_music_drafts")
-        .select("bucket, path, published_track_id")
+        .select("bucket, path, published_track_id, music_operation_id")
         .eq("id", data.draftId)
         .maybeSingle();
       const draft = (draftRow ?? null) as Row | null;
+      if (draft?.music_operation_id && !draft.published_track_id) {
+        // Generated drafts are logically discarded; do not report physical
+        // deletion until the verified Admin-draft cleanup is implemented.
+        const { error } = await db.from("admin_music_drafts").update({ discarded_at: new Date().toISOString() }).eq("id", data.draftId).is("published_track_id", null);
+        if (error) throw new Error("music_discard_failed");
+        return { ok: true, drafts: await listDrafts() };
+      }
       if (draft && !draft.published_track_id) {
         // Removes exactly the one stored file, wherever it lives. A reserve
         // copy in the other area keeps its own independent life.

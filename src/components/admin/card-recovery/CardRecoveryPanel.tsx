@@ -15,6 +15,7 @@ import {
 } from "@/lib/admin/card-recovery.functions";
 import type { CreateCardOrderSummary, CreateCardOrderVariant } from "@/lib/admin/card-orders";
 import { CardIdCell, CardThumbnail } from "./CardThumbnail";
+import { OrderMusicHistory } from "./OrderMusicHistory";
 
 /** Unified Create Card order management: all users, variants and drafts. */
 export function CardRecoveryPanel() {
@@ -125,6 +126,7 @@ export function CardRecoveryPanel() {
                     </div>
                   ))}
                 </div>
+                {order.key.startsWith("session|") && <OrderMusicHistory ownerId={order.user_id} sessionKey={order.id} />}
               </div>
             )}
           </article>
