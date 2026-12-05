@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/site/PageHeader";
 import { CardPreview } from "@/components/greeting-card/CardPreview";
 import { TextStylePanel } from "@/components/greeting-card/TextStylePanel";
 import { MobileTextWorkspace } from "@/components/greeting-card/MobileTextWorkspace";
+import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { GreetingKeywordsPanel } from "@/components/greeting-card/GreetingKeywordsPanel";
 import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDialog";
 import { useI18n } from "@/lib/i18n";
@@ -769,6 +770,7 @@ function CreateCardPage() {
                   placeholder={t("gc_greeting_ph")}
                   className="w-full rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
                 />
+                {mode === "manual" && <VoiceInputButton value={greeting} onChange={setGreeting} />}
                 <p className="mt-1 text-xs text-muted-foreground">{t("gc_greeting_hint")}</p>
               </div>
 
@@ -929,6 +931,7 @@ function CreateCardPage() {
                 placeholder={t("gc_greeting_ph")}
                 className="w-full rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
               />
+              {mode === "manual" && <VoiceInputButton value={greeting} onChange={setGreeting} />}
               <MobileTextWorkspace
                 imageUrl={card?.imageUrl ?? null}
                 text={greeting}

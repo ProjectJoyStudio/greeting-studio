@@ -5,6 +5,7 @@
 import { Loader2, Wand2 } from "lucide-react";
 import type { GreetingMode } from "@/lib/greeting-card/types";
 import { useI18n } from "@/lib/i18n";
+import { VoiceInputButton } from "./VoiceInputButton";
 
 export function GreetingKeywordsPanel({
   mode,
@@ -53,6 +54,7 @@ export function GreetingKeywordsPanel({
             placeholder={t("gc_keywords_ph")}
             className="w-full rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
           />
+          <VoiceInputButton value={keywords} onChange={onKeywordsChange} separator=", " />
           <button
             type="button"
             onClick={onCompose}
