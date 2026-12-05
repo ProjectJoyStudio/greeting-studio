@@ -51,16 +51,18 @@ worker receipt, then adopts it with existing customer storage and B2 retries.
 `ready` requires matching recorded R2/B2 size and SHA-256. It does not deliver
 or close an order by itself.
 
-The shared `/api/public/music-process` managed callback is prepared but has
-NO schedule. The service-only `music_runtime_state` flags remain false.
+The shared `/api/public/music-process` callback has one active managed schedule
+named `music-process`, every two minutes. Its production target currently returns
+404 because the website is unpublished; no callback heartbeat has been recorded.
+The service-only `music_runtime_state` flags remain false.
 Exact MP4 Download/Share/recovery and existing-engine order-owned cleanup are
 now wired in application code. PNG delivery reserves one immutable order
 snapshot; MP4 uses its existing per-order job identity. The callback uses independent per-job claims and bounded parallel dispatch.
 Provider capacity reservations never lock another provider; MP4 runs independently.
 A revision-fenced music_queue_signal stores wake/retry/drain intent for orchestration.
-Managed wake/retry/drain scheduling is still NOT configured: the platform
-refused hand-authored HTTP cron SQL. Use the managed schedule tools and keep
-generated authenticateCronRequest, never reserved dispatch credentials.
+The managed schedule tools accept a relative route but expose no Preview/production
+target selector. Do not replace managed authentication, hand-author HTTP cron SQL,
+or keep work alive in a customer's browser as a substitute for background dispatch.
 Do not activate customer work until that background dependency and this
 separately approved endpoint are operational. No worker was invoked.
 
@@ -68,6 +70,30 @@ Keep `CREATE_CARD_MP4_ENDPOINT_ID` absent until separate service approval.
 The worker's existing Dockerfile/requirements are the deployment source;
 the application owns every signed URL and exact output key. Set the exact
 `CARD_MEDIA_ALLOWED_HOSTS` on the separate worker, not in browser code.
+
+## Preview activation investigation (2026-12-05)
+
+The owner now authorizes deploying this separate worker if existing access permits;
+paid test content and website publication remain prohibited. Deployment was not
+performed: the existing RunPod credential passes the existing Memory Book endpoint's
+read-only health request, but RunPod account-management GraphQL requests return 401.
+No Docker builder or configured image-registry publishing credentials were available.
+Do not change the Memory Book endpoint or replace its working key to work around this.
+
+The stable Preview route accepts HTTP requests and rejects an unauthenticated POST
+with 401. This proves only entry-point protection, not authenticated processing.
+The regular editor Preview address also requires platform access. A private Preview
+background target cannot be selected through the currently available managed schedule
+tools. Production returns 404; an open tab or a sandbox process is not durable hosting.
+
+Manual RunPod deployment: build/push this existing Dockerfile to the owner's container
+registry; create a separate serverless endpoint from that image in the existing account;
+apply the supported CPU resources, worker/timeout limits and environment from
+`deployment-profile.json`; set exact signed storage hostnames in
+`CARD_MEDIA_ALLOWED_HOSTS`; keep minimum workers at zero. Then add only the new endpoint
+ID as `CREATE_CARD_MP4_ENDPOINT_ID` in Project Settings → Secrets. A deployed endpoint,
+valid authenticated background dispatch to Preview, owner-defined tariffs and selected
+enabled language-eligible music generators are still required before activation.
 
 ## Conservative deployment profile (not measured)
 

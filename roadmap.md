@@ -1,7 +1,13 @@
+# Create Card music activation in Lovable Preview (2026-12-05)
+- [ ] Connect existing durable music/MP4 processing to private Preview: available managed schedule tools have no deployment selector; production callback returns 404 and no heartbeat exists
+- [ ] Deploy/configure the separate prepared RunPod MP4 endpoint: account-management API returns 401, no container builder/registry publishing access or separate endpoint ID; existing Memory Book health remains accessible and unchanged
+- [x] Identify required existing configuration without inventing values: no music tariffs, no saved music model routing, all runtime flags false; prices/settings/other products unchanged
+- [x] Report actual readiness and exact manual blockers; HTTP entry-point/account metadata diagnostics only, no automated/browser tests or paid content
+
 # Independent music and MP4 processing (2026-12-05)
 - [x] Extend existing operations to Create Card, Live Cards and Memory Book with product ownership, independent claims and fair bounded concurrent dispatch; exclude PVG
 - [x] Complete provider-local capacity/pause safeguards, disabled-state reconciliation and refund retry visibility
-- [x] Prepare revision-fenced wake signals, full-queue retry/refund/drain plan and authenticated managed callback; no schedule created
+- [x] Prepare revision-fenced wake signals, full-queue retry/refund/drain plan and authenticated managed callback; subsequently registered one managed music-process schedule every two minutes
 - [ ] Connect an external managed scheduling bridge to consume wake revisions and create/rearm/unschedule callbacks; blocked by missing supported runtime management integration and separate activation approval
 - [x] Prepare configurable separate CPU MP4 worker and independent MP4 dispatch
 - [x] Adapt existing product music UI, R2/B2 inventory, retention and Admin controls without changing existing prices/deadlines
@@ -9,7 +15,7 @@
 
 # Shared music generators and Create Card MP4 (2026-12-05)
 - [x] Current continuation: editable automatic lyrics, saved cross-device briefs/choices, exact PNG/MP4 delivery/recovery, provider reconciliation/circuit breaker, atomic library publication and existing-engine order-media cleanup; no tests, provider calls, deletion, pricing changes or activation
-- [ ] Automatic queue wake/retry/drain: managed HTTP scheduling needs separate configuration; SQL-authored HTTP scheduling was refused, no schedule was created and all runtime switches stay false
+- [ ] Automatic queue wake/retry/drain: one managed music-process schedule is registered but its unpublished production target returns 404; private Preview target selection is unavailable and all runtime switches stay false
 - [x] Prepare durable private music operations, charge-linked refund functions, token-fenced provider attempts, existing Admin vocal/draft/tariff controls, order music panel/history and separate MP4 integration; all activation flags remain false and no actual generation/delivery is claimed
 - [ ] Activate externally managed background dispatch and separately approved MP4 endpoint; hosted wake/retry/drain and actual delivery remain unverified and disabled
 - [x] Read requested scope, existing shared library, generator controls, server-only credentials and provider documentation; no provider calls made
