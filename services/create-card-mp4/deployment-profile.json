@@ -2,8 +2,37 @@
   "profile_version": 1,
   "status": "prepared_not_deployed",
   "platform": "RunPod Serverless CPU",
-  "resources": { "vcpus": 2, "ram_gib": 4, "temporary_disk_gib": 2 },
-  "endpoint": { "min_workers": 0, "max_workers": 2, "concurrency_per_worker": 1, "job_timeout_seconds": 1800, "queue_ttl_seconds": 3600, "idle_timeout_seconds": 5 },
-  "worker_environment": { "CARD_JOB_TIMEOUT_SECONDS": "1800", "CARD_FFMPEG_THREADS": "2", "CARD_OUTPUT_MAX_BYTES": "268435456", "CARD_TEMP_DISK_MIN_BYTES": "1073741824", "CARD_IMAGE_MAX_BYTES": "41943040", "CARD_AUDIO_MAX_BYTES": "67108864", "CARD_IMAGE_MAX_PIXELS": "16777216" },
-  "required_operator_configuration": [ "Exact CARD_MEDIA_ALLOWED_HOSTS", "Separate approved endpoint ID", "Account-level spending limit", "Verify current region CPU resources", "Configure supported endpoint TTL and idle settings" ]
+  "resources": {
+    "vcpus": 2,
+    "ram_gib": 4,
+    "temporary_disk_gib": 2
+  },
+  "endpoint": {
+    "min_workers": 0,
+    "max_workers": 2,
+    "concurrency_per_worker": 1,
+    "job_timeout_seconds": 1800,
+    "queue_ttl_seconds": 3600,
+    "idle_timeout_seconds": 5
+  },
+  "worker_environment": {
+    "CARD_JOB_TIMEOUT_SECONDS": "1800",
+    "CARD_FFMPEG_THREADS": "2",
+    "CARD_OUTPUT_MAX_BYTES": "268435456",
+    "CARD_TEMP_DISK_MIN_BYTES": "1073741824",
+    "CARD_IMAGE_MAX_BYTES": "41943040",
+    "CARD_AUDIO_MAX_BYTES": "67108864",
+    "CARD_IMAGE_MAX_PIXELS": "16777216"
+  },
+  "required_operator_configuration": [
+    "Exact CARD_MEDIA_ALLOWED_HOSTS",
+    "Separate approved endpoint ID",
+    "Account-level spending limit",
+    "Verify current region CPU resources",
+    "Configure supported endpoint TTL and idle settings"
+  ],
+  "billing_notes": [
+    "RunPod bills Serverless CPU per second while a worker runs, including cold start and the idle timeout window after a job; with min_workers=0 there is no charge when nothing is queued, but cost is never zero for processed jobs.",
+    "RunPod status responses report executionTime/delayTime, not price; per-job cost stays unknown in Admin until reconciled from the RunPod invoice."
+  ]
 }

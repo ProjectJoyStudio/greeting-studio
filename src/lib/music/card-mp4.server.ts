@@ -27,7 +27,7 @@ function validateReceipt(raw: unknown): Receipt {
 async function runpod(path: string, token: string, body?: unknown) {
   const response = await fetch(`https://api.runpod.ai/v2/${path}`, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25_000) });
   if (!response.ok) throw new Error("card_mp4_provider_outcome_uncertain");
-  return await response.json() as { id?: string; status?: string; output?: unknown };
+  return await response.json() as { id?: string; status?: string; output?: unknown; executionTime?: number; delayTime?: number };
 }
 async function processCardMp4(id: string) {
   const { endpoint, token: providerToken } = config();
@@ -68,12 +68,14 @@ async function processCardMp4(id: string) {
       try { result = await runpod(`${endpoint}/run`, providerToken, { input: { contract: "create-card-static-mp4-v1", image_url: imageUrl, audio_url: audioUrl, output_put_url: outputUrl } }); }
       catch { await update({ status: "needs_review", error_code: "card_mp4_submission_uncertain" }); return; }
       if (!result.id || !/^[a-zA-Z0-9_-]{1,150}$/.test(result.id)) { await update({ status: "needs_review", error_code: "card_mp4_submission_uncertain" }); return; }
-      await update({ provider_job_id: result.id, status: "processing" });
+      await update({ provider_job_id: result.id, status: "processing", submitted_at: new Date().toISOString() });
     } else if (job.provider_job_id) {
       result = await runpod(`${endpoint}/status/${encodeURIComponent(job.provider_job_id)}`, providerToken);
     } else { throw new Error("card_mp4_provider_identity_missing"); }
+    // RunPod reports run/queue time but not a per-job price; cost_usd stays unknown (null).
+    const timing = { ...(Number.isSafeInteger(result.executionTime) ? { provider_execution_ms: result.executionTime } : {}), ...(Number.isSafeInteger(result.delayTime) ? { provider_delay_ms: result.delayTime } : {}) };
     if (result.status === "FAILED" || result.status === "CANCELLED" || result.status === "TIMED_OUT") {
-      await update({ status: "failed", error_code: "card_mp4_processing_failed" }); return;
+      await update({ ...timing, status: "failed", error_code: "card_mp4_processing_failed", completed_at: new Date().toISOString() }); return;
     }
     if (result.status !== "COMPLETED") return;
     if (result.output && typeof result.output === "object" && "error" in result.output) {
@@ -82,7 +84,7 @@ async function processCardMp4(id: string) {
     }
     const receipt = validateReceipt(result.output);
     if (snapshot.audioDuration && Math.abs(receipt.audio_duration_seconds - snapshot.audioDuration) > 0.25) throw new Error("card_mp4_audio_duration_mismatch");
-    await update({ status: "verifying", output_receipt: receipt });
+    await update({ ...timing, status: "verifying", output_receipt: receipt });
     const primary = storageFor("primary");
     if (!primary) throw new Error("r2_unavailable");
     const image = snapshot.imageBucket === "r2" ? await primary.readRange(snapshot.imagePath, 0, 23) : await readCustomerFile(snapshot.imageBucket, snapshot.imagePath);
@@ -97,7 +99,7 @@ async function processCardMp4(id: string) {
     const { data: copies, error: copyError } = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", job.output_key);
     if (copyError) throw new Error("card_mp4_copy_status_unknown");
     const copiesVerified = ["r2", "b2"].every(provider => copies.some(c => c.provider === provider && c.status === "present" && c.checksum === receipt.sha256 && Number(c.size_bytes) === receipt.size_bytes));
-    await update({ status: copiesVerified ? "ready" : "verifying", size_bytes: receipt.size_bytes, sha256: receipt.sha256, duration_seconds: receipt.duration_seconds, error_code: copiesVerified ? null : "card_mp4_backup_pending" });
+    await update({ status: copiesVerified ? "ready" : "verifying", size_bytes: receipt.size_bytes, sha256: receipt.sha256, duration_seconds: receipt.duration_seconds, error_code: copiesVerified ? null : "card_mp4_backup_pending", ...(copiesVerified ? { completed_at: new Date().toISOString() } : {}) });
   } catch (e) {
     const message = e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "card_mp4_processing_interrupted";
     const invalid = /receipt_invalid|duration_mismatch|aspect_ratio_mismatch|checksum_mismatch/.test(message);

@@ -13,3 +13,4 @@
 - Queue signals store revision-fenced wake/retry/drain intent; Admin shows the scheduler as active only from a recent callback heartbeat (last_callback_at), never from configuration alone.
 - Provider submission/reconciliation candidates and the single memory-bounded audio transfer are separate dispatch lanes; storage cannot monopolize generation or MP4 candidates.
 - Customer music has no per-order count limit: each generation is a separate debit priced first/repeat (music_<kind>_credits / _repeat_credits) with price_snapshot on the operation; repeat = an earlier non-failed customer operation of that kind in the order, because the server, not the client, decides which price applies.
+- Create Card MP4 submissions are toggled only through the audited admin_set_card_mp4_submissions RPC, which the server refuses to enable without endpoint+key; Admin reads the resource profile from services/create-card-mp4/deployment-profile.json so documented limits have one source.

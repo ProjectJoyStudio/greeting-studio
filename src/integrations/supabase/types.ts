@@ -1866,6 +1866,8 @@ export type Database = {
       create_card_mp4_jobs: {
         Row: {
           card_id: string
+          completed_at: string | null
+          cost_usd: number | null
           created_at: string
           delivered_at: string | null
           duration_seconds: number | null
@@ -1880,15 +1882,20 @@ export type Database = {
           output_key: string
           output_receipt: Json | null
           owner_user_id: string
+          provider_delay_ms: number | null
+          provider_execution_ms: number | null
           provider_job_id: string | null
           sha256: string | null
           size_bytes: number | null
           status: string
+          submitted_at: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           card_id: string
+          completed_at?: string | null
+          cost_usd?: number | null
           created_at?: string
           delivered_at?: string | null
           duration_seconds?: number | null
@@ -1903,14 +1910,19 @@ export type Database = {
           output_key: string
           output_receipt?: Json | null
           owner_user_id: string
+          provider_delay_ms?: number | null
+          provider_execution_ms?: number | null
           provider_job_id?: string | null
           sha256?: string | null
           size_bytes?: number | null
           status?: string
+          submitted_at?: string | null
           updated_at?: string
         }
         Update: {
           card_id?: string
+          completed_at?: string | null
+          cost_usd?: number | null
           created_at?: string
           delivered_at?: string | null
           duration_seconds?: number | null
@@ -1925,10 +1937,13 @@ export type Database = {
           output_key?: string
           output_receipt?: Json | null
           owner_user_id?: string
+          provider_delay_ms?: number | null
+          provider_execution_ms?: number | null
           provider_job_id?: string | null
           sha256?: string | null
           size_bytes?: number | null
           status?: string
+          submitted_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -7767,6 +7782,10 @@ export type Database = {
       }
       admin_save_product_tariffs: {
         Args: { _prices: Json; _product: string }
+        Returns: undefined
+      }
+      admin_set_card_mp4_submissions: {
+        Args: { _enabled: boolean }
         Returns: undefined
       }
       admin_set_dev_test_account: {

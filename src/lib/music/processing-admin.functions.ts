@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MUSIC_PRODUCTS } from "./dispatch";
+import deploymentProfile from "../../../services/create-card-mp4/deployment-profile.json";
 
 const productInput = z.object({ product: z.enum(MUSIC_PRODUCTS) });
 const limitsSchema = z.object({ music_batch: z.number().int().min(3).max(24), replicate_concurrency: z.number().int().min(1).max(16), runware_concurrency: z.number().int().min(1).max(16), mp4_concurrency: z.number().int().min(1).max(8), submissions_per_day: z.number().int().min(1).max(10000), provider_cost_cap_usd: z.number().positive().nullable() });
@@ -19,7 +20,7 @@ export const getProductMusicAdministration = createServerFn({ method: "POST" }).
   const [history, tariffs, runtime, limits, signal, providers, mp4] = await Promise.all([
     readMusicHistory({ product: data.product }), readMusicTariffs(data.product), musicRuntime(), musicLimits(),
     db.from("music_queue_signal").select("*").eq("id", true).single(), db.from("music_provider_capacity").select("*"),
-    data.product === "create_card" ? db.from("create_card_mp4_jobs").select("id,order_id,owner_user_id,status,error_code,next_attempt_at,provider_job_id").order("created_at", { ascending: false }).limit(100) : Promise.resolve({ data: [], error: null }),
+    data.product === "create_card" ? db.from("create_card_mp4_jobs").select("id,order_id,owner_user_id,status,error_code,next_attempt_at,provider_job_id,output_key,size_bytes,sha256,created_at,submitted_at,completed_at,delivered_at,provider_execution_ms,provider_delay_ms,cost_usd").order("created_at", { ascending: false }).limit(100) : Promise.resolve({ data: [], error: null }),
   ]);
   if (signal.error || providers.error || mp4.error) throw new Error("music_administration_unavailable");
   const finance = await musicFinance(db, data.product);
@@ -31,7 +32,32 @@ export const getProductMusicAdministration = createServerFn({ method: "POST" }).
   const interval = (signal.data.schedule_interval_seconds ?? 120) * 1000;
   // Only a recent authenticated heartbeat proves the managed schedule runs; never assume it.
   const scheduler = last === null ? "unavailable" : Date.now() - last <= interval * 3 ? "active" : "inactive";
-  return { scheduler, queueCounts, history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4.data, finance };
+  const mp4Jobs = await enrichMp4Jobs(db, mp4.data ?? []);
+  return { scheduler, queueCounts, history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4Jobs, mp4Worker: mp4WorkerStatus(), finance };
+});
+type Mp4Row = { id: string; order_id: string; output_key: string; sha256: string | null; size_bytes: number | null };
+/** Adds R2/B2 copy status and the order deadline; never moves the deadline. */
+async function enrichMp4Jobs<T extends Mp4Row>(db: SupabaseClient<Database>, jobs: T[]) {
+  if (!jobs.length) return [];
+  const [placements, sessions] = await Promise.all([
+    db.from("storage_placements").select("object_key,provider,status,checksum,size_bytes").in("object_key", jobs.map(j => j.output_key)),
+    db.from("user_card_attempt_sessions").select("id,purge_after,closed_at").in("id", jobs.map(j => j.order_id)),
+  ]);
+  if (placements.error || sessions.error) throw new Error("music_administration_unavailable");
+  const copy = (job: T, provider: string) => { const p = placements.data.find(x => x.object_key === job.output_key && x.provider === provider); if (!p) return "missing"; return p.status === "present" && job.sha256 && p.checksum === job.sha256 && Number(p.size_bytes) === Number(job.size_bytes) ? "verified" : p.status; };
+  return jobs.map(job => { const s = sessions.data.find(x => x.id === job.order_id); return { ...job, r2: copy(job, "r2"), b2: copy(job, "b2"), purge_after: s?.purge_after ?? null, order_closed: Boolean(s?.closed_at) }; });
+}
+/** Reports presence only; secret values never leave the server. */
+function mp4WorkerStatus() {
+  return { endpointConfigured: Boolean(process.env["CREATE_CARD_MP4_ENDPOINT_ID"]), apiKeyConfigured: Boolean(process.env["RUNPOD_API_KEY"]), profile: deploymentProfile };
+}
+export const setCardMp4Submissions = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object({ enabled: z.boolean() }).parse(d)).handler(async ({ data, context }) => {
+  await authorize(context.supabase, context.userId);
+  const status = mp4WorkerStatus();
+  if (data.enabled && !(status.endpointConfigured && status.apiKeyConfigured)) throw new Error("card_mp4_service_not_configured");
+  const { error } = await context.supabase.rpc("admin_set_card_mp4_submissions", { _enabled: data.enabled });
+  if (error) throw new Error(error.message);
+  return { ok: true };
 });
 export const saveMusicProcessingLimits = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => limitsSchema.parse(d)).handler(async ({ data, context }) => {
   await authorize(context.supabase, context.userId);
