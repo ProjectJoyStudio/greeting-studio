@@ -10,6 +10,7 @@ import { musicCopy } from "@/lib/music/ui-copy";
 import { MusicBriefForm } from "@/components/music/MusicBriefForm";
 import { MusicHistory } from "@/components/music/MusicHistory";
 import type { MusicBrief } from "@/lib/music/operations";
+import { nextMusicPrice } from "@/lib/music/operations";
 
 export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   const { lang } = useI18n();
@@ -40,10 +41,11 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   }
   async function generate(brief: MusicBrief) {
     const tariff = data.data?.tariffs[brief.kind];
-    if (!tariff?.enabled || tariff.price === null || busy || !data.data?.generationReady) return;
+    const next = tariff && data.data ? nextMusicPrice(tariff, data.data.history, brief.kind) : null;
+    if (!next?.available || next.price === null || busy || !data.data?.generationReady) return;
     setBusy(true);
     requestKey.current ??= crypto.randomUUID();
-    try { await request({ data: { sessionKey, brief, expectedPrice: tariff.price, requestKey: requestKey.current } }); requestKey.current = null; await data.refetch(); }
+    try { await request({ data: { sessionKey, brief, expectedPrice: next.price, requestKey: requestKey.current } }); requestKey.current = null; await data.refetch(); }
     catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
     finally { setBusy(false); }
   }
@@ -55,7 +57,7 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
       {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{c.offline}</p>}
       {data.data.selection.mode !== "none" && <p className="text-sm">{c.selected}: {data.data.selection.trackId ?? data.data.selection.generationId}</p>}
       {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
-      {(view === "instrumental" || view === "vocal") && !data.data.closed && <MusicBriefForm key={view} kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); }} maximumSeconds={data.data.tariffs[view].seconds} price={data.data.tariffs[view].price} busy={busy} ready={data.data.generationReady && data.data.tariffs[view].enabled} onGenerate={generate} />}
+      {(view === "instrumental" || view === "vocal") && !data.data.closed && <MusicBriefForm key={view} kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); }} maximumSeconds={data.data.tariffs[view].seconds} price={nextMusicPrice(data.data.tariffs[view], data.data.history, view).price} repeat={nextMusicPrice(data.data.tariffs[view], data.data.history, view).repeat} busy={busy} ready={data.data.generationReady && nextMusicPrice(data.data.tariffs[view], data.data.history, view).available} onGenerate={generate} />}
       <MusicHistory items={data.data.history} {...(data.data.deliveryReady && !data.data.closed ? { onSelect: (id: string) => void select("generated", id) } : {})} />
     </>}
   </section>;

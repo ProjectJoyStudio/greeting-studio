@@ -4432,12 +4432,14 @@ export type Database = {
           error_code: string | null
           files_deleted_at: string | null
           id: string
+          is_repeat: boolean | null
           lease_token: string | null
           lease_until: string | null
           next_attempt_at: string
           order_id: string | null
           origin: string
           owner_user_id: string
+          price_snapshot: number | null
           product: string
           product_order_id: string | null
           provider_order: NonNullable<Json>
@@ -4447,6 +4449,7 @@ export type Database = {
           refund_txn_id: string | null
           request: NonNullable<Json>
           request_key: string
+          sequence_no: number | null
           sha256: string | null
           size_bytes: number | null
           status: string
@@ -4466,12 +4469,14 @@ export type Database = {
           error_code?: string | null
           files_deleted_at?: string | null
           id?: string
+          is_repeat?: boolean | null
           lease_token?: string | null
           lease_until?: string | null
           next_attempt_at?: string
           order_id?: string | null
           origin: string
           owner_user_id: string
+          price_snapshot?: number | null
           product?: string
           product_order_id?: string | null
           provider_order: NonNullable<Json>
@@ -4481,6 +4486,7 @@ export type Database = {
           refund_txn_id?: string | null
           request: NonNullable<Json>
           request_key: string
+          sequence_no?: number | null
           sha256?: string | null
           size_bytes?: number | null
           status?: string
@@ -4499,12 +4505,14 @@ export type Database = {
           error_code?: string | null
           files_deleted_at?: string | null
           id?: string
+          is_repeat?: boolean | null
           lease_token?: string | null
           lease_until?: string | null
           next_attempt_at?: string
           order_id?: string | null
           origin?: string
           owner_user_id?: string
+          price_snapshot?: number | null
           product?: string
           product_order_id?: string | null
           provider_order?: NonNullable<Json>
@@ -4514,6 +4522,7 @@ export type Database = {
           refund_txn_id?: string | null
           request?: NonNullable<Json>
           request_key?: string
+          sequence_no?: number | null
           sha256?: string | null
           size_bytes?: number | null
           status?: string
@@ -7717,6 +7726,17 @@ export type Database = {
           _enabled: boolean
           _kind: string
           _price: number
+          _seconds: number
+        }
+        Returns: undefined
+      }
+      admin_save_product_music_pricing: {
+        Args: {
+          _enabled: boolean
+          _kind: string
+          _price: number
+          _product: string
+          _repeat_price: number
           _seconds: number
         }
         Returns: undefined

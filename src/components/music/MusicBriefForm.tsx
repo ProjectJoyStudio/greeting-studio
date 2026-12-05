@@ -9,13 +9,14 @@ import { musicCopy } from "@/lib/music/ui-copy";
 import type { MusicBrief } from "@/lib/music/operations";
 import { SONG_LANGUAGES, type MusicGenerationKind, type SongLanguage } from "@/lib/music/generators";
 
-export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }> }) {
+export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = false, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; repeat?: boolean; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }> }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const [values, setValues] = useState({ prompt: initialBrief?.prompt ?? "", title: initialBrief?.title ?? "", recipient: initialBrief?.recipient ?? "", occasion: initialBrief?.occasion ?? "", style: initialBrief?.style ?? "", mood: initialBrief?.mood ?? "", wishes: initialBrief?.wishes ?? "", lyrics: initialBrief?.lyrics ?? "" });
   const [language, setLanguage] = useState<SongLanguage>(initialBrief?.language ?? (SONG_LANGUAGES.includes(lang as SongLanguage) ? lang as SongLanguage : "en"));
   const [seconds, setSeconds] = useState(initialBrief?.seconds ? String(initialBrief.seconds) : "");
   const [preparing, setPreparing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const prepare = useServerFn(prepareMusicLyrics);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const brief = (): MusicBrief => ({ ...values, kind, language, seconds: Number(seconds) || 0, category: "background" });
@@ -28,6 +29,8 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGen
   return <form className="space-y-3" onBlurCapture={() => save()} onSubmit={async e => {
     e.preventDefault();
     if (!ready || busy || !values.prompt.trim() || requestedSeconds <= 0 || !maximumSeconds || requestedSeconds > maximumSeconds) return;
+    if (!confirming) { setConfirming(true); return; }
+    setConfirming(false);
     await onGenerate({ ...values, kind, language, seconds: requestedSeconds, category: "background" });
   }}>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -51,6 +54,7 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGen
     <label className="grid gap-1 text-sm">{c.seconds}<Input type="number" min={1} max={maximumSeconds ?? undefined} step={1} value={seconds} onChange={e => setSeconds(e.target.value)} /></label>
     {price !== null && <p className="text-sm">{c.price}: {price}</p>}
     {!ready && <p role="status" className="text-sm text-muted-foreground">{c.pending}</p>}
-    <div className="flex flex-wrap gap-2">{onSave && <Button type="button" variant="outline" disabled={busy || preparing} onClick={() => save()}>{c.save}</Button>}<Button type="submit" disabled={!ready || busy || preparing || !values.prompt.trim() || !maximumSeconds || requestedSeconds <= 0 || requestedSeconds > maximumSeconds || !Number.isInteger(requestedSeconds) || (kind === "vocal" && !values.lyrics.trim())}>{busy ? "…" : c.generate}</Button></div>
+    <div className="flex flex-wrap gap-2">{onSave && <Button type="button" variant="outline" disabled={busy || preparing} onClick={() => save()}>{c.save}</Button>}<Button type="submit" disabled={!ready || busy || preparing || !values.prompt.trim() || !maximumSeconds || requestedSeconds <= 0 || requestedSeconds > maximumSeconds || !Number.isInteger(requestedSeconds) || (kind === "vocal" && !values.lyrics.trim())}>{busy ? "…" : repeat ? c.again : c.generate}</Button></div>
+    {confirming && price !== null && <div role="alertdialog" className="space-y-2 rounded-md border border-border p-3 text-sm"><p>{c.confirmCharge.replace("{price}", String(price))}</p><div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{c.confirm}</Button><Button type="button" variant="outline" onClick={() => setConfirming(false)}>{c.cancel}</Button></div></div>}
   </form>;
 }

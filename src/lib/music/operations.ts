@@ -16,7 +16,12 @@ export const musicBriefSchema = z.object({
   category: z.string().max(40).default("background"),
 });
 export type MusicBrief = z.infer<typeof musicBriefSchema>;
-export type MusicTariff = { price: number | null; attempts: number | null; seconds: number | null; enabled: boolean };
+export type MusicTariff = { price: number | null; repeatPrice: number | null; seconds: number | null; enabled: boolean };
+/** Price of the next customer generation of this kind in the order: repeat price once an earlier non-failed one exists. */
+export function nextMusicPrice(tariff: MusicTariff, history: { kind: string; status: string; origin: string }[], kind: "instrumental" | "vocal") {
+  const repeat = history.some(h => h.origin === "customer" && h.kind === kind && h.status !== "failed");
+  return { repeat, price: repeat ? tariff.repeatPrice : tariff.price, available: tariff.enabled && tariff.price !== null && tariff.repeatPrice !== null };
+}
 export type MusicTariffs = Record<"instrumental" | "vocal", MusicTariff>;
 export type MusicHistoryItem = {
   product: string; refundState: string; retryAt: string; refundError: string | null;
@@ -26,7 +31,7 @@ export type MusicHistoryItem = {
   selected: boolean; includedInMp4: boolean; deadline: string | null;
   url: string | null; bucket: string | null; path: string | null;
   primary: string; backup: string; checksumVerified: boolean;
-  charged: number; refunded: number; costUsd: number | null;
+  charged: number; refunded: number; costUsd: number | null; sequence: number | null; repeat: boolean | null; priceSnapshot: number | null;
   attempts: { number: number; provider: string; model: string; status: string; taskId: string | null; createdAt: string; costUsd: number | null; error: string | null }[];
 };
 export type CardMusicState = {

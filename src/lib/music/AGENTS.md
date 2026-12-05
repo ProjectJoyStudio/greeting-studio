@@ -12,3 +12,4 @@
 - Provider-local reservations fence concurrent submissions and a short transactional daily budget fence bounds requests; neither is a global job execution lock, and disabled submissions do not stop accepted-task or refund reconciliation.
 - Queue signals store revision-fenced wake/retry/drain intent for an externally configured managed scheduler; a signal is never proof that a hosted callback is scheduled.
 - Provider submission/reconciliation candidates and the single memory-bounded audio transfer are separate dispatch lanes; storage cannot monopolize generation or MP4 candidates.
+- Customer music has no per-order count limit: each generation is a separate debit priced first/repeat (music_<kind>_credits / _repeat_credits) with price_snapshot on the operation; repeat = an earlier non-failed customer operation of that kind in the order, because the server, not the client, decides which price applies.

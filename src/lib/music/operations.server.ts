@@ -20,7 +20,7 @@ export async function readMusicTariffs(product: MusicProduct = "create_card"): P
   const { data, error } = await (await musicDb()).from("tariff_settings").select("key,credits").eq("product", product === "live_cards" ? "live_card" : product).like("key", "music_%");
   if (error) throw new Error("music_tariffs_unavailable");
   const value = (key: string) => data.find(r => r.key === key)?.credits ?? null;
-  const tariff = (kind: string) => ({ price: value(`music_${kind}_credits`), attempts: value(`music_${kind}_attempt_limit`), seconds: value(`music_${kind}_max_seconds`), enabled: value(`music_${kind}_enabled`) === 1 });
+  const tariff = (kind: string) => ({ price: value(`music_${kind}_credits`), repeatPrice: value(`music_${kind}_repeat_credits`), seconds: value(`music_${kind}_max_seconds`), enabled: value(`music_${kind}_enabled`) === 1 });
   return { instrumental: tariff("instrumental"), vocal: tariff("vocal") };
 }
 export async function ownMusicOrder(userId: string, sessionKey: string) {
@@ -91,7 +91,7 @@ export async function readMusicHistory(filter: { orderId?: string; ownerId?: str
       deadline,
       url: playableUrl,
       bucket: op.storage_bucket, path: op.storage_path, primary: r2?.status ?? "unknown", backup: b2?.status ?? "unknown", checksumVerified: validCopy,
-      charged: -(debit.data?.amount ?? 0), refunded: refund.data?.amount ?? 0, costUsd: op.cost_usd,
+      charged: -(debit.data?.amount ?? 0), refunded: refund.data?.amount ?? 0, costUsd: op.cost_usd, sequence: op.sequence_no, repeat: op.is_repeat, priceSnapshot: op.price_snapshot,
       attempts: (attempts.data ?? []).map(a => ({ number: a.attempt, provider: a.provider, model: a.model, status: a.status, taskId: a.provider_task_id, createdAt: a.created_at, costUsd: a.cost_usd, error: a.error_code })),
     });
   }
