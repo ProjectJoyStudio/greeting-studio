@@ -1,12 +1,14 @@
 // ---------------------------------------------------------------------------
 // Project Joy — the real generator registry.
 //
-// Every entry below describes an engine that is actually wired into the
-// running product. Nothing here is invented: provider, model and credential
-// names are taken from the code that performs the generation.
+// Entries describe real provider adapters. Functions marked runtimeReady=false
+// expose configuration only, not a paid customer generation flow. Provider,
+// model and credential names are taken from the implementation.
 //
 // This file is client-safe: it contains no keys and no secrets.
 // ---------------------------------------------------------------------------
+
+import { MUSIC_GENERATORS } from "@/lib/music/generators";
 
 /** How a lightweight availability check is performed for one engine. */
 export type CheckKind =
@@ -35,9 +37,13 @@ export interface GeneratorDef {
   quality?: GeneratorQuality;
   /** Environment variable holding the credential (name only, never a value). */
   credential: string | null;
+  /** Newly added paid services are opt-in, not silently enabled. */
+  defaultEnabled?: boolean;
 }
 
 export interface GeneratorFunctionDef {
+  /** False means adapters/configuration exist but the durable flow is unfinished. */
+  runtimeReady?: boolean;
   /** Stable identifier of one generation function inside one feature. */
   id: string;
   /** Translation key of the function name, resolved in the admin panel. */
@@ -163,6 +169,24 @@ const MEMORY_BOOK_IMAGES: GeneratorDef[] = [
 
 
 export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
+  {
+    id: "shared_music",
+    titleKey: "gc_feature_music",
+    functions: [{
+      id: "shared_music.composition",
+      runtimeReady: false,
+      titleKey: "gc_fn_music_composition",
+      candidates: MUSIC_GENERATORS.map((generator) => ({
+        ...(generator.provider === "Replicate"
+          ? REPLICATE(generator.key, generator.model)
+          : RUNWARE(generator.key, generator.model)),
+        defaultEnabled: false,
+      })),
+      defaultPrimary: null,
+      defaultBackup: null,
+      defaultAutoFailover: false,
+    }],
+  },
   {
     id: "greeting_cards",
     titleKey: "gc_feature_cards",

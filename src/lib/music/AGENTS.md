@@ -1,0 +1,4 @@
+- Music model schemas live in generators.ts and providers.server.ts; use separate Replicate and Runware payloads because their controls and output identities differ.
+- New music providers default disabled with no Primary/Backup and no MiniMax language opt-in; only saved Admin configuration may select them, and Lyria song languages cannot be widened beyond official support.
+- Provider adapters never retry, charge, publish or persist output: a durable operation must claim and checkpoint each attempt before submission; uncertainty is not permission to fall back or refund.
+- Do not expose these adapters as customer RPCs until order locks, recorded-debit refunds, private persisted audio, verified cleanup and exact PNG/MP4 delivery are wired end to end.

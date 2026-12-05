@@ -1,0 +1,50 @@
+# Separate Create Card MP4 processor
+
+Source only. Not deployed, built, invoked or verified. Do not point this code
+at the existing Memory Book endpoint; it has a different input contract.
+
+After the owner separately approves service launch, deploy this directory as
+a new RunPod serverless endpoint. Keep its ID in the server-only project
+secret `CREATE_CARD_MP4_ENDPOINT_ID`; reuse the existing `RUNPOD_API_KEY`
+only server-side. Set `CARD_MEDIA_ALLOWED_HOSTS` on the worker to the exact
+hosts used by its signed R2 inputs/output and authorized legacy-image reads.
+There is no wildcard or public URL fallback. Service launch may incur costs.
+
+## Contract
+
+Authenticated app code must claim a durable per-order render job **before**
+submission and checkpoint the provider job ID. A network timeout means
+uncertain acceptance, never automatic resubmission. Only server-authorized
+stored final PNG/audio URLs may be passed; never accept customer-supplied
+remote URLs or an output storage key from the client.
+
+```json
+{
+  "input": {
+    "contract": "create-card-static-mp4-v1",
+    "image_url": "<server-generated signed final PNG read URL>",
+    "audio_url": "<server-generated signed full audio read URL>",
+    "output_put_url": "<server-generated signed R2 MP4 write URL>"
+  }
+}
+```
+
+The image stays static; the complete single audio track is used. Output is
+H.264/AAC, yuv420p, fast-start MP4. Odd image sizes are padded by at most one
+pixel, not cropped or scaled. No database, wallet, library or storage deletion
+access exists in this worker.
+
+After status polling reports success, the app must independently adopt the
+exact output through the existing R2/B2 checksum-backed customer storage
+helper and compare its stored size/SHA-256 with the returned values. Only then
+may the final MP4 be selected for actual-file Download/Share under the existing
+one-order/one-final-delivery lock. The worker response alone is not storage
+verification or permission to close the order.
+
+## Outstanding app wiring
+
+The processor source is not a working customer feature by itself. Durable
+render-job storage, authenticated submission/status functions, music pricing
+and order selection, permanent private audio persistence, callback recovery,
+Admin music history, and verified audio/MP4 cleanup must be implemented before
+customer music can be enabled. No customer RPC currently invokes this worker.

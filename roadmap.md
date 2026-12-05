@@ -1,3 +1,15 @@
+# Shared music generators and Create Card MP4 (2026-12-05)
+- [x] Read requested scope, existing shared library, generator controls, server-only credentials and provider documentation; no provider calls made
+- [x] Owner approved preparing a separate static-image/full-audio MP4 processor; service launch must be agreed separately, and the existing Memory Book endpoint stays untouched
+- [x] Prepare separate RunPod worker source for static final PNG + full stored audio, H.264/AAC, strict allowed storage hosts and returned SHA-256/size; no service launch or invocation
+- [x] Add all four models to existing Primary/Backup selectors, default-disabled without selected generators; add persistent six-language Admin opt-ins restricted to official Lyria support
+- [x] Prepare separate provider schemas, saved-config eligibility and submission/status adapters; no blind retries/fallback, no fictional duration controls or provider costs
+- [ ] Deploy separately approved MP4 endpoint and supply its endpoint ID; launch is explicitly held for a separate owner decision
+- [ ] Wire durable provider attempts/history, private audio persistence and charge-linked refunds before exposing new paid generation; adapters alone are not a working music-generation flow
+- [ ] Extend existing Admin library/vocal creation and pricing controls without setting customer prices
+- [ ] Implement private order-owned music, one-final-file PNG/MP4 delivery, Admin inventory and verified order-wide cleanup
+- [x] No existing prices/settings/credentials/customer files changed; no tests, browser, paid requests, cleanup, deletion or publication performed
+
 # Unified Create Card order management (2026-12-03)
 - [x] Replace the flat Admin list with expandable all-user orders, search and creation-date sorting; show every variant and draft without the 12-image customer limit
 - [x] Add safe variant recovery into the same unfinished order; completed orders expose only the exact delivered final for free re-download

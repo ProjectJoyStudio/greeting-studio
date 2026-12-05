@@ -1,0 +1,161 @@
+// Shared music adapter. Caller MUST persist its operation/attempt and task UUID
+// before submit; these helpers never retry, charge, publish, or store output.
+import { musicGenerator, type MusicGeneratorKey, type MusicGenerationKind, type SongLanguage } from "./generators";
+import { readGeneratorSettings } from "@/lib/admin/generators/settings.server";
+
+export interface MusicRequest {
+  kind: MusicGenerationKind;
+  language: SongLanguage;
+  prompt: string;
+  lyrics: string;
+}
+
+export type MusicProviderResult =
+  | { status: "processing"; taskId: string }
+  | { status: "succeeded"; taskId: string; audioUrl: string; costUsd: number | null; lyrics: string | null }
+  | { status: "failed"; taskId: string; error: string };
+
+export class MusicProviderError extends Error {
+  constructor(message: string, readonly confirmedRejection: boolean, readonly taskId: string | null) {
+    super(message);
+    this.name = "MusicProviderError";
+  }
+}
+
+/** Uses ONLY saved Primary/Backup settings and Admin-approved song language. */
+export async function musicProviderOrder(request: MusicRequest): Promise<MusicGeneratorKey[]> {
+  const settings = await readGeneratorSettings(); // fail closed, not fallback defaults
+  const config = settings.functions["shared_music.composition"];
+  if (!config) return [];
+  const eligible = (key: string | null): key is MusicGeneratorKey => {
+    if (!key) return false;
+    const generator = musicGenerator(key);
+    const entry = settings.generators[key];
+    if (!generator || entry?.enabled !== true) return false;
+    if (request.kind === "instrumental" && !generator.instrumental) return false;
+    if (request.kind === "vocal" && !entry.songLanguages?.includes(request.language)) return false;
+    if (request.kind === "vocal" && !generator.automaticLyrics && !request.lyrics.trim()) return false;
+    return true;
+  };
+  // No load balancing and no parallel primary/backup music requests.
+  return [...new Set([config.primary, ...(config.autoFailover ? [config.backup] : [])].filter(eligible))];
+}
+
+function modelFor(key: MusicGeneratorKey) {
+  const generator = musicGenerator(key);
+  if (!generator) throw new MusicProviderError("unknown_music_model", true, null);
+  return generator;
+}
+
+function promptFor(request: MusicRequest): string {
+  const instruction = request.kind === "instrumental" ? "Instrumental only. No vocals." : `Song language: ${request.language}.`;
+  return `${instruction}\n${request.prompt.trim()}`;
+}
+
+/** Separate provider schemas: no fictional duration or language fields. */
+export function musicProviderPayload(key: MusicGeneratorKey, request: MusicRequest, taskId: string): unknown {
+  const generator = modelFor(key);
+  const prompt = promptFor(request);
+  if (!request.prompt.trim() || request.prompt.length > 1800 || request.lyrics.length > 3500) {
+    throw new MusicProviderError("invalid_music_request", true, taskId);
+  }
+  if (request.kind === "instrumental" && !generator.instrumental) {
+    throw new MusicProviderError("instrumental_not_supported", true, taskId);
+  }
+  if (generator.provider === "Replicate") {
+    if (key === "music_rp_minimax25") {
+      if (!request.lyrics.trim()) throw new MusicProviderError("lyrics_required", true, taskId);
+      return { input: { prompt, lyrics: request.lyrics, audio_format: "mp3", sample_rate: 44100, bitrate: 256000 } };
+    }
+    return { input: {
+      prompt, output_format: "mp3", sample_rate: 44100, bitrate: 256000,
+      is_instrumental: request.kind === "instrumental",
+      ...(request.kind === "vocal" ? { lyrics: request.lyrics, lyrics_optimizer: !request.lyrics.trim() } : {}),
+    } };
+  }
+  const common = { taskType: "audioInference", taskUUID: taskId, model: generator.model, outputType: "URL", outputFormat: "MP3", deliveryMethod: "async", numberResults: 1, includeCost: true };
+  if (key === "music_rw_lyria3pro") {
+    if (request.kind === "vocal" && !(generator.officialLanguages as readonly string[]).includes(request.language)) {
+      throw new MusicProviderError("song_language_not_supported", true, taskId);
+    }
+    return [{ ...common, positivePrompt: `${prompt}${request.kind === "vocal" && request.lyrics ? `\nLyrics:\n${request.lyrics}` : ""}` }];
+  }
+  return [{ ...common, positivePrompt: prompt, settings: request.kind === "instrumental"
+    ? { instrumental: true }
+    : { instrumental: false, ...(request.lyrics.trim() ? { lyrics: request.lyrics } : { lyricsOptimizer: true }) },
+  }];
+}
+
+function credentials(key: MusicGeneratorKey) {
+  const generator = modelFor(key);
+  const token = generator.provider === "Replicate" ? process.env["REPLICATE_API_TOKEN"] : process.env["RUNWARE_API_KEY"];
+  if (!token) throw new MusicProviderError("music_provider_not_configured", true, null);
+  return { generator, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } };
+}
+
+async function requestJson(url: string, headers: Record<string, string>, taskId: string | null, body?: unknown, submission = false) {
+  let response: Response;
+  try {
+    response = await fetch(url, { headers, method: body === undefined ? "GET" : "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(25000) });
+  } catch {
+    throw new MusicProviderError("music_provider_outcome_uncertain", false, taskId);
+  }
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error(`Music provider failed [${response.status}]: ${detail.slice(0, 1000)}`);
+    // 5xx/timeouts/rate limits cannot prove that submission was never accepted.
+    const confirmed = submission && response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
+    throw new MusicProviderError(`music_provider_http_${response.status}`, confirmed, taskId);
+  }
+  try { return await response.json() as Record<string, unknown>; }
+  catch { throw new MusicProviderError("music_provider_invalid_response", false, taskId); }
+}
+
+function parseReplicate(row: Record<string, unknown>): MusicProviderResult {
+  const id = row["id"];
+  if (typeof id !== "string") throw new MusicProviderError("music_provider_outcome_uncertain", false, null);
+  if (row["status"] === "failed" || row["status"] === "canceled") return { status: "failed", taskId: id, error: String(row["error"] ?? row["status"]).slice(0, 300) };
+  if (row["status"] !== "succeeded") return { status: "processing", taskId: id };
+  const output = row["output"];
+  if (typeof output !== "string" || !output.startsWith("https://")) throw new MusicProviderError("music_result_unavailable", false, id);
+  // Runtime metrics are not provider billing. Never invent a cost from latency.
+  return { status: "succeeded", taskId: id, audioUrl: output, costUsd: null, lyrics: null };
+}
+
+function parseRunware(body: Record<string, unknown>, taskId: string): MusicProviderResult {
+  const rows = Array.isArray(body["data"]) ? body["data"] as Record<string, unknown>[] : [];
+  const row = rows.find((item) => item["taskUUID"] === taskId);
+  if (!row) {
+    // Missing/unknown task is NOT evidence that a paid request failed.
+    if (Array.isArray(body["errors"]) && body["errors"].length) {
+      console.error("Music Runware response errors", body["errors"]);
+      throw new MusicProviderError("music_provider_outcome_uncertain", false, taskId);
+    }
+    return { status: "processing", taskId };
+  }
+  if (row["status"] === "failed") return { status: "failed", taskId, error: String(row["message"] ?? "generation_failed").slice(0, 300) };
+  const url = row["audioURL"];
+  if (typeof url !== "string" || !url.startsWith("https://")) return { status: "processing", taskId };
+  const outputs = row["outputs"] as Record<string, unknown> | undefined;
+  return { status: "succeeded", taskId, audioUrl: url, costUsd: typeof row["cost"] === "number" && Number.isFinite(row["cost"]) ? row["cost"] : null, lyrics: typeof outputs?.["lyrics"] === "string" ? outputs["lyrics"] : null };
+}
+
+/** Call exactly once after the durable attempt has been claimed. */
+export async function submitMusic(key: MusicGeneratorKey, input: MusicRequest, persistedTaskId: string): Promise<MusicProviderResult> {
+  if (!/^[0-9a-f-]{36}$/i.test(persistedTaskId)) throw new MusicProviderError("music_task_id_required", true, null);
+  const { generator, headers } = credentials(key);
+  const body = musicProviderPayload(key, input, persistedTaskId);
+  if (generator.provider === "Replicate") {
+    return parseReplicate(await requestJson(`https://api.replicate.com/v1/models/${generator.model}/predictions`, headers, null, body, true));
+  }
+  return parseRunware(await requestJson("https://api.runware.ai/v1", headers, persistedTaskId, body, true), persistedTaskId);
+}
+
+/** Status read only; never generates, falls back or refunds. */
+export async function pollMusic(key: MusicGeneratorKey, taskId: string): Promise<MusicProviderResult> {
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(taskId)) throw new MusicProviderError("invalid_music_task", true, null);
+  const { generator, headers } = credentials(key);
+  return generator.provider === "Replicate"
+    ? parseReplicate(await requestJson(`https://api.replicate.com/v1/predictions/${taskId}`, headers, taskId))
+    : parseRunware(await requestJson("https://api.runware.ai/v1", headers, taskId, [{ taskType: "getResponse", taskUUID: taskId }]), taskId);
+}

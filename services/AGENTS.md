@@ -1,0 +1,2 @@
+- create-card-mp4 is separately deployable RunPod worker source, never web-server code or a replacement for the Memory Book endpoint; launch requires the owner's separate approval because hosting has external cost.
+- Worker inputs/outputs are server-issued signed storage URLs on an exact host allowlist; it has no database, wallet or storage-deletion access, and its returned checksum must be verified through existing customer storage before delivery.

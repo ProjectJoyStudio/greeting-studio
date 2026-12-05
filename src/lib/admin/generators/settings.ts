@@ -2,6 +2,7 @@
 // merging only — no keys, no network calls.
 
 import { ALL_FUNCTIONS, allGenerators } from "./registry";
+import { allowedMusicLanguages, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 
 export type ParallelJobs = "auto" | number;
 
@@ -9,6 +10,8 @@ export interface GeneratorEntrySettings {
   /** Disabled engines keep every setting; they are only skipped for NEW jobs. */
   enabled: boolean;
   parallel: ParallelJobs;
+  /** Explicit Admin eligibility; never a pronunciation-quality guarantee. */
+  songLanguages?: SongLanguage[];
 }
 
 export interface FunctionSettings {
@@ -32,7 +35,11 @@ export const GENERATOR_SETTINGS_KEY = "generator_control";
 export function defaultGeneratorSettings(): GeneratorControlSettings {
   const generators: Record<string, GeneratorEntrySettings> = {};
   for (const gen of allGenerators()) {
-    generators[gen.key] = { enabled: true, parallel: "auto" };
+    generators[gen.key] = {
+      enabled: gen.defaultEnabled !== false,
+      parallel: "auto",
+      ...(musicGenerator(gen.key) ? { songLanguages: [] } : {}),
+    };
   }
   const functions: Record<string, FunctionSettings> = {};
   for (const fn of ALL_FUNCTIONS) {
@@ -61,6 +68,7 @@ export function mergeGeneratorSettings(stored: unknown): GeneratorControlSetting
     base.generators[key] = {
       enabled: entry?.enabled !== false,
       parallel: parallelOf((entry as GeneratorEntrySettings)?.parallel),
+      ...(musicGenerator(key) ? { songLanguages: allowedMusicLanguages(key, entry?.songLanguages) } : {}),
     };
   }
 

@@ -15,6 +15,7 @@ import { PvgOperationsCard } from "./PvgOperationsCard";
 import { CleanupMonitorCard } from "./CleanupMonitorCard";
 import type { Lang } from "@/lib/i18n/types";
 import { GENERATOR_FEATURES, allGenerators, findGenerator } from "@/lib/admin/generators/registry";
+import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 import {
   defaultGeneratorSettings,
   type GeneratorControlSettings,
@@ -37,6 +38,12 @@ const labelCls = "text-[11px] font-medium uppercase tracking-wide text-muted-for
 type Dict = Record<string, Record<Lang, string>>;
 
 const T: Dict = {
+  gc_feature_music: { en: "Shared music", ru: "Общая музыкальная система", de: "Gemeinsame Musik", uk: "Спільна музична система", fr: "Musique partagée", pl: "Wspólna muzyka" },
+  gc_music_pending: { en: "Generation integration incomplete", ru: "Подключение генерации не завершено", de: "Generierungsintegration unvollständig", uk: "Підключення генерації не завершено", fr: "Intégration de génération incomplète", pl: "Integracja generowania nieukończona" },
+  gc_fn_music_composition: { en: "Music and vocal songs", ru: "Музыка и песни с вокалом", de: "Musik und Gesang", uk: "Музика й пісні з вокалом", fr: "Musique et chansons", pl: "Muzyka i piosenki" },
+  gc_song_languages: { en: "Eligible song languages", ru: "Разрешённые языки песни", de: "Zugelassene Liedsprachen", uk: "Дозволені мови пісні", fr: "Langues de chanson autorisées", pl: "Dozwolone języki piosenki" },
+  gc_music_unverified: { en: "Pronunciation not verified", ru: "Произношение не проверено", de: "Aussprache nicht geprüft", uk: "Вимову не перевірено", fr: "Prononciation non vérifiée", pl: "Wymowa niesprawdzona" },
+  gc_music_language_restricted: { en: "Officially supported languages only", ru: "Только официально поддерживаемые языки", de: "Nur offiziell unterstützte Sprachen", uk: "Лише офіційно підтримувані мови", fr: "Langues officiellement prises en charge uniquement", pl: "Tylko oficjalnie obsługiwane języki" },
   gc_title: {
     en: "Generator control centre",
     ru: "Центр управления генераторами",
@@ -630,6 +637,7 @@ export function GeneratorsPanel() {
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-foreground">{t(fn.titleKey)}</span>
+                    {fn.runtimeReady === false && <span className="text-xs text-muted-foreground">{t("gc_music_pending")}</span>}
                     {!connected && (
                       <span className="rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
                         {t("gc_not_conn")}
@@ -651,7 +659,7 @@ export function GeneratorsPanel() {
                           >
                             <option value="">{t("gc_not_selected")}</option>
                             {fn.candidates.map((c) => (
-                              <option key={c.key} value={c.key}>
+                              <option key={c.key} value={c.key} disabled={feature.id === "shared_music" && settings.generators[c.key]?.enabled !== true}>
                                 {c.provider} · {c.model}
                                 {c.quality ? ` · ${c.quality}` : ""}
                               </option>
@@ -669,9 +677,9 @@ export function GeneratorsPanel() {
                           >
                             <option value="">{t("gc_not_selected")}</option>
                             {fn.candidates
-                              .filter((c) => c.key !== config.primary)
+                              .filter((c) => feature.id === "shared_music" || c.key !== config.primary)
                               .map((c) => (
-                                <option key={c.key} value={c.key}>
+                                <option key={c.key} value={c.key} disabled={feature.id === "shared_music" && (settings.generators[c.key]?.enabled !== true || c.key === config.primary)}>
                                   {c.provider} · {c.model}
                                   {c.quality ? ` · ${c.quality}` : ""}
                                 </option>
@@ -692,6 +700,7 @@ export function GeneratorsPanel() {
                           label={t("gc_load")}
                           hint={t("gc_load_h")}
                           value={config.loadDistribution}
+                          disabled={feature.id === "shared_music"}
                           onChange={(v) => patchFunction(fn.id, { loadDistribution: v })}
                         />
                       </div>
@@ -722,6 +731,34 @@ export function GeneratorsPanel() {
           </div>
         </div>
       ))}
+
+      <section className="border-t border-border pt-4">
+        <h4 className="text-sm font-semibold">{t("gc_song_languages")}</h4>
+        <div className="mt-3 grid gap-4 md:grid-cols-2">
+          {MUSIC_GENERATORS.map((generator) => {
+            const entry = settings.generators[generator.key];
+            const languages = entry?.songLanguages ?? [];
+            const official = musicGenerator(generator.key)?.officialLanguages;
+            return (
+              <div key={generator.key} className="space-y-2">
+                <p className="break-words text-xs font-medium">{generator.provider} · {generator.model}</p>
+                <div className="flex flex-wrap gap-3">
+                  {SONG_LANGUAGES.map((language) => (
+                    <label key={language} className="inline-flex items-center gap-1.5 text-xs">
+                      <input type="checkbox" checked={languages.includes(language)}
+                        disabled={loading || saving || Boolean(official && !(official as readonly string[]).includes(language))}
+                        onChange={(event) => patchGenerator(generator.key, { songLanguages: event.target.checked
+                          ? [...languages, language] as SongLanguage[] : languages.filter((value) => value !== language) })} />
+                      {new Intl.DisplayNames([lang], { type: "language" }).of(language) ?? language}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">{t(official ? "gc_music_language_restricted" : "gc_music_unverified")}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <div className={cardCls}>
         <h4 className="text-sm font-semibold text-foreground">{t("gc_engines")}</h4>
