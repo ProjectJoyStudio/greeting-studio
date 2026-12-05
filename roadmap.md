@@ -1,3 +1,12 @@
+# Independent music and MP4 processing (2026-12-05)
+- [x] Extend existing operations to Create Card, Live Cards and Memory Book with product ownership, independent claims and fair bounded concurrent dispatch; exclude PVG
+- [x] Complete provider-local capacity/pause safeguards, disabled-state reconciliation and refund retry visibility
+- [x] Prepare revision-fenced wake signals, full-queue retry/refund/drain plan and authenticated managed callback; no schedule created
+- [ ] Connect an external managed scheduling bridge to consume wake revisions and create/rearm/unschedule callbacks; blocked by missing supported runtime management integration and separate activation approval
+- [x] Prepare configurable separate CPU MP4 worker and independent MP4 dispatch
+- [x] Adapt existing product music UI, R2/B2 inventory, retention and Admin controls without changing existing prices/deadlines
+- [x] Document implementation versus external dependencies in Russian; no tests, paid requests, deletion or publication
+
 # Shared music generators and Create Card MP4 (2026-12-05)
 - [x] Current continuation: editable automatic lyrics, saved cross-device briefs/choices, exact PNG/MP4 delivery/recovery, provider reconciliation/circuit breaker, atomic library publication and existing-engine order-media cleanup; no tests, provider calls, deletion, pricing changes or activation
 - [ ] Automatic queue wake/retry/drain: managed HTTP scheduling needs separate configuration; SQL-authored HTTP scheduling was refused, no schedule was created and all runtime switches stay false

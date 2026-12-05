@@ -1,3 +1,4 @@
+import { ProductSongPanel } from "@/components/music/ProductSongPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Music, Pause, Play } from "lucide-react";
@@ -189,6 +190,7 @@ export function MemoryBookMusicStage({ bookId }: { bookId: string }) {
         ) : null}
       </div>
 
+      <ProductSongPanel product="memory_book" contextId={bookId} onSelected={() => { void load({ data: { bookId } }).then(res => { if (res.state) setState(res.state); }); }} />
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
 
       {tab === "library" ? (

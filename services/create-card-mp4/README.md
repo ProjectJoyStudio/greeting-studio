@@ -55,8 +55,9 @@ The shared `/api/public/music-process` managed callback is prepared but has
 NO schedule. The service-only `music_runtime_state` flags remain false.
 Exact MP4 Download/Share/recovery and existing-engine order-owned cleanup are
 now wired in application code. PNG delivery reserves one immutable order
-snapshot; MP4 uses its existing per-order job identity. The callback holds a
-global processing lease and returns pending/nextAttemptAt for orchestration.
+snapshot; MP4 uses its existing per-order job identity. The callback uses independent per-job claims and bounded parallel dispatch.
+Provider capacity reservations never lock another provider; MP4 runs independently.
+A revision-fenced music_queue_signal stores wake/retry/drain intent for orchestration.
 Managed wake/retry/drain scheduling is still NOT configured: the platform
 refused hand-authored HTTP cron SQL. Use the managed schedule tools and keep
 generated authenticateCronRequest, never reserved dispatch credentials.
@@ -67,3 +68,27 @@ Keep `CREATE_CARD_MP4_ENDPOINT_ID` absent until separate service approval.
 The worker's existing Dockerfile/requirements are the deployment source;
 the application owns every signed URL and exact output key. Set the exact
 `CARD_MEDIA_ALLOWED_HOSTS` on the separate worker, not in browser code.
+
+## Conservative deployment profile (not measured)
+
+`deployment-profile.json` is an operator preparation profile, NOT a RunPod API
+request or proof that these resources are offered in every region. Use a separate
+Serverless CPU endpoint, validate the current RunPod CPU offering and apply the
+listed resource/timeout/worker settings in its supported configuration before launch.
+Minimum active workers: 0; maximum workers: 2; one synchronous FFmpeg job per
+worker. Never substitute a permanently running VPS or Memory Book endpoint.
+The app's mp4_concurrency must not exceed endpoint maximum workers.
+
+The proposed worker is 2 vCPU, 4 GiB RAM, 2 GiB temporary disk, 1800-second job
+execution timeout, 3600-second queue TTL and 5-second idle timeout. Cold-start,
+queue wait and upload must fit the app-issued two-hour signed URL lifetime; jobs exceeding URL
+validity fail safely, never extend privileges. Image limit: 16,777,216 pixels;
+output: 256 MiB; FFmpeg threads: 2. These are technical safety limits, not
+customer entitlements. Image aspect ratio is retained (odd dimensions padded).
+No production sizing, CPU-region availability or cost was verified.
+
+Keep the existing limits table submissions_per_day and optional
+provider_cost_cap_usd separate from customer tariffs. With a configured cost cap,
+unknown completed provider cost blocks further submissions rather than guessing.
+A RunPod account-level spending limit must be configured externally before launch;
+code cannot guarantee a dollar ceiling for a provider that reports no cost.

@@ -2551,6 +2551,7 @@ export type Database = {
           attempts_used: number
           created_at: string
           id: string
+          music_files_deleted_at: string | null
           packs_purchased: number
           paid_attempts: number
           paid_credits: number
@@ -2563,6 +2564,7 @@ export type Database = {
           attempts_used?: number
           created_at?: string
           id?: string
+          music_files_deleted_at?: string | null
           packs_purchased?: number
           paid_attempts?: number
           paid_credits?: number
@@ -2574,6 +2576,7 @@ export type Database = {
           attempts_used?: number
           created_at?: string
           id?: string
+          music_files_deleted_at?: string | null
           packs_purchased?: number
           paid_attempts?: number
           paid_credits?: number
@@ -3282,6 +3285,7 @@ export type Database = {
           created_at: string
           duration_seconds: number
           id: string
+          music_operation_id: string | null
           path: string
           prompt: string
           updated_at: string
@@ -3294,6 +3298,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number
           id?: string
+          music_operation_id?: string | null
           path: string
           prompt?: string
           updated_at?: string
@@ -3305,6 +3310,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number
           id?: string
+          music_operation_id?: string | null
           path?: string
           prompt?: string
           updated_at?: string
@@ -3316,6 +3322,13 @@ export type Database = {
             columns: ["book_id"]
             isOneToOne: false
             referencedRelation: "memory_book_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memory_book_music_variants_music_operation_id_fkey"
+            columns: ["music_operation_id"]
+            isOneToOne: false
+            referencedRelation: "music_generation_operations"
             referencedColumns: ["id"]
           },
         ]
@@ -4414,6 +4427,7 @@ export type Database = {
           completed_at: string | null
           cost_usd: number | null
           created_at: string
+          dispatch_count: number
           duration_seconds: number | null
           error_code: string | null
           files_deleted_at: string | null
@@ -4424,7 +4438,12 @@ export type Database = {
           order_id: string | null
           origin: string
           owner_user_id: string
+          product: string
+          product_order_id: string | null
           provider_order: NonNullable<Json>
+          refund_attempts: number
+          refund_error: string | null
+          refund_next_attempt_at: string
           refund_txn_id: string | null
           request: NonNullable<Json>
           request_key: string
@@ -4433,6 +4452,7 @@ export type Database = {
           status: string
           storage_bucket: string | null
           storage_path: string | null
+          submission_provider: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -4441,6 +4461,7 @@ export type Database = {
           completed_at?: string | null
           cost_usd?: number | null
           created_at?: string
+          dispatch_count?: number
           duration_seconds?: number | null
           error_code?: string | null
           files_deleted_at?: string | null
@@ -4451,7 +4472,12 @@ export type Database = {
           order_id?: string | null
           origin: string
           owner_user_id: string
+          product?: string
+          product_order_id?: string | null
           provider_order: NonNullable<Json>
+          refund_attempts?: number
+          refund_error?: string | null
+          refund_next_attempt_at?: string
           refund_txn_id?: string | null
           request: NonNullable<Json>
           request_key: string
@@ -4460,6 +4486,7 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submission_provider?: string | null
           updated_at?: string
         }
         Update: {
@@ -4467,6 +4494,7 @@ export type Database = {
           completed_at?: string | null
           cost_usd?: number | null
           created_at?: string
+          dispatch_count?: number
           duration_seconds?: number | null
           error_code?: string | null
           files_deleted_at?: string | null
@@ -4477,7 +4505,12 @@ export type Database = {
           order_id?: string | null
           origin?: string
           owner_user_id?: string
+          product?: string
+          product_order_id?: string | null
           provider_order?: NonNullable<Json>
+          refund_attempts?: number
+          refund_error?: string | null
+          refund_next_attempt_at?: string
           refund_txn_id?: string | null
           request?: NonNullable<Json>
           request_key?: string
@@ -4486,6 +4519,7 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submission_provider?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -4511,6 +4545,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      music_processing_limits: {
+        Row: {
+          id: boolean
+          mp4_concurrency: number
+          music_batch: number
+          provider_cost_cap_usd: number | null
+          replicate_concurrency: number
+          runware_concurrency: number
+          submission_day: string
+          submissions_per_day: number
+          submissions_reserved: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          mp4_concurrency?: number
+          music_batch?: number
+          provider_cost_cap_usd?: number | null
+          replicate_concurrency?: number
+          runware_concurrency?: number
+          submission_day?: string
+          submissions_per_day?: number
+          submissions_reserved?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          mp4_concurrency?: number
+          music_batch?: number
+          provider_cost_cap_usd?: number | null
+          replicate_concurrency?: number
+          runware_concurrency?: number
+          submission_day?: string
+          submissions_per_day?: number
+          submissions_reserved?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       music_provider_attempts: {
         Row: {
@@ -4571,6 +4645,59 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      music_provider_capacity: {
+        Row: {
+          last_product: string | null
+          pause_reason: string | null
+          paused_until: string | null
+          provider: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_product?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          last_product?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      music_queue_signal: {
+        Row: {
+          desired_state: string
+          external_reason: string | null
+          id: boolean
+          next_attempt_at: string | null
+          revision: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          desired_state?: string
+          external_reason?: string | null
+          id?: boolean
+          next_attempt_at?: string | null
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          desired_state?: string
+          external_reason?: string | null
+          id?: boolean
+          next_attempt_at?: string | null
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       music_runtime_state: {
         Row: {
@@ -4991,6 +5118,42 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_music_preferences: {
+        Row: {
+          briefs: NonNullable<Json>
+          order_id: string
+          owner_user_id: string
+          product: string
+          selected_generation_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          briefs?: NonNullable<Json>
+          order_id: string
+          owner_user_id: string
+          product: string
+          selected_generation_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          briefs?: NonNullable<Json>
+          order_id?: string
+          owner_user_id?: string
+          product?: string
+          selected_generation_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_music_preferences_selected_generation_id_fkey"
+            columns: ["selected_generation_id"]
+            isOneToOne: false
+            referencedRelation: "music_generation_operations"
             referencedColumns: ["id"]
           },
         ]
@@ -7518,6 +7681,10 @@ export type Database = {
         Args: { _reason: string; _user_id: string }
         Returns: boolean
       }
+      admin_resume_music_provider: {
+        Args: { _provider: string }
+        Returns: undefined
+      }
       admin_save_memory_book_offer: {
         Args: { _code: string; _credits: number; _enabled: boolean }
         Returns: undefined
@@ -7543,12 +7710,24 @@ export type Database = {
         Args: { _prices: Json }
         Returns: undefined
       }
+      admin_save_music_limits: { Args: { _limits: Json }; Returns: undefined }
       admin_save_music_tariffs: {
         Args: {
           _attempts: number
           _enabled: boolean
           _kind: string
           _price: number
+          _seconds: number
+        }
+        Returns: undefined
+      }
+      admin_save_product_music_tariffs: {
+        Args: {
+          _attempts: number
+          _enabled: boolean
+          _kind: string
+          _price: number
+          _product: string
           _seconds: number
         }
         Returns: undefined
@@ -7616,6 +7795,18 @@ export type Database = {
           _expected_price: number
           _order_id: string
           _origin: string
+          _providers: Json
+          _request: Json
+          _request_key: string
+          _user_id: string
+        }
+        Returns: string
+      }
+      begin_product_music_generation: {
+        Args: {
+          _expected_price: number
+          _order_id: string
+          _product: string
           _providers: Json
           _request: Json
           _request_key: string
@@ -7875,6 +8066,10 @@ export type Database = {
         Args: { _key: string }
         Returns: boolean
       }
+      freeze_live_order_music_backup: {
+        Args: { _key: string }
+        Returns: boolean
+      }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -7904,6 +8099,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      list_due_live_order_music: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      live_music_retention_state: {
+        Args: { _order: string; _user: string }
+        Returns: Json
+      }
       memory_book_effective_expiration: {
         Args: { _book: string }
         Returns: string
@@ -7930,6 +8133,14 @@ export type Database = {
       memory_book_storage_reminders: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      music_order_state: {
+        Args: { _order: string; _product: string; _user: string }
+        Returns: Json
+      }
+      music_queue_dispatch_plan: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       prepare_create_card_mp4: {
         Args: { _card_id: string; _order_id: string; _user_id: string }
@@ -8067,6 +8278,10 @@ export type Database = {
         Args: { _card_id: string; _order_id: string; _user_id: string }
         Returns: Json
       }
+      reserve_music_provider: {
+        Args: { _id: string; _provider: string; _token: string }
+        Returns: boolean
+      }
       retire_card_drafts: {
         Args: { _actor: string; _ids: string[] }
         Returns: number
@@ -8093,6 +8308,16 @@ export type Database = {
         }
         Returns: Json
       }
+      save_product_music_brief: {
+        Args: {
+          _brief: Json
+          _kind: string
+          _order: string
+          _product: string
+          _user: string
+        }
+        Returns: undefined
+      }
       select_create_card_music: {
         Args: {
           _generation_id: string
@@ -8100,6 +8325,15 @@ export type Database = {
           _order_id: string
           _track_id: string
           _user_id: string
+        }
+        Returns: undefined
+      }
+      select_product_music_generation: {
+        Args: {
+          _operation: string
+          _order: string
+          _product: string
+          _user: string
         }
         Returns: undefined
       }

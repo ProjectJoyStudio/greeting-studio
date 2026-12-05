@@ -1,3 +1,4 @@
+import type { MusicProduct } from "./dispatch";
 import type { MusicBrief, MusicTariffs, MusicHistoryItem, CardMusicState } from "./operations";
 import { musicProviderOrder, type MusicRequest } from "./providers.server";
 import { signedCustomerUrl } from "@/lib/storage/customer-files.server";
@@ -15,8 +16,8 @@ export async function musicRuntime() {
   if (error) throw new Error("music_settings_unavailable");
   return data;
 }
-export async function readMusicTariffs(): Promise<MusicTariffs> {
-  const { data, error } = await (await musicDb()).from("tariff_settings").select("key,credits").eq("product", "create_card").like("key", "music_%");
+export async function readMusicTariffs(product: MusicProduct = "create_card"): Promise<MusicTariffs> {
+  const { data, error } = await (await musicDb()).from("tariff_settings").select("key,credits").eq("product", product === "live_cards" ? "live_card" : product).like("key", "music_%");
   if (error) throw new Error("music_tariffs_unavailable");
   const value = (key: string) => data.find(r => r.key === key)?.credits ?? null;
   const tariff = (kind: string) => ({ price: value(`music_${kind}_credits`), attempts: value(`music_${kind}_attempt_limit`), seconds: value(`music_${kind}_max_seconds`), enabled: value(`music_${kind}_enabled`) === 1 });
@@ -31,17 +32,25 @@ export async function beginMusic(userId: string, origin: "admin" | "customer", o
   if (brief.kind === "vocal" && !brief.lyrics.trim()) throw new Error("music_lyrics_required");
   const providers = await musicProviderOrder(providerRequest(brief));
   if (!providers.length) throw new Error("music_no_eligible_generator");
+  if (origin === "customer" && orderId) {
+    const { data, error } = await (await musicDb()).rpc("begin_product_music_generation", { _user_id: userId, _product: "create_card", _order_id: orderId, _request_key: requestKey, _request: brief, _providers: providers, _expected_price: expectedPrice as number });
+    if (error || !data) throw new Error(error?.message ?? "music_start_failed");
+    return data;
+  }
+  const runtime = await musicRuntime();
+  if (!runtime.dispatch_enabled) throw new Error("music_dispatch_not_activated");
   const { data, error } = await (await musicDb()).rpc("begin_music_generation", { _user_id: userId, _origin: origin, _order_id: orderId as string, _request_key: requestKey, _request: brief, _providers: providers, _expected_price: expectedPrice as number });
   if (error || !data) throw new Error(error?.message ?? "music_start_failed");
   return data;
 }
 
 /** Caller authorizes owner/order or existing library editor access before calling. */
-export async function readMusicHistory(filter: { orderId?: string; ownerId?: string; origin?: "admin" | "customer" }): Promise<MusicHistoryItem[]> {
+export async function readMusicHistory(filter: { orderId?: string; ownerId?: string; origin?: "admin" | "customer"; product?: MusicProduct }): Promise<MusicHistoryItem[]> {
   const db = await musicDb();
   let query = db.from("music_generation_operations").select("*").order("created_at", { ascending: false }).limit(200);
-  if (filter.orderId) query = query.eq("order_id", filter.orderId);
+  if (filter.orderId) query = query.eq("product_order_id", filter.orderId);
   if (filter.ownerId) query = query.eq("owner_user_id", filter.ownerId);
+  if (filter.product) query = query.eq("product", filter.product);
   if (filter.origin) query = query.eq("origin", filter.origin);
   const { data, error } = await query;
   if (error) throw new Error("music_history_unavailable");
@@ -62,15 +71,25 @@ export async function readMusicHistory(filter: { orderId?: string; ownerId?: str
     const r2 = placements.data?.find(p => p.provider === "r2");
     const b2 = placements.data?.find(p => p.provider === "b2");
     const validCopy = Boolean(op.sha256 && r2?.status === "present" && b2?.status === "present" && r2.checksum === op.sha256 && b2.checksum === op.sha256 && Number(r2.size_bytes) === Number(op.size_bytes) && Number(b2.size_bytes) === Number(op.size_bytes));
-    const expired = session.data?.purge_after && Date.parse(session.data.purge_after) <= Date.now();
+    const deadline = op.product === "create_card" ? session.data?.purge_after ?? null : await productDeadline(op.owner_user_id, op.product as MusicProduct, op.product_order_id);
+    const expired = deadline && Date.parse(deadline) <= Date.now();
+    let playableUrl: string | null = null;
+    if (!expired && !op.files_deleted_at && op.status === "succeeded" && op.storage_bucket && op.storage_path) {
+      if (op.product === "memory_book" && op.product_order_id) {
+        const { lifecycleAccess } = await import("@/lib/memory-book/recovery-access.server");
+        const { memoryBookFileUrl } = await import("@/lib/memory-book/storage.server");
+        if ((await lifecycleAccess(op.product_order_id)).allowed) playableUrl = await memoryBookFileUrl(op.storage_bucket, op.storage_path, 600, op.product_order_id);
+      } else playableUrl = await signedCustomerUrl(op.storage_bucket, op.storage_path, 600);
+    }
     result.push({
-      id: op.id, ownerId: op.owner_user_id, orderId: op.order_id, origin: op.origin,
+      product: op.product, retryAt: op.next_attempt_at, refundError: op.refund_error, refundState: op.refund_txn_id ? "refunded" : op.charge_txn_id && op.status === "failed" ? op.refund_attempts >= 10 ? "needs_review" : "pending" : "none",
+      id: op.id, ownerId: op.owner_user_id, orderId: op.product_order_id ?? op.order_id, origin: op.origin,
       createdAt: op.created_at, completedAt: op.completed_at, kind: brief.kind, language: brief.language,
       title: brief.title || brief.prompt, status: op.status, error: op.error_code, duration: op.duration_seconds,
       selected: selection.data?.generation_id === op.id,
       includedInMp4: Boolean(jobs.data?.some(j => (j.input_snapshot as { generationId?: string })?.generationId === op.id && j.status === "delivered")),
-      deadline: session.data?.purge_after ?? null,
-      url: !expired && !op.files_deleted_at && op.status === "succeeded" ? await signedCustomerUrl(op.storage_bucket, op.storage_path, 600) : null,
+      deadline,
+      url: playableUrl,
       bucket: op.storage_bucket, path: op.storage_path, primary: r2?.status ?? "unknown", backup: b2?.status ?? "unknown", checksumVerified: validCopy,
       charged: -(debit.data?.amount ?? 0), refunded: refund.data?.amount ?? 0, costUsd: op.cost_usd,
       attempts: (attempts.data ?? []).map(a => ({ number: a.attempt, provider: a.provider, model: a.model, status: a.status, taskId: a.provider_task_id, createdAt: a.created_at, costUsd: a.cost_usd, error: a.error_code })),
@@ -91,4 +110,12 @@ export async function cardMusicState(userId: string, sessionKey: string): Promis
     generationReady: runtime.generation_enabled && runtime.customer_enabled,
     deliveryReady: runtime.mp4_enabled && runtime.customer_enabled && Boolean(process.env["CREATE_CARD_MP4_ENDPOINT_ID"]),
   };
+}
+
+export async function productDeadline(userId: string, product: MusicProduct, orderId: string | null) {
+  if (!orderId) return null;
+  const { data, error } = await (await musicDb()).rpc("music_order_state", { _user: userId, _product: product, _order: orderId });
+  if (error) throw new Error("music_order_unavailable");
+  const state = data as { deadline?: string | null } | null;
+  return state?.deadline ?? null;
 }

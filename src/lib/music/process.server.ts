@@ -5,6 +5,8 @@ import { musicGenerator, type MusicGeneratorKey } from "./generators";
 import { MusicProviderError, musicProviderOrder, pollMusic, submitMusic, type MusicProviderResult } from "./providers.server";
 import { exactCustomerKey, storeCustomerFileInR2 } from "@/lib/storage/customer-files.server";
 import { storageFor } from "@/lib/storage/registry.server";
+import { fairMusicBatch } from "./dispatch";
+import { musicLimits, pauseMusicProvider } from "./queue.server";
 import { backupToReserve, recordPrimary, writePlacement } from "@/lib/storage/backup.server";
 
 type Db = Awaited<ReturnType<typeof musicDb>>;
@@ -55,9 +57,23 @@ async function persistAudio(op: Operation, result: Extract<MusicProviderResult, 
   const suffix = sha.slice(7, 23);
   let stored: { bucket: string; path: string };
   if (op.origin === "customer") {
-    if (!op.order_id) throw new Error("music_order_missing");
-    const key = exactCustomerKey(op.owner_user_id, "create_card", op.order_id, "source", `music-${op.id}-${suffix}.mp3`);
-    stored = await storeCustomerFileInR2({ userId: op.owner_user_id, product: "create_card", projectId: op.order_id, stage: "source", fileName: "music.mp3", exactKey: key, bytes, contentType: "audio/mpeg" });
+    const orderId = op.product_order_id ?? op.order_id;
+    if (!orderId) throw new Error("music_order_missing");
+    if (op.product === "memory_book") {
+      const primary = storageFor("primary");
+      if (!primary) throw new Error("r2_unavailable");
+      const key = `users/${op.owner_user_id}/memory-book/${orderId}/working/music-${op.id}-${suffix}.mp3`;
+      if (!await primary.put(key, bytes as unknown as BodyInit, "audio/mpeg") || !await recordPrimary(key)) throw new Error("music_storage_failed");
+      const digest = await primary.digest(key);
+      if (digest.sizeBytes !== bytes.byteLength || digest.checksum !== sha) throw new Error("music_storage_unverified");
+      await writePlacement(key, primary.id, { role: "primary", status: "present", checksum: sha });
+      await backupToReserve(key).catch(() => undefined);
+      stored = { bucket: "r2", path: key };
+    } else {
+      const product = op.product === "live_cards" ? "live_card" : "create_card";
+      const key = exactCustomerKey(op.owner_user_id, product, orderId, "source", `music-${op.id}-${suffix}.mp3`);
+      stored = await storeCustomerFileInR2({ userId: op.owner_user_id, product, projectId: orderId, stage: "source", fileName: "music.mp3", exactKey: key, bytes, contentType: "audio/mpeg" });
+    }
   } else {
     const primary = storageFor("primary");
     if (!primary) throw new Error("r2_unavailable");
@@ -88,7 +104,6 @@ async function completeAdminDraft(db: Db, op: Operation) {
 export async function processMusicOperation(id: string) {
   const db = await musicDb();
   const runtime = await musicRuntime();
-  if (!runtime.generation_enabled) return;
   const token = crypto.randomUUID();
   const claim = await db.rpc("claim_music_operation", { _id: id, _token: token });
   if (claim.error || claim.data !== true) return;
@@ -98,6 +113,9 @@ export async function processMusicOperation(id: string) {
     const { data: attempts, error: attemptsError } = await db.from("music_provider_attempts").select("*").eq("operation_id", id).order("attempt");
     if (attemptsError) throw new Error("music_attempts_unavailable");
     const last = attempts.at(-1);
+    if (op.dispatch_count > 240 && last && !["succeeded", "failed"].includes(last.status)) {
+      await checkpoint(db, id, token, { status: "needs_review", error_code: "music_reconciliation_exhausted" }); return;
+    }
     const brief = op.request as unknown as MusicBrief;
     const request = providerRequest(brief);
     const configured = (Array.isArray(op.provider_order) ? op.provider_order : []).filter((k): k is MusicGeneratorKey => typeof k === "string" && Boolean(musicGenerator(k)));
@@ -117,6 +135,16 @@ export async function processMusicOperation(id: string) {
       }
       const model = musicGenerator(next);
       if (!model) throw new Error("music_model_unknown");
+      if (!runtime.generation_enabled || !runtime.dispatch_enabled) {
+        await checkpoint(db, id, token, { status: "queued", error_code: "music_generation_paused", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
+        return;
+      }
+      const capacity = await db.rpc("reserve_music_provider", { _id: id, _token: token, _provider: model.provider });
+      if (capacity.error) throw new Error("music_capacity_unavailable");
+      if (capacity.data !== true) {
+        await checkpoint(db, id, token, { status: "queued", error_code: "music_provider_capacity_wait", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
+        return;
+      }
       const taskUuid = crypto.randomUUID();
       const row = { operation_id: id, attempt: attempts.length + 1, generator_key: next, provider: model.provider, model: model.model, task_uuid: taskUuid, provider_task_id: model.provider === "Runware" ? taskUuid : null, status: "submitting" };
       await checkpoint(db, id, token, { status: "submitting" }, row);
@@ -124,17 +152,21 @@ export async function processMusicOperation(id: string) {
       try { result = await submitMusic(next, request, taskUuid); }
       catch (e) {
         const failure = e instanceof MusicProviderError ? e : new MusicProviderError("music_provider_outcome_uncertain", false, null);
-        if (failure.message === "music_provider_http_429") await db.rpc("record_music_rate_limit");
+        if (failure.message === "music_provider_http_429") await pauseMusicProvider(model.provider, failure.message);
         if (/music_provider_http_(402|403)$/.test(failure.message)) {
-          await db.from("music_runtime_state").update({ generation_enabled: false, pause_reason: failure.message, updated_at: new Date().toISOString() }).eq("id", true);
-          await checkpoint(db, id, token, { status: failure.confirmedRejection ? "failed" : "needs_review", error_code: failure.message, completed_at: new Date().toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", error_code: failure.message });
-          if (failure.confirmedRejection) {
+          await pauseMusicProvider(model.provider, failure.message);
+          await checkpoint(db, id, token, { status: failure.confirmedRejection ? attempts.length + 1 >= configured.length ? "failed" : "queued" : "needs_review", error_code: failure.message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", error_code: failure.message });
+          if (failure.confirmedRejection && attempts.length + 1 >= configured.length) {
             const refund = await db.rpc("refund_music_operation", { _id: id });
             if (refund.error) throw new Error("music_refund_pending");
           }
           return;
         }
-        await checkpoint(db, id, token, { status: failure.confirmedRejection ? "queued" : failure.taskId || row.provider_task_id ? "processing" : "needs_review", error_code: failure.message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", provider_task_id: failure.taskId ?? row.provider_task_id, error_code: failure.message });
+        await checkpoint(db, id, token, { status: failure.confirmedRejection ? attempts.length + 1 >= configured.length ? "failed" : "queued" : failure.taskId || row.provider_task_id ? "processing" : "needs_review", error_code: failure.message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, { ...row, status: failure.confirmedRejection ? "failed" : "uncertain", provider_task_id: failure.taskId ?? row.provider_task_id, error_code: failure.message });
+        if (failure.confirmedRejection && attempts.length + 1 >= configured.length) {
+          const refund = await db.rpc("refund_music_operation", { _id: id });
+          if (refund.error) throw new Error("music_refund_pending");
+        }
         return;
       }
     } else {
@@ -151,7 +183,17 @@ export async function processMusicOperation(id: string) {
     const attemptPatch = { ...active, provider_task_id: result.taskId, status: result.status, ...(result.status === "succeeded" ? { audio_url: result.audioUrl, cost_usd: result.costUsd } : {}), ...(result.status === "failed" ? { error_code: "music_provider_confirmed_failure" } : {}), completed_at: result.status !== "processing" ? new Date().toISOString() : null };
     // Persist a successful temporary URL before doing any storage transfer.
     await checkpoint(db, id, token, { status: result.status === "succeeded" ? "saving" : result.status === "failed" ? "queued" : "processing", next_attempt_at: new Date(Date.now() + WAIT).toISOString() }, attemptPatch);
-    if (result.status !== "succeeded") return;
+    if (result.status !== "succeeded") {
+      if (result.status === "failed" && active.attempt >= configured.length) {
+        await checkpoint(db, id, token, { status: "failed", error_code: "music_generation_failed", completed_at: new Date().toISOString() });
+        const refund = await db.rpc("refund_music_operation", { _id: id });
+        if (refund.error) throw new Error("music_refund_pending");
+      }
+      return;
+    }
+    // Successful provider output is checkpointed first; only a separate saving
+    // claim may allocate the bounded audio buffer. Submissions never wait for it.
+    if (op.status !== "saving") return;
     const stored = op.storage_path && op.storage_bucket && op.sha256 && op.size_bytes && op.duration_seconds
       ? { storage_path: op.storage_path, storage_bucket: op.storage_bucket, sha256: op.sha256, size_bytes: op.size_bytes, duration_seconds: op.duration_seconds }
       : await persistAudio(op, result);
@@ -164,6 +206,10 @@ export async function processMusicOperation(id: string) {
       return;
     }
     if (op.origin === "admin") await completeAdminDraft(db, { ...op, ...stored });
+    if (op.origin === "customer" && op.product === "memory_book" && op.product_order_id) {
+      const variant = await db.from("memory_book_music_variants").upsert({ id: op.id, music_operation_id: op.id, book_id: op.product_order_id, user_id: op.owner_user_id, prompt: brief.prompt, bucket: stored.storage_bucket, path: stored.storage_path, duration_seconds: stored.duration_seconds }, { onConflict: "id" });
+      if (variant.error) throw new Error("music_book_variant_save_failed");
+    }
     const allCosts = [...attempts.filter(a => a.attempt !== active.attempt).map(a => a.cost_usd), result.costUsd];
     const totalCost = allCosts.every(c => c !== null) ? allCosts.reduce<number>((sum, c) => sum + (c ?? 0), 0) : null;
     const exceedsLimit = stored.duration_seconds > brief.seconds + 1;
@@ -172,8 +218,10 @@ export async function processMusicOperation(id: string) {
     // Storage/status-read failure is not provider failure; retain successful
     // attempt/output for retry, never generate or refund again here.
     const message = e instanceof MusicProviderError ? e.message : e instanceof Error && /^[a-z_]+$/.test(e.message) ? e.message : "music_processing_interrupted";
-    if (message === "music_provider_http_429") await db.rpc("record_music_rate_limit");
-    if (/music_provider_http_(402|403)$/.test(message)) await db.from("music_runtime_state").update({ generation_enabled: false, pause_reason: message, updated_at: new Date().toISOString() }).eq("id", true);
+    if (/music_provider_http_(429|402|403)$/.test(message)) {
+      const attempt = await db.from("music_provider_attempts").select("provider").eq("operation_id", id).order("attempt", { ascending: false }).limit(1).maybeSingle();
+      if (attempt.data) await pauseMusicProvider(attempt.data.provider, message);
+    }
     await db.from("music_generation_operations").update({ error_code: message, next_attempt_at: new Date(Date.now() + WAIT).toISOString() }).eq("id", id).eq("lease_token", token);
   } finally {
     await db.from("music_generation_operations").update({ lease_token: null, lease_until: null }).eq("id", id).eq("lease_token", token);
@@ -182,16 +230,27 @@ export async function processMusicOperation(id: string) {
 
 export async function processMusicQueue() {
   const db = await musicDb();
-  // Refund recovery is independent of provider retries, always charge-linked.
-  const refunds = await db.from("music_generation_operations").select("id").eq("status", "failed").not("charge_txn_id", "is", null).is("refund_txn_id", null).limit(2);
+  const limits = await musicLimits();
+  const runtime = await musicRuntime();
+  const now = new Date().toISOString();
+  const refunds = await db.from("music_generation_operations").select("id,refund_attempts").eq("status", "failed").not("charge_txn_id", "is", null).is("refund_txn_id", null).lt("refund_attempts", 10).lte("refund_next_attempt_at", now).limit(limits.music_batch);
   if (refunds.error) throw new Error("music_queue_unavailable");
-  for (const r of refunds.data) {
+  const refundResults = await Promise.allSettled(refunds.data.map(async r => {
     const res = await db.rpc("refund_music_operation", { _id: r.id });
-    if (res.error) throw new Error("music_refund_pending");
-  }
-  if (!(await musicRuntime()).generation_enabled) return { processed: 0, enabled: false };
-  const due = await db.from("music_generation_operations").select("id").in("status", ["queued", "submitting", "processing", "saving"]).lte("next_attempt_at", new Date().toISOString()).order("next_attempt_at").limit(2);
-  if (due.error) throw new Error("music_queue_unavailable");
-  for (const op of due.data) await processMusicOperation(op.id);
-  return { processed: due.data.length, enabled: true };
+    if (res.error) {
+      const count = r.refund_attempts + 1;
+      await db.from("music_generation_operations").update({ refund_attempts: count, refund_error: count >= 10 ? "music_refund_needs_review" : "music_refund_pending", refund_next_attempt_at: new Date(Date.now() + Math.min(3600_000, WAIT * 2 ** count)).toISOString() }).eq("id", r.id).is("refund_txn_id", null);
+      throw new Error("music_refund_pending");
+    }
+  }));
+  // Read each product independently so a busy product cannot fill the candidate cap.
+  const statuses = runtime.generation_enabled && runtime.dispatch_enabled ? ["queued", "submitting", "processing"] : ["submitting", "processing"];
+  const candidates = await Promise.all(["create_card", "live_cards", "memory_book"].map(product => db.from("music_generation_operations").select("id,product").eq("product", product).in("status", statuses).lte("next_attempt_at", now).or(`lease_until.is.null,lease_until.lt.${now}`).order("next_attempt_at").limit(limits.music_batch)));
+  if (candidates.some(result => result.error)) throw new Error("music_queue_unavailable");
+  const cursor = await db.from("music_provider_capacity").select("last_product").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  const batch = fairMusicBatch(candidates.flatMap(result => result.data ?? []), limits.music_batch, cursor.data?.last_product ?? null);
+  const saving = await db.from("music_generation_operations").select("id").eq("status", "saving").lte("next_attempt_at", now).or(`lease_until.is.null,lease_until.lt.${now}`).order("next_attempt_at").limit(1);
+  if (saving.error) throw new Error("music_queue_unavailable");
+  const results = await Promise.allSettled([...batch, ...saving.data].map(op => processMusicOperation(op.id)));
+  return { processed: batch.length, rejected: results.filter(result => result.status === "rejected").length, refundsPending: refundResults.filter(result => result.status === "rejected").length, enabled: runtime.generation_enabled };
 }

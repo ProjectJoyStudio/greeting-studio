@@ -7,7 +7,7 @@ import { MUSIC_VOLUME_GAIN, type MusicVolume } from "@/lib/music/types";
  * speak, so only the music itself and its level are kept here.
  */
 export interface LiveCardMusic {
-  mode: "none" | "library";
+  mode: "none" | "library" | "generated";
   trackId: string | null;
   trackTitle: string;
   trackBucket: string | null;
@@ -34,7 +34,7 @@ export function normalizeLiveCardMusic(value: unknown): LiveCardMusic {
     raw.volume === "quiet" || raw.volume === "louder" || raw.volume === "medium"
       ? raw.volume
       : "medium";
-  const mode = raw.mode === "library" && raw.trackBucket && raw.trackPath ? "library" : "none";
+  const mode = (raw.mode === "library" || raw.mode === "generated") && raw.trackBucket && raw.trackPath ? raw.mode : "none";
   const gain = Number(raw.gain);
   return {
     mode,

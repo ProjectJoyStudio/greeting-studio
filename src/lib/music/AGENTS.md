@@ -8,3 +8,7 @@
 - Musical delivery uses one persisted MP4 input/output identity and PNG delivery reserves an immutable order snapshot before file access, because concurrent devices must not deliver different variants.
 - Order audio/MP4 uses the existing cleanup engine's card_order_media entity, provider listings and exact-key backup freeze; shared system/music tracks are never order cleanup targets.
 - Managed music callbacks keep generated authenticateCronRequest; schedule creation/activation is external, never hand-author HTTP cron SQL or replace it with reserved dispatch credentials.
+- Additional product music resolves Live Cards animation context to its owned session and Memory Book context to its paid lifecycle-authorized book; product_order_id is canonical, while order_id remains Create Card compatibility only.
+- Provider-local reservations fence concurrent submissions and a short transactional daily budget fence bounds requests; neither is a global job execution lock, and disabled submissions do not stop accepted-task or refund reconciliation.
+- Queue signals store revision-fenced wake/retry/drain intent for an externally configured managed scheduler; a signal is never proof that a hosted callback is scheduled.
+- Provider submission/reconciliation candidates and the single memory-bounded audio transfer are separate dispatch lanes; storage cannot monopolize generation or MP4 candidates.

@@ -1,5 +1,6 @@
 import { musicDb, musicRuntime } from "./operations.server";
 import { adoptUploadedCustomerFile, isOwnedCustomerKey, signedCustomerUpload, signedCustomerUrl, readCustomerFile } from "@/lib/storage/customer-files.server";
+import { musicLimits } from "./queue.server";
 import { storageFor } from "@/lib/storage/registry.server";
 
 type Snapshot = { imageBucket: string; imagePath: string; audioBucket: string; audioPath: string; generationId: string | null; libraryTrackId: string | null; audioDuration: number | null };
@@ -42,6 +43,9 @@ async function processCardMp4(id: string) {
     const { data: job, error } = await db.from("create_card_mp4_jobs").select("*").eq("id", id).single();
     if (error || !job) throw new Error("card_mp4_job_unavailable");
     const snapshot = job.input_snapshot as unknown as Snapshot;
+    if (["processing", "submitting"].includes(job.status) && Date.now() - Date.parse(job.created_at) > 24 * 3600_000) {
+      await update({ status: "needs_review", error_code: "card_mp4_reconciliation_exhausted" }); return;
+    }
     if (!isOwnedCustomerKey(job.output_key, job.owner_user_id, "create_card", job.order_id)) throw new Error("card_mp4_owner_mismatch");
     if (job.status === "submitting" && !job.provider_job_id) {
       // RunPod has no documented caller-issued idempotency key here.
@@ -52,10 +56,12 @@ async function processCardMp4(id: string) {
     if (job.status === "verifying" && job.output_receipt) {
       result = { status: "COMPLETED", output: job.output_receipt };
     } else if (job.status === "queued") {
+      const runtime = await musicRuntime();
+      if (!runtime.mp4_enabled || !runtime.dispatch_enabled) return;
       const [imageUrl, audioUrl, outputUrl] = await Promise.all([
-        signedCustomerUrl(snapshot.imageBucket, snapshot.imagePath, 3600),
-        signedCustomerUrl(snapshot.audioBucket, snapshot.audioPath, 3600),
-        signedCustomerUpload(job.output_key, "video/mp4", 3600),
+        signedCustomerUrl(snapshot.imageBucket, snapshot.imagePath, 7200),
+        signedCustomerUrl(snapshot.audioBucket, snapshot.audioPath, 7200),
+        signedCustomerUpload(job.output_key, "video/mp4", 7200),
       ]);
       if (!imageUrl || !audioUrl) throw new Error("card_mp4_inputs_unavailable");
       await update({ status: "submitting" });
@@ -99,10 +105,14 @@ async function processCardMp4(id: string) {
   } finally { await db.from("create_card_mp4_jobs").update({ lease_token: null, lease_until: null }).eq("id", id).eq("lease_token", token); }
 }
 export async function processCardMp4Queue() {
-  if (!(await musicRuntime()).mp4_enabled) return { processed: 0, enabled: false };
-  config();
-  const { data, error } = await (await musicDb()).from("create_card_mp4_jobs").select("id").in("status", ["queued", "submitting", "processing", "verifying"]).lte("next_attempt_at", new Date().toISOString()).order("next_attempt_at").limit(1);
+  const runtime = await musicRuntime();
+  const limits = await musicLimits();
+  // Existing accepted jobs still reconcile when paid submissions are disabled.
+  const statuses = runtime.mp4_enabled && runtime.dispatch_enabled ? ["queued", "submitting", "processing", "verifying"] : ["submitting", "processing", "verifying"];
+  const { data, error } = await (await musicDb()).from("create_card_mp4_jobs").select("id").in("status", statuses).lte("next_attempt_at", new Date().toISOString()).order("next_attempt_at").limit(limits.mp4_concurrency * 2);
   if (error) throw new Error("card_mp4_queue_unavailable");
-  for (const row of data) await processCardMp4(row.id);
-  return { processed: data.length, enabled: true };
+  if (!data.length) return { processed: 0, enabled: runtime.mp4_enabled };
+  config();
+  const results = await Promise.allSettled(data.map(row => processCardMp4(row.id)));
+  return { processed: data.length, rejected: results.filter(result => result.status === "rejected").length, enabled: runtime.mp4_enabled };
 }

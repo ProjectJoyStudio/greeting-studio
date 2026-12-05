@@ -9,7 +9,7 @@ import { musicCopy } from "@/lib/music/ui-copy";
 import type { MusicBrief } from "@/lib/music/operations";
 import { SONG_LANGUAGES, type MusicGenerationKind, type SongLanguage } from "@/lib/music/generators";
 
-export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGenerate, initialBrief, sessionKey, onSave }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void> }) {
+export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }> }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const [values, setValues] = useState({ prompt: initialBrief?.prompt ?? "", title: initialBrief?.title ?? "", recipient: initialBrief?.recipient ?? "", occasion: initialBrief?.occasion ?? "", style: initialBrief?.style ?? "", mood: initialBrief?.mood ?? "", wishes: initialBrief?.wishes ?? "", lyrics: initialBrief?.lyrics ?? "" });
@@ -40,7 +40,7 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, busy, onGen
         setPreparing(true);
         try {
           const input = brief();
-          const result = await prepare({ data: { brief: input, ...(sessionKey ? { sessionKey } : {}) } });
+          const result = onPrepareLyrics ? await onPrepareLyrics(input) : await prepare({ data: { brief: input, ...(sessionKey ? { sessionKey } : {}) } });
           setValues(v => ({ ...v, lyrics: result.lyrics }));
           save({ ...input, lyrics: result.lyrics });
         } catch { toast.error(c.error); }

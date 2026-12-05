@@ -1,3 +1,4 @@
+import { ProductSongPanel } from "@/components/music/ProductSongPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Music2, Pause, Play, X } from "lucide-react";
 
@@ -21,7 +22,9 @@ const VOLUME_LABEL: Record<MusicVolume, string> = {
 export function LiveMusicPanel({
   music,
   onChange,
+  animationId,
 }: {
+  animationId: string;
   music: LiveCardMusic;
   onChange: (next: LiveCardMusic) => void;
 }) {
@@ -97,7 +100,7 @@ export function LiveMusicPanel({
         {t("mus_title")}
       </p>
 
-      {music.mode === "library" && (
+      {music.mode !== "none" && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3 py-2">
           <span className="min-w-0 truncate text-xs">
             {t("mus_selected")}: {selected?.title || music.trackTitle}
@@ -156,7 +159,7 @@ export function LiveMusicPanel({
         </ul>
       )}
 
-      {music.mode === "library" && (
+      {music.mode !== "none" && (
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">{t("mus_volume")}</p>
           <div className="flex gap-2">
@@ -180,6 +183,7 @@ export function LiveMusicPanel({
         </div>
       )}
 
+      <ProductSongPanel product="live_cards" contextId={animationId} onSelected={item => onChange({ ...music, mode: "generated", trackId: item.id, trackTitle: item.title, trackBucket: item.bucket, trackPath: item.path })} />
       {music.mode === "none" && <p className="text-xs text-muted-foreground">{t("mus_none_note")}</p>}
     </div>
   );

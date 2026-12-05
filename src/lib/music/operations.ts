@@ -19,6 +19,7 @@ export type MusicBrief = z.infer<typeof musicBriefSchema>;
 export type MusicTariff = { price: number | null; attempts: number | null; seconds: number | null; enabled: boolean };
 export type MusicTariffs = Record<"instrumental" | "vocal", MusicTariff>;
 export type MusicHistoryItem = {
+  product: string; refundState: string; retryAt: string; refundError: string | null;
   id: string; ownerId: string; orderId: string | null; origin: string;
   createdAt: string; completedAt: string | null; kind: string; language: string;
   title: string; status: string; error: string | null; duration: number | null;

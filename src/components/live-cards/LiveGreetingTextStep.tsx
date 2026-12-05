@@ -243,12 +243,12 @@ export function LiveGreetingEditor({
       // so downloading or sharing the card carries the same sound as here.
       const music = state.music;
       const trackUrl =
-        music.mode === "library"
+        music.mode !== "none"
           ? await musicUrl(music.trackBucket, music.trackPath)
           : null;
       // Chosen music must never be lost silently: without a playable track the
       // card is not finished at all, instead of finishing without its music.
-      if (music.mode === "library" && !trackUrl) throw new Error("music_unavailable");
+      if (music.mode !== "none" && !trackUrl) throw new Error("music_unavailable");
       const rendered = await renderFinalVideo(
         clean,
         text,
@@ -490,7 +490,7 @@ export function LiveGreetingEditor({
           </div>
 
 
-          <LiveMusicPanel music={state.music} onChange={(music) => patch({ music })} />
+          <LiveMusicPanel animationId={animationId} music={state.music} onChange={(music) => patch({ music })} />
         </div>
       </div>
 

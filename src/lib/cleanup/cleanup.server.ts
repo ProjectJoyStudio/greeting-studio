@@ -17,11 +17,12 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
   card_draft: "user_card_drafts",
   card_order_media: "user_card_attempt_sessions",
+  live_order_music: "live_card_attempt_sessions",
   live_card: "live_greeting_cards",
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
@@ -74,6 +75,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     now: () => new Date(),
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
+      if (type === "live_order_music") {
+        const due = await db.rpc("list_due_live_order_music", {});
+        if (due.error) throw new Error(due.error.message);
+        return (due.data ?? []).filter((id: string) => !opts.onlyIds || opts.onlyIds.includes(id));
+      }
       if (type === "card_order_media") {
         const due = await db.rpc("list_due_card_order_media", {});
         if (due.error) throw new Error(due.error.message);
@@ -101,6 +107,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         const { data, error } = await db.from(TABLE.card_order_media).select("id,user_id,completed_at,purge_after,music_files_deleted_at").eq("id", id).maybeSingle();
         if (error) throw new Error(error.message);
         return data ? { id: data.id, ownerUserId: data.user_id, deletedAt: data.completed_at, purgeAfter: data.purge_after, permanentlyDeleted: Boolean(data.music_files_deleted_at), retentionKind: "order_completed" } : null;
+      }
+      if (type === "live_order_music") {
+        const result = await db.from(TABLE.live_order_music).select("id,user_id,music_files_deleted_at").eq("id", id).maybeSingle();
+        if (result.error) throw new Error(result.error.message);
+        if (!result.data) return null;
+        const state = await db.rpc("live_music_retention_state", { _user: result.data.user_id, _order: id });
+        if (state.error) throw new Error(state.error.message);
+        return { id, ownerUserId: result.data.user_id, deletedAt: state.data.startedAt, purgeAfter: state.data.deadline, permanentlyDeleted: Boolean(result.data.music_files_deleted_at), retentionKind: "order_completed" };
       }
       const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id, order_retention_started_at, order_purge_after, permanently_deleted_at" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at, permanently_deleted_at" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
@@ -140,6 +154,18 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
           if (!provider?.isReady() || !provider.listKeys) throw new Error("order_media_inventory_unknown");
           for (const key of await provider.listKeys(`users/${order.user_id}/standard-card/${id}/`)) add("r2", key, "order_owned_physical");
         }
+      } else if (type === "live_order_music") {
+        const order = await db.from(TABLE.live_order_music).select("user_id").eq("id", id).single();
+        if (order.error) throw new Error(order.error.message);
+        const prefix = `users/${order.data.user_id}/live-card/${id}/source/music-`;
+        const { providerById } = await import("@/lib/storage/registry.server");
+        for (const provider of [providerById("r2"), providerById("b2")]) {
+          if (!provider?.isReady() || !provider.listKeys) throw new Error("order_media_inventory_unknown");
+          for (const key of await provider.listKeys(prefix)) add("r2", key, "live_order_audio");
+        }
+        const audio = await db.from("music_generation_operations").select("storage_bucket,storage_path").eq("product", "live_cards").eq("product_order_id", id).eq("owner_user_id", order.data.user_id);
+        if (audio.error) throw new Error(audio.error.message);
+        for (const file of audio.data ?? []) add(file.storage_bucket, file.storage_path, "live_order_audio");
       } else if (type === "card") {
         const { data } = await db.from(TABLE.card).select("user_id, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path").eq("id", id).maybeSingle();
         if (data) {
@@ -217,6 +243,13 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         await must(db.from("music_generation_operations").update({ files_deleted_at: at }).eq("order_id", id).eq("origin", "customer"));
         await must(db.from("create_card_mp4_jobs").update({ files_deleted_at: at }).eq("order_id", id));
         await must(db.from(TABLE.card_order_media).update({ music_files_deleted_at: at }).eq("id", id));
+      } else if (type === "live_order_music") {
+        for (const file of await deps.planObjects(type, id)) {
+          if (await deps.referenceCount(file.bucket, file.key, type, id) === 0 && await present(file.bucket, file.key) !== "absent") throw new Error("order_media_still_present");
+        }
+        const at = new Date().toISOString();
+        await must(db.from("music_generation_operations").update({ files_deleted_at: at }).eq("product", "live_cards").eq("product_order_id", id));
+        await must(db.from(TABLE.live_order_music).update({ music_files_deleted_at: at }).eq("id", id));
       } else if (type === "card") {
         // Keep an unavailable tombstone in the unified Admin order; the audit
         // and cleanup objects retain the exact verified deletion history.
@@ -360,6 +393,13 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     return r.data;
   };
   try {
+    if (type === "live_order_music") {
+      const order = await q(db.from(TABLE.live_order_music).select("user_id").eq("id", id).single());
+      const state = await q(db.rpc("live_music_retention_state", { _user: order.user_id, _order: id }));
+      if (!state.deadline || Date.parse(state.deadline) > Date.now() || state.blocked) return { incomplete: true };
+      const operations = await q(db.from("music_generation_operations").select("status").eq("product", "live_cards").eq("product_order_id", id));
+      return { routing: "r2", buckets: ["r2"], jobStatuses: operations.map((op: { status: string }) => op.status) };
+    }
     if (type === "card_order_media") {
       const order = await q(db.from(TABLE.card_order_media).select("user_id,closed_at,completed_at,purge_after").eq("id", id).maybeSingle());
       if (!order?.closed_at || !order.completed_at || !order.purge_after || Date.parse(order.purge_after) > Date.now()) return { incomplete: true };
@@ -502,7 +542,7 @@ async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>
       const match = key.match(/^users\/([0-9a-f-]+)\/standard-card\/([0-9a-f-]+)\//i);
       const order = match?.[2] ? await db.from("user_card_attempt_sessions").select("id").eq("id", match[2]).maybeSingle() : { data: null, error: null };
       if (order.error) return { ok: false, listed: false, status: 503, message: "order_scope_unknown" };
-      const frozen = await db.rpc(order.data ? "freeze_create_card_order_backup" : "freeze_card_draft_backup", { _key: key });
+      const frozen = await db.rpc(key.includes("/live-card/") ? "freeze_live_order_music_backup" : order.data ? "freeze_create_card_order_backup" : "freeze_card_draft_backup", { _key: key });
       if (frozen.error || frozen.data !== true) return { ok: false, listed: false, status: 503, message: "draft_backup_busy_or_unknown" };
     } else await mark("deleting");
     if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };

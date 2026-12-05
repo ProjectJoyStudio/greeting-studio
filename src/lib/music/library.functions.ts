@@ -47,6 +47,24 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
         urls.push(await signedCustomerUrl(operation.data.storage_bucket, operation.data.storage_path, 600));
         continue;
       }
+      if (item.bucket === "r2" && item.path && (item.path.includes("/live-card/") && item.path.includes("/source/music-") || item.path.includes("/memory-book/") && item.path.includes("/music-"))) {
+        const operation = await context.supabase.from("music_generation_operations").select("product,product_order_id,storage_bucket,storage_path,files_deleted_at").eq("owner_user_id", context.userId).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
+        if (operation.error || !operation.data?.storage_bucket || !operation.data.storage_path || operation.data.files_deleted_at) { urls.push(null); continue; }
+        const { productDeadline } = await import("./operations.server");
+        const op = operation.data;
+        if (!op.storage_bucket || !op.storage_path) { urls.push(null); continue; }
+        const deadline = await productDeadline(context.userId, op.product as "live_cards" | "memory_book", op.product_order_id);
+        if (deadline && Date.parse(deadline) <= Date.now()) { urls.push(null); continue; }
+        if (op.product === "memory_book" && op.product_order_id) {
+          const { lifecycleAccess } = await import("@/lib/memory-book/recovery-access.server");
+          if (!(await lifecycleAccess(op.product_order_id)).allowed) { urls.push(null); continue; }
+          urls.push(await memoryBookFileUrl(op.storage_bucket, op.storage_path, 600, op.product_order_id));
+        } else {
+          const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
+          urls.push(await signedCustomerUrl(op.storage_bucket, op.storage_path, 600));
+        }
+        continue;
+      }
       // Customer-uploaded PVG music in R2: only the owner's own files are signed.
       if (item.bucket === "r2" && item.path && pvgR2PathAllowed(item.path)) {
         urls.push(await pvgSignedUrl(item.bucket, item.path, PLAY_SECONDS, { userId: context.userId }));
@@ -78,7 +96,7 @@ export const removeLibraryMusicFile = createServerFn({ method: "POST" })
     if (isAdmin !== true) return { ok: false };
     if (!data.bucket || !data.path) return { ok: false };
     // Order files belong exclusively to the verified Create Card cleanup path.
-    if (data.bucket === "r2" && data.path.includes("/standard-card/")) return { ok: false };
+    if (data.bucket === "r2" && (data.path.includes("/standard-card/") || data.path.includes("/live-card/") || data.path.includes("/memory-book/"))) return { ok: false };
     const { memoryBookFileRemove } = await import("@/lib/memory-book/storage.server");
     await memoryBookFileRemove(data.bucket, data.path);
     return { ok: true };
