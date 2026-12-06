@@ -24,6 +24,7 @@ export const Route = createFileRoute("/api/public/purge-deleted-cards")({
           purged: r.completed.card,
           purgedLiveCards: r.completed.live_card,
           purgedLiveGreetings: r.completed.live_animation,
+          purgedLiveOrders: r.completed.live_order,
           purgedVideoDrafts: r.completed.pvg_project,
           retrying: r.retrying,
           failed: r.failed,

@@ -1,0 +1,29 @@
+CREATE FUNCTION public.admin_save_live_retention(_actor uuid,_kind text,_hours integer,_confirm boolean DEFAULT false) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE k text;old_hours integer;affected integer;expired integer;BEGIN
+IF NOT (public.has_role(_actor,'admin') OR public.has_role(_actor,'super_admin')) THEN RAISE EXCEPTION 'forbidden';END IF;
+IF _kind NOT IN ('completed','deleted') OR _hours NOT BETWEEN 1 AND 876000 THEN RAISE EXCEPTION 'invalid_duration';END IF;
+k:='live_card_'||_kind||'_retention';PERFORM key FROM public.app_settings WHERE key=k FOR UPDATE;old_hours:=public.live_retention_hours(_kind);
+SELECT count(*),count(*) FILTER(WHERE (CASE WHEN _kind='completed' THEN first_delivered_at ELSE deleted_at END)+_hours*interval '1 hour'<=now()) INTO affected,expired FROM public.live_card_attempt_sessions WHERE lifecycle_version=1 AND purge_started_at IS NULL AND permanently_deleted_at IS NULL AND (CASE WHEN _kind='completed' THEN first_delivered_at ELSE deleted_at END) IS NOT NULL;
+IF _hours<old_hours AND NOT _confirm THEN RETURN jsonb_build_object('ok',false,'needsConfirm',true,'affected',affected,'wouldExpire',expired);END IF;
+UPDATE public.app_settings SET value=jsonb_build_object('hours',_hours),updated_by=_actor WHERE key=k;
+IF _kind='completed' THEN UPDATE public.live_card_attempt_sessions SET retention_deadline=first_delivered_at+_hours*interval '1 hour' WHERE lifecycle_version=1 AND first_delivered_at IS NOT NULL AND purge_started_at IS NULL AND permanently_deleted_at IS NULL;
+ELSE UPDATE public.live_card_attempt_sessions SET recovery_deadline=deleted_at+_hours*interval '1 hour' WHERE lifecycle_version=1 AND deleted_at IS NOT NULL AND purge_started_at IS NULL AND permanently_deleted_at IS NULL;END IF;
+INSERT INTO public.admin_audit_log(actor_user_id,action,entity_type,entity_id,old_data,new_data) VALUES(_actor,'live_card.retention_settings','app_setting',k,jsonb_build_object('hours',old_hours),jsonb_build_object('hours',_hours,'affected',affected,'would_expire',expired,'policy','all_managed_orders_from_original_events'));RETURN jsonb_build_object('ok',true,'affected',affected,'wouldExpire',expired);END $$;
+REVOKE ALL ON FUNCTION public.admin_save_live_retention(uuid,text,integer,boolean) FROM PUBLIC,anon,authenticated;GRANT EXECUTE ON FUNCTION public.admin_save_live_retention(uuid,text,integer,boolean) TO service_role;
+CREATE FUNCTION public.guard_live_lifecycle_columns() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN
+IF coalesce(auth.role(),'')<>'service_role' AND current_user NOT IN ('postgres','supabase_admin') AND ((TG_OP='INSERT' AND NEW.permanently_deleted_at IS NOT NULL) OR (TG_OP='UPDATE' AND NEW.permanently_deleted_at IS DISTINCT FROM OLD.permanently_deleted_at)) THEN RAISE EXCEPTION 'server_only_lifecycle';END IF;
+IF TG_TABLE_NAME='live_card_animations' AND TG_OP='UPDATE' THEN
+IF OLD.delivered_at IS NOT NULL AND NEW.delivered_at IS DISTINCT FROM OLD.delivered_at THEN RAISE EXCEPTION 'delivery_immutable';END IF;
+IF coalesce(auth.role(),'')<>'service_role' AND current_user NOT IN ('postgres','supabase_admin') AND NEW.delivered_at IS DISTINCT FROM OLD.delivered_at THEN RAISE EXCEPTION 'server_only_delivery';END IF;END IF;RETURN NEW;END $$;
+CREATE TRIGGER live_source_lifecycle_columns BEFORE INSERT OR UPDATE ON public.live_greeting_cards FOR EACH ROW EXECUTE FUNCTION public.guard_live_lifecycle_columns();
+CREATE TRIGGER live_animation_lifecycle_columns BEFORE INSERT OR UPDATE ON public.live_card_animations FOR EACH ROW EXECUTE FUNCTION public.guard_live_lifecycle_columns();
+CREATE FUNCTION public.guard_live_order_placement() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE s public.live_card_attempt_sessions%ROWTYPE;BEGIN
+IF NEW.object_key NOT LIKE 'users/%/live-card/%' THEN RETURN NEW;END IF;
+SELECT * INTO s FROM public.live_card_attempt_sessions WHERE NEW.object_key LIKE 'users/'||user_id::text||'/live-card/'||session_key||'/%' OR NEW.object_key LIKE 'users/'||user_id::text||'/live-card/'||id::text||'/%' FOR UPDATE;
+IF FOUND AND (s.purge_started_at IS NOT NULL OR s.permanently_deleted_at IS NOT NULL) AND NEW.status NOT IN ('deleting','deleted') THEN
+IF TG_OP='INSERT' OR OLD.backup_lease_until IS NULL OR OLD.backup_lease_until<=now() OR NEW.backup_lease_token IS DISTINCT FROM OLD.backup_lease_token THEN RAISE EXCEPTION 'live_order_purging';END IF;END IF;RETURN NEW;END $$;
+CREATE TRIGGER live_order_placement_fence BEFORE INSERT OR UPDATE ON public.storage_placements FOR EACH ROW EXECUTE FUNCTION public.guard_live_order_placement();
+DO $$ DECLARE d text;BEGIN
+SELECT pg_get_functiondef('public.live_music_retention_state(uuid,uuid)'::regprocedure) INTO d;
+d:=replace(d,'IF NOT EXISTS(SELECT 1 FROM public.live_card_animations',$x$IF s.lifecycle_version=1 THEN RETURN jsonb_build_object('deadline',public.live_order_deadline(s.id),'startedAt',coalesce(s.deleted_at,s.first_delivered_at),'blocked',public.live_order_blocked(s.id));END IF;IF NOT EXISTS(SELECT 1 FROM public.live_card_animations$x$);EXECUTE d;
+END $$;
+CREATE OR REPLACE FUNCTION public.list_due_live_order_music() RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT s.id FROM public.live_card_attempt_sessions s WHERE s.lifecycle_version=0 AND s.music_files_deleted_at IS NULL AND EXISTS(SELECT 1 FROM public.music_generation_operations m WHERE m.product='live_cards' AND m.product_order_id=s.id AND m.origin='customer') AND (public.live_music_retention_state(s.user_id,s.id)->>'deadline')::timestamptz<=now() AND NOT coalesce((public.live_music_retention_state(s.user_id,s.id)->>'blocked')::boolean,true) LIMIT 100 $$;

@@ -16,13 +16,14 @@ export type DeletedLiveCardRow = {
   deleted_at: string | null;
   purge_after: string | null;
   image_url: string | null;
+  lifecycle: Awaited<ReturnType<typeof import("@/lib/live-cards/retention.server")["liveLifecycleSummary"]>>;
+  storage_files: import("./user-live-cards.functions").AdminLiveStorageFile[];
 };
 
 async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const { data } = await (context.supabase as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_admin", { _user_id: context.userId });
-  if (data !== true) throw new Error("forbidden");
+  const db = context.supabase as {rpc:(fn:string,args:Record<string,unknown>)=>Promise<{data:unknown}>};
+  const [a,b]=await Promise.all([db.rpc("has_role",{_user_id:context.userId,_role:"admin"}),db.rpc("has_role",{_user_id:context.userId,_role:"super_admin"})]);
+  if(a.data!==true && b.data!==true) throw new Error("forbidden");
 }
 
 /** Every deleted live-card source image with owner, dates and a preview link. */
@@ -36,7 +37,7 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("live_greeting_cards")
       .select(
-        "id, prompt, prompt_en, aspect_ratio, source, user_id, created_at, deleted_at, purge_after, storage_bucket, storage_path",
+        "id, prompt, prompt_en, aspect_ratio, source, user_id, created_at, deleted_at, purge_after, storage_bucket, storage_path, session_id, permanently_deleted_at",
       )
       .not("deleted_at", "is", null)
       .order("deleted_at", { ascending: false })
@@ -47,7 +48,7 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
     const rows: DeletedLiveCardRow[] = [];
     for (const row of data ?? []) {
       let imageUrl: string | null = null;
-      if (row.storage_bucket && row.storage_path) {
+      if (!row.permanently_deleted_at && row.storage_bucket && row.storage_path) {
         imageUrl = await (await import("@/lib/live-cards/storage.server")).signLiveFile(row.storage_bucket, row.storage_path, 3600);
       }
       if (!emails.has(row.user_id)) {
@@ -66,6 +67,8 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
         deleted_at: row.deleted_at,
         purge_after: row.purge_after,
         image_url: imageUrl,
+        lifecycle: await (await import("@/lib/live-cards/retention.server")).liveLifecycleSummary(row.user_id,row.session_id),
+        storage_files: await (await import("@/lib/live-cards/retention.server")).liveStoredFileSummary(row.storage_bucket,row.storage_path),
       });
     }
     return rows;
@@ -80,32 +83,11 @@ export const restoreDeletedLiveCard = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
-    const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: card } = await supabaseAdmin
-      .from("live_greeting_cards")
-      .select("id, user_id, deleted_at, purge_after")
-      .eq("id", data.cardId)
-      .maybeSingle();
-    if (!card) throw new Error("card_not_found");
-
-    const { error } = await supabaseAdmin
-      .from("live_greeting_cards")
-      .update({ deleted_at: null, purge_after: null, status: "not_selected" })
-      .eq("id", data.cardId);
-    if (error) throw new Error(error.message);
-
-    await recordAdminAction({
-      actorUserId: context.userId,
-      action: "live_card_image.restored",
-      entityType: "live_greeting_card",
-      entityId: card.id,
-      affectedUserId: card.user_id,
-      previous: { deleted_at: card.deleted_at, purge_after: card.purge_after },
-      next: { deleted_at: null },
-    });
-    return { ok: true };
+    const {getAdmin}=await import("./deleted-cards.server");
+    const db=await getAdmin();
+    const r=await db.from("live_greeting_cards").select("user_id,session_id").eq("id",data.cardId).single();
+    if(r.error)throw new Error(r.error.message);
+    return (await import("@/lib/live-cards/retention.server")).restoreLiveMedia("live_card",data.cardId,r.data.user_id,r.data.session_id,context.userId);
   });
 
 /** Irreversible removal of the record and every stored file. */
@@ -123,14 +105,17 @@ export const purgeDeletedLiveCard = createServerFn({ method: "POST" })
 
     const { data: card } = await supabaseAdmin
       .from("live_greeting_cards")
-      .select("id, user_id, prompt")
+      .select("id, user_id, prompt, session_id")
       .eq("id", data.cardId)
       .maybeSingle();
     if (!card) throw new Error("card_not_found");
 
+    const {liveOrder}=await import("@/lib/live-cards/retention.server");
+    const order=await liveOrder(card.user_id,card.session_id);
+    if(!order || order.lifecycle_version!==1) throw new Error("legacy_order_requires_explicit_deletion");
     return adminManualPurge({
-      type: "live_card",
-      id: card.id,
+      type: "live_order",
+      id: order.id,
       actorUserId: context.userId,
       affectedUserId: card.user_id,
       allowBeforeRetention: data.allowBeforeRetention === true,

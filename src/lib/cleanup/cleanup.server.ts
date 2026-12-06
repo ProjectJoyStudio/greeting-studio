@@ -17,12 +17,13 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_order: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
   card_draft: "user_card_drafts",
   card_order_media: "user_card_attempt_sessions",
   live_order_music: "live_card_attempt_sessions",
+  live_order: "live_card_attempt_sessions",
   live_card: "live_greeting_cards",
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
@@ -75,6 +76,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     now: () => new Date(),
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
+      if (type === "live_order") {
+        const r = await db.from(TABLE.live_order).select("id").eq("lifecycle_version",1).is("permanently_deleted_at",null).or(`retention_deadline.lte.${new Date().toISOString()},recovery_deadline.lte.${new Date().toISOString()},purge_started_at.not.is.null`).limit(100);
+        if(r.error) throw new Error(r.error.message);
+        return (r.data ?? []).map((s: {id:string})=>s.id).filter((id:string)=> !opts.onlyIds || opts.onlyIds.includes(id));
+      }
       if (type === "live_order_music") {
         const due = await db.rpc("list_due_live_order_music", {});
         if (due.error) throw new Error(due.error.message);
@@ -103,6 +109,13 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     async loadEntity(type, id): Promise<EntityState | null> {
+      if (type === "live_order") {
+        const { liveOrderInventory } = await import("@/lib/live-cards/cleanup-inventory.server");
+        const {order,projects} = await liveOrderInventory(id);
+        const r = await db.rpc("live_order_deadline",{_id:id});
+        if(r.error) throw new Error(r.error.message);
+        return { id, ownerUserId:order.user_id, deletedAt:order.deleted_at ?? order.first_delivered_at, purgeAfter:order.purge_started_at ?? r.data, permanentlyDeleted:!!order.permanently_deleted_at, storageProjectIds:projects, retentionKind:"order_completed" };
+      }
       if (type === "card_order_media") {
         const { data, error } = await db.from(TABLE.card_order_media).select("id,user_id,completed_at,purge_after,music_files_deleted_at").eq("id", id).maybeSingle();
         if (error) throw new Error(error.message);
@@ -135,6 +148,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       const add = (bucket: unknown, key: unknown, role: string) => {
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
+      if (type === "live_order") return (await (await import("@/lib/live-cards/cleanup-inventory.server")).liveOrderInventory(id,true)).objects;
       if (type === "card_order_media") {
         const { data: order, error } = await db.from(TABLE.card_order_media).select("id,user_id").eq("id", id).single();
         if (error) throw new Error(error.message);
@@ -225,6 +239,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       }
       return null;
     },
+    async beforeInventory(type,id,manual) {
+      if(type!=="live_order") return;
+      const r=await db.rpc("begin_live_order_purge",{_id:id,_early:manual?.allowBeforeRetention ?? false});
+      if(r.error || r.data!==true) throw new Error("live_order_purge_blocked");
+    },
     async beforeDelete(type, id) {
       if (type === "pvg_project") {
         const { cancelRunningScenes } = await import("@/lib/personal-video/pvg.server");
@@ -232,7 +251,13 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       }
     },
     async finalize(type, id) {
-      if (type === "card_order_media") {
+      if(type === "live_order") {
+        for(const f of await deps.planObjects(type,id)) {
+          if(await deps.referenceCount(f.bucket,f.key,type,id)===0 && await present(f.bucket,f.key)!=="absent") throw new Error("live_order_copy_remaining");
+        }
+        const r=await db.rpc("finish_live_order_purge",{_id:id});
+        if(r.error) throw new Error(r.error.message);
+      } else if (type === "card_order_media") {
         const at = new Date().toISOString();
         // Re-plan after the pass: a late upload cannot disappear from the audit
         // merely because the initial inventory was empty or incomplete.
@@ -393,6 +418,10 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     return r.data;
   };
   try {
+    if (type === "live_order") {
+      const blocked=await q(db.rpc("live_order_blocked",{_id:id}));
+      return blocked ? {incomplete:true} : {jobStatuses:["completed"]};
+    }
     if (type === "live_order_music") {
       const order = await q(db.from(TABLE.live_order_music).select("user_id").eq("id", id).single());
       const state = await q(db.rpc("live_music_retention_state", { _user: order.user_id, _order: id }));
@@ -444,15 +473,19 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
       return { routing: c.storage_routing, buckets: [c.storage_bucket, c.final_storage_bucket], isShared: !!c.is_shared, scheduledSendAt: c.scheduled_send_at, delivered: !!c.delivered_at || c.status === "delivered", jobStatuses: [c.status], activeDependents: openOrder ? 1 : 0 };
     }
     if (type === "live_card") {
-      const c = await q(db.from(TABLE.live_card).select("status, video_status, storage_routing, storage_bucket, video_storage_bucket").eq("id", id).maybeSingle());
+      const c = await q(db.from(TABLE.live_card).select("user_id, session_id, status, video_status, storage_routing, storage_bucket, video_storage_bucket").eq("id", id).maybeSingle());
       if (!c) return null;
+      const parentOrder=await q(db.from("live_card_attempt_sessions").select("lifecycle_version").eq("user_id",c.user_id).eq("session_key",String(c.session_id ?? "")).maybeSingle());
+      if(!parentOrder || parentOrder.lifecycle_version>=0) return {incomplete:true};
       const kids = (await q(db.from(TABLE.live_animation).select("deleted_at, is_shared, scheduled_send_at, delivery_status, status").eq("source_card_id", id))) as Record<string, any>[];
       const active = kids.filter((k) => !k.deleted_at || k.is_shared || (k.scheduled_send_at && Date.parse(k.scheduled_send_at) > Date.now() && k.delivery_status !== "sent") || !["ready", "failed", "discarded"].includes(k.status)).length;
       return { routing: c.storage_routing, buckets: [c.storage_bucket, c.video_storage_bucket], jobStatuses: [c.status, ...(c.video_status ? [c.video_status] : [])], activeDependents: active };
     }
     if (type === "live_animation") {
-      const a = await q(db.from(TABLE.live_animation).select("status, source_card_id, storage_bucket, music_storage_bucket, final_bucket, source_bucket, is_shared, scheduled_send_at, delivery_status").eq("id", id).maybeSingle());
+      const a = await q(db.from(TABLE.live_animation).select("user_id, session_id, status, source_card_id, storage_bucket, music_storage_bucket, final_bucket, source_bucket, is_shared, scheduled_send_at, delivery_status").eq("id", id).maybeSingle());
       if (!a) return null;
+      const parentOrder=await q(db.from("live_card_attempt_sessions").select("lifecycle_version").eq("user_id",a.user_id).eq("session_key",String(a.session_id ?? "")).maybeSingle());
+      if(!parentOrder || parentOrder.lifecycle_version>=0) return {incomplete:true};
       let routing: string | null = null;
       if (a.source_card_id) {
         const parent = await q(db.from(TABLE.live_card).select("storage_routing").eq("id", a.source_card_id).maybeSingle());
@@ -542,11 +575,14 @@ async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>
       const match = key.match(/^users\/([0-9a-f-]+)\/standard-card\/([0-9a-f-]+)\//i);
       const order = match?.[2] ? await db.from("user_card_attempt_sessions").select("id").eq("id", match[2]).maybeSingle() : { data: null, error: null };
       if (order.error) return { ok: false, listed: false, status: 503, message: "order_scope_unknown" };
-      const frozen = await db.rpc(key.includes("/live-card/") ? "freeze_live_order_music_backup" : order.data ? "freeze_create_card_order_backup" : "freeze_card_draft_backup", { _key: key });
+      const live = key.includes("/live-card/") ? await db.from("live_card_attempt_sessions").select("id,purge_started_at").or(`session_key.eq.${key.split("/")[3]},id.eq.${key.split("/")[3]}`).eq("user_id",key.split("/")[1]).maybeSingle() : {data:null,error:null};
+      if(live.error) return {ok:false,listed:false,status:503,message:"live_order_scope_unknown"};
+      const frozen = await db.rpc(key.includes("/live-card/") ? live.data?.purge_started_at ? "freeze_live_order_backup" : "freeze_live_order_music_backup" : order.data ? "freeze_create_card_order_backup" : "freeze_card_draft_backup", { _key: key });
       if (frozen.error || frozen.data !== true) return { ok: false, listed: false, status: 503, message: "draft_backup_busy_or_unknown" };
     } else await mark("deleting");
     if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
     if (!(await r2.deleteObject(key))) return { ok: false, listed: false, status: 503, message: "r2_delete_failed" };
+    if(key.includes("/live-card/") && (await r2.check(key)).state!=="missing") return {ok:false,listed:false,status:503,message:"r2_absence_not_verified"};
     await mark("deleted", "r2");
     // B2 keeps versions: remove every version of exactly this key, then the current object.
     for (const v of (await b2.listVersions(key)).filter((x) => x.key === key)) {
@@ -555,6 +591,7 @@ async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>
     }
     const rest = (await b2.listVersions(key)).filter((x) => x.key === key);
     if (rest.length > 0) return { ok: false, listed: false, status: 503, message: "b2_versions_remaining" };
+    if(key.includes("/live-card/") && (await b2.check(key)).state!=="missing") return {ok:false,listed:false,status:503,message:"b2_absence_not_verified"};
     await mark("deleted", "b2");
     return { ok: true, listed: true };
   } catch (e) {

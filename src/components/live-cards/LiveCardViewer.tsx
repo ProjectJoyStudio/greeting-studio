@@ -20,10 +20,10 @@ export function LiveCardViewer({
   videoUrl: string;
   title?: string | null;
   onClose: () => void;
-  /** Called only after a successful download — sharing never closes a card. */
+  /** Confirmed disk-write close or supported native file handoff, never preview. */
   onDelivered?: (method: "download" | "share") => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [busy, setBusy] = useState<"download" | "share" | null>(null);
   const [canFileShare, setCanFileShare] = useState(false);
 
@@ -43,19 +43,26 @@ export function LiveCardViewer({
     if (busy) return;
     setBusy("download");
     try {
-      const res = await fetch(videoUrl);
-      const blob = await res.blob();
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = `${(title || "live-greeting-card").replace(/[^\w-]+/g, "-")}.mp4`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(href);
-      onDelivered?.("download");
-    } catch {
-      toast.error(t("llc_download_failed"));
+      // The Save dialog must be opened synchronously, before fetching.
+      const picker = (window as unknown as {showSaveFilePicker?: (options:unknown)=>Promise<{createWritable:()=>Promise<{write:(b:Blob)=>Promise<void>;close:()=>Promise<void>;abort:()=>Promise<void>}>}>}).showSaveFilePicker;
+      const target = picker ? await picker.call(window,{suggestedName:shareFileName(title,"mp4"),types:[{description:"MP4",accept:{"video/mp4":[".mp4"]}}]}) : null;
+      const file = await fetchShareFile(videoUrl,shareFileName(title,"mp4"),"video/mp4");
+      if(file.type && !/^(video\/|application\/octet-stream)/i.test(file.type))throw new Error("invalid_media");
+      if(target) {
+        const stream=await target.createWritable();
+        try {await stream.write(file);await stream.close();} catch(e) {await stream.abort().catch(()=>undefined);throw e;}
+        onDelivered?.("download");
+      } else {
+        // An anchor click is not evidence of a saved file. Keep legacy download
+        // available, but do not start destructive retention from an unobserved save.
+        const href=URL.createObjectURL(file);const a=document.createElement("a");
+        a.href=href;a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(href),30_000);
+        const notices={ru:"Скачивание запрошено. Этот браузер не подтверждает сохранение файла, поэтому срок хранения не запущен.",en:"Download requested. This browser cannot confirm the saved file; retention has not started.",de:"Download angefordert. Der Browser bestätigt das Speichern nicht; die Frist beginnt nicht.",uk:"Завантаження запитано. Браузер не підтверджує збереження; строк не розпочато.",fr:"Téléchargement demandé. Ce navigateur ne confirme pas l’enregistrement ; la conservation ne démarre pas.",pl:"Pobieranie rozpoczęte. Przeglądarka nie potwierdza zapisu; termin nie rozpoczął się."};
+        toast.info(notices[lang]);
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error(t("llc_download_failed"));
     } finally {
       setBusy(null);
     }
@@ -74,6 +81,7 @@ export function LiveCardViewer({
       let file: File;
       try {
         file = await fetchShareFile(videoUrl, name, "video/mp4");
+        if(file.type && !/^(video\/|application\/octet-stream)/i.test(file.type))throw new Error("invalid_media");
       } catch {
         toast.error(t("sh_failed"));
         return;
@@ -85,6 +93,9 @@ export function LiveCardViewer({
         mimeType: "video/mp4",
         title: title || t("llc_title"),
       });
+      // Windows Web Share may resolve on opening the picker, not handoff.
+      // Never classify that early resolution as a completed share.
+      if (result === "shared" && !/Windows/i.test(navigator.userAgent)) onDelivered?.("share");
       if (result === "unsupported") toast.info(t("sh_unsupported"));
       else if (result === "failed") toast.error(t("sh_failed"));
     } finally {

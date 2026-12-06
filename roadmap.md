@@ -219,3 +219,10 @@
 - [x] Active-rights check (fail-closed) now runs for automatic and manual cleanup, before each delete and before finalization; covers R2 pins, sharing, scheduled delivery, unfinished jobs, dependent animations and PVG 7-day access.
 - [x] Focused tests 29/29; read-only real-data rights check; typecheck/build OK; commit b8011b41.
 - [x] Owner-authorized reactivation: cron job 1 and card_purge_dispatch_config enabled; other schedules unchanged; routing legacy; not published.
+
+# Live Cards retention, deletion and recovery (Dec 6)
+- [x] Implement order-level delivery/retention, retained variants, independent Admin settings and recovery fences. Unconfigured completed expiry remains disabled until Admin saves a duration.
+- [x] Connect exact order inventory to verified R2/B2 cleanup without executing cleanup.
+- [x] Report implementation and limitations; no owner acceptance checks authorized.
+- [ ] Owner decision: explicitly enable a completed retention duration in Live Cards Admin; prior completed expiry was unconfigured, so no automatic value was activated.
+- [ ] Live delivery/recovery/R2+B2 acceptance awaits separate authorization; legacy rows with unsafe relationships stay protected.

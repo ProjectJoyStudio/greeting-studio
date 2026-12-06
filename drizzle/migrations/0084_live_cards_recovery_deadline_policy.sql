@@ -1,0 +1,11 @@
+ALTER TABLE public.live_card_attempt_sessions ADD COLUMN recovery_started_at timestamptz;
+CREATE OR REPLACE FUNCTION public.live_order_deadline(_id uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT CASE WHEN deleted_at IS NULL AND first_delivered_at IS NULL THEN NULL ELSE greatest(CASE WHEN deleted_at IS NOT NULL THEN recovery_deadline ELSE retention_deadline END,recovery_hold_until) END FROM public.live_card_attempt_sessions WHERE id=_id $$;
+DO $$ DECLARE d text;BEGIN
+SELECT pg_get_functiondef('public.change_live_order_trash(uuid,text,uuid,boolean)'::regprocedure) INTO d;
+d:=replace(d,'lifecycle_version=1,deleted_at=at,recovery_deadline=at+','lifecycle_version=1,deleted_at=at,recovery_started_at=at,recovery_deadline=at+');EXECUTE d;
+SELECT pg_get_functiondef('public.admin_save_live_retention(uuid,text,integer,boolean)'::regprocedure) INTO d;
+d:=replace(d,'ELSE deleted_at END','ELSE coalesce(deleted_at,recovery_started_at) END');
+d:=replace(d,'SET recovery_deadline=deleted_at+_hours*interval ''1 hour'' WHERE lifecycle_version=1 AND deleted_at IS NOT NULL','SET recovery_deadline=coalesce(deleted_at,recovery_started_at)+_hours*interval ''1 hour'',recovery_hold_until=CASE WHEN recovery_hold_until IS NOT NULL THEN coalesce(deleted_at,recovery_started_at)+_hours*interval ''1 hour'' ELSE NULL END WHERE lifecycle_version=1 AND coalesce(deleted_at,recovery_started_at) IS NOT NULL');EXECUTE d;
+END $$;
+CREATE FUNCTION public.guard_live_recovery_event() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF coalesce(auth.role(),'')<>'service_role' AND current_user NOT IN ('postgres','supabase_admin') AND ((TG_OP='INSERT' AND NEW.recovery_started_at IS NOT NULL) OR (TG_OP='UPDATE' AND NEW.recovery_started_at IS DISTINCT FROM OLD.recovery_started_at)) THEN RAISE EXCEPTION 'server_only_lifecycle';END IF;RETURN NEW;END $$;
+CREATE TRIGGER live_order_recovery_event BEFORE INSERT OR UPDATE ON public.live_card_attempt_sessions FOR EACH ROW EXECUTE FUNCTION public.guard_live_recovery_event();

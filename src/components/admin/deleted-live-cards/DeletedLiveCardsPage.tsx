@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import {LiveRetentionSettingsPanel} from "../user-live-cards/LiveRetentionSettingsPanel";
+import {LiveLifecycleDetails,LiveStorageFiles} from "../user-live-cards/LiveLifecycleDetails";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, RotateCcw, Trash2, X } from "lucide-react";
@@ -6,7 +8,6 @@ import { toast } from "sonner";
 import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cleanup/ManualPurgeDialog";
 
 import { useI18n } from "@/lib/i18n";
-import { getRetentionDays, setRetentionDays } from "@/lib/admin/deleted-cards.functions";
 import {
   listDeletedLiveCards,
   purgeDeletedLiveCard,
@@ -14,35 +15,22 @@ import {
   type DeletedLiveCardRow,
 } from "@/lib/admin/deleted-live-cards.functions";
 
-const PRESETS = [3, 7, 15, 30, 60, 90];
 
 /** Recycle bin for source images discarded in the Live Greeting Cards section. */
 export function DeletedLiveCardsPage() {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const fetchRows = useServerFn(listDeletedLiveCards);
-  const fetchRetention = useServerFn(getRetentionDays);
-  const saveRetention = useServerFn(setRetentionDays);
   const restore = useServerFn(restoreDeletedLiveCard);
   const purge = useServerFn(purgeDeletedLiveCard);
 
   const [preview, setPreview] = useState<DeletedLiveCardRow | null>(null);
   const [confirmPurge, setConfirmPurge] = useState<DeletedLiveCardRow | null>(null);
-  const [days, setDays] = useState(30);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-deleted-live-cards"],
     queryFn: () => fetchRows({ data: undefined }),
   });
-  const retention = useQuery({
-    queryKey: ["admin-retention-days"],
-    queryFn: () => fetchRetention({ data: undefined }),
-  });
-
-  useEffect(() => {
-    if (retention.data?.days) setDays(retention.data.days);
-  }, [retention.data?.days]);
-
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-deleted-live-cards"] });
 
   const restoreM = useMutation({
@@ -67,15 +55,6 @@ export function DeletedLiveCardsPage() {
     onError: (e) => mp.error(e),
   });
 
-  const retentionM = useMutation({
-    mutationFn: (value: number) => saveRetention({ data: { days: value } }),
-    onSuccess: () => {
-      toast.success(t("dc_retention_saved"));
-      queryClient.invalidateQueries({ queryKey: ["admin-retention-days"] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Error"),
-  });
-
   const rows = data ?? [];
   const fmtDate = (v: string | null) => (v ? new Date(v).toLocaleString(lang) : "—");
 
@@ -84,32 +63,7 @@ export function DeletedLiveCardsPage() {
       <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{t("dlc_title")}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{t("dlc_sub")}</p>
 
-      <section className="mt-6 rounded-2xl border border-border/60 bg-card/70 p-5">
-        <h2 className="text-sm font-semibold text-foreground">{t("dc_retention_title")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{t("dc_retention_desc")}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {PRESETS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setDays(p)}
-              className={`rounded-full border px-3 py-1.5 text-xs ${
-                days === p ? "border-primary bg-primary text-primary-foreground" : "border-border/60 hover:bg-secondary"
-              }`}
-            >
-              {p} {t("dc_days")}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => retentionM.mutate(days)}
-            disabled={retentionM.isPending}
-            className="rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60"
-          >
-            {t("dc_retention_save")}
-          </button>
-        </div>
-      </section>
+      <div className="mt-6"><LiveRetentionSettingsPanel /></div>
 
       {isLoading ? (
         <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
@@ -151,13 +105,13 @@ export function DeletedLiveCardsPage() {
                   <td className="p-3 max-w-[280px] truncate text-muted-foreground">{row.prompt || "—"}</td>
                   <td className="p-3 text-muted-foreground">{fmtDate(row.created_at)}</td>
                   <td className="p-3 text-muted-foreground">{fmtDate(row.deleted_at)}</td>
-                  <td className="p-3 text-muted-foreground">{fmtDate(row.purge_after)}</td>
+                  <td className="p-3 text-muted-foreground">{fmtDate(row.lifecycle?.recoveryDeadline ?? row.purge_after)}<br />{row.lifecycle?.status} · {row.lifecycle?.physicalDeletion}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => restoreM.mutate(row.id)}
-                        disabled={restoreM.isPending}
+                        disabled={restoreM.isPending || row.lifecycle?.status === "purging" || row.lifecycle?.status === "physically_deleted"}
                         className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60"
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> {t("dc_restore")}
@@ -201,6 +155,8 @@ export function DeletedLiveCardsPage() {
               <div><dt className="font-medium text-foreground">{t("dc_created")}</dt><dd>{fmtDate(preview.created_at)}</dd></div>
               <div><dt className="font-medium text-foreground">{t("dc_purge_on")}</dt><dd>{fmtDate(preview.purge_after)}</dd></div>
             </dl>
+            <LiveLifecycleDetails value={preview.lifecycle} />
+            <LiveStorageFiles files={preview.storage_files} />
           </div>
         </div>
       )}

@@ -29,6 +29,7 @@ export type AdminLiveGreetingRow = {
   order_id: string | null;
   delivered_at: string | null;
   storage_files: AdminLiveStorageFile[];
+  lifecycle: Awaited<ReturnType<typeof import("@/lib/live-cards/retention.server")["liveLifecycleSummary"]>>;
 };
 
 /** One recorded Live Cards file with its R2 primary / B2 backup placement state. */
@@ -45,10 +46,9 @@ export type AdminLiveStorageFile = {
 };
 
 async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const { data } = await (context.supabase as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_admin", { _user_id: context.userId });
-  if (data !== true) throw new Error("forbidden");
+  const db = context.supabase as {rpc:(fn:string,args:Record<string,unknown>)=>Promise<{data:unknown}>};
+  const [a,b]=await Promise.all([db.rpc("has_role",{_user_id:context.userId,_role:"admin"}),db.rpc("has_role",{_user_id:context.userId,_role:"super_admin"})]);
+  if(a.data!==true && b.data!==true) throw new Error("forbidden");
 }
 
 /** Every generated live greeting card with owner, prompts, media and dates. */
@@ -62,7 +62,7 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("live_card_animations")
       .select(
-        "id, user_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, generator_key, storage_bucket, storage_path, greeting_text, created_at, finalized_at, final_path, deleted_at, purge_after, deleted_by, session_id, delivered_at, final_bucket, music_storage_bucket, music_storage_path",
+        "id, user_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, generator_key, storage_bucket, storage_path, greeting_text, created_at, finalized_at, final_path, deleted_at, purge_after, deleted_by, session_id, delivered_at, final_bucket, music_storage_bucket, music_storage_path, permanently_deleted_at",
       )
       .order("created_at", { ascending: false })
       .limit(300);
@@ -145,18 +145,19 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
         duration_seconds: row.duration_seconds ?? 5,
         aspect_ratio: row.aspect_ratio ?? null,
         generator_key: row.generator_key ?? null,
-        image_url: await sign(row.source_bucket, row.source_path),
-        video_url: await sign(row.storage_bucket, row.storage_path),
+        image_url: row.permanently_deleted_at ? null : await sign(row.source_bucket, row.source_path),
+        video_url: row.permanently_deleted_at ? null : await sign(row.final_bucket ?? row.storage_bucket, row.final_path ?? row.storage_path),
         greeting_text: row.greeting_text ?? "",
         created_at: row.created_at,
         finalized_at: row.finalized_at ?? null,
-        delivered: Boolean(row.finalized_at && row.final_path),
+        delivered: Boolean(row.delivered_at),
         deleted_at: row.deleted_at ?? null,
         purge_after: row.purge_after ?? null,
         deleted_by_admin: Boolean(row.deleted_by),
         order_id: row.session_id ?? null,
         delivered_at: row.delivered_at ?? null,
         storage_files: storageOf(row),
+        lifecycle: await (await import("@/lib/live-cards/retention.server")).liveLifecycleSummary(row.user_id,row.session_id),
       });
     }
     return out;
@@ -175,35 +176,9 @@ export const adminDeleteLiveGreeting = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
-    const { getAdmin, readRetentionDays, recordAdminAction } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-    const days = await readRetentionDays();
-    const now = new Date();
-
-    const { data: row } = await supabaseAdmin
-      .from("live_card_animations")
-      .select("id, user_id, deleted_at")
-      .eq("id", data.animationId)
-      .maybeSingle();
-    if (!row) throw new Error("animation_not_found");
-
-    const purgeAfter = new Date(now.getTime() + days * 86_400_000).toISOString();
-    const { error } = await supabaseAdmin
-      .from("live_card_animations")
-      .update({ deleted_at: now.toISOString(), purge_after: purgeAfter, deleted_by: context.userId })
-      .eq("id", data.animationId);
-    if (error) throw new Error(error.message);
-
-    await recordAdminAction({
-      actorUserId: context.userId,
-      action: "live_greeting.deleted",
-      entityType: "live_card_animation",
-      entityId: row.id,
-      affectedUserId: row.user_id,
-      previous: { deleted_at: row.deleted_at },
-      next: { deleted_at: now.toISOString(), purge_after: purgeAfter },
-    });
-    return { ok: true, purgeAfter };
+    const {changeAnimationTrash}=await import("@/lib/live-cards/retention.server");
+    await changeAnimationTrash(data.animationId,context.userId,false);
+    return {ok:true};
   });
 
 /** Brings a deleted live greeting card back into the owner's account. */
@@ -215,32 +190,8 @@ export const adminRestoreLiveGreeting = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
-    const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: row } = await supabaseAdmin
-      .from("live_card_animations")
-      .select("id, user_id, deleted_at, purge_after")
-      .eq("id", data.animationId)
-      .maybeSingle();
-    if (!row) throw new Error("animation_not_found");
-
-    const { error } = await supabaseAdmin
-      .from("live_card_animations")
-      .update({ deleted_at: null, purge_after: null, deleted_by: null })
-      .eq("id", data.animationId);
-    if (error) throw new Error(error.message);
-
-    await recordAdminAction({
-      actorUserId: context.userId,
-      action: "live_greeting.restored",
-      entityType: "live_card_animation",
-      entityId: row.id,
-      affectedUserId: row.user_id,
-      previous: { deleted_at: row.deleted_at, purge_after: row.purge_after },
-      next: { deleted_at: null },
-    });
-    return { ok: true };
+    const {changeAnimationTrash}=await import("@/lib/live-cards/retention.server");
+    return changeAnimationTrash(data.animationId,context.userId,true);
   });
 
 /** Irreversible removal — only allowed once the retention period has expired. */
@@ -258,14 +209,17 @@ export const adminPurgeLiveGreeting = createServerFn({ method: "POST" })
 
     const { data: row } = await supabaseAdmin
       .from("live_card_animations")
-      .select("id, user_id, prompt, deleted_at, purge_after")
+      .select("id, user_id, prompt, deleted_at, purge_after, session_id")
       .eq("id", data.animationId)
       .maybeSingle();
     if (!row) throw new Error("animation_not_found");
     // This page never allowed early removal; keep that rule.
+    const {liveOrder}=await import("@/lib/live-cards/retention.server");
+    const order=await liveOrder(row.user_id,row.session_id);
+    if(!order || order.lifecycle_version!==1) throw new Error("legacy_order_requires_explicit_deletion");
     return adminManualPurge({
-      type: "live_animation",
-      id: row.id,
+      type: "live_order",
+      id: order.id,
       actorUserId: context.userId,
       affectedUserId: row.user_id,
       allowBeforeRetention: false,
@@ -366,11 +320,9 @@ export const adminReturnLiveGreetingToUser = createServerFn({ method: "POST" })
       targetUserId = found;
     }
 
-    const { error } = await supabaseAdmin
-      .from("live_card_animations")
-      .update({ user_id: targetUserId, deleted_at: null, purge_after: null, deleted_by: null })
-      .eq("id", row.id);
-    if (error) throw new Error(error.message);
+    if (targetUserId !== row.user_id) throw new Error("order_owner_mismatch");
+    const {changeAnimationTrash}=await import("@/lib/live-cards/retention.server");
+    await changeAnimationTrash(row.id,context.userId,true);
 
     try {
       await supabaseAdmin.from("notification_jobs").insert({

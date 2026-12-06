@@ -32,6 +32,7 @@ export function liveKeyParts(path: string): { userId: string; projectId: string 
 export async function pinnedRoutingForLiveSession(userId: string, sessionId: string | null): Promise<LiveRouting> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (sessionId) {
+    await (await import("./retention.server")).reserveLiveWrite(userId,sessionId);
     const { data, error } = await supabaseAdmin
       .from("live_greeting_cards")
       .select("storage_routing, storage_bucket")

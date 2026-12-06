@@ -9,10 +9,11 @@ import { normalizeLiveCardMusic } from "./types";
 import type { LiveGreetingRecord } from "./types";
 
 const COLUMNS =
-  "id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, storage_bucket, storage_path, final_bucket, final_path, final_mime, final_has_text, finalized_at, error_code, greeting_text, greeting_mode, greeting_keywords, text_design, music_settings, sound_enabled, is_shared, share_slug, scheduled_send_at, price_credits, created_at, completed_at";
+  "id, session_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, storage_bucket, storage_path, final_bucket, final_path, final_mime, final_has_text, finalized_at, error_code, greeting_text, greeting_mode, greeting_keywords, text_design, music_settings, sound_enabled, is_shared, share_slug, scheduled_send_at, price_credits, created_at, completed_at";
 
 type Row = {
   id: string;
+  session_id?: string | null;
   status: string;
   title: string | null;
   source_card_id: string | null;
@@ -139,7 +140,7 @@ export const listMyLiveGreetings = createServerFn({ method: "GET" })
       .eq("status", "ready")
       .not("finalized_at", "is", null)
       .is("deleted_at", null)
-      .is("delivered_at", null)
+      .is("permanently_deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(200);
     if (error || !rows) return [];
@@ -161,6 +162,7 @@ export const listMyLiveDrafts = createServerFn({ method: "GET" })
       .in("status", ["preparing", "queued", "processing", "storing", "ready", "failed"])
       .is("finalized_at", null)
       .is("deleted_at", null)
+      .is("permanently_deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(100);
 
@@ -188,6 +190,7 @@ export const listMyLiveDrafts = createServerFn({ method: "GET" })
       .select("id, session_id, prompt, aspect_ratio, storage_bucket, storage_path, created_at")
       .eq("user_id", context.userId)
       .is("deleted_at", null)
+      .is("permanently_deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(200);
 
@@ -283,6 +286,7 @@ export const getLiveGreetingDraft = createServerFn({ method: "POST" })
       .eq("id", data.animationId)
       .eq("user_id", context.userId)
       .is("deleted_at", null)
+      .is("permanently_deleted_at", null)
       .is("delivered_at", null)
       .maybeSingle();
     if (!row) return null;
@@ -291,9 +295,8 @@ export const getLiveGreetingDraft = createServerFn({ method: "POST" })
   });
 
 /**
- * A finished live greeting card is completed the moment it was successfully
- * downloaded or shared. It then leaves the personal account for good: no
- * further download, sharing or reopening. Previewing changes nothing.
+ * Records the first confirmed file handoff at order level. Repeat delivery
+ * never replaces its immutable date; previews/finalization are not delivery.
  */
 export const markLiveGreetingDelivered = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -303,22 +306,11 @@ export const markLiveGreetingDelivered = createServerFn({ method: "POST" })
     return { animationId, method: String(input?.method ?? "download").slice(0, 20) };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { error } = await context.supabase
-      .from("live_card_animations")
-      .update({ delivered_at: new Date().toISOString() })
-      .eq("id", data.animationId)
-      .eq("user_id", context.userId)
-      .is("deleted_at", null)
-      .is("delivered_at", null);
-    if (error) throw new Error(error.message);
-    const { logLiveCardEvent } = await import("./lifecycle.server");
-    await logLiveCardEvent({
-      actorUserId: context.userId,
-      ownerUserId: context.userId,
-      animationId: data.animationId,
-      stage: "notification_sent",
-      detail: { delivered_via: data.method },
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const result = await supabaseAdmin.rpc("confirm_live_order_delivery", {
+      _user: context.userId, _animation: data.animationId, _channel: data.method,
     });
+    if (result.error) throw new Error(result.error.message);
     return { ok: true };
   });
 
@@ -410,6 +402,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       .eq("id", data.animationId)
       .eq("user_id", context.userId)
       .is("deleted_at", null)
+      .is("permanently_deleted_at", null)
       // A card that was already delivered is closed: it can never receive a
       // new final file, so a stale editor cannot report a false success.
       .is("delivered_at", null)
@@ -443,68 +436,9 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
 
     const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(data.storageBucket, data.storagePath, 60 * 60 * 12) } };
 
-    // Only now — the chosen animation is safely finalized — the temporary
-    // animation variants of exactly this project are cleaned up. They are the
-    // other, unselected regenerations of the same start image, of the same
-    // person, that never became a card of their own.
-    await cleanUpUnselectedVariants(context, data.animationId);
-
+    // Finalization retains all source and animation variants. It is not delivery.
     return { ok: true, videoUrl: signed.data?.signedUrl ?? null };
   });
-
-/**
- * Frees the storage of the animation variants the customer did not choose.
- * Scoped to one owner, one start image and only rows that are not finalized,
- * not delivered and not the selected animation itself.
- */
-async function cleanUpUnselectedVariants(
-  context: { supabase: any; userId: string },
-  keptAnimationId: string,
-): Promise<void> {
-  try {
-    const { data: kept } = await context.supabase
-      .from("live_card_animations")
-      .select("id, source_card_id")
-      .eq("id", keptAnimationId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    const sourceCardId = (kept as { source_card_id: string | null } | null)?.source_card_id;
-    if (!sourceCardId) return;
-
-    const { data: others } = await context.supabase
-      .from("live_card_animations")
-      .select("id, storage_bucket, storage_path")
-      .eq("user_id", context.userId)
-      .eq("source_card_id", sourceCardId)
-      .neq("id", keptAnimationId)
-      .is("finalized_at", null)
-      .is("delivered_at", null)
-      .is("deleted_at", null);
-    const rows = (others ?? []) as { id: string; storage_bucket: string | null; storage_path: string | null }[];
-    if (!rows.length) return;
-
-    const now = new Date().toISOString();
-    await context.supabase
-      .from("live_card_animations")
-      .update({ status: "discarded", deleted_at: now })
-      .in("id", rows.map((row) => row.id))
-      .eq("user_id", context.userId);
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const byBucket = new Map<string, string[]>();
-    for (const row of rows) {
-      if (!row.storage_bucket || !row.storage_path) continue;
-      // Extra safety: never touch a file outside the person's own folder.
-      if (!row.storage_path.startsWith(`${context.userId}/`)) continue;
-      byBucket.set(row.storage_bucket, [...(byBucket.get(row.storage_bucket) ?? []), row.storage_path]);
-    }
-    for (const [bucket, paths] of byBucket) {
-      await supabaseAdmin.storage.from(bucket).remove(paths);
-    }
-  } catch {
-    /* cleanup is best effort — it must never endanger a finished card */
-  }
-}
 
 /**
  * The editor reports every step of the final rendering, so a card that fails
@@ -543,19 +477,8 @@ export const deleteMyLiveGreeting = createServerFn({ method: "POST" })
     return { animationId };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { readRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-    const days = await readRetentionDays();
-    const now = new Date();
-    const { error } = await context.supabase
-      .from("live_card_animations")
-      .update({
-        deleted_at: now.toISOString(),
-        purge_after: new Date(now.getTime() + days * 86_400_000).toISOString(),
-      })
-      .eq("id", data.animationId)
-      .eq("user_id", context.userId)
-      .is("deleted_at", null);
-    if (error) throw new Error(error.message);
+    const { changeAnimationTrash } = await import("./retention.server");
+    await changeAnimationTrash(data.animationId, context.userId, false, context.userId);
     return { ok: true };
   });
 
@@ -603,7 +526,8 @@ export const saveLiveGreetingText = createServerFn({ method: "POST" })
       })
       .eq("id", data.animationId)
       .eq("user_id", context.userId)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      .is("permanently_deleted_at", null);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -638,11 +562,12 @@ export const requestLiveFinalUpload = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: anim } = await supabaseAdmin
       .from("live_card_animations")
-      .select("source_bucket, source_path, delivered_at, deleted_at")
+      .select("source_bucket, source_path, delivered_at, deleted_at, session_id")
       .eq("id", data.animationId)
       .eq("user_id", context.userId)
       .maybeSingle();
     if (!anim || anim.deleted_at || anim.delivered_at) throw new Error("card_closed");
+    await (await import("./retention.server")).reserveLiveWrite(context.userId,anim.session_id);
     if (anim.source_bucket !== "r2" || !anim.source_path) return { mode: "legacy" };
     const st = await import("./storage.server");
     const cf = await import("@/lib/storage/customer-files.server");

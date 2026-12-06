@@ -561,6 +561,48 @@
       "when": 1796575223415,
       "tag": "0079_live_card_animation_recovery_review",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796578025721,
+      "tag": "0080_live_cards_order_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796578073345,
+      "tag": "0081_live_cards_retention_fences_and_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796578536113,
+      "tag": "0082_live_cards_upload_and_legacy_recovery_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796578652434,
+      "tag": "0083_live_cards_inventory_lifecycle_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796578715231,
+      "tag": "0084_live_cards_recovery_deadline_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796578785408,
+      "tag": "0085_preserve_unconfigured_live_completed_retention",
+      "breakpoints": true
     }
   ]
 }

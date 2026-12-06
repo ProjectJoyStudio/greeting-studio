@@ -70,12 +70,18 @@ export async function deliverLiveGreeting(params: {
   if (!row.storage_bucket || !row.storage_path) throw new Error("video_missing");
 
   const userId = params.targetUserId || row.user_id;
+  // Reassignment would split the session and its pinned files between owners.
+  if (userId !== row.user_id) throw new Error("order_owner_mismatch");
+  const { changeAnimationTrash } = await import("./retention.server");
+  const current = await supabaseAdmin.from("live_card_animations").select("deleted_at").eq("id", row.id).single();
+  if (current.error) throw new Error(current.error.message);
+  if (current.data.deleted_at) await changeAnimationTrash(row.id, params.actorUserId, true);
   const alreadyDelivered = Boolean(row.finalized_at && row.final_path);
 
   const patch: Record<string, unknown> = {
     user_id: userId,
     deleted_at: null,
-    purge_after: null,
+
   };
   if (!alreadyDelivered) {
     // The plain animation itself becomes the delivered version, so a card that

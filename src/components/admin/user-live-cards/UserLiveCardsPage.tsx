@@ -1,3 +1,5 @@
+import {LiveRetentionSettingsPanel} from "./LiveRetentionSettingsPanel";
+import {LiveLifecycleDetails,LiveStorageFiles} from "./LiveLifecycleDetails";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -94,7 +96,7 @@ export function UserLiveCardsPage() {
   return (
     <div>
       <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{t("ulc_title")}</h1>
-      <div className="mt-4"><ProblemAnimationsPanel /></div>
+      <div className="mt-4"><LiveRetentionSettingsPanel /><ProblemAnimationsPanel /></div>
       <p className="mt-1 text-sm text-muted-foreground">{t("ulc_sub")}</p>
 
       {isLoading ? (
@@ -138,7 +140,7 @@ export function UserLiveCardsPage() {
                   <td className="max-w-[280px] truncate p-3 text-muted-foreground">{row.motion_prompt || "—"}</td>
                   <td className="p-3 text-muted-foreground">{row.duration_seconds}s</td>
                   <td className="p-3 text-muted-foreground">
-                    {row.status}
+                    {row.status} · {row.lifecycle?.status} · {row.lifecycle?.physicalDeletion}
                     {row.deleted_at ? ` · ${t("ulc_deleted_flag")}` : ""}
                   </td>
                   <td className="p-3">
@@ -153,7 +155,7 @@ export function UserLiveCardsPage() {
                   <td className="p-3 text-muted-foreground">{fmt(row.created_at)}</td>
                   <td className="p-3 text-right">
                     <div className="flex justify-end gap-2">
-                      {row.status === "ready" && (
+                      {row.status === "ready" && row.lifecycle?.status !== "purging" && row.lifecycle?.status !== "physically_deleted" && (
                         <button
                           type="button"
                           onClick={() => {
@@ -166,7 +168,7 @@ export function UserLiveCardsPage() {
                           {row.delivered ? t("ulc_retry_delivery") : t("ulc_send_to_user")}
                         </button>
                       )}
-                      {row.status === "ready" && (
+                      {row.status === "ready" && row.lifecycle?.status !== "purging" && row.lifecycle?.status !== "physically_deleted" && (
                         <button
                           type="button"
                           disabled={returnToUser.isPending}
@@ -184,10 +186,11 @@ export function UserLiveCardsPage() {
                       >
                         <Play className="h-3.5 w-3.5" /> {t("ulc_open")}
                       </button>
-                      {row.deleted_at ? (
+                      {row.deleted_at || row.lifecycle?.status === "purging" ? (
                         <>
                           <button
                             type="button"
+                            disabled={row.lifecycle?.status === "purging" || row.lifecycle?.status === "physically_deleted"}
                             onClick={() => restore.mutate(row.id)}
                             className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 font-medium hover:border-primary/50"
                           >
@@ -257,26 +260,8 @@ export function UserLiveCardsPage() {
               <Field label="Order ID" value={open.order_id ?? "—"} />
               <Field label="First delivery" value={fmt(open.delivered_at)} />
             </dl>
-            <div className="mt-4 space-y-2 text-xs">
-              <p className="font-medium text-foreground">Storage (R2 primary / B2 backup)</p>
-              {open.storage_files.length === 0 && <p className="text-muted-foreground">—</p>}
-              {open.storage_files.map((f) => (
-                <div key={f.role + f.object_key} className="rounded-lg border border-border/60 p-2 text-muted-foreground">
-                  <p className="font-medium text-foreground">{f.role} · {f.provider === "r2" ? "R2 + B2" : "legacy"}</p>
-                  <p className="break-all">{f.object_key}</p>
-                  {f.provider === "r2" && (
-                    <p>
-                      R2: {f.r2_status} · B2: {f.b2_status}
-                      {f.size_bytes != null && ` · ${f.size_bytes.toLocaleString()} B`}
-                      {" · SHA-256: "}
-                      {f.checksum_match === null ? "not verified" : f.checksum_match ? "match" : "MISMATCH"}
-                      {f.b2_verified_at && ` · B2 verified ${fmt(f.b2_verified_at)}`}
-                      {f.b2_error && ` · error: ${f.b2_error}`}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
+            <LiveLifecycleDetails value={open.lifecycle} />
+            <LiveStorageFiles files={open.storage_files} />
           </div>
         </div>
       )}

@@ -2484,6 +2484,7 @@ export type Database = {
           music_settings: NonNullable<Json>
           music_storage_bucket: string | null
           music_storage_path: string | null
+          permanently_deleted_at: string | null
           prediction_id: string | null
           price_credits: number | null
           prompt: string
@@ -2549,6 +2550,7 @@ export type Database = {
           music_settings?: NonNullable<Json>
           music_storage_bucket?: string | null
           music_storage_path?: string | null
+          permanently_deleted_at?: string | null
           prediction_id?: string | null
           price_credits?: number | null
           prompt?: string
@@ -2613,6 +2615,7 @@ export type Database = {
           music_settings?: NonNullable<Json>
           music_storage_bucket?: string | null
           music_storage_path?: string | null
+          permanently_deleted_at?: string | null
           prediction_id?: string | null
           price_credits?: number | null
           prompt?: string
@@ -2659,11 +2662,23 @@ export type Database = {
         Row: {
           attempts_used: number
           created_at: string
+          deleted_at: string | null
+          delivered_animation_id: string | null
+          delivery_channel: string | null
+          first_delivered_at: string | null
           id: string
+          lifecycle_version: number
+          media_write_until: string | null
           music_files_deleted_at: string | null
           packs_purchased: number
           paid_attempts: number
           paid_credits: number
+          permanently_deleted_at: string | null
+          purge_started_at: string | null
+          recovery_deadline: string | null
+          recovery_hold_until: string | null
+          recovery_started_at: string | null
+          retention_deadline: string | null
           session_key: string
           updated_at: string
           user_id: string
@@ -2672,11 +2687,23 @@ export type Database = {
         Insert: {
           attempts_used?: number
           created_at?: string
+          deleted_at?: string | null
+          delivered_animation_id?: string | null
+          delivery_channel?: string | null
+          first_delivered_at?: string | null
           id?: string
+          lifecycle_version?: number
+          media_write_until?: string | null
           music_files_deleted_at?: string | null
           packs_purchased?: number
           paid_attempts?: number
           paid_credits?: number
+          permanently_deleted_at?: string | null
+          purge_started_at?: string | null
+          recovery_deadline?: string | null
+          recovery_hold_until?: string | null
+          recovery_started_at?: string | null
+          retention_deadline?: string | null
           session_key: string
           updated_at?: string
           user_id: string
@@ -2684,11 +2711,23 @@ export type Database = {
         Update: {
           attempts_used?: number
           created_at?: string
+          deleted_at?: string | null
+          delivered_animation_id?: string | null
+          delivery_channel?: string | null
+          first_delivered_at?: string | null
           id?: string
+          lifecycle_version?: number
+          media_write_until?: string | null
           music_files_deleted_at?: string | null
           packs_purchased?: number
           paid_attempts?: number
           paid_credits?: number
+          permanently_deleted_at?: string | null
+          purge_started_at?: string | null
+          recovery_deadline?: string | null
+          recovery_hold_until?: string | null
+          recovery_started_at?: string | null
+          retention_deadline?: string | null
           session_key?: string
           updated_at?: string
           user_id?: string
@@ -2730,6 +2769,7 @@ export type Database = {
           height: number | null
           id: string
           metadata: NonNullable<Json>
+          permanently_deleted_at: string | null
           price_credits: number | null
           prompt: string
           prompt_en: string | null
@@ -2762,6 +2802,7 @@ export type Database = {
           height?: number | null
           id?: string
           metadata?: NonNullable<Json>
+          permanently_deleted_at?: string | null
           price_credits?: number | null
           prompt?: string
           prompt_en?: string | null
@@ -2793,6 +2834,7 @@ export type Database = {
           height?: number | null
           id?: string
           metadata?: NonNullable<Json>
+          permanently_deleted_at?: string | null
           price_credits?: number | null
           prompt?: string
           prompt_en?: string | null
@@ -7812,6 +7854,15 @@ export type Database = {
         Args: { _provider: string }
         Returns: undefined
       }
+      admin_save_live_retention: {
+        Args: {
+          _actor: string
+          _confirm?: boolean
+          _hours: number
+          _kind: string
+        }
+        Returns: Json
+      }
       admin_save_memory_book_offer: {
         Args: { _code: string; _credits: number; _enabled: boolean }
         Returns: undefined
@@ -7941,6 +7992,10 @@ export type Database = {
         }
         Returns: Json
       }
+      begin_live_order_purge: {
+        Args: { _early?: boolean; _id: string }
+        Returns: boolean
+      }
       begin_memory_book_restoration: {
         Args: {
           _book: string
@@ -8011,6 +8066,15 @@ export type Database = {
         Returns: Json
       }
       can_recover_cards: { Args: { _user_id: string }; Returns: boolean }
+      change_live_order_trash: {
+        Args: {
+          _actor: string
+          _restore: boolean
+          _session: string
+          _user: string
+        }
+        Returns: Json
+      }
       charge_live_card_animation: {
         Args: { _duration: number; _price: number; _user_id: string }
         Returns: Json
@@ -8179,6 +8243,10 @@ export type Database = {
         }
         Returns: Json
       }
+      confirm_live_order_delivery: {
+        Args: { _animation: string; _channel: string; _user: string }
+        Returns: Json
+      }
       consume_card_attempt: {
         Args: {
           _attempts_per_pack: number
@@ -8216,6 +8284,7 @@ export type Database = {
         }
         Returns: Json
       }
+      finish_live_order_purge: { Args: { _id: string }; Returns: undefined }
       finish_memory_book_expiration_delete: {
         Args: { _book: string; _token: string }
         Returns: boolean
@@ -8229,6 +8298,7 @@ export type Database = {
         Args: { _key: string }
         Returns: boolean
       }
+      freeze_live_order_backup: { Args: { _key: string }; Returns: boolean }
       freeze_live_order_music_backup: {
         Args: { _key: string }
         Returns: boolean
@@ -8270,6 +8340,18 @@ export type Database = {
         Args: { _order: string; _user: string }
         Returns: Json
       }
+      live_order_blocked: { Args: { _id: string }; Returns: boolean }
+      live_order_deadline: { Args: { _id: string }; Returns: string }
+      live_order_file_date: {
+        Args: {
+          _field: string
+          _legacy: string
+          _session: string
+          _user: string
+        }
+        Returns: string
+      }
+      live_retention_hours: { Args: { _kind: string }; Returns: number }
       memory_book_effective_expiration: {
         Args: { _book: string }
         Returns: string
@@ -8455,9 +8537,17 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_live_order_write: {
+        Args: { _session: string; _user: string }
+        Returns: undefined
+      }
       reserve_music_provider: {
         Args: { _id: string; _provider: string; _token: string }
         Returns: boolean
+      }
+      restore_legacy_live_media: {
+        Args: { _actor: string; _id: string; _kind: string }
+        Returns: undefined
       }
       retire_card_drafts: {
         Args: { _actor: string; _ids: string[] }

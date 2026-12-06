@@ -364,11 +364,10 @@ export function LiveGreetingEditor({
               // Downloaded or shared: this card has completed its life. The
               // workspace closes and the next card starts from a clean session.
               void markDelivered({ data: { animationId, method } })
-                .catch(() => undefined)
-                .finally(() => {
+                .then(() => {
                   setViewerOpen(false);
                   onNewProject?.();
-                });
+                }).catch(() => toast.error(t("llc_download_failed")));
             }}
           />
         )}

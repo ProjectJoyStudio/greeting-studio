@@ -287,30 +287,12 @@ export const selectLiveCardImage = createServerFn({ method: "POST" })
       .select(COLUMNS)
       .single();
 
-    // The choice is confirmed: every other picture of exactly this project
-    // leaves the active workflow. Nothing is destroyed — the variants move to
-    // the recycle bin for the configured retention period, so they can never
-    // show up as separate items in the personal cabinet.
-    if (row) {
-      const selectedRow = row as Row;
-      const { readRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-      const days = await readRetentionDays();
-      const now = new Date();
-      const retire = context.supabase
-        .from("live_greeting_cards")
-        .update({
-          status: "discarded",
-          deleted_at: now.toISOString(),
-          purge_after: new Date(now.getTime() + days * 86_400_000).toISOString(),
-        })
-        .eq("user_id", context.userId)
-        .neq("id", selectedRow.id)
-        .is("deleted_at", null);
-      await (selectedRow.session_id
-        ? retire.eq("session_id", selectedRow.session_id)
-        : retire.is("session_id", null));
+    // Selecting a source preserves every other generated variant in this order.
+    if(row?.session_id) {
+      const previous = await context.supabase.from("live_greeting_cards").update({status:"not_selected"})
+        .eq("user_id",context.userId).eq("session_id",row.session_id).eq("status","selected").neq("id",row.id).is("deleted_at",null);
+      if(previous.error) throw new Error(previous.error.message);
     }
-
     if (error || !row) {
       return { ok: false, errorCode: "db_failed", errorMessage: error?.message ?? "Could not select the picture." };
     }
@@ -318,9 +300,8 @@ export const selectLiveCardImage = createServerFn({ method: "POST" })
   });
 
 /**
- * "Generate another": the current source image is not destroyed. Exactly like a
- * rejected greeting card, it is soft-deleted and kept for the configured
- * retention period, visible to administrators in the recycle bin.
+ * "Generate another" preserves the source as an unselected order variant.
+ * Only explicit project deletion starts the recycle-bin lifecycle.
  */
 export const discardLiveCardImage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -330,21 +311,10 @@ export const discardLiveCardImage = createServerFn({ method: "POST" })
     return { cardId };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { readRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-    const days = await readRetentionDays();
-    const now = new Date();
-    const purgeAfter = new Date(now.getTime() + days * 86_400_000);
-
-    const { error } = await context.supabase
-      .from("live_greeting_cards")
-      .update({
-        status: "discarded",
-        deleted_at: now.toISOString(),
-        purge_after: purgeAfter.toISOString(),
-      })
-      .eq("id", data.cardId)
-      .eq("user_id", context.userId)
-      .is("deleted_at", null);
+    // "Generate another" is not an explicit project deletion.
+    const { error } = await context.supabase.from("live_greeting_cards")
+      .update({ status: "not_selected" }).eq("id", data.cardId)
+      .eq("user_id", context.userId).is("deleted_at", null);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -386,19 +356,7 @@ export const discardLiveCardSession = createServerFn({ method: "POST" })
     return { sessionId };
   })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { readRetentionDays } = await import("@/lib/admin/deleted-cards.server");
-    const days = await readRetentionDays();
-    const now = new Date();
-    const { error } = await context.supabase
-      .from("live_greeting_cards")
-      .update({
-        status: "discarded",
-        deleted_at: now.toISOString(),
-        purge_after: new Date(now.getTime() + days * 86_400_000).toISOString(),
-      })
-      .eq("user_id", context.userId)
-      .eq("session_id", data.sessionId)
-      .is("deleted_at", null);
-    if (error) throw new Error(error.message);
+    const { changeLiveTrash } = await import("./retention.server");
+    await changeLiveTrash(context.userId, data.sessionId, context.userId, false);
     return { ok: true };
   });
