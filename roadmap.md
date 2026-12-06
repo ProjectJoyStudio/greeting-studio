@@ -1,3 +1,7 @@
+# Live Cards uncertain/stuck paid animation recovery (2026-12-06)
+- [x] Durable review fields (migration 0079), read-only recovery in existing reconcile sweep, customer "needs support" status in six languages, Admin problem-jobs panel with status check/review/resolution/evidence-bound refund
+- [ ] Owner-approved verification: real uncertain Runware case, Replicate review path, admin refund idempotency; background sweep relies on existing schedule targeting the stable Preview URL
+
 # Live Cards existing R2/B2 storage integration (2026-12-06)
 - [x] Product routing live_card switched to r2 for NEW sessions; existing sessions stay pinned (legacy); existing R2/B2 code paths reused
 - [x] Lifecycle conflicts reported, behavior not changed: pre-delivery retirement/deletion of variants, share not starting countdown, per-animation delivery, recovery clearing deadlines, R2 visual cleanup blocked

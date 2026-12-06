@@ -554,6 +554,13 @@
       "when": 1796573595725,
       "tag": "0078_live_card_animation_regeneration_and_retry_submission",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796575223415,
+      "tag": "0079_live_card_animation_recovery_review",
+      "breakpoints": true
     }
   ]
 }

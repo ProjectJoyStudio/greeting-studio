@@ -208,6 +208,12 @@ export async function reconcilePendingAnimations(limit = 40): Promise<{
   failed: number;
 }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Uncertain / stuck paid submissions first: read-only recovery, never a resend.
+  try {
+    await (await import("./submission-recovery.server")).recoverStuckSubmissions(20);
+  } catch {
+    /* recovery must never block the normal sweep */
+  }
   const { data } = await supabaseAdmin
     .from("live_card_animations")
     .select("id")

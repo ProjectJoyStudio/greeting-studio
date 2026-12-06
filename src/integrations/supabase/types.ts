@@ -2453,6 +2453,7 @@ export type Database = {
       }
       live_card_animations: {
         Row: {
+          admin_resolution: Json | null
           aspect_ratio: string | null
           charge_txn_id: string | null
           completed_at: string | null
@@ -2477,6 +2478,8 @@ export type Database = {
           greeting_text: string
           id: string
           is_shared: boolean
+          last_provider_response: string | null
+          last_reconcile_at: string | null
           metadata: NonNullable<Json>
           music_settings: NonNullable<Json>
           music_storage_bucket: string | null
@@ -2488,7 +2491,10 @@ export type Database = {
           prompt_lang: string | null
           purge_after: string | null
           reconcile_until: string | null
+          recovery_checks: number
           resolution: string | null
+          review_reason: string | null
+          review_required: boolean
           scheduled_send_at: string | null
           session_id: string | null
           share_slug: string | null
@@ -2512,6 +2518,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin_resolution?: Json | null
           aspect_ratio?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
@@ -2536,6 +2543,8 @@ export type Database = {
           greeting_text?: string
           id?: string
           is_shared?: boolean
+          last_provider_response?: string | null
+          last_reconcile_at?: string | null
           metadata?: NonNullable<Json>
           music_settings?: NonNullable<Json>
           music_storage_bucket?: string | null
@@ -2547,7 +2556,10 @@ export type Database = {
           prompt_lang?: string | null
           purge_after?: string | null
           reconcile_until?: string | null
+          recovery_checks?: number
           resolution?: string | null
+          review_reason?: string | null
+          review_required?: boolean
           scheduled_send_at?: string | null
           session_id?: string | null
           share_slug?: string | null
@@ -2570,6 +2582,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          admin_resolution?: Json | null
           aspect_ratio?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
@@ -2594,6 +2607,8 @@ export type Database = {
           greeting_text?: string
           id?: string
           is_shared?: boolean
+          last_provider_response?: string | null
+          last_reconcile_at?: string | null
           metadata?: NonNullable<Json>
           music_settings?: NonNullable<Json>
           music_storage_bucket?: string | null
@@ -2605,7 +2620,10 @@ export type Database = {
           prompt_lang?: string | null
           purge_after?: string | null
           reconcile_until?: string | null
+          recovery_checks?: number
           resolution?: string | null
+          review_reason?: string | null
+          review_required?: boolean
           scheduled_send_at?: string | null
           session_id?: string | null
           share_slug?: string | null

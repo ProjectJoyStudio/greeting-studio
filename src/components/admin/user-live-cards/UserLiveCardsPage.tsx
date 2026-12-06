@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { ProblemAnimationsPanel } from "./ProblemAnimationsPanel";
 import { Loader2, Play, RotateCcw, Send, Trash2, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cleanup/ManualPurgeDialog";
@@ -93,6 +94,7 @@ export function UserLiveCardsPage() {
   return (
     <div>
       <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{t("ulc_title")}</h1>
+      <div className="mt-4"><ProblemAnimationsPanel /></div>
       <p className="mt-1 text-sm text-muted-foreground">{t("ulc_sub")}</p>
 
       {isLoading ? (

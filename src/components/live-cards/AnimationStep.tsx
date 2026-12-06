@@ -305,6 +305,12 @@ export function AnimationStep({
     (a) => a.sourceCardId === card.id && a.status === "ready",
   );
 
+  // Paid start whose engine outcome is being recovered or needs support: the
+  // order stays saved and blocked, but it is not shown as endless "Preparing".
+  const needsSupport = Boolean(
+    animation && animation.status === "preparing" &&
+      (animation.errorCode === "submission_uncertain" || animation.errorCode === "needs_review"),
+  );
   const running = Boolean(animation && isPending(animation.status));
   // Once the animation exists, the session is finished: every control that
   // could start the same animation again is removed from the page.
@@ -682,14 +688,15 @@ export function AnimationStep({
         {animation && (
           <div className="rounded-2xl border border-border/60 bg-background/60 p-3">
             <p className="inline-flex items-center gap-2 text-sm font-medium">
-              {running ? (
+              {running && !needsSupport ? (
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
               ) : (
                 <Film className="h-4 w-4 text-primary" />
               )}
-              {statusLabel}
+              {needsSupport ? t("la_status_needs_support") : statusLabel}
             </p>
-            {running && <p className="mt-2 text-xs text-muted-foreground">{t("la_leave_hint")}</p>}
+            {needsSupport && <p className="mt-2 text-xs text-muted-foreground">{t("la_needs_support")}</p>}
+            {running && !needsSupport && <p className="mt-2 text-xs text-muted-foreground">{t("la_leave_hint")}</p>}
             {animation.status === "failed" && (
               <button
                 type="button"

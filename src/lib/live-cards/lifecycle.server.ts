@@ -6,6 +6,8 @@
 
 export type LiveCardStage =
   | "generation_started"
+  | "submission_recovery"
+  | "submission_review"
   | "generation_completed"
   | "render_started"
   | "render_completed"
