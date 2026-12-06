@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Sparkles, Wand2, Download, Share2 } from "lucide-react";
+import { Loader2, Sparkles, Wand2, Download, Share2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { getProductPrices } from "@/lib/pricing/products.functions";
 
@@ -15,6 +15,7 @@ import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { GreetingKeywordsPanel } from "@/components/greeting-card/GreetingKeywordsPanel";
 import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDialog";
 import { CardMusicPanel } from "@/components/greeting-card/CardMusicPanel";
+import { VariantViewer } from "@/components/greeting-card/VariantViewer";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
@@ -187,6 +188,8 @@ function CreateCardPage() {
   const [card, setCard] = useState<{ id: string; imageUrl: string } | null>(null);
   /** Every picture generated inside the current paid package, oldest first. */
   const [variants, setVariants] = useState<{ id: string; imageUrl: string }[]>([]);
+  /** Index of the variant open in the full-size viewer, or null. */
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [sessionKey, setSessionKey] = useState("");
   const loadDelivery = useServerFn(getCardDelivery);
   const requestMp4 = useServerFn(requestCardMp4);
@@ -1091,11 +1094,36 @@ function CreateCardPage() {
                 </span>
               </div>
             ) : (
-              <CardPreview
-                imageUrl={card?.imageUrl ?? null}
-                text={greeting}
-                design={design}
-                alt={t("gc_preview_alt")}
+              <div className="relative">
+                <CardPreview
+                  imageUrl={card?.imageUrl ?? null}
+                  text={greeting}
+                  design={design}
+                  alt={t("gc_preview_alt")}
+                />
+                {card && (
+                  <button
+                    type="button"
+                    aria-label={t("gc_var_label").replace("{n}", String(Math.max(1, variants.findIndex((v) => v.id === card.id) + 1)))}
+                    onClick={() => {
+                      const i = variants.findIndex((v) => v.id === card.id);
+                      if (i >= 0) setViewerIndex(i);
+                    }}
+                    className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white shadow-warm transition hover:bg-black/70"
+                  >
+                    <Maximize2 className="h-5 w-5" />
+                  </button>
+                )}
+              </div>
+            )}
+            {viewerIndex !== null && variants[viewerIndex] && (
+              <VariantViewer
+                variants={variants}
+                index={viewerIndex}
+                selectedId={card?.id ?? null}
+                onIndex={setViewerIndex}
+                onChoose={chooseVariant}
+                onClose={() => setViewerIndex(null)}
               />
             )}
 
@@ -1107,8 +1135,8 @@ function CreateCardPage() {
                   {variants.map((v, i) => {
                     const active = card?.id === v.id;
                     return (
+                      <div key={v.id} className="relative shrink-0">
                       <button
-                        key={v.id}
                         type="button"
                         onClick={() => chooseVariant(v)}
                         aria-pressed={active}
@@ -1127,6 +1155,15 @@ function CreateCardPage() {
                           {t("gc_var_label").replace("{n}", String(i + 1))}
                         </span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewerIndex(i)}
+                        aria-label={`${t("gc_var_label").replace("{n}", String(i + 1))} ⤢`}
+                        className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"
+                      >
+                        <Maximize2 className="h-4 w-4" />
+                      </button>
+                      </div>
                     );
                   })}
                 </div>
