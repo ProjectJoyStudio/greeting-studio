@@ -1,6 +1,16 @@
+# Create Card Preview music readiness (2026-12-06)
+- [x] Correct persisted generator state, failed-toggle state and safe metadata-only connection diagnostics; empty Runware search is unknown, not proven generation failure
+- [x] Save Replicate 2.6 Primary / Runware 2.6 Backup and enable only those two model entries; all four paid runtime switches remain false
+- [x] Prepare audited Super Admin runtime controls, timestamp CAS, missing-price/duration/background indicators and fail-closed Create Card readiness
+- [x] Prepare an independently authenticated optional Preview callback reusing the same bounded processors; preserve the existing managed callback and document external setup
+- [ ] Confirm the new callback is served by hosted Preview after code synchronization: currently hosted new path 404, existing path 401, local new handler 503; local verification is not hosted acceptance
+- [ ] Connect external durable wake/retry/drain scheduling and MUSIC_PREVIEW_CALLBACK_SECRET; blocked by an unselected/unconfigured external scheduling integration, not by worker deployment
+- [ ] Owner sets Create Card first/repeat instrumental and vocal prices, durations and availability, then explicitly activates existing switches; no invented business values or automatic paid activation
+- [x] Confirm endpoint ID syntax and existing secret presence; preserve R2/B2, exact delivery and order cleanup; 16 focused mocked/non-provider checks and automatic build pass, no browser/paid/deletion/publication runs
+
 # Create Card music activation in Lovable Preview (2026-12-05)
 - [ ] Connect existing durable music/MP4 processing to private Preview: available managed schedule tools have no deployment selector; production callback returns 404 and no heartbeat exists
-- [ ] Deploy/configure the separate prepared RunPod MP4 endpoint: account-management API returns 401, no container builder/registry publishing access or separate endpoint ID; existing Memory Book health remains accessible and unchanged
+- [x] Owner manually deployed the separate RunPod MP4 endpoint and saved its ID; configuration presence confirmed, actual processing unverified, Memory Book unchanged
 - [x] Identify required existing configuration without inventing values: no music tariffs, no saved music model routing, all runtime flags false; prices/settings/other products unchanged
 - [x] Report actual readiness and exact manual blockers; HTTP entry-point/account metadata diagnostics only, no automated/browser tests or paid content
 
@@ -23,7 +33,7 @@
 - [x] Prepare separate RunPod worker source for static final PNG + full stored audio, H.264/AAC, strict allowed storage hosts and returned SHA-256/size; no service launch or invocation
 - [x] Add all four models to existing Primary/Backup selectors, default-disabled without selected generators; add persistent six-language Admin opt-ins restricted to official Lyria support
 - [x] Prepare separate provider schemas, saved-config eligibility and submission/status adapters; no blind retries/fallback, no fictional duration controls or provider costs
-- [ ] Deploy separately approved MP4 endpoint and supply its endpoint ID; launch is explicitly held for a separate owner decision
+- [x] Owner separately deployed the MP4 endpoint and supplied its ID; no paid MP4 job was invoked or verified
 - [x] Prepare durable provider attempts/history, private audio persistence and charge-linked refunds; generation remains disabled until dispatch, cleanup and delivery are complete and separately verified
 - [x] Extend existing Admin library/vocal creation and pricing controls without setting customer prices; real song generation remains disabled
 - [x] Implement private order-owned music, one-final-file PNG/MP4 delivery/recovery, Admin inventory and verified order-media cleanup code; no actual generation/delivery/deletion performed

@@ -12,7 +12,7 @@ export function providerRequest(brief: MusicBrief): MusicRequest {
   return { kind: brief.kind, language: brief.language, prompt: details.slice(0, 1800), lyrics: brief.lyrics };
 }
 export async function musicRuntime() {
-  const { data, error } = await (await musicDb()).from("music_runtime_state").select("generation_enabled,customer_enabled,mp4_enabled,pause_reason,dispatch_enabled").eq("id", true).single();
+  const { data, error } = await (await musicDb()).from("music_runtime_state").select("generation_enabled,customer_enabled,mp4_enabled,pause_reason,dispatch_enabled,updated_at").eq("id", true).single();
   if (error) throw new Error("music_settings_unavailable");
   return data;
 }
@@ -29,6 +29,11 @@ export async function ownMusicOrder(userId: string, sessionKey: string) {
   return data;
 }
 export async function beginMusic(userId: string, origin: "admin" | "customer", orderId: string | null, requestKey: string, brief: MusicBrief, expectedPrice: number | null) {
+  if (origin === "customer") {
+    const { cardMusicReadiness } = await import("./readiness.server");
+    const readiness = await cardMusicReadiness();
+    if (!readiness.generationReady) throw new Error(readiness.blockers[0] ?? "music_processing_not_activated");
+  }
   if (brief.kind === "vocal" && !brief.lyrics.trim()) throw new Error("music_lyrics_required");
   const providers = await musicProviderOrder(providerRequest(brief));
   if (!providers.length) throw new Error("music_no_eligible_generator");
@@ -106,9 +111,11 @@ export async function cardMusicState(userId: string, sessionKey: string): Promis
   ]);
   if (selection.error) throw new Error("music_selection_unavailable");
   const history = await readMusicHistory({ orderId: order.id, ownerId: userId });
+  const { cardMusicReadiness } = await import("./readiness.server");
+  const readiness = await cardMusicReadiness();
   return { orderId: order.id, closed: Boolean(order.closed_at || order.delivery_snapshot), briefs: order.music_briefs as unknown as CardMusicState["briefs"], selection: { mode: (selection.data?.mode ?? "none") as CardMusicState["selection"]["mode"], trackId: selection.data?.library_track_id ?? null, generationId: selection.data?.generation_id ?? null }, tariffs, history,
-    generationReady: runtime.generation_enabled && runtime.customer_enabled,
-    deliveryReady: runtime.mp4_enabled && runtime.customer_enabled && Boolean(process.env["CREATE_CARD_MP4_ENDPOINT_ID"]),
+    generationReady: readiness.generationReady,
+    deliveryReady: readiness.deliveryReady,
   };
 }
 

@@ -6,6 +6,8 @@ import {
   type GeneratorControlSettings,
 } from "./settings";
 import { findGenerator, type CheckKind } from "./registry";
+import { runwareLookupResult, safeGeneratorDiagnostic } from "./diagnostics";
+import { musicGenerator } from "@/lib/music/generators";
 
 /**
  * Minimal database surface used here. The admin panel passes the client of the
@@ -89,22 +91,24 @@ export type ConnectionState = "working" | "error" | "disabled" | "unknown";
 
 export interface ConnectionResult {
   state: ConnectionState;
+  code?: string;
+  httpStatus?: number;
   /** Short, non-secret explanation. Never contains a key. */
   detail: string;
 }
 
 async function checkReplicate(model: string): Promise<ConnectionResult> {
   const token = process.env["REPLICATE_API_TOKEN"] || process.env["PVG_IMAGE_API_TOKEN"];
-  if (!token) return { state: "error", detail: "No credential configured." };
+  if (!token) return { state: "error", code: "credential_missing", detail: "No Replicate credential configured." };
   const res = await fetch(`https://api.replicate.com/v1/models/${model}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),
   });
-  if (res.ok) return { state: "working", detail: "Provider and model reachable." };
+  if (res.ok) return { state: "working", code: "metadata_available", detail: "Provider and model metadata reachable. Paid generation and account balance are not verified." };
   if (res.status === 401 || res.status === 403) {
-    return { state: "error", detail: "The provider rejected the credential." };
+    return { state: "error", code: res.status === 401 ? "credential_rejected" : "access_denied", httpStatus: res.status, detail: res.status === 401 ? "HTTP 401: Replicate rejected authentication." : "HTTP 403: Replicate denied metadata access; permissions or provider policy need checking." };
   }
-  if (res.status === 404) return { state: "error", detail: "The model was not found." };
-  return { state: "error", detail: `Provider responded ${res.status}.` };
+  if (res.status === 404) return { state: "unknown", code: "metadata_not_found", httpStatus: 404, detail: "HTTP 404: model metadata not found. No music generation request was made." };
+  return { state: "error", code: "provider_http_error", httpStatus: res.status, detail: `Metadata request responded HTTP ${res.status}: ${safeGeneratorDiagnostic(await res.text(), [token])}` };
 }
 
 async function checkElevenLabs(): Promise<ConnectionResult> {
@@ -252,17 +256,30 @@ export async function checkGeneratorConnection(
 ): Promise<ConnectionResult> {
   const generator = findGenerator(key);
   if (!generator) return { state: "error", detail: "Unknown generator." };
-  const settings = await readGeneratorSettings(db).catch(() => mergeGeneratorSettings(null));
+  let settings: GeneratorControlSettings;
+  try { settings = await readGeneratorSettings(db); }
+  catch (err) { return { state: "error", code: "settings_unavailable", detail: safeGeneratorDiagnostic(err) }; }
   if (settings.generators[key]?.enabled === false) {
     return { state: "disabled", detail: "Switched off for new jobs." };
   }
   try {
+    if (musicGenerator(key) && generator.check === "runware") {
+      const credential = process.env["RUNWARE_API_KEY"];
+      if (!credential) return { state: "error", code: "credential_missing", detail: "No Runware credential configured." };
+      const { runwareTasks } = await import("@/lib/runware/runware.server");
+      const rows = await runwareTasks([{ taskType: "modelSearch", taskUUID: crypto.randomUUID(), search: generator.model, limit: 5 }]);
+      return runwareLookupResult(generator.model, rows);
+    }
     return await runCheck(generator.check, generator.model);
   } catch (err) {
+    const providerCode = err && typeof err === "object" && "code" in err ? String(err.code) : "";
+    const code = providerCode === "invalid_token" ? "provider_auth_or_access_rejected"
+      : providerCode === "insufficient_credit" ? "provider_billing_restriction"
+      : providerCode === "rate_limited" ? "metadata_check_rate_limited" : "check_request_failed";
     return {
       state: "error",
-      detail:
-        err instanceof Error ? err.message.slice(0, 160) : "The provider could not be reached.",
+      code,
+      detail: `${generator.check === "runware" ? "Model metadata check: " : ""}${safeGeneratorDiagnostic(err, [process.env["REPLICATE_API_TOKEN"] ?? "", process.env["RUNWARE_API_KEY"] ?? ""])}`,
     };
   }
 }

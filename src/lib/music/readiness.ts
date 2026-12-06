@@ -1,0 +1,48 @@
+import type { GeneratorControlSettings } from "@/lib/admin/generators/settings";
+import { musicGenerator } from "./generators";
+import type { MusicTariffs, MusicTariff } from "./operations";
+
+export const MUSIC_RUNTIME_FLAGS = ["dispatch_enabled", "generation_enabled", "customer_enabled"] as const;
+export type MusicRuntimeFlag = (typeof MUSIC_RUNTIME_FLAGS)[number];
+export type RuntimeSwitches = Record<MusicRuntimeFlag | "mp4_enabled", boolean>;
+export function musicBackgroundAvailable(last: string | null, intervalSeconds = 120, now = Date.now(), result: string | null = "idle") {
+  if (!last || !result || result.includes("error")) return false;
+  const timestamp = Date.parse(last);
+  return Number.isFinite(timestamp) && timestamp <= now + 30_000 && now - timestamp <= intervalSeconds * 3000;
+}
+export function musicTariffConfigured(tariff: MusicTariff) {
+  return tariff.enabled && tariff.price !== null && tariff.repeatPrice !== null && tariff.seconds !== null && tariff.seconds > 0;
+}
+export function assessCardMusicReadiness(input: {
+  settings: GeneratorControlSettings; credentials: { Replicate: boolean; Runware: boolean };
+  tariffs: MusicTariffs; runtime: RuntimeSwitches; background: boolean;
+  endpointConfigured: boolean; runpodKeyConfigured: boolean; storageConfigured: boolean;
+}) {
+  const route = input.settings.functions["shared_music.composition"];
+  const primary = route?.primary ? musicGenerator(route.primary) : undefined;
+  const entry = primary ? input.settings.generators[primary.key] : undefined;
+  const provider: string[] = [];
+  if (!primary) provider.push("music_no_eligible_generator");
+  else {
+    if (entry?.enabled !== true) provider.push("music_primary_disabled");
+    if (!input.credentials[primary.provider]) provider.push("music_provider_not_configured");
+  }
+  const tariffs = {
+    instrumental: musicTariffConfigured(input.tariffs.instrumental) && Boolean(primary?.instrumental),
+    vocal: musicTariffConfigured(input.tariffs.vocal) && Boolean(entry?.songLanguages?.length),
+  };
+  const common = [...(!input.background ? ["music_background_unavailable"] : []), ...(!input.storageConfigured ? ["music_storage_not_configured"] : [])];
+  const mp4 = [...common, ...(!input.endpointConfigured || !input.runpodKeyConfigured ? ["card_mp4_service_not_configured"] : [])];
+  const enable: Record<MusicRuntimeFlag, string[]> = {
+    dispatch_enabled: common,
+    generation_enabled: [...common, ...provider, ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : [])],
+    customer_enabled: [...mp4, ...provider,
+      ...(!tariffs.instrumental && !tariffs.vocal ? ["music_tariffs_not_configured"] : []),
+      ...(!input.runtime.generation_enabled || !input.runtime.dispatch_enabled || !input.runtime.mp4_enabled ? ["music_processing_not_activated"] : [])],
+  };
+  return { primary: route?.primary ?? null, backup: route?.backup ?? null, autoFailover: route?.autoFailover === true, credentials: input.credentials, background: input.background, storageConfigured: input.storageConfigured, tariffs, enable,
+    generationReady: enable.customer_enabled.length === 0 && input.runtime.customer_enabled,
+    deliveryReady: mp4.length === 0 && input.runtime.customer_enabled && input.runtime.mp4_enabled && input.runtime.dispatch_enabled,
+    blockers: [...new Set([...enable.customer_enabled, ...(!input.runtime.customer_enabled ? ["music_customer_not_activated"] : [])])],
+  };
+}

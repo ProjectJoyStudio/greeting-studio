@@ -8,6 +8,9 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useMemo, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { Button } from "@/components/ui/button";
+import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
 import { CheckCircle2, Loader2, Plug, Power, RefreshCw, Save, XCircle } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
@@ -443,9 +446,11 @@ export function GeneratorsPanel() {
   const { lang } = useI18n();
   const t = (key: string) => T[key]?.[lang as Lang] ?? T[key]?.en ?? key;
 
-  const [settings, setSettings] = useState<GeneratorControlSettings>(() =>
-    defaultGeneratorSettings(),
-  );
+  const [settings, setSettings] = useState<GeneratorControlSettings>(defaultGeneratorSettings);
+  const [persisted, setPersisted] = useState<GeneratorControlSettings | null>(null);
+  const loadSettings = useServerFn(loadGeneratorSettings);
+  const storeSettings = useServerFn(saveGeneratorSettings);
+  const runCheck = useServerFn(checkGenerator);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(false);
@@ -459,11 +464,15 @@ export function GeneratorsPanel() {
   async function reload() {
     setLoading(true);
     try {
-      setSettings(await loadGeneratorSettings());
+      const saved = await loadSettings();
+      setSettings(saved);
+      setPersisted(saved);
+      setChecks({});
       setDirty(false);
       setProblem(null);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "The saved configuration could not be read.");
+      setPersisted(null);
+      setProblem(safeGeneratorDiagnostic(err));
     } finally {
       setLoading(false);
     }
@@ -477,6 +486,7 @@ export function GeneratorsPanel() {
     id: string,
     patch: Partial<GeneratorControlSettings["functions"][string]>,
   ) {
+    if (loading || saving || !persisted) return;
     setSettings((prev) => {
       const current = prev.functions[id];
       if (!current) return prev;
@@ -490,6 +500,7 @@ export function GeneratorsPanel() {
     key: string,
     patch: Partial<GeneratorControlSettings["generators"][string]>,
   ) {
+    if (loading || saving || !persisted) return;
     setSettings((prev) => {
       const current = prev.generators[key];
       if (!current) return prev;
@@ -500,15 +511,19 @@ export function GeneratorsPanel() {
   }
 
   async function save(override?: GeneratorControlSettings) {
+    if (saving || loading || !persisted) return;
     setSaving(true);
     try {
-      setSettings(await saveGeneratorSettings({ data: { settings: override ?? settings } }));
+      const saved = await storeSettings({ data: { settings: override ?? settings } });
+      setSettings(saved);
+      setPersisted(saved);
+      setChecks({});
       setSavedAt(true);
       setDirty(false);
       setProblem(null);
     } catch (err) {
       setSavedAt(false);
-      setProblem(err instanceof Error ? err.message : "The configuration could not be saved.");
+      setProblem(safeGeneratorDiagnostic(err));
     } finally {
       setSaving(false);
     }
@@ -519,23 +534,24 @@ export function GeneratorsPanel() {
    * never differ between the panel and the running product.
    */
   function toggleEngine(key: string, enabled: boolean) {
+    if (saving || loading || !persisted) return;
     const current = settings.generators[key];
     if (!current) return;
     const next: GeneratorControlSettings = {
       ...settings,
       generators: { ...settings.generators, [key]: { ...current, enabled } },
     };
-    setSettings(next);
     void save(next);
   }
 
   async function check(key: string) {
+    if (loading || saving || !persisted || checking) return;
     setChecking(key);
     try {
-      const result = await checkGenerator({ data: { key } });
+      const result = await runCheck({ data: { key } });
       setChecks((prev) => ({ ...prev, [key]: result }));
-    } catch {
-      setChecks((prev) => ({ ...prev, [key]: { state: "error", detail: "Check failed." } }));
+    } catch (err) {
+      setChecks((prev) => ({ ...prev, [key]: { state: "error", detail: `Backend: ${safeGeneratorDiagnostic(err)}` } }));
     } finally {
       setChecking(null);
     }
@@ -548,7 +564,7 @@ export function GeneratorsPanel() {
   }
 
   function statusPill(key: string) {
-    const enabled = settings.generators[key]?.enabled !== false;
+    const enabled = persisted?.generators[key]?.enabled === true;
     const result = checks[key];
     const state = !enabled ? "disabled" : (result?.state ?? "unknown");
     const tone =
@@ -592,18 +608,18 @@ export function GeneratorsPanel() {
             <p className="mt-1 max-w-3xl text-xs text-muted-foreground">{t("gc_intro")}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button className={btnBase} onClick={() => void reload()} disabled={loading}>
+            <Button variant="outline" size="sm" className={btnBase} onClick={() => void reload()} disabled={loading || saving}>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               {t("gc_reload")}
-            </button>
-            <button className={btnPrimary} onClick={() => void save()} disabled={saving || loading}>
+            </Button>
+            <Button size="sm" className={btnPrimary} onClick={() => void save()} disabled={saving || loading || !persisted}>
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
               {savedAt ? t("gc_saved") : t("gc_save")}
-            </button>
+            </Button>
           </div>
         </div>
         {problem && (
@@ -618,6 +634,7 @@ export function GeneratorsPanel() {
         )}
       </div>
 
+      {loading ? <p role="status" className="text-sm text-muted-foreground">…</p> : !persisted ? null : <fieldset disabled={saving} className="min-w-0 space-y-4 border-0 p-0">
       {GENERATOR_FEATURES.map((feature) => (
         <div key={feature.id} className={cardCls}>
           <h4 className="mb-3 text-sm font-semibold text-foreground">{t(feature.titleKey)}</h4>
@@ -778,7 +795,7 @@ export function GeneratorsPanel() {
             <tbody>
               {engines.map((gen) => {
                 const entry = settings.generators[gen.key];
-                const enabled = entry?.enabled !== false;
+                const enabled = persisted.generators[gen.key]?.enabled === true;
                 const parallel = entry?.parallel ?? "auto";
                 return (
                   <tr key={gen.key} className="border-b border-border/40 align-top">
@@ -821,18 +838,18 @@ export function GeneratorsPanel() {
                     <td className="px-2 py-2">{statusPill(gen.key)}</td>
                     <td className="px-2 py-2 text-right">
                       <div className="inline-flex gap-1">
-                        <button
+                        <Button variant="outline" size="sm"
                           className={btnBase}
                           disabled={saving}
                           onClick={() => toggleEngine(gen.key, !enabled)}
                         >
                           <Power className="h-3.5 w-3.5" />
                           {enabled ? t("gc_disable") : t("gc_enable")}
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="outline" size="sm"
                           className={btnBase}
                           onClick={() => void check(gen.key)}
-                          disabled={checking === gen.key}
+                          disabled={checking !== null || saving || dirty}
                         >
                           {checking === gen.key ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -840,11 +857,11 @@ export function GeneratorsPanel() {
                             <Plug className="h-3.5 w-3.5" />
                           )}
                           {t("gc_check")}
-                        </button>
+                        </Button>
                       </div>
                       {checks[gen.key]?.detail && (
                         <p className="mt-1 text-right text-[10px] text-muted-foreground">
-                          {checks[gen.key]?.detail}
+                          {safeGeneratorDiagnostic(checks[gen.key]?.detail)}
                         </p>
                       )}
                     </td>
@@ -855,6 +872,7 @@ export function GeneratorsPanel() {
           </table>
         </div>
       </div>
+      </fieldset>}
     </div>
   );
 }

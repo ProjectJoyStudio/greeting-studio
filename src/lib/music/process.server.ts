@@ -26,7 +26,8 @@ function mediaHostAllowed(raw: string) {
 }
 async function fetchAudio(url: string) {
   if (!mediaHostAllowed(url)) throw new Error("music_output_host_not_allowed");
-  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(60_000) });
+  if (response.status >= 300 && response.status < 400) throw new Error("music_output_redirect_not_allowed");
   if (!response.ok || !response.body) throw new Error("music_output_download_failed");
   const length = Number(response.headers.get("content-length"));
   if (length > AUDIO_BYTES_LIMIT) throw new Error("music_output_too_large");

@@ -1,0 +1,2 @@
+- Show generator on/off state only from a successful saved-settings read; failed toggles never change that state, and unavailable reads disable edits instead of displaying defaults as persisted configuration.
+- Music connection checks are metadata-only and sanitized in both server and browser; empty Runware modelSearch results mean unknown, not proven generation rejection, because catalogue availability is not a paid-inference test.

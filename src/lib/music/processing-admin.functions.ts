@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MUSIC_PRODUCTS } from "./dispatch";
 import deploymentProfile from "../../../services/create-card-mp4/deployment-profile.json";
+import { MUSIC_RUNTIME_FLAGS } from "./readiness";
 
 const productInput = z.object({ product: z.enum(MUSIC_PRODUCTS) });
 const limitsSchema = z.object({ music_batch: z.number().int().min(3).max(24), replicate_concurrency: z.number().int().min(1).max(16), runware_concurrency: z.number().int().min(1).max(16), mp4_concurrency: z.number().int().min(1).max(8), submissions_per_day: z.number().int().min(1).max(10000), provider_cost_cap_usd: z.number().positive().nullable() });
@@ -33,7 +34,24 @@ export const getProductMusicAdministration = createServerFn({ method: "POST" }).
   // Only a recent authenticated heartbeat proves the managed schedule runs; never assume it.
   const scheduler = last === null ? "unavailable" : Date.now() - last <= interval * 3 ? "active" : "inactive";
   const mp4Jobs = await enrichMp4Jobs(db, mp4.data ?? []);
-  return { scheduler, queueCounts, history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4Jobs, mp4Worker: mp4WorkerStatus(), finance };
+  const { cardMusicReadiness } = await import("./readiness.server");
+  const [readiness, ownerRole] = await Promise.all([data.product === "create_card" ? cardMusicReadiness() : Promise.resolve(null), context.supabase.rpc("has_role", { _user_id: context.userId, _role: "super_admin" })]);
+  return { scheduler, queueCounts, history, tariffs, runtime, limits, signal: signal.data, providers: providers.data, mp4: mp4Jobs, mp4Worker: mp4WorkerStatus(), finance, readiness, canActivate: !ownerRole.error && ownerRole.data === true };
+});
+/** Uses existing global runtime flags; never starts a job or silently activates paid work. */
+export const setMusicRuntimeFlag = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object({ flag: z.enum(MUSIC_RUNTIME_FLAGS), enabled: z.boolean(), expectedUpdatedAt: z.string().datetime({ offset: true }) }).parse(d)).handler(async ({ data, context }) => {
+  const role = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "super_admin" });
+  if (role.error || role.data !== true) throw new Error("forbidden");
+  const { cardMusicReadiness } = await import("./readiness.server");
+  if (data.enabled) {
+    const readiness = await cardMusicReadiness();
+    const blocker = readiness.enable[data.flag][0];
+    if (blocker) throw new Error(blocker);
+  }
+  const { musicDb } = await import("./operations.server");
+  const { error } = await (await musicDb()).rpc("admin_set_music_runtime_flag", { _actor: context.userId, _flag: data.flag, _enabled: data.enabled, _expected_updated_at: data.expectedUpdatedAt });
+  if (error) throw new Error(error.message);
+  return { ok: true };
 });
 type Mp4Row = { id: string; order_id: string; output_key: string; sha256: string | null; size_bytes: number | null };
 /** Adds R2/B2 copy status and the order deadline; never moves the deadline. */
@@ -49,12 +67,18 @@ async function enrichMp4Jobs<T extends Mp4Row>(db: SupabaseClient<Database>, job
 }
 /** Reports presence only; secret values never leave the server. */
 function mp4WorkerStatus() {
-  return { endpointConfigured: Boolean(process.env["CREATE_CARD_MP4_ENDPOINT_ID"]), apiKeyConfigured: Boolean(process.env["RUNPOD_API_KEY"]), profile: deploymentProfile };
+  return { endpointConfigured: /^[a-zA-Z0-9_-]{1,100}$/.test(process.env["CREATE_CARD_MP4_ENDPOINT_ID"] ?? ""), apiKeyConfigured: Boolean(process.env["RUNPOD_API_KEY"]), profile: deploymentProfile };
 }
 export const setCardMp4Submissions = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object({ enabled: z.boolean() }).parse(d)).handler(async ({ data, context }) => {
   await authorize(context.supabase, context.userId);
   const status = mp4WorkerStatus();
   if (data.enabled && !(status.endpointConfigured && status.apiKeyConfigured)) throw new Error("card_mp4_service_not_configured");
+  if (data.enabled) {
+    const { cardMusicReadiness } = await import("./readiness.server");
+    const readiness = await cardMusicReadiness();
+    if (!readiness.background) throw new Error("music_background_unavailable");
+    if (!readiness.storageConfigured) throw new Error("music_storage_not_configured");
+  }
   const { error } = await context.supabase.rpc("admin_set_card_mp4_submissions", { _enabled: data.enabled });
   if (error) throw new Error(error.message);
   return { ok: true };

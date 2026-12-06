@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import type { GeneratorControlSettings } from "./settings";
+import { safeGeneratorDiagnostic } from "./diagnostics";
 
 type AdminContext = {
   supabase: {
@@ -54,7 +55,8 @@ export const checkGenerator = createServerFn({ method: "POST" })
     } catch (err) {
       return {
         state: "error" as const,
-        detail: err instanceof Error ? err.message.slice(0, 200) : "The check could not be run.",
+        code: "backend_check_failed",
+        detail: safeGeneratorDiagnostic(err),
       };
     }
   });

@@ -7792,6 +7792,15 @@ export type Database = {
         Args: { _enabled: boolean; _user_id: string }
         Returns: boolean
       }
+      admin_set_music_runtime_flag: {
+        Args: {
+          _actor: string
+          _enabled: boolean
+          _expected_updated_at: string
+          _flag: string
+        }
+        Returns: undefined
+      }
       admin_set_production_voice_model: {
         Args: { _model_id: string }
         Returns: boolean
