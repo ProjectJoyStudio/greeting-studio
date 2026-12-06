@@ -1,3 +1,5 @@
+import { rejectedImageHttp, type ImageAttemptOutcome, type ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
+
 // ---------------------------------------------------------------------------
 // Server-side adapter for the OpenAI GPT Image 1.5 model served by REPLICATE.
 // The Replicate token is read here and never leaves the server. This adapter
@@ -21,7 +23,7 @@ export type GptImageErrorCode =
 export class GptImageError extends Error {
   code: GptImageErrorCode;
   predictionId: string | null;
-  constructor(code: GptImageErrorCode, message: string, predictionId: string | null = null) {
+  constructor(code: GptImageErrorCode, message: string, predictionId: string | null = null, public attemptOutcome: ImageAttemptOutcome = "uncertain") {
     super(message);
     this.name = "GptImageError";
     this.code = code;
@@ -82,10 +84,11 @@ export async function renderGptImage(input: {
   prompt: string;
   aspectRatio?: string;
   timeoutMs?: number;
+  checkpoint?: ImagePredictionCheckpoint;
 }): Promise<GptImageOutput> {
   const token = process.env["REPLICATE_API_TOKEN"];
   if (!token) {
-    throw new GptImageError("missing_token", "The image service is not configured on the server.");
+    throw new GptImageError("missing_token", "The image service is not configured on the server.", null, "rejected");
   }
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
@@ -116,10 +119,12 @@ export async function renderGptImage(input: {
     throw new GptImageError(
       codeForStatus(created.status),
       `Image service error [${created.status}]: ${body.slice(0, 400)}`,
+      null, rejectedImageHttp(created.status),
     );
   }
 
   let prediction = (await created.json()) as Prediction;
+  await input.checkpoint?.(prediction.id ?? null, prediction.status ?? "accepted");
   const startedAt = Date.now();
   const timeoutMs = input.timeoutMs ?? 180_000;
   while (prediction.status === "starting" || prediction.status === "processing") {
@@ -139,12 +144,13 @@ export async function renderGptImage(input: {
       );
     }
     prediction = (await polled.json()) as Prediction;
+    await input.checkpoint?.(prediction.id ?? null, prediction.status ?? "accepted");
   }
 
   if (prediction.status !== "succeeded") {
     const detail =
       typeof prediction.error === "string" ? prediction.error : (prediction.status ?? "unknown");
-    throw new GptImageError("generation_failed", `Picture ${detail}`, prediction.id ?? null);
+    throw new GptImageError("generation_failed", `Picture ${detail}`, prediction.id ?? null, prediction.status === "failed" || prediction.status === "canceled" ? "failed" : "uncertain");
   }
 
   const url = firstUrl(prediction.output);
@@ -152,16 +158,17 @@ export async function renderGptImage(input: {
     throw new GptImageError(
       "generation_failed",
       "The image service returned no picture.",
-      prediction.id ?? null,
+      prediction.id ?? null, "failed",
     );
   }
 
-  const download = await fetch(url);
+  let download: Response;
+  try { download = await fetch(url); } catch { throw new GptImageError("generation_failed", "Could not download the generated picture.", prediction.id ?? null, "failed"); }
   if (!download.ok) {
     throw new GptImageError(
       "generation_failed",
       `Could not download the picture (${download.status}).`,
-      prediction.id ?? null,
+      prediction.id ?? null, "failed",
     );
   }
   const contentType = download.headers.get("content-type") ?? "image/webp";

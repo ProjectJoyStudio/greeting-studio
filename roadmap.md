@@ -1,3 +1,9 @@
+# Atomic image attempt reservation (2026-12-06)
+- [x] Add durable service-only reservation, token-fenced pre-submit recovery and idempotent completion/release for Create Card and Live Cards; atomic first-free release shares the session lock
+- [x] Integrate persistent retry identity and fail-closed provider uncertainty handling without changing prices, purchased quantities, variants or storage; no provider calls or paid activation
+- [x] Prepare narrowly scoped policy tests without executing them; record implementation versus verification and preserve all unrelated work
+- [ ] Owner-approved verification only: concurrent last-attempt requests, repeated IDs, pre-submit restart/fencing, lost provider response, stored-result replay, confirmed failure/free-right return; tests/browser/provider work explicitly not authorized in this request
+
 # Create Card Preview music readiness (2026-12-06)
 - [x] Correct persisted generator state, failed-toggle state and safe metadata-only connection diagnostics; empty Runware search is unknown, not proven generation failure
 - [x] Save Replicate 2.6 Primary / Runware 2.6 Backup and enable only those two model entries; all four paid runtime switches remain false

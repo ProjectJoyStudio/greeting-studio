@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { CardTextDesign, GreetingMode } from "./types";
+import { validateImageRequestId } from "@/lib/image-attempt-policy";
 
 export const USER_CARD_BUCKET = "user-greeting-cards";
 export const USER_DRAFT_BUCKET = "user-card-drafts";
@@ -24,6 +25,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
   .inputValidator(
     (input: {
       prompt: string;
+      requestId: string;
       keywords?: string[];
       greetingText?: string;
       greetingMode?: GreetingMode;
@@ -34,6 +36,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
       if (prompt.length < 3) throw new Error("prompt_too_short");
       return {
         prompt: prompt.slice(0, 1000),
+        requestId: validateImageRequestId(String(input?.requestId ?? "")),
         keywords: Array.isArray(input?.keywords)
           ? input.keywords
               .filter((k) => typeof k === "string")
@@ -52,35 +55,21 @@ export const generateCardImage = createServerFn({ method: "POST" })
     const { runModel, ReplicateError, PRIMARY_MODEL, FALLBACK_MODEL } =
       await import("@/lib/replicate/replicate.server");
     const { toEnglishImagePrompt } = await import("./prompt-translate.server");
-    const { attemptState, FREE_FIRST_CARD_ATTEMPTS, ATTEMPTS_PER_PACK: ATTEMPTS_PER_PACK_FOR_CONSUME } = await import("./attempts");
-
-    // Every card creation carries its own attempt budget: three attempts for
-    // each package the person paid for, valid only for this card order.
-    let attemptRowId: string | null = null;
-    if (data.sessionKey) {
-      const { data: row } = await context.supabase
-        .from("user_card_attempt_sessions")
-        .select("id, attempts_used, extra_packs, paid_attempts, paid_credits, closed_at, free_grant")
-        .eq("user_id", context.userId)
-        .eq("session_key", data.sessionKey)
-        .maybeSingle();
-      // The one-time free first card adds exactly one generation, nothing more.
-      const state = attemptState(
-row?.attempts_used ?? 0,
-row?.extra_packs ?? 0,
-row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
-          { attempts: row?.paid_attempts ?? 0, credits: row?.paid_credits ?? 0 },
-        );
-      if (row?.closed_at || state.remaining <= 0) {
-        return {
-          ok: false,
-          errorCode: "attempt_limit",
-          errorMessage: "All generation attempts for this card have been used.",
-        };
-      }
-      attemptRowId = row?.id ?? null;
-    }
-
+    const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
+    if (!data.sessionKey) return { ok: false, errorCode: "session_required", errorMessage: "No creation session." };
+    return withImageAttempt<GenerateCardResult>({
+      userId: context.userId, product: "create_card", sessionKey: data.sessionKey,
+      requestId: data.requestId, identity: { prompt: data.prompt },
+      replay: async (id) => {
+        const { data: existing } = await context.supabase.from("user_greeting_cards")
+          .select("id, storage_bucket, storage_path, permanently_deleted_at, deleted_at")
+          .eq("id", id).eq("user_id", context.userId).maybeSingle();
+        if (!existing?.storage_path || existing.permanently_deleted_at || existing.deleted_at) return { ok: false, errorCode: "stored_result_unavailable", errorMessage: "The stored result is unavailable." };
+        const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
+        return { ok: true, cardId: existing.id, storagePath: existing.storage_path,
+          imageUrl: (await signedCustomerUrl(existing.storage_bucket, existing.storage_path, 60 * 60 * 24)) ?? "" };
+      },
+      run: async (attempt) => {
     // The person writes in their own language; the engine always receives English.
     const enginePrompt = await toEnglishImagePrompt(data.prompt);
 
@@ -121,7 +110,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
     }
     const chosen = order;
     const genLog = await import("./generation-log.server");
-    const requestId = crypto.randomUUID();
+    const requestId = data.requestId;
     let providerAttempt = 0;
     let winningAttempt = 0;
     const failAttempt = (e: { code: string; message: string }, taskUuid?: string | null) =>
@@ -151,7 +140,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
         try {
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
           const rendered = await withGeneratorSlot(key, () =>
-            runwareRenderImageBytes({ generatorKey: key, prompt: enginePrompt, aspectRatio: "1:1" }),
+            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
           );
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
@@ -164,7 +153,9 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
             generated_at: new Date().toISOString(),
           });
           break;
-        } catch (err) {
+        } catch (caught) {
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
           const { RunwareError, isTerminalRunwareCode } = await import(
             "@/lib/runware/runware.server"
           );
@@ -179,6 +170,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
             };
             await failAttempt(lastError);
           }
+          if (!mayFallback) break;
           continue;
         }
       }
@@ -187,7 +179,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
         try {
           const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
           const rendered = await withGeneratorSlot(key, () =>
-            renderGptImage({ quality: gpt.quality, prompt: enginePrompt }),
+            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint })),
           );
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
@@ -199,7 +191,9 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
             generated_at: new Date().toISOString(),
           });
           break;
-        } catch (err) {
+        } catch (caught) {
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
           const { GptImageError, isTerminalGptImageCode } =
             await import("@/lib/replicate/gpt-image.server");
           if (err instanceof GptImageError) {
@@ -213,13 +207,14 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
             };
             await failAttempt(lastError);
           }
+          if (!mayFallback) break;
           continue;
         }
       }
       const model = MODEL_BY_KEY[key];
       if (!model) continue;
       try {
-        const { imageUrl } = await withGeneratorSlot(key, () => runModel(model, enginePrompt));
+        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)));
         imageSource = imageUrl;
         winningAttempt = providerAttempt;
         await genLog.updateGenerationLog(requestId, providerAttempt, {
@@ -228,7 +223,9 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
           generated_at: new Date().toISOString(),
         });
         break;
-      } catch (err) {
+      } catch (caught) {
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
         if (err instanceof ReplicateError) {
           lastError = { code: err.code, message: err.message };
           await failAttempt(lastError);
@@ -246,6 +243,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
           };
           await failAttempt(lastError);
         }
+        if (!mayFallback) break;
       }
     }
 
@@ -278,7 +276,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       }
       bytes = new Uint8Array(await res.arrayBuffer());
     }
-    const cardId = crypto.randomUUID();
+    const cardId = attempt.id;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const cf = await import("@/lib/storage/customer-files.server");
     const { pinnedRoutingForNewCard } = await import("./storage-routing.server");
@@ -289,7 +287,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       routing = await pinnedRoutingForNewCard(context.userId, data.sessionKey);
       if (routing === "r2") cf.requireR2();
     } catch (e) {
-      // No attempt is consumed: consumption happens only after a stored card.
+      // The reservation is returned under the existing no-usable-result policy.
       await failSave("storage_failed", e instanceof Error ? e.message : "storage_failed");
       return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
     }
@@ -345,6 +343,7 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       };
     }
 
+    await attempt.consume();
     const savedAt = new Date().toISOString();
     await genLog.updateGenerationLog(requestId, winningAttempt, {
       outcome: "saved",
@@ -356,24 +355,6 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
     });
 
     const signed = { data: { signedUrl: await cf.signedCustomerUrl(storageBucket, storagePath, 60 * 60 * 24) } };
-
-    // Only a genuinely successful generation costs an attempt. The package is
-    // bound to this card project, so its rest travels with the card itself.
-    if (data.sessionKey && attemptRowId) {
-      // Atomic: two parallel generations can never share one remaining attempt.
-      await supabaseAdmin.rpc("consume_card_attempt", {
-        _user_id: context.userId,
-        _session_key: data.sessionKey,
-        _card_id: row.id,
-        _attempts_per_pack: ATTEMPTS_PER_PACK_FOR_CONSUME,
-        _free_attempts: FREE_FIRST_CARD_ATTEMPTS,
-      });
-      await supabaseAdmin
-        .from("user_card_attempt_sessions")
-        .update({ card_id: row.id })
-        .eq("id", attemptRowId);
-    }
-
 
     // The previous version leaves the account only now, once the new one is
     // safely stored, so a failed attempt never loses the current card.
@@ -409,6 +390,8 @@ row?.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
       storagePath,
       imageUrl: signed.data?.signedUrl ?? "",
     };
+      },
+    });
   });
 
 /**

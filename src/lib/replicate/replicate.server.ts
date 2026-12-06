@@ -1,3 +1,5 @@
+import { rejectedImageHttp, type ImageAttemptOutcome, type ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
+
 // Server-only Replicate client. The token is read here and never leaves the server.
 
 const API_BASE = "https://api.replicate.com/v1";
@@ -29,7 +31,7 @@ export class ReplicateError extends Error {
   code: ReplicateErrorCode;
   diagnostics: AttemptDiagnostics;
 
-  constructor(code: ReplicateErrorCode, message: string, diagnostics: AttemptDiagnostics) {
+  constructor(code: ReplicateErrorCode, message: string, diagnostics: AttemptDiagnostics, public attemptOutcome: ImageAttemptOutcome = "uncertain") {
     super(message);
     this.name = "ReplicateError";
     this.code = code;
@@ -45,7 +47,7 @@ function readToken(): string {
       httpStatus: null,
       predictionId: null,
       predictionStatus: null,
-    });
+    }, "rejected");
   }
   return token;
 }
@@ -112,6 +114,7 @@ export async function runModel(
   model: string,
   prompt: string,
   timeoutMs = 120_000,
+  checkpoint?: ImagePredictionCheckpoint,
 ): Promise<GenerationSuccess> {
   const token = readToken();
   const diag: AttemptDiagnostics = {
@@ -131,12 +134,13 @@ export async function runModel(
 
   if (!createRes.ok) {
     const body = await createRes.text().catch(() => "");
-    throw new ReplicateError(codeForStatus(createRes.status), messageForStatus(createRes.status, body), diag);
+    throw new ReplicateError(codeForStatus(createRes.status), messageForStatus(createRes.status, body), diag, rejectedImageHttp(createRes.status));
   }
 
   let prediction = (await createRes.json()) as Prediction;
   diag.predictionId = prediction.id ?? null;
   diag.predictionStatus = prediction.status ?? null;
+  await checkpoint?.(prediction.id ?? null, prediction.status ?? "accepted");
 
   const startedAt = Date.now();
   while (prediction.status === "starting" || prediction.status === "processing") {
@@ -159,6 +163,7 @@ export async function runModel(
     prediction = (await pollRes.json()) as Prediction;
     diag.predictionId = prediction.id ?? diag.predictionId;
     diag.predictionStatus = prediction.status ?? null;
+    await checkpoint?.(diag.predictionId, prediction.status ?? "accepted");
   }
 
   if (prediction.status !== "succeeded") {
@@ -173,13 +178,14 @@ export async function runModel(
       "generation_failed",
       `Prediction ${prediction.status ?? "unknown"}: ${detail}`,
       diag,
+      prediction.status === "failed" || prediction.status === "canceled" ? "failed" : "uncertain",
     );
   }
 
   const imageUrl = extractImageUrl(prediction.output);
   if (!imageUrl) {
     diag.detail = JSON.stringify(prediction.output ?? null).slice(0, 400);
-    throw new ReplicateError("generation_failed", "Replicate returned no image URL in the output.", diag);
+    throw new ReplicateError("generation_failed", "Replicate returned no image URL in the output.", diag, "failed");
   }
 
   return { imageUrl, diagnostics: diag };

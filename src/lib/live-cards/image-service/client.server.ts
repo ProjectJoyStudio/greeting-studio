@@ -1,3 +1,5 @@
+import { rejectedImageHttp, type ImageAttemptOutcome, type ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
+
 // Private engine client of the Live Cards image service. It is a standalone
 // integration: it shares no state, no client and no error handling with the
 // greeting-card generator, even though it renders with the same model.
@@ -23,7 +25,7 @@ export class LiveImageError extends Error {
   code: LiveImageErrorCode;
   httpStatus: number | null;
 
-  constructor(code: LiveImageErrorCode, message: string, httpStatus: number | null = null) {
+  constructor(code: LiveImageErrorCode, message: string, httpStatus: number | null = null, public attemptOutcome: ImageAttemptOutcome = "uncertain", public predictionId: string | null = null) {
     super(message);
     this.name = "LiveImageError";
     this.code = code;
@@ -105,10 +107,11 @@ export async function renderPrimaryImage(
   prompt: string,
   aspectRatio: string,
   explicitModel?: string,
+  checkpoint?: ImagePredictionCheckpoint,
 ): Promise<LiveImageRender> {
   const token = process.env.LIVE_CARDS_IMAGE_API_TOKEN || process.env.REPLICATE_API_TOKEN;
   if (!token) {
-    throw new LiveImageError("missing_token", "The Live Cards image service is not configured.");
+    throw new LiveImageError("missing_token", "The Live Cards image service is not configured.", null, "rejected");
   }
   const model = explicitModel ?? (await adminPrimaryModel());
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -134,11 +137,12 @@ export async function renderPrimaryImage(
     throw new LiveImageError(
       code,
       `Live Cards image engine error [${createRes.status}]: ${body.slice(0, 300)}`,
-      createRes.status,
+      createRes.status, rejectedImageHttp(createRes.status),
     );
   }
 
   let prediction = (await createRes.json()) as Prediction;
+  await checkpoint?.(prediction.id ?? null, prediction.status ?? "accepted");
   const timeout = renderTimeoutMs();
   // A single unhappy poll is never treated as a failed render: the picture is
   // already being made and the provider's status endpoint is occasionally
@@ -148,7 +152,7 @@ export async function renderPrimaryImage(
   while (prediction.status === "starting" || prediction.status === "processing") {
     if (Date.now() - startedAt > timeout) {
       logError("primary_timeout", { model, predictionId: prediction.id ?? null });
-      throw new LiveImageError("timeout", "The picture took too long to render.");
+      throw new LiveImageError("timeout", "The picture took too long to render.", null, "uncertain", prediction.id ?? null);
     }
     await new Promise((r) => setTimeout(r, pollIntervalMs() * Math.min(1 + pollFailures, 5)));
 
@@ -163,7 +167,7 @@ export async function renderPrimaryImage(
         error: err instanceof Error ? err.message : "network error",
       });
       if (pollFailures >= MAX_POLL_FAILURES) {
-        throw new LiveImageError("api_error", "The picture service could not be reached.");
+        throw new LiveImageError("api_error", "The picture service could not be reached.", null, "uncertain", prediction.id ?? null);
       }
       continue;
     }
@@ -181,12 +185,13 @@ export async function renderPrimaryImage(
       throw new LiveImageError(
         code,
         `Live Cards image engine error [${pollRes.status}]: ${body.slice(0, 300)}`,
-        pollRes.status,
+        pollRes.status, "uncertain", prediction.id ?? null,
       );
     }
 
     pollFailures = 0;
     prediction = (await pollRes.json()) as Prediction;
+    await checkpoint?.(prediction.id ?? null, prediction.status ?? "accepted");
   }
 
   if (prediction.status !== "succeeded") {
@@ -198,13 +203,14 @@ export async function renderPrimaryImage(
     throw new LiveImageError(
       "generation_failed",
       `Rendering failed: ${detail.slice(0, 300)}`.trim(),
+      null, prediction.status === "failed" || prediction.status === "canceled" ? "failed" : "uncertain", prediction.id ?? null,
     );
   }
 
   const url = extractUrl(prediction.output);
   if (!url) {
     logError("primary_no_output", { model });
-    throw new LiveImageError("generation_failed", "The engine returned no picture.");
+    throw new LiveImageError("generation_failed", "The engine returned no picture.", null, "failed", prediction.id ?? null);
   }
 
   logInfo("primary_succeeded", { model, ms: Date.now() - startedAt });

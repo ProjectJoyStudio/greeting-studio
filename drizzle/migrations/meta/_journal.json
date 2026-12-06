@@ -519,6 +519,27 @@
       "when": 1796515563812,
       "tag": "0073_audited_music_runtime_activation",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796572121625,
+      "tag": "0074_image_attempt_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796572343585,
+      "tag": "0075_fence_image_attempt_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796572661813,
+      "tag": "0076_deduplicate_overlapping_image_requests",
+      "breakpoints": true
     }
   ]
 }

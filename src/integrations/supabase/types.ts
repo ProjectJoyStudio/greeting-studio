@@ -2356,6 +2356,67 @@ export type Database = {
         }
         Relationships: []
       }
+      image_attempt_reservations: {
+        Row: {
+          claim_token: string
+          created_at: string
+          diagnostics: NonNullable<Json>
+          duplicate_of: string | null
+          error_code: string | null
+          id: string
+          input_hash: string
+          product: string
+          provider_key: string | null
+          provider_outcome: string | null
+          provider_task_id: string | null
+          request_id: string
+          reserved_until: string
+          session_key: string
+          state: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          claim_token?: string
+          created_at?: string
+          diagnostics?: NonNullable<Json>
+          duplicate_of?: string | null
+          error_code?: string | null
+          id?: string
+          input_hash: string
+          product: string
+          provider_key?: string | null
+          provider_outcome?: string | null
+          provider_task_id?: string | null
+          request_id: string
+          reserved_until?: string
+          session_key: string
+          state?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          claim_token?: string
+          created_at?: string
+          diagnostics?: NonNullable<Json>
+          duplicate_of?: string | null
+          error_code?: string | null
+          id?: string
+          input_hash?: string
+          product?: string
+          provider_key?: string | null
+          provider_outcome?: string | null
+          provider_task_id?: string | null
+          request_id?: string
+          reserved_until?: string
+          session_key?: string
+          state?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       languages: {
         Row: {
           code: string
@@ -8322,6 +8383,10 @@ export type Database = {
         Args: { _book_id: string; _claim_key: string; _user_id: string }
         Returns: Json
       }
+      release_unused_card_free_attempt: {
+        Args: { _session_key: string; _user_id: string }
+        Returns: boolean
+      }
       renew_memory_book_storage: {
         Args: {
           _assets_verified: boolean
@@ -8333,6 +8398,16 @@ export type Database = {
       }
       reserve_create_card_png: {
         Args: { _card_id: string; _order_id: string; _user_id: string }
+        Returns: Json
+      }
+      reserve_image_attempt: {
+        Args: {
+          _input_hash: string
+          _product: string
+          _request_id: string
+          _session_key: string
+          _user_id: string
+        }
         Returns: Json
       }
       reserve_music_provider: {
@@ -8394,6 +8469,32 @@ export type Database = {
         }
         Returns: undefined
       }
+      settle_image_attempt:
+        | {
+            Args: {
+              _action: string
+              _error_code?: string
+              _id: string
+              _outcome?: string
+              _provider_key?: string
+              _provider_task_id?: string
+              _user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              _action: string
+              _claim_token: string
+              _error_code?: string
+              _id: string
+              _outcome?: string
+              _provider_key?: string
+              _provider_task_id?: string
+              _user_id: string
+            }
+            Returns: Json
+          }
       storage_admin_bucket_usage: {
         Args: Record<PropertyKey, never>
         Returns: {

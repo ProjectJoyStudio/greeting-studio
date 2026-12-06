@@ -1,3 +1,6 @@
+import { ImageAttemptError, type ImageAttempt } from "@/lib/image-attempts.server";
+import type { ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
+
 // The Live Cards image service. Everything the Live Cards section needs for a
 // starting picture goes through here: its own queue, its own configuration,
 // its own logging and its own failure handling.
@@ -77,6 +80,7 @@ type EngineFailure = { code: string; message: string };
 async function renderWithEngine(
   key: string,
   input: { prompt: string; aspectRatio: string },
+  checkpoint?: ImagePredictionCheckpoint,
 ): Promise<EngineRender> {
   const { isRunwareImageKey } = await import("@/lib/runware/catalog");
 
@@ -86,6 +90,7 @@ async function renderWithEngine(
       generatorKey: key,
       prompt: input.prompt,
       aspectRatio: input.aspectRatio,
+      checkpoint,
     });
     return {
       url: rendered.url,
@@ -103,6 +108,7 @@ async function renderWithEngine(
       quality: openAi.quality,
       prompt: input.prompt,
       aspectRatio: input.aspectRatio,
+      checkpoint,
     });
     return {
       url: "",
@@ -115,7 +121,7 @@ async function renderWithEngine(
 
   const model = MODEL_BY_KEY[key];
   if (!model) throw new LiveImageError("api_error", "This engine cannot render a start picture.");
-  const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, model);
+  const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, model, checkpoint);
   return {
     url: rendered.url,
     contentType: rendered.contentType,
@@ -144,7 +150,7 @@ function isTerminal(code: string): boolean {
 /**
  * Creates one starting picture for a live greeting card.
  * The request is admitted by this service's own queue, rendered by the
- * primary engine and — only on a confirmed engine error — retried once on the
+ * primary engine and — only on confirmed non-acceptance — handed over to the
  * backup engine.
  */
 export async function createLiveCardImage(input: {
@@ -152,6 +158,7 @@ export async function createLiveCardImage(input: {
   aspectRatio: string;
   requestId?: string;
   userId?: string;
+  attempt: ImageAttempt;
 }): Promise<LiveCardImageResult> {
   const requestId = input.requestId ?? crypto.randomUUID();
   const base = { requestId, userId: input.userId ?? null, section: "live_cards" };
@@ -176,7 +183,7 @@ export async function createLiveCardImage(input: {
       for (const [index, key] of order.entries()) {
         const role = index === 0 ? "primary" : "backup";
         try {
-          const rendered = await renderWithEngine(key, input);
+          const rendered = await input.attempt.provider(key, (checkpoint) => renderWithEngine(key, input, checkpoint));
           logInfo("request_completed", {
             ...base,
             engine: role,
@@ -195,7 +202,9 @@ export async function createLiveCardImage(input: {
             usedBackup: index > 0,
           };
         } catch (err) {
-          failure = await toFailure(err);
+          // Preserve the reservation's evidence; uncertain or accepted failures never fall through.
+          if (!(err instanceof ImageAttemptError) || !err.canFallback) throw err;
+          failure = await toFailure(err instanceof ImageAttemptError ? err.original : err);
           const nextKey = order[index + 1];
           logWarn("engine_failed", {
             ...base,

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { LiveCardAsset, LiveCardResult } from "./types";
+import { validateImageRequestId } from "@/lib/image-attempt-policy";
 
 const COLUMNS =
   "id, status, prompt, prompt_en, source, session_id, aspect_ratio, generator_key, generator_model, storage_bucket, storage_path, duration_seconds, price_credits, video_storage_bucket, video_storage_path, video_status, created_at";
@@ -53,12 +54,13 @@ async function toAsset(row: Row): Promise<LiveCardAsset> {
 /** Creates the artwork through the internal routing layer and stores it. */
 export const generateLiveCardImage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { prompt: string; aspectRatio?: string; promptLang?: string; sessionId?: string }) => {
+  .inputValidator((input: { prompt: string; requestId: string; aspectRatio?: string; promptLang?: string; sessionId?: string }) => {
     const prompt = String(input?.prompt ?? "").trim();
     if (prompt.length < 3) throw new Error("prompt_too_short");
     const ratio = String(input?.aspectRatio ?? "1:1");
     return {
       prompt: prompt.slice(0, 1000),
+      requestId: validateImageRequestId(String(input?.requestId ?? "")),
       aspectRatio: ["1:1", "4:5", "9:16", "16:9"].includes(ratio) ? ratio : "1:1",
       promptLang: String(input?.promptLang ?? "").slice(0, 8),
       sessionId: String(input?.sessionId ?? "").slice(0, 64) || null,
@@ -70,30 +72,18 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
     );
     const { translatePromptToEnglish } = await import("@/lib/ai/prompt-translate.server");
     const { liveCardsImageBucket } = await import("./env.server");
-    const { LIVE_CARD_ATTEMPTS_PER_PACK } = await import("./attempts");
-
-    // Attempts are always bought in packages; a picture is only created while
-    // the current package still has an unused attempt.
-    if (!data.sessionId) {
-      return { ok: false, errorCode: "session_required", errorMessage: "No creation session." };
-    }
-    const { data: session } = await context.supabase
-      .from("live_card_attempt_sessions")
-      .select("attempts_used, packs_purchased, paid_attempts")
-      .eq("user_id", context.userId)
-      .eq("session_key", data.sessionId)
-      .maybeSingle();
-    const used = session?.attempts_used ?? 0;
-    // Attempts recorded at purchase time; the current package size never rewrites them.
-    const allowed = session?.paid_attempts ?? 0;
-    if (used >= allowed) {
-      return {
-        ok: false,
-        errorCode: "attempt_limit",
-        errorMessage: "No attempts left in the current package.",
-      };
-    }
-
+    const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
+    if (!data.sessionId) return { ok: false, errorCode: "session_required", errorMessage: "No creation session." };
+    return withImageAttempt<LiveCardResult>({
+      userId: context.userId, product: "live_card", sessionKey: data.sessionId,
+      requestId: data.requestId, identity: { prompt: data.prompt, aspectRatio: data.aspectRatio },
+      replay: async (id) => {
+        const { data: existing } = await context.supabase.from("live_greeting_cards").select(COLUMNS)
+          .eq("id", id).eq("user_id", context.userId).is("deleted_at", null).maybeSingle();
+        if (!existing) return { ok: false, errorCode: "stored_result_unavailable", errorMessage: "The stored result is unavailable." };
+        return { ok: true, card: await toAsset(existing as Row) };
+      },
+      run: async (attempt) => {
     // The project's storage provider is pinned before any paid work starts;
     // an unavailable pinned provider stops here instead of switching silently.
     const storage = await import("./storage.server");
@@ -114,8 +104,11 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
         prompt: translated.english,
         aspectRatio: data.aspectRatio,
         userId: context.userId,
+        requestId: data.requestId,
+        attempt,
       });
     } catch (err) {
+      if (err instanceof ImageAttemptError) throw err;
       const known = err instanceof LiveCardImageServiceError;
       return {
         ok: false,
@@ -151,6 +144,7 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
     const { data: row, error } = await supabaseAdmin
       .from("live_greeting_cards")
       .insert({
+        id: attempt.id,
         user_id: context.userId,
         storage_routing: storageRouting,
         status: "not_selected",
@@ -174,17 +168,15 @@ export const generateLiveCardImage = createServerFn({ method: "POST" })
       return { ok: false, errorCode: "db_failed", errorMessage: "Could not store the picture." };
     }
 
-    // Only a picture that really exists consumes one attempt.
-    await supabaseAdmin.rpc("consume_live_card_attempt", {
-      _user_id: context.userId,
-      _session_key: data.sessionId,
-      _attempts_per_pack: LIVE_CARD_ATTEMPTS_PER_PACK,
-    });
+    // The held unit becomes consumed; completion does not deduct it again.
+    await attempt.consume();
 
     // Every picture of the same creation session stays available side by side
     // until the person picks one, so all variants can be compared. They belong
     // to one project — the cabinet never shows them as separate creations.
     return { ok: true, card: await toAsset(row as Row) };
+      },
+    });
   });
 
 

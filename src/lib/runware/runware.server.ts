@@ -1,3 +1,5 @@
+import { rejectedImageHttp, type ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
+
 // ---------------------------------------------------------------------------
 // Server-only adapter for the official Runware API (https://api.runware.ai/v1).
 //
@@ -28,6 +30,7 @@ export class RunwareError extends Error {
     message: string,
     taskUUID: string | null = null,
     definitelyRejected = false,
+    public httpStatus: number | null = null,
   ) {
     super(message);
     this.name = "RunwareError";
@@ -102,6 +105,7 @@ export async function runwareTasks(tasks: RunwareTask[]): Promise<RunwareRow[]> 
       `Runware error [${res.status}]: ${raw.slice(0, 300)}`,
       null,
       res.status < 500 && res.status !== 408,
+      res.status,
     );
   }
   if (parsed.errors?.length) {
@@ -112,6 +116,7 @@ export async function runwareTasks(tasks: RunwareTask[]): Promise<RunwareRow[]> 
       `Runware error [${first.code ?? res.status}]: ${(first.message ?? raw).slice(0, 300)}`,
       null,
       res.status < 500 && res.status !== 408,
+      res.status,
     );
   }
   return parsed.data ?? [];
@@ -194,6 +199,8 @@ export interface RunwareImageInput {
   aspectRatio?: string;
   /** Reference pictures for identity keeping, when the model supports them. */
   referenceImages?: string[];
+  /** Image-only durable task checkpoint; other Runware products are unchanged. */
+  checkpoint?: ImagePredictionCheckpoint;
 }
 
 function imageTask(input: RunwareImageInput, taskUUID: string): RunwareTask {
@@ -233,10 +240,25 @@ export interface RunwareImageResult {
 /** Renders one picture and waits for it (Runware answers pictures inline). */
 export async function runwareRenderImage(input: RunwareImageInput): Promise<RunwareImageResult> {
   const taskUUID = crypto.randomUUID();
-  const rows = await runwareTasks([imageTask(input, taskUUID)]);
+  const task = imageTask(input, taskUUID);
+  // Validate credentials before the optional durable pre-submit checkpoint.
+  if (input.checkpoint && !process.env["RUNWARE_API_KEY"]) throw new RunwareError("missing_token", "The Runware provider is not configured.", taskUUID, true);
+  await input.checkpoint?.(taskUUID, "prepared");
+  let rows: RunwareRow[];
+  try { rows = await runwareTasks([task]); } catch (error) {
+    if (error instanceof RunwareError) {
+      error.taskUUID = taskUUID;
+      // HTTP 200 with an error payload is not proof that image work was never accepted.
+      // Keep the shared adapter's legacy flag untouched for other products.
+      if (input.checkpoint) Object.assign(error, { attemptOutcome: rejectedImageHttp(error.httpStatus ?? 0) });
+    }
+    throw error;
+  }
+  await input.checkpoint?.(taskUUID, "response_received");
   const row = rows[0];
   const url = typeof row?.["imageURL"] === "string" ? (row["imageURL"] as string) : null;
   if (!url) throw new RunwareError("generation_failed", "Runware returned no picture.", taskUUID);
+  await input.checkpoint?.(taskUUID, "succeeded");
   return {
     url,
     model: RUNWARE_IMAGE_MODELS[input.generatorKey]!.air,
@@ -257,13 +279,14 @@ export async function runwareRenderImageBytes(input: RunwareImageInput): Promise
   taskUUID: string;
 }> {
   const rendered = await runwareRenderImage(input);
-  const download = await fetch(rendered.url);
+  let download: Response;
+  try { download = await fetch(rendered.url); } catch {
+    const error = new RunwareError("generation_failed", "Could not download the generated picture.", rendered.taskUUID);
+    Object.assign(error, { attemptOutcome: "failed" }); throw error;
+  }
   if (!download.ok) {
-    throw new RunwareError(
-      "generation_failed",
-      `Could not download the picture (${download.status}).`,
-      rendered.taskUUID,
-    );
+    const error = new RunwareError("generation_failed", `Could not download the picture (${download.status}).`, rendered.taskUUID);
+    Object.assign(error, { attemptOutcome: "failed" }); throw error;
   }
   const contentType = download.headers.get("content-type") ?? "image/jpeg";
   return {

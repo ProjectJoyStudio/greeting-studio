@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Sparkles, Wand2, Download, Share2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { getProductPrices } from "@/lib/pricing/products.functions";
+import { imageRequestId, finishImageRequest, hasImageRequest } from "@/lib/image-request-identity";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
@@ -480,7 +481,16 @@ function CreateCardPage() {
     [keywords],
   );
 
+  const [pendingImageRequest, setPendingImageRequest] = useState(false);
+  useEffect(() => {
+    try { setPendingImageRequest(Boolean(sessionKey) && hasImageRequest("create_card", sessionKey)); }
+    catch { setPendingImageRequest(false); }
+  }, [sessionKey]);
+  const imageRequestBusy = useRef(false);
+  const generationCanReleaseFree = useRef(false);
+
   async function handleGenerate(): Promise<boolean> {
+    if (imageRequestBusy.current) return false;
     if (!user) {
       navigate({ to: "/login" });
       return false;
@@ -489,11 +499,16 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return false;
     }
+    imageRequestBusy.current = true;
+    generationCanReleaseFree.current = false;
     setGenerating(true);
     try {
+      const requestId = imageRequestId("create_card", sessionKey);
+      setPendingImageRequest(true);
       const res = await runGenerate({
         data: {
           prompt: prompt.trim(),
+          requestId,
           keywords: keywordList,
           greetingText: greeting,
           greetingMode: mode,
@@ -502,6 +517,10 @@ function CreateCardPage() {
           replaceCardId: card?.id ?? "",
         },
       });
+      finishImageRequest("create_card", sessionKey, res.ok ? undefined : res.errorCode);
+      setPendingImageRequest(hasImageRequest("create_card", sessionKey));
+      generationCanReleaseFree.current = !res.ok && !["generation_pending", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(res.errorCode);
+      void runAttempts({ data: { sessionKey } }).then(setAttempts).catch(() => undefined);
       if (!res.ok) {
         if (res.errorCode === "attempt_limit") {
           toast.error(t("gc_attempts_none"));
@@ -520,16 +539,15 @@ function CreateCardPage() {
           : [...list, { id: res.cardId, imageUrl: res.imageUrl }],
       );
       setShareReady(false);
-      setAttempts((a) => {
-        const used = Math.min(a.allowed, a.used + 1);
-        return { ...a, used, remaining: Math.max(0, a.allowed - used) };
-      });
+      // Use the server count: a replay of this same stored image must not increment the display again.
+
       setStage("preview");
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("gc_err_generate"));
       return false;
     } finally {
+      imageRequestBusy.current = false;
       setGenerating(false);
     }
   }
@@ -563,12 +581,14 @@ function CreateCardPage() {
       setFreeGrant(true);
       setAttempts(res.attempts);
       const ok = await handleGenerate();
-      if (!ok) {
-        // Nothing was stored: the free greeting stays available for a retry.
+      if (!ok && generationCanReleaseFree.current) {
+        // Unknown acceptance keeps both the reservation and the free entitlement held.
         try {
-          await runReleaseFree({ data: { sessionKey } });
-          setFreeGrant(false);
-          setAttempts(attemptState(0, 0));
+          const release = await runReleaseFree({ data: { sessionKey } });
+          if (release.released) {
+            setFreeGrant(false);
+            setAttempts(attemptState(0, 0));
+          }
         } catch {
           /* the entitlement is restored on the next attempt */
         }
@@ -585,6 +605,7 @@ function CreateCardPage() {
   /** Buys three more generation attempts for this card order, for four credits. */
   async function handleBuyPack() {
     if (!sessionKey) return;
+    if (pendingImageRequest) { await handleGenerate(); return; }
     setBuying(true);
     try {
       const res = await runBuyPack({ data: { sessionKey, ...quote } });
@@ -618,6 +639,7 @@ function CreateCardPage() {
       return;
     }
     if (!sessionKey || startingRef.current) return;
+    if (pendingImageRequest) { await handleGenerate(); return; }
     startingRef.current = true;
     setBuying(true);
     try {
@@ -947,9 +969,9 @@ function CreateCardPage() {
                     </button>
                   )}
 
-                  {attempts.remaining > 0 ? (
+                  {attempts.remaining > 0 || pendingImageRequest ? (
                     <div className="space-y-2">
-                      {attempts.packs > 0 && attempts.used > 0 && (
+                      {attempts.packs > 0 && attempts.used > 0 && attempts.remaining > 0 && (
                         <div className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3">
                           <p className="text-sm font-medium text-foreground">
                             {attempts.remaining === 1
@@ -972,7 +994,7 @@ function CreateCardPage() {
                         )}
                         {generating
                           ? t("gc_generating")
-                          : attempts.used === 0
+                          : pendingImageRequest || attempts.used === 0
                             ? t("gc_generate_btn")
                             : attempts.remaining === 1
                               ? t("gc_var_btn_final")

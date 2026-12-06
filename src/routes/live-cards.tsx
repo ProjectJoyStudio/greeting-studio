@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { imageRequestId, finishImageRequest, hasImageRequest } from "@/lib/image-request-identity";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -254,12 +255,24 @@ function LiveCardsPage() {
   }, [sessionId, restored, prompt, ratio]);
 
   /** The actual picture request — the caller owns the busy state. */
+  const [pendingImageRequest, setPendingImageRequest] = useState(false);
+  useEffect(() => {
+    try { setPendingImageRequest(Boolean(sessionId) && hasImageRequest("live_card", sessionId!)); }
+    catch { setPendingImageRequest(false); }
+  }, [sessionId]);
+  const imageRequestBusy = useRef(false);
   async function doGenerate() {
+    if (imageRequestBusy.current || !sessionId) return;
+    imageRequestBusy.current = true;
     setRestored(true);
     try {
+      const requestId = imageRequestId("live_card", sessionId);
+      setPendingImageRequest(true);
       const result = await generate({
-        data: { prompt, aspectRatio: ratio, promptLang: lang, sessionId: sessionId ?? undefined },
+        data: { prompt, requestId, aspectRatio: ratio, promptLang: lang, sessionId },
       });
+      finishImageRequest("live_card", sessionId, result.ok ? undefined : result.errorCode);
+      setPendingImageRequest(hasImageRequest("live_card", sessionId));
       if (!result.ok) {
         toast.error(t("lc_failed"));
         return;
@@ -269,9 +282,10 @@ function LiveCardsPage() {
       toast.success(t("lc_saved"));
       void recent.refetch();
     } catch {
-      // A technical failure never consumes the paid package.
+      // A lost response keeps the retry identity; the server holds uncertain attempts.
       toast.error(t("lc_failed"));
     } finally {
+      imageRequestBusy.current = false;
       void attempts.refetch();
     }
   }
@@ -281,7 +295,7 @@ function LiveCardsPage() {
       toast.error(t("lc_prompt_required"));
       return;
     }
-    if (attemptsLeft <= 0) {
+    if (attemptsLeft <= 0 && !pendingImageRequest) {
       toast.error(t("lc_attempts_done"));
       return;
     }
@@ -298,6 +312,7 @@ function LiveCardsPage() {
    */
   async function buyAndGenerate() {
     if (busy) return;
+    if (pendingImageRequest) { await runGenerate(); return; }
     if (prompt.trim().length < 3) {
       toast.error(t("lc_prompt_required"));
       return;
@@ -641,8 +656,8 @@ function LiveCardsPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy !== null || (attemptsLeft <= 0 && !canBuyPack)}
-                  onClick={() => (attemptsLeft > 0 ? void runGenerate() : void buyAndGenerate())}
+                  disabled={busy !== null || (attemptsLeft <= 0 && !pendingImageRequest && !canBuyPack)}
+                  onClick={() => (attemptsLeft > 0 || pendingImageRequest ? void runGenerate() : void buyAndGenerate())}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border/60 px-5 py-3 text-sm font-medium transition hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {busy === "generate" ? (
@@ -650,7 +665,7 @@ function LiveCardsPage() {
                   ) : (
                     <Wand2 className="h-4 w-4" />
                   )}
-                  {attemptsLeft > 0 ? t("lc_regenerate") : t("lc_buy_attempts")}
+                  {attemptsLeft > 0 || pendingImageRequest ? t("lc_regenerate") : t("lc_buy_attempts")}
                 </button>
               </div>
             )}

@@ -308,35 +308,13 @@ export const releaseFreeFirstCard = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }): Promise<{ released: boolean }> => {
     if (!data.sessionKey) return { released: false };
-    const { data: session } = await context.supabase
-      .from("user_card_attempt_sessions")
-      .select("id, attempts_used, free_grant, free_order_id")
-      .eq("user_id", context.userId)
-      .eq("session_key", data.sessionKey)
-      .maybeSingle();
-    // A successful picture already exists: the free right stays used.
-    if (!session?.free_grant || session.attempts_used > 0) return { released: false };
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    if (session.free_order_id) {
-      // Only the server marks the free order as failed (no picture was ever
-      // stored); customers cannot change order status themselves.
-      await supabaseAdmin
-        .from("orders")
-        .update({ status: "failed" } as never)
-        .eq("id", session.free_order_id)
-        .eq("user_id", context.userId)
-        .in("status", ["queued", "draft"]);
-      const { error } = await context.supabase.rpc("release_first_free_greeting", {
-        _order_id: session.free_order_id,
-      });
-      if (error) return { released: false };
-    }
-    await supabaseAdmin
-      .from("user_card_attempt_sessions")
-      .update({ free_grant: false, free_order_id: null, updated_at: new Date().toISOString() })
-      .eq("id", session.id);
-    return { released: true };
+    // The same session lock fences free-entitlement release against a new image reservation.
+    const { data: released, error } = await supabaseAdmin.rpc("release_unused_card_free_attempt", {
+      _user_id: context.userId, _session_key: data.sessionKey,
+    });
+    if (error) throw new Error("free_attempt_release_failed");
+    return { released: released === true };
   });
 
 /**
