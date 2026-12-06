@@ -1,0 +1,1 @@
+- create-card.tsx autosaves greeting/design only to variants whose saved text is loaded or created in this editor, serialized; the shown image resolves from the freshly signed variant list by ID, because a fallback variant shown before its project loads must never overwrite saved text.

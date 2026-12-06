@@ -26,6 +26,7 @@ import {
   selectCardVariant,
   markCardDelivered,
   saveCardProject,
+  saveCardDetails,
   storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
 import {
@@ -108,6 +109,23 @@ export const Route = createFileRoute("/create-card")({
   component: CreateCardPage,
 });
 
+const VARIANT_ERR: Record<string, { msg: string; retry: string }> = {
+  ru: { msg: "Не удалось загрузить изображение этого варианта.", retry: "Загрузить снова" },
+  uk: { msg: "Не вдалося завантажити зображення цього варіанта.", retry: "Завантажити знову" },
+  en: { msg: "This variant's image could not be loaded.", retry: "Load again" },
+  de: { msg: "Das Bild dieser Variante konnte nicht geladen werden.", retry: "Erneut laden" },
+  pl: { msg: "Nie udało się wczytać obrazu tego wariantu.", retry: "Wczytaj ponownie" },
+  fr: { msg: "L'image de cette variante n'a pas pu être chargée.", retry: "Recharger" },
+};
+const DRAFT_COPY: Record<string, { saving: string; saved: string; error: string }> = {
+  ru: { saving: "Сохранение черновика…", saved: "Черновик сохранён", error: "Не удалось сохранить последние изменения" },
+  uk: { saving: "Збереження чернетки…", saved: "Чернетку збережено", error: "Не вдалося зберегти останні зміни" },
+  en: { saving: "Saving draft…", saved: "Draft saved", error: "Latest changes could not be saved" },
+  de: { saving: "Entwurf wird gespeichert…", saved: "Entwurf gespeichert", error: "Letzte Änderungen konnten nicht gespeichert werden" },
+  pl: { saving: "Zapisywanie szkicu…", saved: "Szkic zapisany", error: "Nie udało się zapisać ostatnich zmian" },
+  fr: { saving: "Enregistrement du brouillon…", saved: "Brouillon enregistré", error: "Les dernières modifications n'ont pas pu être enregistrées" },
+};
+
 function CreateCardPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
@@ -117,6 +135,7 @@ function CreateCardPage() {
   const runGenerate = useServerFn(generateCardImage);
   const runCompose = useServerFn(composeGreetingFromKeywords);
   const runSave = useServerFn(saveCardProject);
+  const runSaveDraft = useServerFn(saveCardDetails);
   const runStoreFinal = useServerFn(storeFinalCardImage);
   /** Text + design of the last final picture stored for this card. */
   const storedFinalSig = useRef<string | null>(null);
@@ -134,7 +153,11 @@ function CreateCardPage() {
     lastSelectionMs.current = at;
     void runSelectVariant({ data: { sessionKey, cardId, selectedAtMs: at } }).catch(() => undefined);
   }
+  /** Cards whose saved greeting is loaded into (or was created by) this editor; only those autosave. */
+  const hydrated = useRef(new Set<string>());
   function chooseVariant(v: { id: string; imageUrl: string }) {
+    if (card && hydrated.current.has(card.id)) hydrated.current.add(v.id);
+    setImageFailed(null);
     setCard(v);
     persistSelection(v.id);
   }
@@ -330,7 +353,10 @@ function CreateCardPage() {
   }, [user, sessionKey, runAttempts, search.cardId]);
 
   // A refresh or a Continue from the cabinet brings back every variant that was
-  // already paid for inside this package.
+  // already paid for inside this package, each with a freshly signed address.
+  const [variantsTick, setVariantsTick] = useState(0);
+  const restoreCardIdRef = useRef<string | null>(null);
+  restoreCardIdRef.current = restoreCardId;
   useEffect(() => {
     if (!user || !sessionKey) return;
     let active = true;
@@ -341,19 +367,43 @@ function CreateCardPage() {
           .filter((r): r is typeof r & { image_url: string } => Boolean(r.image_url))
           .map((r) => ({ id: r.id, imageUrl: r.image_url }));
         setVariants(list);
-        const latest = list[list.length - 1];
-        if (latest) {
-          // The saved selection (restoreCardId) is applied by the project
-          // loader; until then show the newest variant.
-          setCard((cur) => cur ?? latest);
-        }
+        // The saved selection wins; the newest variant is only a fallback.
+        const saved = list.find((v) => v.id === restoreCardIdRef.current);
+        const fallback = saved ?? list[list.length - 1];
+        if (fallback) setCard((cur) => (cur && list.some((v) => v.id === cur.id) ? cur : cur ?? fallback));
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [user, sessionKey, runVariants]);
+  }, [user, sessionKey, runVariants, variantsTick]);
+  /** The selected variant's picture always comes from the variant list by its ID. */
+  const shownImageUrl = card ? (variants.find((v) => v.id === card.id)?.imageUrl ?? card.imageUrl) : null;
+  const [imageFailed, setImageFailed] = useState<string | null>(null);
 
+  // Automatic draft saving of the greeting and its design on the selected
+  // variant. Saves are serialized so an older response never wins.
+  const [draftState, setDraftState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const draftQueue = useRef<Promise<void>>(Promise.resolve());
+  const draftSaved = useRef<string | null>(null);
+  const draftSeq = useRef(0);
+  const draftPayload = useRef<(() => { sig: string; data: Parameters<typeof runSaveDraft>[0]["data"] } | null) | null>(null);
+  draftPayload.current = () => {
+    if (!card || !user || stage === "done" || !hydrated.current.has(card.id)) return null;
+    const data = { cardId: card.id, greetingText: greeting, greetingMode: mode, keywords: keywordList, prompt, textDesign: design, finalize: false };
+    return { sig: JSON.stringify(data), data };
+  };
+  function saveDraftNow() {
+    const payload = draftPayload.current?.();
+    if (!payload || payload.sig === draftSaved.current) return;
+    const seq = ++draftSeq.current;
+    setDraftState("saving");
+    draftQueue.current = draftQueue.current
+      .catch(() => undefined)
+      .then(() => runSaveDraft({ data: payload.data }))
+      .then(() => { draftSaved.current = payload.sig; if (seq === draftSeq.current) setDraftState("saved"); })
+      .catch(() => { if (seq === draftSeq.current) setDraftState("error"); });
+  }
   /** Re-opening a saved postcard restores the whole project, not just the picture. */
   const openCardId = search.cardId ?? restoreCardId ?? null;
   const { data: existing } = useQuery({
@@ -369,6 +419,7 @@ function CreateCardPage() {
     if (!existing?.image_url) return;
     if (appliedExistingId.current === existing.id) return;
     appliedExistingId.current = existing.id;
+    hydrated.current.add(existing.id);
     setCard({ id: existing.id, imageUrl: existing.image_url });
     setVariants((list) =>
       list.some((v) => v.id === existing.id)
@@ -383,6 +434,22 @@ function CreateCardPage() {
     setTitle(existing.title ?? "");
     setStage("design");
   }, [existing]);
+
+  useEffect(() => {
+    if (!card || !user) return;
+    const timer = window.setTimeout(saveDraftNow, 1500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id, greeting, design, prompt, keywords, mode, user]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      const payload = draftPayload.current?.();
+      if (payload && payload.sig !== draftSaved.current) { saveDraftNow(); e.preventDefault(); }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); saveDraftNow(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Deliberately starting a new card: nothing of the old one travels along. */
   function startNewCard() {
@@ -444,6 +511,7 @@ function CreateCardPage() {
         toast.error(`${t("gc_err_generate")} (${res.errorCode})`);
         return false;
       }
+      hydrated.current.add(res.cardId);
       setCard({ id: res.cardId, imageUrl: res.imageUrl });
       persistSelection(res.cardId);
       setVariants((list) =>
@@ -620,7 +688,7 @@ function CreateCardPage() {
     // The finished card with its greeting is kept for the 7-day keep period;
     // skipped when this exact text and design were already stored.
     if (storedFinalSig.current !== finalSig()) {
-      await keepFinalOnDownload(runStoreFinal, card.id, card.imageUrl, greeting, design);
+      await keepFinalOnDownload(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
     }
     try {
       await runDelivered({
@@ -638,7 +706,7 @@ function CreateCardPage() {
     const state = await loadDelivery({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
     if (state.video) {
       if (!state.jobId) {
-        await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+        await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
         storedFinalSig.current = finalSig();
         await requestMp4({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
         await delivery.refetch();
@@ -657,7 +725,7 @@ function CreateCardPage() {
     let url = state.url;
     if (!url) {
       if (state.reserved) throw new Error("final_delivery_locked");
-      await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+      await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
       storedFinalSig.current = finalSig();
       url = (await reservePng({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } })).url;
     }
@@ -718,7 +786,7 @@ function CreateCardPage() {
       let finalPath: string | null = null;
       if (user) {
         try {
-          finalPath = await uploadFinalCardImage(runStoreFinal, card.id, card.imageUrl, greeting, design);
+          finalPath = await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
           storedFinalSig.current = finalSig();
         } catch {
           // The editable project is still saved; the picture can be re-rendered later.
@@ -1010,7 +1078,7 @@ function CreateCardPage() {
               />
               {mode === "manual" && <VoiceInputButton value={greeting} onChange={setGreeting} />}
               <MobileTextWorkspace
-                imageUrl={card?.imageUrl ?? null}
+                imageUrl={shownImageUrl}
                 text={greeting}
                 design={design}
                 onChange={(patch) => setDesign((d) => ({ ...d, ...patch }))}
@@ -1096,11 +1164,26 @@ function CreateCardPage() {
             ) : (
               <div className="relative">
                 <CardPreview
-                  imageUrl={card?.imageUrl ?? null}
+                  key={shownImageUrl ?? "none"}
+                  imageUrl={shownImageUrl}
                   text={greeting}
                   design={design}
                   alt={t("gc_preview_alt")}
+                  onImageError={() => setImageFailed(card?.id ?? null)}
                 />
+                {card && imageFailed === card.id && (
+                  <div role="alert" className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-background/95 p-3 text-sm shadow-warm">
+                    <span className="min-w-0">{VARIANT_ERR[lang]?.msg ?? VARIANT_ERR.en!.msg}</span>
+                    <button type="button" className="shrink-0 rounded-full border border-border/60 px-3 py-1 text-xs hover:bg-secondary" onClick={() => { setImageFailed(null); setVariantsTick((n) => n + 1); }}>
+                      {VARIANT_ERR[lang]?.retry ?? VARIANT_ERR.en!.retry}
+                    </button>
+                  </div>
+                )}
+                {draftState !== "idle" && card && (
+                  <p role="status" className={`mt-2 text-xs ${draftState === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+                    {(DRAFT_COPY[lang] ?? DRAFT_COPY.en!)[draftState]}
+                  </p>
+                )}
                 {card && (
                   <button
                     type="button"
@@ -1147,6 +1230,7 @@ function CreateCardPage() {
                       >
                         <img
                           src={v.imageUrl}
+                          crossOrigin="anonymous"
                           alt={t("gc_var_label").replace("{n}", String(i + 1))}
                           className="h-20 w-20 object-cover sm:h-24 sm:w-24"
                           draggable={false}

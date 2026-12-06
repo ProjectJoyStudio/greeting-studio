@@ -72,7 +72,9 @@ export function VariantViewer({
       <div className="relative min-h-0 flex-1 overflow-auto [touch-action:pan-x_pan-y_pinch-zoom]" onClick={(e) => { if (e.target === e.currentTarget && zoom === 0) onClose(); }}>
         <div className="flex min-h-full min-w-full items-center justify-center p-2" style={{ width: scale > 1 ? `${scale * 100}%` : undefined }}>
           <img
+            key={v.imageUrl}
             src={v.imageUrl}
+            crossOrigin="anonymous"
             alt=""
             onClick={() => setZoom((z) => (z === 0 ? 2 : 0))}
             className={`block select-none ${scale > 1 ? "max-w-none cursor-zoom-out" : "max-h-[calc(100dvh-10rem)] max-w-full cursor-zoom-in"}`}

@@ -14,6 +14,9 @@ export const musicBriefSchema = z.object({
   seconds: z.number().int().positive().max(3600),
   title: z.string().max(120).default(""),
   category: z.string().max(40).default("background"),
+  /** Create Card: every AI lyric version and the explicit approval, kept with the open order. */
+  lyricVersions: z.array(z.string().max(3500)).max(30).optional(),
+  lyricsApproved: z.boolean().optional(),
 });
 export type MusicBrief = z.infer<typeof musicBriefSchema>;
 export type MusicTariff = { price: number | null; repeatPrice: number | null; seconds: number | null; enabled: boolean };
@@ -38,5 +41,5 @@ export type CardMusicState = {
   orderId: string; closed: boolean; selection: { mode: "none" | "library" | "generated"; trackId: string | null; generationId: string | null };
   briefs: Partial<Record<"vocal" | "instrumental", MusicBrief>>;
   history: MusicHistoryItem[]; tariffs: MusicTariffs;
-  generationReady: boolean; deliveryReady: boolean;
+  generationReady: boolean; deliveryReady: boolean; generationBlockers?: string[]; deliveryBlockers?: string[];
 };

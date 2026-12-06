@@ -33,16 +33,25 @@ export function assessCardMusicReadiness(input: {
   };
   const common = [...(!input.background ? ["music_background_unavailable"] : []), ...(!input.storageConfigured ? ["music_storage_not_configured"] : [])];
   const mp4 = [...common, ...(!input.endpointConfigured || !input.runpodKeyConfigured ? ["card_mp4_service_not_configured"] : [])];
+  // Creating audio needs processing, a provider and a price; assembling the MP4 is a separate,
+  // later step and never blocks song generation.
+  const generation = [...common, ...provider, ...(!tariffs.instrumental && !tariffs.vocal ? ["music_tariffs_not_configured"] : [])];
   const enable: Record<MusicRuntimeFlag, string[]> = {
     dispatch_enabled: common,
     generation_enabled: [...common, ...provider, ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : [])],
-    customer_enabled: [...mp4, ...provider,
-      ...(!tariffs.instrumental && !tariffs.vocal ? ["music_tariffs_not_configured"] : []),
-      ...(!input.runtime.generation_enabled || !input.runtime.dispatch_enabled || !input.runtime.mp4_enabled ? ["music_processing_not_activated"] : [])],
+    customer_enabled: [...generation, ...(!input.runtime.generation_enabled || !input.runtime.dispatch_enabled ? ["music_processing_not_activated"] : [])],
   };
+  const switches = [
+    ...(!input.runtime.generation_enabled ? ["music_generation_disabled"] : []),
+    ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : []),
+    ...(!input.runtime.customer_enabled ? ["music_customer_not_activated"] : []),
+  ];
+  const generationBlockers = [...new Set([...switches, ...generation])];
   return { primary: route?.primary ?? null, backup: route?.backup ?? null, autoFailover: route?.autoFailover === true, credentials: input.credentials, background: input.background, storageConfigured: input.storageConfigured, tariffs, enable,
-    generationReady: enable.customer_enabled.length === 0 && input.runtime.customer_enabled,
+    generationReady: generationBlockers.length === 0,
     deliveryReady: mp4.length === 0 && input.runtime.customer_enabled && input.runtime.mp4_enabled && input.runtime.dispatch_enabled,
-    blockers: [...new Set([...enable.customer_enabled, ...(!input.runtime.customer_enabled ? ["music_customer_not_activated"] : [])])],
+    generationBlockers,
+    deliveryBlockers: [...new Set([...mp4, ...(!input.runtime.mp4_enabled ? ["card_mp4_disabled"] : [])])],
+    blockers: generationBlockers,
   };
 }

@@ -11,11 +11,16 @@ import { MusicBriefForm } from "@/components/music/MusicBriefForm";
 import { MusicHistory } from "@/components/music/MusicHistory";
 import type { MusicBrief } from "@/lib/music/operations";
 import { nextMusicPrice } from "@/lib/music/operations";
+import type { CardMusicState } from "@/lib/music/operations";
+import { useCreditBalance } from "@/lib/credits/useCreditBalance";
+import { musicReasonCopy } from "@/lib/music/blocker-copy";
 
 export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const qc = useQueryClient();
+  const { total: credits, loading: creditsLoading } = useCreditBalance();
+  const r = musicReasonCopy(lang);
   const load = useServerFn(getCardMusic);
   const choose = useServerFn(selectCardMusic);
   const request = useServerFn(requestCardMusic);
@@ -54,10 +59,10 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
     {data.isError && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{c.error}</p><Button variant="outline" onClick={() => void data.refetch()}>{c.retry}</Button></div>}
     {data.data && <>
       <div className="grid gap-2 sm:grid-cols-2">{(["none", "library", "instrumental", "vocal"] as const).map(mode => <label key={mode} className="flex min-w-0 items-center gap-2 text-sm"><input type="radio" name={`card-music-${sessionKey}`} checked={view === mode} disabled={busy || data.data.closed} onChange={() => { setView(mode); if (mode === "none" && data.data.selection.mode !== "none") void select("none", null); }} /><span>{c[mode]}</span></label>)}</div>
-      {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{c.offline}</p>}
+      {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{data.data.generationReady ? r("mp4_later") : c.offline}</p>}
       {data.data.selection.mode !== "none" && <p className="text-sm">{c.selected}: {data.data.selection.trackId ?? data.data.selection.generationId}</p>}
       {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
-      {(view === "instrumental" || view === "vocal") && !data.data.closed && <MusicBriefForm key={view} enhanced kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); }} maximumSeconds={data.data.tariffs[view].seconds} price={nextMusicPrice(data.data.tariffs[view], data.data.history, view).price} repeat={nextMusicPrice(data.data.tariffs[view], data.data.history, view).repeat} busy={busy} ready={data.data.generationReady && nextMusicPrice(data.data.tariffs[view], data.data.history, view).available} onGenerate={generate} />}
+      {(view === "instrumental" || view === "vocal") && !data.data.closed && <MusicBriefForm key={view} enhanced kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); qc.setQueryData<CardMusicState>(["card-music", sessionKey], prev => prev ? { ...prev, briefs: { ...prev.briefs, [brief.kind]: brief } } : prev); }} blockers={data.data.generationBlockers ?? []} balance={creditsLoading ? null : credits} maximumSeconds={data.data.tariffs[view].seconds} price={nextMusicPrice(data.data.tariffs[view], data.data.history, view).price} repeat={nextMusicPrice(data.data.tariffs[view], data.data.history, view).repeat} busy={busy} ready={data.data.generationReady && nextMusicPrice(data.data.tariffs[view], data.data.history, view).available} onGenerate={generate} />}
       <MusicHistory items={data.data.history} {...(data.data.deliveryReady && !data.data.closed ? { onSelect: (id: string) => void select("generated", id) } : {})} />
     </>}
   </section>;

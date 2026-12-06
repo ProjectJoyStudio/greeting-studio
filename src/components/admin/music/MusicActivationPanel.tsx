@@ -21,7 +21,7 @@ const RU = {
   storage: "Настройки R2/B2", tariffs: "Тарифы и длительность", incomplete: "Задайте первую и повторную цену, длительность и доступность в полях выше.",
   music_background_unavailable: "Фоновая обработка недоступна", music_storage_not_configured: "Не настроены R2/B2", music_no_eligible_generator: "Не выбран подходящий основной генератор",
   music_primary_disabled: "Основной генератор выключен", music_provider_not_configured: "Отсутствует ключ выбранного сервиса", card_mp4_service_not_configured: "Не настроен сервис MP4 или ключ RunPod",
-  music_dispatch_not_activated: "Обработка заданий выключена", music_tariffs_not_configured: "Не заданы тарифы и длительность", music_processing_not_activated: "Сначала разрешите обработку, генерацию и MP4", music_customer_not_activated: "Доступ клиентов выключен",
+  music_dispatch_not_activated: "Обработка заданий выключена", music_tariffs_not_configured: "Не заданы тарифы и длительность", music_processing_not_activated: "Сначала разрешите обработку и генерацию", music_customer_not_activated: "Доступ клиентов выключен",
 };
 const EN: typeof RU = {
   title: "Create Card music activation", on: "enabled", off: "disabled", configured: "configured", missing: "not configured",
@@ -33,7 +33,7 @@ const EN: typeof RU = {
   storage: "R2/B2 configuration", tariffs: "Prices and duration", incomplete: "Set first and repeat prices, duration and availability in the fields above.",
   music_background_unavailable: "Background processing unavailable", music_storage_not_configured: "R2/B2 not configured", music_no_eligible_generator: "No suitable Primary selected",
   music_primary_disabled: "Primary disabled", music_provider_not_configured: "Selected provider key missing", card_mp4_service_not_configured: "MP4 endpoint or RunPod key missing",
-  music_dispatch_not_activated: "Job processing disabled", music_tariffs_not_configured: "Prices and duration missing", music_processing_not_activated: "Allow processing, generation and MP4 first", music_customer_not_activated: "Customer access disabled",
+  music_dispatch_not_activated: "Job processing disabled", music_tariffs_not_configured: "Prices and duration missing", music_processing_not_activated: "Allow processing and generation first", music_customer_not_activated: "Customer access disabled",
 };
 export function MusicActivationPanel({ data, onSaved }: { data: Admin; onSaved: () => Promise<unknown> }) {
   const { lang } = useI18n(); const c = musicCopy(lang); const t = lang === "ru" ? RU : EN;

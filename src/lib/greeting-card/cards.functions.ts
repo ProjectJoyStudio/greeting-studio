@@ -655,7 +655,8 @@ export const saveCardDetails = createServerFn({ method: "POST" })
         keywords: data.keywords,
         prompt: data.prompt,
         text_design: JSON.parse(JSON.stringify(data.textDesign)),
-        status: data.finalize ? "saved" : "preview",
+        // A background draft save never changes the card's status.
+        ...(data.finalize ? { status: "saved" } : {}),
       })
       .eq("id", data.cardId)
       .eq("user_id", context.userId);

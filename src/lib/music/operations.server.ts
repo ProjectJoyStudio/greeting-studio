@@ -116,6 +116,8 @@ export async function cardMusicState(userId: string, sessionKey: string): Promis
   return { orderId: order.id, closed: Boolean(order.closed_at || order.delivery_snapshot), briefs: order.music_briefs as unknown as CardMusicState["briefs"], selection: { mode: (selection.data?.mode ?? "none") as CardMusicState["selection"]["mode"], trackId: selection.data?.library_track_id ?? null, generationId: selection.data?.generation_id ?? null }, tariffs, history,
     generationReady: readiness.generationReady,
     deliveryReady: readiness.deliveryReady,
+    generationBlockers: readiness.generationBlockers,
+    deliveryBlockers: readiness.deliveryBlockers,
   };
 }
 

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { musicReasonCopy } from "@/lib/music/blocker-copy";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { prepareMusicLyrics } from "@/lib/music/operations.functions";
@@ -19,7 +20,7 @@ const EXTRA: Record<string, { ai: string; again: string; versions: string; versi
   fr: { ai: "Créer les paroles avec l'IA", again: "Autre version des paroles", versions: "Versions des paroles", version: "Version", use: "Utiliser", approve: "J'ai relu et j'approuve ces paroles", approveHint: "La rédaction des paroles ne lance pas de génération payante. Approuvez les paroles avant de créer la chanson.", keep: "Votre texte est conservé — la nouvelle version a été ajoutée à la liste.", separate: "Vous pouvez aussi écrire vos propres paroles entièrement." },
 };
 
-export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = false, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics, enhanced = false }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; repeat?: boolean; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }>; /** Create Card only: dictation, lyric versions and explicit approval. */ enhanced?: boolean }) {
+export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = false, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics, enhanced = false, blockers = [], balance = null }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; repeat?: boolean; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }>; /** Create Card only: dictation, lyric versions and explicit approval. */ enhanced?: boolean; /** Server reasons why generation is unavailable. */ blockers?: string[]; balance?: number | null }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const [values, setValues] = useState({ prompt: initialBrief?.prompt ?? "", title: initialBrief?.title ?? "", recipient: initialBrief?.recipient ?? "", occasion: initialBrief?.occasion ?? "", style: initialBrief?.style ?? "", mood: initialBrief?.mood ?? "", wishes: initialBrief?.wishes ?? "", lyrics: initialBrief?.lyrics ?? "" });
@@ -28,22 +29,59 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = fa
   const [preparing, setPreparing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const x = EXTRA[lang] ?? EXTRA.en!;
-  const [versions, setVersions] = useState<string[]>([]);
-  const [approved, setApproved] = useState(false);
+  const [versions, setVersions] = useState<string[]>(initialBrief?.lyricVersions ?? []);
+  const [approved, setApproved] = useState(Boolean(initialBrief?.lyricsApproved && initialBrief.lyrics?.trim()));
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const r = musicReasonCopy(lang);
   const mic = (key: keyof typeof values) => enhanced ? <VoiceInputButton value={values[key]} onChange={next => { setValues(v => ({ ...v, [key]: next })); if (key === "lyrics") setApproved(false); }} /> : null;
   const needsApproval = enhanced && kind === "vocal";
   const prepare = useServerFn(prepareMusicLyrics);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const brief = (): MusicBrief => ({ ...values, kind, language, seconds: Number(seconds) || 0, category: "background" });
+  const brief = (): MusicBrief => ({ ...values, kind, language, seconds: Number(seconds) || 0, category: "background", ...(enhanced ? { lyricVersions: versions, lyricsApproved: approved } : {}) });
+  const lastSaved = useRef(JSON.stringify(initialBrief ?? null));
+  const saveSeq = useRef(0);
+  // Saves run one after another, so an older response can never overwrite newer edits.
   function save(value = brief()) {
     if (!onSave) return;
-    saveQueue.current = saveQueue.current.catch(() => undefined).then(() => onSave(value)).catch(() => { toast.error(c.error); });
+    const sig = JSON.stringify(value);
+    if (sig === lastSaved.current) return;
+    const seq = ++saveSeq.current;
+    setSaveState("saving");
+    saveQueue.current = saveQueue.current.catch(() => undefined).then(() => onSave(value)).then(() => { lastSaved.current = sig; if (seq === saveSeq.current) setSaveState("saved"); }).catch(() => { if (seq === saveSeq.current) setSaveState("error"); toast.error(c.error); });
   }
+  const latest = useRef(brief);
+  latest.current = brief;
+  // Debounced automatic draft saving: typed and dictated text alike.
+  useEffect(() => {
+    if (!onSave || !enhanced) return;
+    const timer = window.setTimeout(() => save(latest.current()), 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values, language, seconds, versions, approved]);
+  // Leaving the editor: one final attempt for pending edits.
+  useEffect(() => () => { if (enhanced) save(latest.current()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!onSave || !enhanced) return;
+    const warn = (e: BeforeUnloadEvent) => { if (JSON.stringify(latest.current()) !== lastSaved.current) { save(latest.current()); e.preventDefault(); } };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const names: Record<keyof typeof values, string> = { prompt: c.description, title: c.title, recipient: c.recipient, occasion: c.occasion, style: c.style, mood: c.mood, wishes: c.wishes, lyrics: c.lyrics };
   const requestedSeconds = Number(seconds);
+  const reasons: string[] = blockers.map(code => r(code));
+  if (!blockers.length && !ready) reasons.push(r("kind_unavailable"));
+  if (ready && price === null) reasons.push(r("missing_price"));
+  if (!values.prompt.trim()) reasons.push(r("description"));
+  if (!seconds) reasons.push(r("duration_missing"));
+  else if (!maximumSeconds || !Number.isInteger(requestedSeconds) || requestedSeconds <= 0 || requestedSeconds > maximumSeconds) reasons.push(r("duration_unsupported", { max: maximumSeconds ?? 0 }));
+  if (kind === "vocal" && !values.lyrics.trim()) reasons.push(r("lyrics_missing"));
+  else if (needsApproval && !approved) reasons.push(r("lyrics_unapproved"));
+  const lowCredits = price !== null && balance !== null && balance < price;
+  if (lowCredits) reasons.push(r("credits", { price }));
   return <form className="space-y-3" onBlurCapture={() => save()} onSubmit={async e => {
     e.preventDefault();
-    if (!ready || busy || (needsApproval && !approved) || !values.prompt.trim() || requestedSeconds <= 0 || !maximumSeconds || requestedSeconds > maximumSeconds) return;
+    if (!ready || busy || reasons.length) return;
     if (!confirming) { setConfirming(true); return; }
     setConfirming(false);
     await onGenerate({ ...values, kind, language, seconds: requestedSeconds, category: "background" });
@@ -79,8 +117,10 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = fa
     </>}
     <label className="grid gap-1 text-sm">{c.seconds}<Input type="number" min={1} max={maximumSeconds ?? undefined} step={1} value={seconds} onChange={e => setSeconds(e.target.value)} /></label>
     {price !== null && <p className="text-sm">{c.price}: {price}</p>}
-    {!ready && <p role="status" className="text-sm text-muted-foreground">{c.pending}</p>}
-    <div className="flex flex-wrap gap-2">{onSave && <Button type="button" variant="outline" disabled={busy || preparing} onClick={() => save()}>{c.save}</Button>}<Button type="submit" disabled={!ready || busy || preparing || !values.prompt.trim() || !maximumSeconds || requestedSeconds <= 0 || requestedSeconds > maximumSeconds || !Number.isInteger(requestedSeconds) || (kind === "vocal" && !values.lyrics.trim()) || (needsApproval && !approved)}>{busy ? "…" : repeat ? c.again : c.generate}</Button></div>
+    {!enhanced && !ready && <p role="status" className="text-sm text-muted-foreground">{c.pending}</p>}
+    {enhanced && reasons.length > 0 && <ul role="status" className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">{[...new Set(reasons)].map(text => <li key={text}>{text}</li>)}</ul>}
+    {enhanced && onSave && saveState !== "idle" && <p role="status" className={`text-xs ${saveState === "error" ? "text-destructive" : "text-muted-foreground"}`}>{r(`status_${saveState}`)}</p>}
+    <div className="flex flex-wrap gap-2">{onSave && <Button type="button" variant="outline" disabled={busy || preparing} onClick={() => save()}>{c.save}</Button>}<Button type="submit" disabled={!ready || busy || preparing || reasons.length > 0}>{busy ? "…" : repeat ? c.again : c.generate}</Button></div>
     {confirming && price !== null && <div role="alertdialog" className="space-y-2 rounded-md border border-border p-3 text-sm"><p>{c.confirmCharge.replace("{price}", String(price))}</p><div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{c.confirm}</Button><Button type="button" variant="outline" onClick={() => setConfirming(false)}>{c.cancel}</Button></div></div>}
   </form>;
 }

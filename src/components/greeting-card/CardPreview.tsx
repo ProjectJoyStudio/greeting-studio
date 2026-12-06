@@ -7,12 +7,14 @@ export function CardPreview({
   design,
   className = "",
   alt,
+  onImageError,
 }: {
   imageUrl: string | null;
   text: string;
   design: CardTextDesign;
   className?: string;
   alt: string;
+  onImageError?: () => void;
 }) {
   return (
     <div
@@ -25,6 +27,7 @@ export function CardPreview({
           alt={alt}
           className="h-full w-full object-cover select-none [-webkit-touch-callout:none]"
           crossOrigin="anonymous"
+          onError={onImageError}
           draggable={false}
           onDragStart={(e) => e.preventDefault()}
           onContextMenu={(e) => e.preventDefault()}
