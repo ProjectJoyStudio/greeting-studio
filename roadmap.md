@@ -1,7 +1,8 @@
 # Live Cards existing R2/B2 storage integration (2026-12-06)
-- [ ] Reuse the existing R2 primary/B2 backup, placement, checksum, signed-access and safe cleanup infrastructure for new Live Cards assets only; preserve legacy records and original routing
-- [ ] Identify and report any Live Cards lifecycle conflicts before changing behavior; preserve independent retention and unfinished-order protection
-- [ ] Extend only the dedicated User Live Cards/Deleted Live Cards administration for storage, backup, integrity, delivery, retention and recovery visibility
+- [x] Product routing live_card switched to r2 for NEW sessions; existing sessions stay pinned (legacy); existing R2/B2 code paths reused
+- [x] Lifecycle conflicts reported, behavior not changed: pre-delivery retirement/deletion of variants, share not starting countdown, per-animation delivery, recovery clearing deadlines, R2 visual cleanup blocked
+- [x] User Live Cards detail shows user/order IDs, first delivery, R2/B2 status, size, SHA-256 match per file
+- [ ] Owner decision on lifecycle conflicts; then order-wide deadline, share-starts-countdown, R2 visual cleanup
 - [ ] Do not run tests, browser/runtime checks, provider calls, generation, cleanup, migration, deletion or publication; report implementation separately from owner verification
 
 # Atomic image attempt reservation (2026-12-06)

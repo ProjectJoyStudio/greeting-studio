@@ -26,6 +26,22 @@ export type AdminLiveGreetingRow = {
   deleted_at: string | null;
   purge_after: string | null;
   deleted_by_admin: boolean;
+  order_id: string | null;
+  delivered_at: string | null;
+  storage_files: AdminLiveStorageFile[];
+};
+
+/** One recorded Live Cards file with its R2 primary / B2 backup placement state. */
+export type AdminLiveStorageFile = {
+  role: "source" | "animation" | "final" | "music";
+  provider: string;
+  object_key: string;
+  r2_status: string | null;
+  b2_status: string | null;
+  size_bytes: number | null;
+  checksum_match: boolean | null;
+  b2_verified_at: string | null;
+  b2_error: string | null;
 };
 
 async function assertAdmin(context: { supabase: unknown; userId: string }) {
@@ -46,7 +62,7 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("live_card_animations")
       .select(
-        "id, user_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, generator_key, storage_bucket, storage_path, greeting_text, created_at, finalized_at, final_path, deleted_at, purge_after, deleted_by",
+        "id, user_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, generator_key, storage_bucket, storage_path, greeting_text, created_at, finalized_at, final_path, deleted_at, purge_after, deleted_by, session_id, delivered_at, final_bucket, music_storage_bucket, music_storage_path",
       )
       .order("created_at", { ascending: false })
       .limit(300);
@@ -67,6 +83,48 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
       if (!bucket || !path) return null;
       return (await import("@/lib/live-cards/storage.server")).signLiveFile(bucket, path, 3600);
     };
+
+    // Placement records (R2 primary + B2 backup) for every recorded R2 key.
+    const fileRefs = (row: (typeof rows)[number]) =>
+      ([
+        ["source", row.source_bucket, row.source_path],
+        ["animation", row.storage_bucket, row.storage_path],
+        ["final", row.final_bucket, row.final_path],
+        ["music", row.music_storage_bucket, row.music_storage_path],
+      ] as const).filter(([, b, p]) => b && p) as Array<[AdminLiveStorageFile["role"], string, string]>;
+    const r2Keys = [...new Set(rows.flatMap((r) => fileRefs(r).filter(([, b]) => b === "r2").map(([, , p]) => p)))];
+    const placements = new Map<string, Array<Record<string, unknown>>>();
+    for (let i = 0; i < r2Keys.length; i += 200) {
+      const { data: pl } = await supabaseAdmin
+        .from("storage_placements")
+        .select("object_key, provider, status, size_bytes, checksum, verified_at, last_error")
+        .in("object_key", r2Keys.slice(i, i + 200));
+      for (const p of (pl ?? []) as Array<Record<string, unknown>>) {
+        const k = String(p.object_key);
+        placements.set(k, [...(placements.get(k) ?? []), p]);
+      }
+    }
+    const storageOf = (row: (typeof rows)[number]): AdminLiveStorageFile[] =>
+      fileRefs(row).map(([role, bucket, key]) => {
+        if (bucket !== "r2") {
+          return { role, provider: "legacy", object_key: key, r2_status: null, b2_status: null, size_bytes: null, checksum_match: null, b2_verified_at: null, b2_error: null };
+        }
+        const list = placements.get(key) ?? [];
+        const r2 = list.find((p) => p.provider === "r2");
+        const b2 = list.find((p) => p.provider === "b2");
+        const sum = (p?: Record<string, unknown>) => (typeof p?.checksum === "string" ? p.checksum : null);
+        return {
+          role,
+          provider: "r2",
+          object_key: key,
+          r2_status: (r2?.status as string) ?? "missing_record",
+          b2_status: (b2?.status as string) ?? "not_started",
+          size_bytes: typeof r2?.size_bytes === "number" ? r2.size_bytes : null,
+          checksum_match: sum(r2) && sum(b2) ? sum(r2) === sum(b2) : null,
+          b2_verified_at: (b2?.verified_at as string) ?? null,
+          b2_error: (b2?.last_error as string) ?? null,
+        };
+      });
 
     const emails = new Map<string, string | null>();
     const out: AdminLiveGreetingRow[] = [];
@@ -96,6 +154,9 @@ export const listUserLiveGreetings = createServerFn({ method: "GET" })
         deleted_at: row.deleted_at ?? null,
         purge_after: row.purge_after ?? null,
         deleted_by_admin: Boolean(row.deleted_by),
+        order_id: row.session_id ?? null,
+        delivered_at: row.delivered_at ?? null,
+        storage_files: storageOf(row),
       });
     }
     return out;

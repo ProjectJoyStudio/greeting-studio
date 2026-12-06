@@ -251,7 +251,30 @@ export function UserLiveCardsPage() {
               <Field label={t("ulc_created")} value={fmt(open.created_at)} />
               <Field label={t("ulc_deleted_at")} value={fmt(open.deleted_at)} />
               <Field label={t("ulc_purge_after")} value={fmt(open.purge_after)} />
+              <Field label="User ID" value={open.user_id} />
+              <Field label="Order ID" value={open.order_id ?? "—"} />
+              <Field label="First delivery" value={fmt(open.delivered_at)} />
             </dl>
+            <div className="mt-4 space-y-2 text-xs">
+              <p className="font-medium text-foreground">Storage (R2 primary / B2 backup)</p>
+              {open.storage_files.length === 0 && <p className="text-muted-foreground">—</p>}
+              {open.storage_files.map((f) => (
+                <div key={f.role + f.object_key} className="rounded-lg border border-border/60 p-2 text-muted-foreground">
+                  <p className="font-medium text-foreground">{f.role} · {f.provider === "r2" ? "R2 + B2" : "legacy"}</p>
+                  <p className="break-all">{f.object_key}</p>
+                  {f.provider === "r2" && (
+                    <p>
+                      R2: {f.r2_status} · B2: {f.b2_status}
+                      {f.size_bytes != null && ` · ${f.size_bytes.toLocaleString()} B`}
+                      {" · SHA-256: "}
+                      {f.checksum_match === null ? "not verified" : f.checksum_match ? "match" : "MISMATCH"}
+                      {f.b2_verified_at && ` · B2 verified ${fmt(f.b2_verified_at)}`}
+                      {f.b2_error && ` · error: ${f.b2_error}`}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
