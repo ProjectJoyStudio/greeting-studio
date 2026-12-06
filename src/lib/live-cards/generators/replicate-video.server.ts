@@ -56,6 +56,8 @@ async function startPrediction(
       codeForStatus(res.status),
       `Animation engine error [${res.status}]: ${body.slice(0, 400)}`,
       key,
+      // A 4xx answer (except a timeout) means the prediction was not created.
+      res.status >= 400 && res.status < 500 && res.status !== 408,
     );
   }
   const json = (await res.json()) as { id?: string };

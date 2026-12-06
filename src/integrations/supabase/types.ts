@@ -2499,6 +2499,11 @@ export type Database = {
           status: string
           storage_bucket: string | null
           storage_path: string | null
+          submission_attempts: NonNullable<Json>
+          submission_claimed_at: string | null
+          submission_key: string | null
+          submission_state: string | null
+          submission_token: string | null
           text_design: NonNullable<Json>
           text_saved_at: string | null
           title: string | null
@@ -2553,6 +2558,11 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submission_attempts?: NonNullable<Json>
+          submission_claimed_at?: string | null
+          submission_key?: string | null
+          submission_state?: string | null
+          submission_token?: string | null
           text_design?: NonNullable<Json>
           text_saved_at?: string | null
           title?: string | null
@@ -2606,6 +2616,11 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submission_attempts?: NonNullable<Json>
+          submission_claimed_at?: string | null
+          submission_key?: string | null
+          submission_state?: string | null
+          submission_token?: string | null
           text_design?: NonNullable<Json>
           text_saved_at?: string | null
           title?: string | null
@@ -7896,6 +7911,18 @@ export type Database = {
           total_credits: number
         }[]
       }
+      begin_live_card_animation: {
+        Args: {
+          _card_id: string
+          _duration: number
+          _expected_price: number
+          _fields: Json
+          _regeneration: boolean
+          _request_key: string
+          _user_id: string
+        }
+        Returns: Json
+      }
       begin_memory_book_restoration: {
         Args: {
           _book: string
@@ -8417,6 +8444,10 @@ export type Database = {
       retire_card_drafts: {
         Args: { _actor: string; _ids: string[] }
         Returns: number
+      }
+      retry_live_card_animation_charge: {
+        Args: { _animation_id: string; _request_key: string; _user_id: string }
+        Returns: Json
       }
       save_create_card_music_brief: {
         Args: {

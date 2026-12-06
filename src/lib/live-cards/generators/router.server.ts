@@ -99,18 +99,37 @@ export type RoutedAnimation = {
   generatorModel: string;
 };
 
-/** Hands the animation to the best available engine, with silent fallback. */
-export async function startVideoRequest(request: VideoRequest): Promise<RoutedAnimation> {
+/** Recorded before an engine is contacted; a failure here means nothing is sent. */
+export type VideoSubmissionCheckpoint = (attempt: {
+  generatorKey: string;
+  generatorModel: string;
+  submissionId: string;
+}) => Promise<void>;
+
+/**
+ * Hands the animation to the best available engine. The next engine is tried
+ * only after a confirmed rejection; an uncertain outcome (timeout, lost
+ * response, 5xx) stops immediately so paid work is never duplicated.
+ */
+export async function startVideoRequest(
+  request: VideoRequest,
+  checkpoint?: VideoSubmissionCheckpoint,
+): Promise<RoutedAnimation> {
   const engines = await orderByAdmin("live_cards.animation", resolveVideoGenerators());
   if (!engines.length) {
-    throw new GeneratorError("no_generator", "No animation engine is available right now.", "-");
+    throw new GeneratorError("no_generator", "No animation engine is available right now.", "-", true);
   }
   let lastError: GeneratorError | null = null;
   for (const engine of engines) {
+    const submissionId = crypto.randomUUID();
+    if (checkpoint) {
+      await checkpoint({ generatorKey: engine.key, generatorModel: engine.model, submissionId });
+    }
     try {
-      const job = await withSlot(engine.key, () => engine.start(request));
+      const job = await withSlot(engine.key, () => engine.start({ ...request, submissionId }));
       return { jobId: job.jobId, generatorKey: engine.key, generatorModel: engine.model };
     } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
       lastError =
         err instanceof GeneratorError
           ? err
@@ -118,12 +137,13 @@ export async function startVideoRequest(request: VideoRequest): Promise<RoutedAn
               "unknown",
               err instanceof Error ? err.message : "Unexpected error.",
               engine.key,
+              code === "queue_full" || code === "queue_timeout",
             );
-      if (isTerminal(lastError.code)) break;
+      if (!lastError.rejected || isTerminal(lastError.code)) break;
     }
   }
   throw (
-    lastError ?? new GeneratorError("generation_failed", "The animation could not be started.", "-")
+    lastError ?? new GeneratorError("generation_failed", "The animation could not be started.", "-", true)
   );
 }
 

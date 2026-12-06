@@ -44,6 +44,8 @@ export interface VideoRequest {
   durationSeconds: number;
   aspectRatio: string;
   resolution: string;
+  /** Client-chosen submission identity, recorded before sending (Runware taskUUID). */
+  submissionId?: string;
 }
 
 /** Handle of an animation the engine has accepted but not finished. */
@@ -73,12 +75,15 @@ export interface VideoGenerator {
 export class GeneratorError extends Error {
   code: string;
   generatorKey: string;
+  /** True only when the engine certainly did not accept the work. */
+  rejected: boolean;
 
-  constructor(code: string, message: string, generatorKey: string) {
+  constructor(code: string, message: string, generatorKey: string, rejected = false) {
     super(message);
     this.name = "GeneratorError";
     this.code = code;
     this.generatorKey = generatorKey;
+    this.rejected = rejected || code === "missing_token" || code === "no_generator";
   }
 }
 

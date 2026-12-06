@@ -56,6 +56,79 @@ async function toAnimation(row: Row): Promise<LiveCardAnimation> {
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uuidOrNull(value: string | null | undefined): string | null {
+  return value && UUID_RE.test(value) ? value : null;
+}
+
+type BeginResult = { ok?: boolean; error?: string; id?: string; created?: boolean; token?: string; price?: number; balance?: number };
+
+/**
+ * Sends a durably recorded and charged animation (only when this call holds
+ * its submission token) and returns the stored row. A confirmed refusal of a
+ * brand-new start is refunded and hidden, as before; an uncertain outcome keeps
+ * the charge and the row for review and is never resent.
+ */
+async function sendRecorded(
+  userId: string,
+  begun: BeginResult,
+  request: { imageUrl: string | null; prompt: string; durationSeconds: number; aspectRatio: string; resolution: string },
+  hideOnRejection: boolean,
+  log: Record<string, unknown>,
+): Promise<AnimationResult> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { logLiveCardEvent } = await import("./lifecycle.server");
+  const id = begun.id!;
+  if (begun.token) {
+    if (!request.imageUrl) {
+      // Nothing can be sent: release the recorded charge as a confirmed refusal.
+      await supabaseAdmin.from("live_card_animations")
+        .update({ status: "failed", submission_state: "rejected", error_code: "image_missing", completed_at: new Date().toISOString() })
+        .eq("id", id).eq("submission_token", begun.token).eq("submission_state", "pending");
+      const { refundFailedAnimation } = await import("./charge.server");
+      await refundFailedAnimation(id, "image_missing");
+      if (hideOnRejection) await supabaseAdmin.from("live_card_animations").update({ status: "discarded" }).eq("id", id).eq("status", "failed");
+      return { ok: false, errorCode: "image_missing", errorMessage: "The source picture could not be read." };
+    }
+    const { submitRecordedAnimation } = await import("./animation-submission.server");
+    const sent = await submitRecordedAnimation({
+      animationId: id,
+      token: begun.token,
+      request: { ...request, imageUrl: request.imageUrl },
+    });
+    await logLiveCardEvent({
+      actorUserId: userId,
+      ownerUserId: userId,
+      animationId: id,
+      stage: sent.outcome === "accepted" ? "generation_started" : "failed",
+      ok: sent.outcome === "accepted" || sent.outcome === "not_owner",
+      detail: { ...log, outcome: sent.outcome, generator: sent.generatorKey ?? null, errorCode: sent.errorCode ?? null },
+    });
+    if (sent.outcome === "rejected") {
+      if (hideOnRejection) await supabaseAdmin.from("live_card_animations").update({ status: "discarded" }).eq("id", id).eq("status", "failed");
+      return { ok: false, errorCode: sent.errorCode ?? "generation_failed", errorMessage: sent.errorMessage ?? "The animation could not be started." };
+    }
+  }
+  const { data: row } = await supabaseAdmin.from("live_card_animations").select(COLUMNS).eq("id", id).eq("user_id", userId).single();
+  if (!row) return { ok: false, errorCode: "not_found", errorMessage: "The animation was not found." };
+  return { ok: true, animation: await toAnimation(row as Row) };
+}
+
+function beginFailure(r: BeginResult, fallback: string): AnimationResult {
+  const errorCode = r.error ?? "charge_failed";
+  return {
+    ok: false,
+    errorCode,
+    errorMessage:
+      errorCode === "price_changed" ? "The price has changed."
+      : errorCode === "insufficient_credits" ? "Not enough credits for this animation."
+      : errorCode === "needs_review" ? "An earlier attempt is being checked."
+      : fallback,
+    ...(r.price !== undefined ? { price: r.price } : {}),
+  };
+}
+
 /** Durations offered by the active engine — nothing is hardcoded in the page. */
 export const getAnimationOptions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -74,6 +147,7 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     durationSeconds?: number;
     sessionId?: string;
     expectedPrice?: number;
+    requestId?: string;
   }) => {
     const cardId = String(input?.cardId ?? "");
     if (!cardId) throw new Error("card_required");
@@ -86,15 +160,14 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
       durationSeconds: Number(input?.durationSeconds ?? 0) || 0,
       sessionId: String(input?.sessionId ?? "").slice(0, 64) || null,
       expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
+      requestId: uuidOrNull(String(input?.requestId ?? "")),
     };
   })
   .handler(async ({ data, context }): Promise<AnimationResult> => {
-    const { startVideoRequest } = await import("./generators/router.server");
-    const { GeneratorError } = await import("./generators/contracts.server");
     const { translatePromptToEnglish } = await import("@/lib/ai/prompt-translate.server");
     const { liveCardsVideoResolution } = await import("./env.server");
     const { normaliseAnimationDuration } = await import("./duration-pricing");
-    const requestId = crypto.randomUUID();
+    const requestId = data.requestId ?? crypto.randomUUID();
 
     const { data: card, error: cardError } = await context.supabase
       .from("live_greeting_cards")
@@ -109,135 +182,47 @@ export const startLiveCardAnimation = createServerFn({ method: "POST" })
     // The person's choice is used as it is; only impossible values are clamped.
     const duration = normaliseAnimationDuration(data.durationSeconds);
 
-    // One live greeting card is animated once. A double click, a refresh or a
-    // repeated request returns the animation that already exists instead of
-    // starting — and paying for — a second one.
-    const { data: existing } = await context.supabase
-      .from("live_card_animations")
-      .select(COLUMNS)
-      .eq("user_id", context.userId)
-      .eq("source_card_id", card.id)
-      .in("status", ["preparing", "queued", "processing", "storing", "ready"])
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (existing) {
-      return { ok: true, animation: await toAnimation(existing as Row) };
-    }
-
-    // The price is taken before the paid provider request is created; the
-    // wallet is locked in the database, so the balance can never go negative.
-    const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, data.expectedPrice, duration, false);
-    if (!charged.ok) {
-      return {
-        ok: false,
-        errorCode: charged.error,
-        errorMessage: charged.error === "price_changed" ? "The price has changed." : "Not enough credits for this animation.",
-        ...(charged.price !== undefined ? { price: charged.price } : {}),
-      };
-    }
-    const price = charged.price;
-
-    // Universal translation layer — the engine only ever receives English.
+    // Translation is free and sends nothing to an animation engine.
     const translated = await translatePromptToEnglish(data.prompt, "animation");
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(card.storage_bucket, card.storage_path, 60 * 60 * 2) } };
-    const imageUrl = signed.data?.signedUrl;
-    if (!imageUrl) {
-      await refundCharge(context.userId, charged.chargeId, "image_missing");
-      return { ok: false, errorCode: "image_missing", errorMessage: "The source picture could not be read." };
-    }
 
-    const base = {
-      user_id: context.userId,
-      session_id: data.sessionId,
-      source_card_id: card.id,
-      source_bucket: card.storage_bucket,
-      source_path: card.storage_path,
-      prompt: data.prompt,
-      prompt_en: translated.english,
-      prompt_lang: data.promptLang || null,
-      duration_seconds: duration,
-      aspect_ratio: card.aspect_ratio,
-      resolution: liveCardsVideoResolution(),
-      credits_charged: price,
-      charge_txn_id: charged.chargeId,
-    };
+    // One transaction: lock the card, reuse an existing operation (double
+    // click, refresh, retry, another instance), or charge the saved price and
+    // create the durable job. Nothing has been sent to an engine yet.
+    const { data: begun, error: beginError } = await (supabaseAdmin as any).rpc("begin_live_card_animation", {
+      _user_id: context.userId,
+      _card_id: card.id,
+      _request_key: requestId,
+      _duration: duration,
+      _expected_price: data.expectedPrice,
+      _regeneration: false,
+      _fields: {
+        session_id: uuidOrNull(data.sessionId),
+        prompt: data.prompt,
+        prompt_en: translated.english,
+        prompt_lang: data.promptLang || null,
+        resolution: liveCardsVideoResolution(),
+      },
+    });
+    const r = (begun ?? {}) as BeginResult;
+    if (beginError || !r.ok || !r.id) return beginFailure(r, "The animation could not be started.");
 
-    try {
-      const routed = await startVideoRequest({
+    const imageUrl = r.token
+      ? await (await import("./storage.server")).signLiveFile(card.storage_bucket, card.storage_path, 60 * 60 * 2)
+      : null;
+    return sendRecorded(
+      context.userId,
+      r,
+      {
         imageUrl,
         prompt: translated.english,
         durationSeconds: duration,
         aspectRatio: card.aspect_ratio ?? "1:1",
         resolution: liveCardsVideoResolution(),
-      });
-      const { data: row, error } = await supabaseAdmin
-        .from("live_card_animations")
-        .insert({
-          ...base,
-          status: "queued",
-          generator_key: routed.generatorKey,
-          generator_model: routed.generatorModel,
-          prediction_id: routed.jobId,
-        })
-        .select(COLUMNS)
-        .single();
-      if (error || !row) {
-        await refundCharge(context.userId, charged.chargeId, "db_failed");
-        return { ok: false, errorCode: "db_failed", errorMessage: error?.message ?? "Could not store the animation." };
-      }
-      const { logLiveCardEvent } = await import("./lifecycle.server");
-      await logLiveCardEvent({
-        actorUserId: context.userId,
-        ownerUserId: context.userId,
-        animationId: row.id,
-        stage: "generation_started",
-        detail: {
-          requestId,
-          userId: context.userId,
-          generator: routed.generatorKey,
-          model: routed.generatorModel,
-          requestedDurationSeconds: data.durationSeconds || null,
-          selectedDurationSeconds: duration,
-          sentDurationSeconds: duration,
-          status: "queued",
-        },
-      });
-      return { ok: true, animation: await toAnimation(row as Row) };
-    } catch (err) {
-      const known = err instanceof GeneratorError;
-      const errorCode = known ? err.code : "unknown";
-      const errorMessage = err instanceof Error ? err.message : "The animation could not be started.";
-      // Nothing was produced — the credits go straight back.
-      await refundCharge(context.userId, charged.chargeId, errorCode);
-      // A refused engine request is a technical state of the same project, not
-      // a new creation of the person: no card is written, so nothing extra can
-      // ever appear in the personal cabinet. The attempt is kept in the
-      // administrator's activity log instead, with everything needed to trace it.
-      const { logLiveCardEvent } = await import("./lifecycle.server");
-      await logLiveCardEvent({
-        actorUserId: context.userId,
-        ownerUserId: context.userId,
-        animationId: null,
-        stage: "failed",
-        ok: false,
-        detail: {
-          requestId,
-          step: "generation",
-          sourceCardId: card.id,
-          sessionId: data.sessionId,
-          selectedDurationSeconds: duration,
-          errorCode,
-          errorMessage,
-        },
-      });
-
-      return { ok: false, errorCode, errorMessage };
-    }
+      },
+      true,
+      { requestId, step: "generation", sourceCardId: card.id, selectedDurationSeconds: duration, requestedDurationSeconds: data.durationSeconds || null },
+    );
   });
 
 /**
@@ -424,75 +409,34 @@ export const retryLiveCardAnimation = createServerFn({ method: "POST" })
       return { ok: false, errorCode: "image_missing", errorMessage: "The source picture is not available." };
     }
 
-    const { startVideoRequest } = await import("./generators/router.server");
     const { liveCardsVideoResolution } = await import("./env.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(current.source_bucket, current.source_path, 60 * 60 * 2) } };
-    const imageUrl = signed.data?.signedUrl;
-    if (!imageUrl) {
-      return { ok: false, errorCode: "image_missing", errorMessage: "The source picture could not be read." };
-    }
-
-    // The failed attempt was refunded, so a new attempt is a new paid
-    // operation with its own recorded charge.
-    // The retry is charged only at the price the customer originally agreed
-    // to (the recorded charge); if the saved price changed since, it refuses.
-    const isRegeneration = Boolean((current.metadata as { regeneration?: boolean } | null)?.regeneration);
-    let agreedPrice = -1;
-    if (current.charge_txn_id) {
-      const { data: txn } = await supabaseAdmin
-        .from("credit_transactions")
-        .select("amount")
-        .eq("id", current.charge_txn_id)
-        .maybeSingle();
-      agreedPrice = Math.abs(Number((txn as { amount: number } | null)?.amount ?? -1));
-    }
-    const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, agreedPrice, current.duration_seconds ?? 5, isRegeneration);
-    const retryPrice = charged.ok ? charged.price : 0;
-    if (!charged.ok) {
-      return { ok: false, errorCode: charged.error, errorMessage: "Not enough credits for this animation." };
-    }
-
-    try {
-      const routed = await startVideoRequest({
+    // The retry is a new paid operation charged once, in the database, at the
+    // price recorded for the original charge; it is refused while an earlier
+    // send is unresolved or its previous charge was not refunded.
+    const { data: begun, error: beginError } = await (supabaseAdmin as any).rpc("retry_live_card_animation_charge", {
+      _user_id: context.userId,
+      _animation_id: current.id,
+      _request_key: crypto.randomUUID(),
+    });
+    const r = (begun ?? {}) as BeginResult;
+    if (beginError || !r.ok || !r.id) return beginFailure(r, "The animation could not be started.");
+    const imageUrl = r.token
+      ? await (await import("./storage.server")).signLiveFile(current.source_bucket, current.source_path, 60 * 60 * 2)
+      : null;
+    return sendRecorded(
+      context.userId,
+      r,
+      {
         imageUrl,
         prompt: current.prompt_en ?? current.prompt ?? "",
         durationSeconds: current.duration_seconds ?? 5,
         aspectRatio: current.aspect_ratio ?? "1:1",
         resolution: liveCardsVideoResolution(),
-      });
-      const { data: updated } = await supabaseAdmin
-        .from("live_card_animations")
-        .update({
-          charge_txn_id: charged.chargeId,
-          credits_charged: retryPrice,
-          metadata: { ...(current.metadata ?? {}), refunded: false },
-          status: "queued",
-          generator_key: routed.generatorKey,
-          generator_model: routed.generatorModel,
-          prediction_id: routed.jobId,
-          error_code: null,
-          error_message: null,
-          completed_at: null,
-        })
-        .eq("id", current.id)
-        .select(COLUMNS)
-        .single();
-      const { logLiveCardEvent } = await import("./lifecycle.server");
-      await logLiveCardEvent({
-        actorUserId: context.userId,
-        ownerUserId: context.userId,
-        animationId: current.id,
-        stage: "generation_started",
-        detail: { retry: true, generator: routed.generatorKey },
-      });
-      return { ok: true, animation: await toAnimation((updated ?? current) as Row) };
-    } catch (err) {
-      await refundCharge(context.userId, charged.chargeId, "retry_failed");
-      const errorMessage = err instanceof Error ? err.message : "The animation could not be started.";
-      return { ok: false, errorCode: "retry_failed", errorMessage };
-    }
+      },
+      false,
+      { retry: true },
+    );
   });
 
 // ---------------------------------------------------------------------------
@@ -603,105 +547,44 @@ export const regenerateLiveCardAnimation = createServerFn({ method: "POST" })
     }
     // The length belongs to the project, never to the request.
     const duration = state.lockedDuration;
-    const { chargeAnimation, refundCharge } = await import("./charge.server");
-    const charged = await chargeAnimation(context.userId, data.expectedPrice, duration, true);
-    const price = charged.ok ? charged.price : state.price;
-    if (!charged.ok) {
-      return {
-        ok: false,
-        errorCode: charged.error,
-        errorMessage: "Not enough credits for this regeneration.",
-      };
-    }
-
-    const refund = async (reason: string) => {
-      await refundCharge(context.userId, charged.chargeId, reason);
-    };
-
-    const { startVideoRequest } = await import("./generators/router.server");
-    const { GeneratorError } = await import("./generators/contracts.server");
     const { translatePromptToEnglish } = await import("@/lib/ai/prompt-translate.server");
     const { liveCardsVideoResolution } = await import("./env.server");
-    const { logLiveCardEvent } = await import("./lifecycle.server");
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(original.source_bucket, original.source_path, 60 * 60 * 2) } };
-    const imageUrl = signed.data?.signedUrl;
-    if (!imageUrl) {
-      await refund("image_missing");
-      return { ok: false, errorCode: "image_missing", errorMessage: "The source picture could not be read." };
-    }
-
-    // The freshly edited movement description is always the one that is sent.
     const translated = await translatePromptToEnglish(data.prompt, "animation");
-
-    try {
-      const routed = await startVideoRequest({
+    const { data: begun, error: beginError } = await (supabaseAdmin as any).rpc("begin_live_card_animation", {
+      _user_id: context.userId,
+      _card_id: data.cardId,
+      _request_key: crypto.randomUUID(),
+      _duration: duration,
+      _expected_price: data.expectedPrice,
+      _regeneration: true,
+      _fields: {
+        session_id: uuidOrNull(data.sessionId ?? original.session_id ?? null),
+        source_bucket: original.source_bucket,
+        source_path: original.source_path,
+        aspect_ratio: original.aspect_ratio,
+        prompt: data.prompt,
+        prompt_en: translated.english,
+        prompt_lang: data.promptLang || null,
+        resolution: liveCardsVideoResolution(),
+      },
+    });
+    const r = (begun ?? {}) as BeginResult;
+    if (beginError || !r.ok || !r.id) return beginFailure(r, "Not enough credits for this regeneration.");
+    const imageUrl = r.token
+      ? await (await import("./storage.server")).signLiveFile(original.source_bucket, original.source_path, 60 * 60 * 2)
+      : null;
+    return sendRecorded(
+      context.userId,
+      r,
+      {
         imageUrl,
         prompt: translated.english,
         durationSeconds: duration,
         aspectRatio: original.aspect_ratio ?? "1:1",
         resolution: liveCardsVideoResolution(),
-      });
-      const { data: row, error } = await supabaseAdmin
-        .from("live_card_animations")
-        .insert({
-          user_id: context.userId,
-          session_id: data.sessionId ?? original.session_id ?? null,
-          source_card_id: data.cardId,
-          source_bucket: original.source_bucket,
-          source_path: original.source_path,
-          prompt: data.prompt,
-          prompt_en: translated.english,
-          prompt_lang: data.promptLang || null,
-          duration_seconds: duration,
-          aspect_ratio: original.aspect_ratio,
-          resolution: liveCardsVideoResolution(),
-          credits_charged: price,
-          charge_txn_id: charged.chargeId,
-          status: "queued",
-          generator_key: routed.generatorKey,
-          generator_model: routed.generatorModel,
-          prediction_id: routed.jobId,
-          metadata: { regeneration: true },
-        })
-        .select(COLUMNS)
-        .single();
-      if (error || !row) {
-        await refund("db_failed");
-        return { ok: false, errorCode: "db_failed", errorMessage: error?.message ?? "Could not store the animation." };
-      }
-      await logLiveCardEvent({
-        actorUserId: context.userId,
-        ownerUserId: context.userId,
-        animationId: (row as Row).id,
-        stage: "generation_started",
-        detail: {
-          regeneration: true,
-          regenerationNumber: state.regenerationsUsed + 1,
-          generator: routed.generatorKey,
-          lockedDurationSeconds: duration,
-        },
-      });
-      return { ok: true, animation: await toAnimation(row as Row) };
-    } catch (err) {
-      const known = err instanceof GeneratorError;
-      const errorCode = known ? err.code : "unknown";
-      // Primary and backup are one single operation: nothing was produced, so
-      // the whole price goes back and no regeneration is counted.
-      await refund(errorCode);
-      await logLiveCardEvent({
-        actorUserId: context.userId,
-        ownerUserId: context.userId,
-        animationId: null,
-        stage: "failed",
-        ok: false,
-        detail: { step: "regeneration", sourceCardId: data.cardId, errorCode },
-      });
-      return {
-        ok: false,
-        errorCode,
-        errorMessage: err instanceof Error ? err.message : "The animation could not be started.",
-      };
-    }
+      },
+      true,
+      { regeneration: true, regenerationNumber: state.regenerationsUsed + 1, lockedDurationSeconds: duration },
+    );
   });

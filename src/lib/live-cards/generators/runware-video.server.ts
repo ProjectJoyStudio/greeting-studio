@@ -39,6 +39,7 @@ function makeGenerator(key: string): VideoGenerator {
           imageUrl: request.imageUrl,
           durationSeconds: request.durationSeconds,
           aspectRatio: request.aspectRatio,
+          ...(request.submissionId ? { taskUUID: request.submissionId } : {}),
         });
         return { jobId: taskUUID };
       } catch (err) {
@@ -47,6 +48,7 @@ function makeGenerator(key: string): VideoGenerator {
           code,
           err instanceof Error ? err.message : "The animation could not be started.",
           key,
+          err instanceof RunwareError && err.definitelyRejected,
         );
       }
     },

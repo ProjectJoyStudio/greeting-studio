@@ -540,6 +540,20 @@
       "when": 1796572661813,
       "tag": "0076_deduplicate_overlapping_image_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796573519787,
+      "tag": "0077_live_card_animation_durable_submission",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796573595725,
+      "tag": "0078_live_card_animation_regeneration_and_retry_submission",
+      "breakpoints": true
     }
   ]
 }
