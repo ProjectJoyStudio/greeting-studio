@@ -1,3 +1,9 @@
+# Live Cards existing R2/B2 storage integration (2026-12-06)
+- [ ] Reuse the existing R2 primary/B2 backup, placement, checksum, signed-access and safe cleanup infrastructure for new Live Cards assets only; preserve legacy records and original routing
+- [ ] Identify and report any Live Cards lifecycle conflicts before changing behavior; preserve independent retention and unfinished-order protection
+- [ ] Extend only the dedicated User Live Cards/Deleted Live Cards administration for storage, backup, integrity, delivery, retention and recovery visibility
+- [ ] Do not run tests, browser/runtime checks, provider calls, generation, cleanup, migration, deletion or publication; report implementation separately from owner verification
+
 # Atomic image attempt reservation (2026-12-06)
 - [x] Add durable service-only reservation, token-fenced pre-submit recovery and idempotent completion/release for Create Card and Live Cards; atomic first-free release shares the session lock
 - [x] Integrate persistent retry identity and fail-closed provider uncertainty handling without changing prices, purchased quantities, variants or storage; no provider calls or paid activation
