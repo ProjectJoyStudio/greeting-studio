@@ -610,6 +610,13 @@
       "when": 1796754769178,
       "tag": "0086_fix_live_card_image_attempt_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796757553828,
+      "tag": "0087_live_cards_explicit_expiry_switch",
+      "breakpoints": true
     }
   ]
 }

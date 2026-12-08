@@ -109,7 +109,7 @@ function PricingPage() {
 }
 
 function ProductPanel({ product, state }: { product: PricedProduct; state: PricingAdminState }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const client = useQueryClient();
   const saveTariffs = useServerFn(saveProductTariffs);
   const saveRetention = useServerFn(saveProductRetention);
@@ -217,6 +217,14 @@ function ProductPanel({ product, state }: { product: PricedProduct; state: Prici
       <section className="rounded-2xl border border-border/60 bg-card p-5">
         <h2 className="text-lg font-semibold">{t("pp_storage")}</h2>
         <p className="mt-1 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{t("pp_config_only")}</p>
+        {product === "live_card" && (
+          <p role="note" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+            {{ru:"Для Live Cards эти значения не действуют: они только хранятся и ничего не удаляют. Реальные сроки и включение автоматического удаления настраиваются в разделе Live Cards.",en:"These values do not apply to Live Cards: they are only stored and delete nothing. The real periods and the automatic-deletion switch are in the Live Cards section.",de:"Diese Werte gelten nicht für Live Cards: Sie werden nur gespeichert und löschen nichts. Die echten Fristen und der Schalter für automatisches Löschen sind im Bereich Live Cards.",uk:"Для Live Cards ці значення не діють: вони лише зберігаються й нічого не видаляють. Реальні строки та ввімкнення автоматичного видалення — у розділі Live Cards.",fr:"Ces valeurs ne s’appliquent pas à Live Cards : elles sont seulement enregistrées et ne suppriment rien. Les durées réelles et l’activation de la suppression automatique se trouvent dans la section Live Cards.",pl:"Te wartości nie dotyczą Live Cards: są tylko zapisane i niczego nie usuwają. Rzeczywiste okresy i włącznik automatycznego usuwania są w sekcji Live Cards."}[lang]}{" "}
+            <Link to="/admin/user-live-cards" className="font-medium text-primary underline">
+              {{ru:"Открыть действующие настройки Live Cards",en:"Open the effective Live Cards settings",de:"Wirksame Live-Cards-Einstellungen öffnen",uk:"Відкрити чинні налаштування Live Cards",fr:"Ouvrir les réglages Live Cards en vigueur",pl:"Otwórz obowiązujące ustawienia Live Cards"}[lang]}
+            </Link>
+          </p>
+        )}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {RETENTION_KEYS.map((k) => (
             <label key={k} className="grid gap-1.5">

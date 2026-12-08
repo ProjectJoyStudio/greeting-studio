@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
+import { VoiceInputButton, finishActiveDictation } from "@/components/greeting-card/VoiceInputButton";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
@@ -112,6 +112,11 @@ export function LiveGreetingEditor({
   const [state, setState] = useState<EditorState>(EMPTY);
   const [ready, setReady] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  // One request at a time, even for clicks that land before the button redraws.
+  const composeBusy = useRef(false);
+  // Always the newest field values, including text the microphone added a moment ago.
+  const latest = useRef<EditorState>(EMPTY);
   const [savingDraft, setSavingDraft] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -125,8 +130,12 @@ export function LiveGreetingEditor({
 
   const patch = useCallback((next: Partial<EditorState>) => {
     dirty.current = true;
+    latest.current = { ...latest.current, ...next };
     setState((s) => ({ ...s, ...next }));
   }, []);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
   const patchDesign = useCallback((next: Partial<CardTextDesign>) => {
     dirty.current = true;
     setState((s) => ({ ...s, design: { ...s.design, ...next } }));
@@ -194,22 +203,60 @@ export function LiveGreetingEditor({
   }, [state, ready, animationId]);
 
   async function generateText() {
-    const list = state.keywords.split(",").map((k) => k.trim()).filter(Boolean);
+    if (composeBusy.current) return;
+    // A phrase still being dictated goes into its field before it is read.
+    finishActiveDictation();
+    const list = latest.current.keywords
+      .split(/[,;\n]+/)
+      .map((k) => k.trim())
+      .filter(Boolean);
     if (!list.length) {
-      toast.error(t("lgt_keywords_required"));
+      setComposeError(t("lgt_keywords_required"));
       return;
     }
+    composeBusy.current = true;
     setComposing(true);
+    setComposeError(null);
+    const textBefore = latest.current.text;
     try {
-      const result = await compose({ data: { keywords: list, language: lang } });
-      if (!result.ok || !result.text) {
-        toast.error(t("lgt_compose_failed"));
+      const result = await compose({
+        data: { keywords: list, language: lang, product: "live_cards", orderRef: animationId },
+      });
+      if (!result.ok || !result.text.trim()) {
+        const reason = result.errorMessage;
+        setComposeError(
+          t(
+            reason === "no_keywords"
+              ? "lgt_keywords_required"
+              : reason === "not_configured" || reason === "model_unavailable" || reason === "credits"
+                ? "lgt_err_unavailable"
+                : reason === "rate_limited"
+                  ? "lgt_err_busy"
+                  : reason === "network"
+                    ? "lgt_err_network"
+                    : reason === "rejected"
+                      ? "lgt_err_rejected"
+                      : reason === "empty_result"
+                        ? "lgt_err_empty"
+                        : "lgt_err_provider",
+          ),
+        );
         return;
       }
-      patch({ text: result.text });
-    } catch {
-      toast.error(t("lgt_compose_failed"));
+      // Text typed while the greeting was being written is kept, not overwritten.
+      if (latest.current.text !== textBefore && latest.current.text.trim()) {
+        patch({ text: `${latest.current.text.trimEnd()}\n\n${result.text}`.slice(0, 2000) });
+      } else {
+        patch({ text: result.text.slice(0, 2000) });
+      }
+      toast.success(t("lgt_compose_done"));
+    } catch (e) {
+      // Nothing came back from the server: offline, timed out, or the session ended.
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const auth = e instanceof Error && /unauthor|401|session/i.test(e.message);
+      setComposeError(t(offline ? "lgt_err_not_sent" : auth ? "lgt_err_rejected" : "lgt_err_network"));
     } finally {
+      composeBusy.current = false;
       setComposing(false);
     }
   }
@@ -432,15 +479,26 @@ export function LiveGreetingEditor({
             <div className="space-y-2">
               <input
                 value={state.keywords}
-                onChange={(e) => patch({ keywords: e.target.value })}
+                onChange={(e) => {
+                  setComposeError(null);
+                  patch({ keywords: e.target.value });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void generateText();
+                  }
+                }}
+                aria-label={t("lgt_keywords_ph")}
                 placeholder={t("lgt_keywords_ph")}
                 className="w-full rounded-xl border border-border/60 bg-background/70 px-4 py-2.5 text-sm outline-none transition focus:border-primary/60"
               />
               <VoiceInputButton value={state.keywords} onChange={(keywords) => patch({ keywords })} separator=", " />
               <button
                 type="button"
-                onClick={generateText}
+                onClick={() => void generateText()}
                 disabled={composing}
+                aria-busy={composing}
                 className="inline-flex items-center gap-2 rounded-full border border-border/60 px-4 py-2 text-xs font-medium transition hover:border-primary/50 disabled:opacity-60"
               >
                 {composing ? (
@@ -448,8 +506,13 @@ export function LiveGreetingEditor({
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" />
                 )}
-                {t("lgt_compose")}
+                {composing ? t("lgt_composing") : t("lgt_compose")}
               </button>
+              {composeError && (
+                <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                  {composeError}
+                </p>
+              )}
             </div>
           )}
 

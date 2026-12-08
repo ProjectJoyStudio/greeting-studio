@@ -31,7 +31,16 @@ function getCtor(): (new () => Recognition) | null {
 }
 
 // Only one field may dictate at a time: starting a new session stops the other.
-let activeSession: { owner: object; stop: () => void } | null = null;
+let activeSession: { owner: object; stop: () => void; finish: () => void } | null = null;
+
+/**
+ * Ends the dictation that is running right now and puts the phrase shown under
+ * the field into the field first. Called by buttons that use the field's text,
+ * so the last spoken words are never lost.
+ */
+export function finishActiveDictation() {
+  activeSession?.finish();
+}
 
 export function VoiceInputButton({
   value,
@@ -102,6 +111,12 @@ export function VoiceInputButton({
     onChangeRef.current(joined);
   };
 
+  const finish = () => {
+    const pending = interimRef.current;
+    stop();
+    if (pending.trim()) append(pending);
+  };
+
   const start = () => {
     const Ctor = getCtor();
     if (!Ctor) { setSupported(false); return; }
@@ -151,7 +166,7 @@ export function VoiceInputButton({
       setInterim("");
     };
     recRef.current = rec;
-    try { rec.start(); setListening(true); activeSession = { owner, stop }; } catch { recRef.current = null; setMessage(c.error); }
+    try { rec.start(); setListening(true); activeSession = { owner, stop, finish }; } catch { recRef.current = null; setMessage(c.error); }
   };
 
   if (supported === null) return null;
@@ -163,7 +178,7 @@ export function VoiceInputButton({
     <div className="mt-1.5 space-y-1">
       <button
         type="button"
-        onClick={listening ? () => { const pending = interimRef.current; stop(); setMessage(c.stopped ?? null); if (pending.trim()) append(pending); } : start}
+        onClick={listening ? () => { finish(); setMessage(c.stopped ?? null); } : start}
         aria-pressed={listening}
         disabled={disabled && !listening}
         aria-label={listening ? c.stop : c.start}

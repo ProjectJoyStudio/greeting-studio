@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Download, Loader2, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Loader2, Send, Volume2, VolumeX, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useI18n } from "@/lib/i18n";
@@ -26,6 +26,54 @@ export function LiveCardViewer({
   const { t, lang } = useI18n();
   const [busy, setBusy] = useState<"download" | "share" | null>(null);
   const [canFileShare, setCanFileShare] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  // Browsers only allow automatic playback without sound, so the video starts
+  // muted and this state always mirrors what the player is really doing.
+  const [muted, setMuted] = useState(true);
+  // null = not known yet; false = the file really carries no audio track.
+  const [hasAudio, setHasAudio] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    setMuted(true);
+    setHasAudio(null);
+    type AudioHints = { audioTracks?: { length: number }; mozHasAudio?: boolean; webkitAudioDecodedByteCount?: number };
+    const sync = () => setMuted(v.muted || v.volume === 0);
+    const detect = () => {
+      const h = v as unknown as AudioHints;
+      if (h.audioTracks) setHasAudio(h.audioTracks.length > 0);
+      else if (typeof h.mozHasAudio === "boolean") setHasAudio(h.mozHasAudio);
+      else if (typeof h.webkitAudioDecodedByteCount === "number") {
+        if (h.webkitAudioDecodedByteCount > 0) setHasAudio(true);
+        // Silence is concluded only after real playback with sound switched on.
+        else if (!v.muted && v.currentTime > 1.5) setHasAudio(false);
+      }
+    };
+    sync();
+    v.addEventListener("volumechange", sync);
+    v.addEventListener("loadeddata", detect);
+    v.addEventListener("timeupdate", detect);
+    return () => {
+      v.removeEventListener("volumechange", sync);
+      v.removeEventListener("loadeddata", detect);
+      v.removeEventListener("timeupdate", detect);
+    };
+  }, [videoUrl]);
+
+  /** One press switches sound on or off; the press itself is what the browser requires. */
+  function toggleSound() {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.muted || v.volume === 0) {
+      v.muted = false;
+      if (v.volume === 0) v.volume = 1;
+      void v.play().catch(() => undefined);
+    } else {
+      v.muted = true;
+    }
+    setMuted(v.muted);
+  }
 
   useEffect(() => {
     setCanFileShare(canShareFiles());
@@ -128,6 +176,7 @@ export function LiveCardViewer({
 
         <div className="relative">
           <video
+            ref={videoRef}
             src={videoUrl}
             controls
             autoPlay
@@ -136,6 +185,34 @@ export function LiveCardViewer({
             playsInline
             className="max-h-[70vh] w-full rounded-2xl bg-black object-contain"
           />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="live-viewer-sound">
+          {hasAudio === false ? (
+            <p role="status" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border/60 px-4 text-sm text-muted-foreground">
+              <VolumeX className="h-4 w-4 shrink-0" />
+              {t("llc_no_sound")}
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-pressed={!muted}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition focus-visible:ring-3 focus-visible:ring-ring ${
+                  muted
+                    ? "border-primary bg-primary text-primary-foreground shadow-warm"
+                    : "border-border/60 bg-background text-foreground hover:bg-secondary"
+                }`}
+              >
+                {muted ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0" />}
+                {muted ? t("llc_sound_on") : t("llc_sound_off")}
+              </button>
+              <p role="status" aria-live="polite" className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {muted ? t("llc_sound_muted_hint") : t("llc_sound_playing")}
+              </p>
+            </>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap gap-3">

@@ -7937,6 +7937,10 @@ export type Database = {
         Args: { _enabled: boolean; _user_id: string }
         Returns: boolean
       }
+      admin_set_live_expiry: {
+        Args: { _actor: string; _confirm?: boolean; _enabled: boolean }
+        Returns: Json
+      }
       admin_set_music_runtime_flag: {
         Args: {
           _actor: string

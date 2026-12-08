@@ -804,21 +804,54 @@ export const listOwnCards = createServerFn({ method: "POST" })
     );
   });
 
+/** Why a greeting could not be written; the screen turns each into its own message. */
+export type GreetingComposeError =
+  | "no_keywords"
+  | "not_configured"
+  | "model_unavailable"
+  | "rate_limited"
+  | "credits"
+  | "rejected"
+  | "provider_error"
+  | "network"
+  | "empty_result";
+
 /** Writes a greeting from the person's keywords. Always editable afterwards. */
 export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { keywords: string[]; language: string; occasion?: string }) => ({
-    keywords: (Array.isArray(input?.keywords) ? input.keywords : [])
-      .filter((k) => typeof k === "string" && k.trim())
-      .slice(0, 20)
-      .map((k) => k.trim().slice(0, 60)),
-    language: String(input?.language ?? "en").slice(0, 5),
-    occasion: String(input?.occasion ?? "").slice(0, 120),
-  }))
-  .handler(async ({ data }): Promise<{ ok: boolean; text: string; errorMessage?: string }> => {
-    if (data.keywords.length === 0) return { ok: false, text: "", errorMessage: "no_keywords" };
+  .inputValidator((input: { keywords: string[]; language: string; occasion?: string; product?: string; orderRef?: string }) => {
+    let budget = 600;
+    const keywords: string[] = [];
+    for (const raw of Array.isArray(input?.keywords) ? input.keywords : []) {
+      if (typeof raw !== "string" || keywords.length >= 20 || budget <= 0) continue;
+      const k = raw.trim().slice(0, Math.min(200, budget));
+      if (!k) continue;
+      budget -= k.length;
+      keywords.push(k);
+    }
+    return {
+      keywords,
+      language: String(input?.language ?? "en").slice(0, 5),
+      occasion: String(input?.occasion ?? "").slice(0, 120),
+      product: input?.product === "live_cards" ? "live_cards" : "create_card",
+      orderRef: /^[0-9a-f-]{36}$/i.test(String(input?.orderRef ?? "")) ? String(input.orderRef) : null,
+    };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: boolean; text: string; errorMessage?: GreetingComposeError }> => {
+    // Diagnostics name the stage and category only; keywords and the greeting are never logged.
+    const started = Date.now();
+    const log = (stage: string, extra: Record<string, unknown> = {}) =>
+      console.info(
+        `[greeting-compose] ${JSON.stringify({ stage, product: data.product, order: data.orderRef, user: context.userId, keywords: data.keywords.length, language: data.language, ms: Date.now() - started, ...extra })}`,
+      );
+    const fail = (errorMessage: GreetingComposeError, extra: Record<string, unknown> = {}) => {
+      log("failed", { category: errorMessage, ...extra });
+      return { ok: false, text: "", errorMessage };
+    };
+    log("received");
+    if (data.keywords.length === 0) return fail("no_keywords", { providerCalled: false });
     const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) return { ok: false, text: "", errorMessage: "service_unavailable" };
+    if (!apiKey) return fail("not_configured", { providerCalled: false });
 
     const languageNames: Record<string, string> = {
       en: "English",
@@ -829,39 +862,54 @@ export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
       pl: "Polish",
     };
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You write warm, elegant greeting-card wishes for Project Joy. Return only the greeting itself: 2 to 5 short lines, no quotes, no explanations, no hashtags, no mention of tools or technology.",
-          },
-          {
-            role: "user",
-            content: `Write a greeting in ${languageNames[data.language] ?? "English"} based on these keywords: ${data.keywords.join(", ")}.${
-              data.occasion ? ` Occasion: ${data.occasion}.` : ""
-            }`,
-          },
-        ],
-      }),
-    });
+    const model = "google/gemini-2.5-flash";
+    log("provider_call", { model });
+    let res: Response;
+    try {
+      res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You write warm, elegant greeting-card wishes for Project Joy. Return only the greeting itself: 2 to 5 short lines, no quotes, no explanations, no hashtags, no mention of tools or technology.",
+            },
+            {
+              role: "user",
+              content: `Write a greeting in ${languageNames[data.language] ?? "English"} based on these keywords: ${data.keywords.join(", ")}.${
+                data.occasion ? ` Occasion: ${data.occasion}.` : ""
+              }`,
+            },
+          ],
+        }),
+      });
+    } catch (e) {
+      return fail("network", { providerCalled: true, responseReceived: false, reason: e instanceof Error ? e.name : "unknown" });
+    }
 
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      console.error(`Greeting composition failed [${res.status}]: ${body.slice(0, 400)}`);
-      return {
-        ok: false,
-        text: "",
-        errorMessage: res.status === 429 ? "rate_limited" : "service_unavailable",
-      };
+      const modelProblem = /model/i.test(body) && /(not[ _]found|unknown|unsupported|unavailable|retired|deprecated|does not exist|invalid)/i.test(body);
+      const category: GreetingComposeError =
+        res.status === 429 ? "rate_limited"
+        : res.status === 402 ? "credits"
+        : modelProblem || res.status === 404 || res.status === 410 ? "model_unavailable"
+        : res.status >= 500 ? "provider_error"
+        : "rejected";
+      return fail(category, { providerCalled: true, responseReceived: true, model, status: res.status, detail: body.slice(0, 300) });
     }
-    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = json.choices?.[0]?.message?.content?.trim() ?? "";
-    if (!text) return { ok: false, text: "", errorMessage: "service_unavailable" };
+    let text = "";
+    try {
+      const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      text = json.choices?.[0]?.message?.content?.trim() ?? "";
+    } catch {
+      return fail("provider_error", { providerCalled: true, responseReceived: true, status: res.status, reason: "unreadable_response" });
+    }
+    if (!text) return fail("empty_result", { providerCalled: true, responseReceived: true, status: res.status });
+    log("completed", { providerCalled: true, responseReceived: true, status: res.status, length: text.length });
     return { ok: true, text };
   });
 
