@@ -6,7 +6,8 @@ export type ConfigTable =
   | "pvg_dispatch_config"
   | "live_cards_dispatch_config"
   | "card_purge_dispatch_config"
-  | "voice_previews_dispatch_config";
+  | "voice_previews_dispatch_config"
+  | "generator_catalog_config";
 
 export function constantTimeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);

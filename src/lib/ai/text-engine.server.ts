@@ -4,7 +4,8 @@
 // The business logic asks for text; this layer decides which engine serves the
 // request, following the Admin -> Generators settings. Lovable AI and the
 // Replicate backup implement the very same internal interface, so a page never
-// depends on one provider.
+// depends on one provider. Only an engine of the provider "Lovable AI" reads
+// LOVABLE_API_KEY; Replicate and Runware engines use their own credentials.
 // ---------------------------------------------------------------------------
 
 import {
@@ -21,24 +22,64 @@ export interface TextRequest {
   user: string;
 }
 
+/** Why a writing engine could not answer; lets a screen show its own message. */
+export type TextFailure =
+  | "not_configured"
+  | "model_unavailable"
+  | "rate_limited"
+  | "credits"
+  | "rejected"
+  | "provider_error"
+  | "network"
+  | "empty_result";
+
+export class TextEngineError extends Error {
+  category: TextFailure;
+  status: number | null;
+  constructor(category: TextFailure, message: string, status: number | null = null) {
+    super(message);
+    this.name = "TextEngineError";
+    this.category = category;
+    this.status = status;
+  }
+}
+
+function failureOf(status: number, body: string): TextFailure {
+  const modelProblem = /model/i.test(body)
+    && /(not[ _]found|unknown|unsupported|unavailable|retired|deprecated|does not exist|invalid)/i.test(body);
+  if (status === 429) return "rate_limited";
+  if (status === 402) return "credits";
+  if (modelProblem || status === 404 || status === 410) return "model_unavailable";
+  return status >= 500 ? "provider_error" : "rejected";
+}
+
 async function viaLovable(model: string, req: TextRequest): Promise<string> {
   const key = process.env["LOVABLE_API_KEY"];
-  if (!key) throw new Error("No writing credential configured.");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: req.system },
-        { role: "user", content: req.user },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(`Writing service responded ${res.status}.`);
-  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  if (!key) throw new TextEngineError("not_configured", "No writing credential configured.");
+  let res: Response;
+  try {
+    res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: req.system },
+          { role: "user", content: req.user },
+        ],
+      }),
+    });
+  } catch (err) {
+    throw new TextEngineError("network", err instanceof Error ? err.name : "network");
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new TextEngineError(failureOf(res.status, body), `Writing service responded ${res.status}. ${body.slice(0, 300)}`, res.status);
+  }
+  const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
+  if (!json) throw new TextEngineError("provider_error", "Writing service sent an unreadable answer.", res.status);
   const text = json.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new Error("Writing service returned no text.");
+  if (!text) throw new TextEngineError("empty_result", "Writing service returned no text.", res.status);
   return text;
 }
 
@@ -66,7 +107,15 @@ async function viaRunware(generatorKey: string, req: TextRequest, air?: string):
  * only after a real technical failure of the engine before it, and each engine
  * is asked at most once per request — no duplicate paid calls.
  */
-export async function completeText(req: TextRequest, candidates: string[]): Promise<string> {
+export async function completeText(
+  req: TextRequest,
+  candidates: string[],
+  /**
+   * Engines whose existing call is kept exactly as it was (for example a
+   * streamed one); every other engine goes through the shared adapters.
+   */
+  own: Record<string, () => Promise<string>> = {},
+): Promise<string> {
   // Models an administrator added for this function join the built-in ones;
   // the saved routing still decides which of them runs.
   const added = await customGeneratorsFor(req.functionId);
@@ -79,6 +128,8 @@ export async function completeText(req: TextRequest, candidates: string[]): Prom
     const isAdded = added.some((r) => r.key === key);
     try {
       return await withGeneratorSlot(key, () => {
+        const kept = own[key];
+        if (kept) return kept();
         if (generator.provider === "Runware") return viaRunware(key, req, isAdded ? generator.model : undefined);
         if (generator.provider === "Replicate") return viaReplicate(generator.model, req);
         return viaLovable(generator.model, req);
@@ -89,5 +140,7 @@ export async function completeText(req: TextRequest, candidates: string[]): Prom
       console.error(`Text engine "${key}" failed for ${req.functionId}:`, err);
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("No writing engine available.");
+  throw lastError instanceof Error
+    ? lastError
+    : new TextEngineError("not_configured", "No writing engine is switched on for this function.");
 }

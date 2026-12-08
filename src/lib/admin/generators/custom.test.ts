@@ -5,7 +5,7 @@ import { mergeGeneratorSettings } from "./settings";
 const model = (over: Partial<CustomGeneratorRecord> = {}): CustomGeneratorRecord => ({
   key: "cx_0123456789abcdef", provider: "Replicate", model: "vendor/new-image", displayName: "New image",
   capability: "image", contract: "replicate_image", functions: ["greeting_cards.image"],
-  active: false, retired: false, costUsd: null, ...over,
+  active: false, retired: false, costUsd: null, source: "manual", profile: null, ...over,
 });
 
 describe("administrator-added generators", () => {

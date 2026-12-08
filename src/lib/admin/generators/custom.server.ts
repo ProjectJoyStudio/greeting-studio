@@ -12,15 +12,17 @@ import {
   type CustomGeneratorRecord,
   type CustomProvider,
 } from "./custom";
+import type { AdapterProfile } from "./catalog";
 import { ALL_FUNCTIONS } from "./registry";
 
 const TABLE = "generator_custom_models";
-const COLUMNS = "key,provider,model_id,display_name,capability,contract,functions,active,provider_cost_usd,retired_at";
+const COLUMNS = "key,provider,model_id,display_name,capability,contract,functions,active,provider_cost_usd,retired_at,source,profile";
 
 type Row = {
   key: string; provider: string; model_id: string; display_name: string; capability: string;
   contract: string | null; functions: string[] | null; active: boolean;
   provider_cost_usd: number | string | null; retired_at: string | null;
+  source?: string | null; profile?: Record<string, unknown> | null;
 };
 
 /** Loose view of a Supabase client; only what this module calls. */
@@ -44,6 +46,8 @@ function toRecord(row: Row): CustomGeneratorRecord {
     active: row.active === true && !row.retired_at,
     retired: Boolean(row.retired_at),
     costUsd: cost !== null && Number.isFinite(cost) ? cost : null,
+    source: row.source === "catalog" ? "catalog" : "manual",
+    profile: (row.profile as AdapterProfile | null | undefined) ?? null,
   };
 }
 
@@ -73,6 +77,47 @@ export interface CustomGeneratorInput {
   capability: string;
   functions: string[];
   costUsd: number | null;
+  /** True when the description was taken from the provider catalog. */
+  fromCatalog?: boolean | undefined;
+}
+
+/**
+ * The adapter profile a contract needs, built only from provider metadata.
+ * `problem` names what the metadata lacks; the model then stays a draft.
+ */
+async function profileFor(
+  kind: "replicate_video" | "elevenlabs_speech",
+  provider: string,
+  model: string,
+): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  const catalog = await import("./catalog.server");
+  if (kind === "elevenlabs_speech") {
+    const known = await catalog.readCatalogModel(provider, model).catch(() => null);
+    const multiplier = known?.limits?.creditMultiplier;
+    return { profile: { v: 1, kind, creditMultiplier: typeof multiplier === "number" ? multiplier : null }, problem: null };
+  }
+  let known = await catalog.readCatalogModel(provider, model);
+  if (!known?.inputFields) {
+    // A metadata request only: the model's published input schema.
+    known = await catalog.loadReplicateDetails(model).catch(() => known);
+  }
+  if (!known) return { profile: null, problem: "details_not_loaded" };
+  const { deriveReplicateVideoProfile } = await import("./catalog");
+  const { liveCardsDurations } = await import("@/lib/live-cards/env.server");
+  const derived = deriveReplicateVideoProfile(known, liveCardsDurations());
+  return derived.ok
+    ? { profile: derived.profile as unknown as Record<string, unknown>, problem: null }
+    : { profile: null, problem: derived.missing };
+}
+
+/** Key-order independent text of a stored profile (the database reorders keys). */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 async function audit(db: Db, actor: string, action: string, key: string, previous: unknown, next: unknown) {
@@ -99,11 +144,21 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   const capability = input.capability as CustomCapability;
   if (!CUSTOM_PROVIDERS.includes(provider)) throw new CustomGeneratorError("provider_unsupported");
   if (!CUSTOM_CAPABILITIES.includes(capability)) throw new CustomGeneratorError("capability_unsupported");
-  const contract = contractFor(provider, capability);
+  let contract = contractFor(provider, capability);
   if (!contract && !DRAFT_PROVIDERS[capability].includes(provider)) throw new CustomGeneratorError("provider_capability_mismatch");
   const model = input.model.trim();
   const problem = modelIdProblem(provider, model);
   if (problem) throw new CustomGeneratorError(problem);
+  let profile: Record<string, unknown> | null = null;
+  if (contract?.profile) {
+    const built = await profileFor(contract.profile, provider, model);
+    profile = built.profile;
+    if (!profile) {
+      // Without a profile the adapter cannot run the model: a draft at most.
+      if (input.functions.length) throw new CustomGeneratorError(`profile_${built.problem ?? "details_not_loaded"}`);
+      contract = null;
+    }
+  }
   const displayName = input.displayName.trim().slice(0, 120);
   if (!displayName) throw new CustomGeneratorError("name_required");
   const functions = [...new Set(input.functions)];
@@ -119,7 +174,8 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   const db = await service();
   const values = {
     provider, model_id: model, display_name: displayName, capability,
-    contract: contract?.id ?? null, functions, provider_cost_usd: cost,
+    contract: contract?.id ?? null, functions, provider_cost_usd: cost, profile,
+    ...(input.key ? {} : { source: input.fromCatalog ? "catalog" : "manual" }),
     updated_by: actor, updated_at: new Date().toISOString(),
   };
 
@@ -127,7 +183,8 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
     const before = await rowOf(db, input.key);
     if (!before) throw new CustomGeneratorError("not_found");
     if (before.retired_at) throw new CustomGeneratorError("retired");
-    const requestChanged = before.provider !== provider || before.model_id !== model || before.capability !== capability;
+    const requestChanged = before.provider !== provider || before.model_id !== model || before.capability !== capability
+      || stable(before.profile ?? null) !== stable(profile);
     const { error } = await db.from(TABLE)
       .update({ ...values, ...(requestChanged || !contract ? { active: false } : {}) })
       .eq("key", input.key);
@@ -157,7 +214,9 @@ export async function setCustomGeneratorActive(key: string, active: boolean, act
   if (!before) throw new CustomGeneratorError("not_found");
   if (active) {
     if (before.retired_at) throw new CustomGeneratorError("retired");
-    if (!before.contract || !contractFor(before.provider, before.capability)) throw new CustomGeneratorError("adapter_missing");
+    const contract = contractFor(before.provider, before.capability);
+    if (!before.contract || !contract) throw new CustomGeneratorError("adapter_missing");
+    if (contract.profile && before.profile?.["kind"] !== contract.profile) throw new CustomGeneratorError("adapter_missing");
     if (!(before.functions ?? []).length) throw new CustomGeneratorError("no_function_assigned");
   }
   const { error } = await db.from(TABLE)

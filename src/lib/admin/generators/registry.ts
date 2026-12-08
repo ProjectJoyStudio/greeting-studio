@@ -119,6 +119,17 @@ const RUNWARE = (key: string, air: string): GeneratorDef => ({
   credential: "RUNWARE_API_KEY",
 });
 
+/**
+ * Writing engines offered to every short-text function. The first one is what
+ * these functions were calling before they joined the routing layer.
+ */
+const WRITING_ENGINES: GeneratorDef[] = [
+  LOVABLE("gemini_25_flash", "google/gemini-2.5-flash"),
+  REPLICATE_BACKUP("replicate_gemini_25_flash", "google/gemini-2.5-flash"),
+  RUNWARE("rw_gemini_3_flash", "google:gemini@3-flash"),
+  RUNWARE("rw_gemini_31_flash_lite", "google:gemini@3.1-flash-lite"),
+];
+
 const RUNWARE_CARD_IMAGES: GeneratorDef[] = [
   RUNWARE("rw_z_image_turbo", "runware:z-image@turbo"),
   RUNWARE("rw_flux2_dev", "runware:400@1"),
@@ -185,6 +196,14 @@ export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
       defaultPrimary: null,
       defaultBackup: null,
       defaultAutoFailover: false,
+    }, {
+      // Text preparation only: it never submits music and never charges.
+      id: "shared_music.lyrics",
+      titleKey: "gc_fn_music_lyrics",
+      candidates: [LOVABLE("gpt_61_sol", "openai/gpt-6.1-sol"), ...WRITING_ENGINES.slice(1)],
+      defaultPrimary: "gpt_61_sol",
+      defaultBackup: null,
+      defaultAutoFailover: false,
     }],
   },
   {
@@ -218,7 +237,15 @@ export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
         defaultBackup: "replicate_gemini_25_flash",
         defaultAutoFailover: false,
       },
-
+      {
+        // Greeting written from keywords, in Create Card and Live Cards.
+        id: "greeting_cards.greeting_text",
+        titleKey: "gc_fn_keyword_greeting",
+        candidates: WRITING_ENGINES,
+        defaultPrimary: "gemini_25_flash",
+        defaultBackup: null,
+        defaultAutoFailover: false,
+      },
     ],
   },
   {
@@ -294,6 +321,15 @@ export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
         ],
         defaultPrimary: "gemini_25_flash",
         defaultBackup: "replicate_gemini_25_flash",
+        defaultAutoFailover: false,
+      },
+      {
+        // Shortens a greeting that would not fit the film's speaking time.
+        id: "personal_video.greeting_shorten",
+        titleKey: "gc_fn_greeting_shorten",
+        candidates: WRITING_ENGINES,
+        defaultPrimary: "gemini_25_flash",
+        defaultBackup: null,
         defaultAutoFailover: false,
       },
       {

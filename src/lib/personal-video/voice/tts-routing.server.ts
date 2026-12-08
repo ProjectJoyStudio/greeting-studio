@@ -56,8 +56,12 @@ export async function speak(args: {
   const order: string[] = [];
   const cloneKey = args.voiceProvider === "elevenlabs" ? "elevenlabs_tts" : args.voiceProvider;
 
-  const { generatorOrder } = await import("@/lib/admin/generators/runtime.server");
-  const configured = await generatorOrder("personal_video.voice", VOICE_GENERATORS);
+  const { generatorOrder, customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+  // ElevenLabs speech models a Super Admin added and switched on. They speak
+  // stock voices only: a cloned voice stays with its own studio model below.
+  const added = (await customGeneratorsFor("personal_video.voice").catch(() => []))
+    .filter((r) => r.contract === "elevenlabs_speech");
+  const configured = await generatorOrder("personal_video.voice", [...VOICE_GENERATORS, ...added.map((r) => r.key)]);
 
   if (args.personal) {
     // A cloned voice stays either with the studio that holds the clone, or with
@@ -87,11 +91,18 @@ export async function speak(args: {
 
   let lastError: unknown = null;
   for (const key of order) {
-    const providerId = engineIdFor(key);
+    const addedModel = added.find((r) => r.key === key);
+    const providerId = addedModel ? "elevenlabs" : engineIdFor(key);
     try {
       const engine = getVoiceEngine(providerId);
       const isElevenLabs = providerId === "elevenlabs";
-      const model = isElevenLabs
+      const model = addedModel
+        ? {
+            modelKey: addedModel.model,
+            label: addedModel.displayName,
+            multiplier: addedModel.profile?.kind === "elevenlabs_speech" ? (addedModel.profile.creditMultiplier ?? 1) : 1,
+          }
+        : isElevenLabs
         ? await elevenLabsModel()
         : await (async () => {
             const { RUNWARE_SPEECH_MODELS } = await import("@/lib/runware/catalog");

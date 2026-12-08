@@ -94,6 +94,7 @@ import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.u
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
+import { Route as ApiPublicGeneratorCatalogSyncRouteImport } from './routes/api/public/generator-catalog-sync'
 import { Route as ApiPublicLiveCardsReconcileRouteImport } from './routes/api/public/live-cards-reconcile'
 import { Route as ApiPublicMemoryBookBackupRetryRouteImport } from './routes/api/public/memory-book-backup-retry'
 import { Route as ApiPublicMemoryBookCleanupRouteImport } from './routes/api/public/memory-book-cleanup'
@@ -545,6 +546,12 @@ const AdminVoiceSettingsTestingRoute =
     path: '/voice-settings/testing',
     getParentRoute: () => AdminRoute,
   } as any)
+const ApiPublicGeneratorCatalogSyncRoute =
+  ApiPublicGeneratorCatalogSyncRouteImport.update({
+    id: '/api/public/generator-catalog-sync',
+    path: '/api/public/generator-catalog-sync',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicLiveCardsReconcileRoute =
   ApiPublicLiveCardsReconcileRouteImport.update({
     id: '/api/public/live-cards-reconcile',
@@ -751,6 +758,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -855,6 +863,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -964,6 +973,7 @@ export interface FileRoutesById {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -1074,6 +1084,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1178,6 +1189,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1286,6 +1298,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1347,6 +1360,7 @@ export interface RootRouteChildren {
   CatalogCategoryRoute: typeof CatalogCategoryRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
+  ApiPublicGeneratorCatalogSyncRoute: typeof ApiPublicGeneratorCatalogSyncRoute
   ApiPublicLiveCardsReconcileRoute: typeof ApiPublicLiveCardsReconcileRoute
   ApiPublicMemoryBookBackupRetryRoute: typeof ApiPublicMemoryBookBackupRetryRoute
   ApiPublicMemoryBookCleanupRoute: typeof ApiPublicMemoryBookCleanupRoute
@@ -1958,6 +1972,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminVoiceSettingsTestingRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/public/generator-catalog-sync': {
+      id: '/api/public/generator-catalog-sync'
+      path: '/api/public/generator-catalog-sync'
+      fullPath: '/api/public/generator-catalog-sync'
+      preLoaderRoute: typeof ApiPublicGeneratorCatalogSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/live-cards-reconcile': {
       id: '/api/public/live-cards-reconcile'
       path: '/api/public/live-cards-reconcile'
@@ -2311,6 +2332,7 @@ const rootRouteChildren: RootRouteChildren = {
   CatalogCategoryRoute: CatalogCategoryRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
+  ApiPublicGeneratorCatalogSyncRoute: ApiPublicGeneratorCatalogSyncRoute,
   ApiPublicLiveCardsReconcileRoute: ApiPublicLiveCardsReconcileRoute,
   ApiPublicMemoryBookBackupRetryRoute: ApiPublicMemoryBookBackupRetryRoute,
   ApiPublicMemoryBookCleanupRoute: ApiPublicMemoryBookCleanupRoute,

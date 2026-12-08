@@ -133,8 +133,8 @@ function beginFailure(r: BeginResult, fallback: string): AnimationResult {
 export const getAnimationOptions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async (): Promise<{ durations: number[]; available: boolean }> => {
-    const { availableDurations, resolveVideoGenerators } = await import("./generators/router.server");
-    return { durations: availableDurations(), available: resolveVideoGenerators().length > 0 };
+    const { availableDurations, resolveVideoEngines } = await import("./generators/router.server");
+    return { durations: availableDurations(), available: (await resolveVideoEngines()).length > 0 };
   });
 
 /** Hands the chosen picture and the motion description to the animation engine. */

@@ -860,9 +860,6 @@ export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
     };
     log("received");
     if (data.keywords.length === 0) return fail("no_keywords", { providerCalled: false });
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) return fail("not_configured", { providerCalled: false });
-
     const languageNames: Record<string, string> = {
       en: "English",
       ru: "Russian",
@@ -872,54 +869,37 @@ export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
       pl: "Polish",
     };
 
-    const model = "google/gemini-2.5-flash";
-    log("provider_call", { model });
-    let res: Response;
-    try {
-      res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "system",
-              content:
-                "You write warm, elegant greeting-card wishes for Project Joy. Return only the greeting itself: 2 to 5 short lines, no quotes, no explanations, no hashtags, no mention of tools or technology.",
-            },
-            {
-              role: "user",
-              content: `Write a greeting in ${languageNames[data.language] ?? "English"} based on these keywords: ${data.keywords.join(", ")}.${
-                data.occasion ? ` Occasion: ${data.occasion}.` : ""
-              }`,
-            },
-          ],
-        }),
-      });
-    } catch (e) {
-      return fail("network", { providerCalled: true, responseReceived: false, reason: e instanceof Error ? e.name : "unknown" });
-    }
-
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const modelProblem = /model/i.test(body) && /(not[ _]found|unknown|unsupported|unavailable|retired|deprecated|does not exist|invalid)/i.test(body);
-      const category: GreetingComposeError =
-        res.status === 429 ? "rate_limited"
-        : res.status === 402 ? "credits"
-        : modelProblem || res.status === 404 || res.status === 410 ? "model_unavailable"
-        : res.status >= 500 ? "provider_error"
-        : "rejected";
-      return fail(category, { providerCalled: true, responseReceived: true, model, status: res.status, detail: body.slice(0, 300) });
-    }
+    // The engine comes from Admin → Generators; the instructions are unchanged.
+    const functionId = "greeting_cards.greeting_text";
+    log("provider_call", { function: functionId });
     let text = "";
     try {
-      const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      text = json.choices?.[0]?.message?.content?.trim() ?? "";
-    } catch {
-      return fail("provider_error", { providerCalled: true, responseReceived: true, status: res.status, reason: "unreadable_response" });
+      const { completeText } = await import("@/lib/ai/text-engine.server");
+      text = await completeText(
+        {
+          functionId,
+          system:
+            "You write warm, elegant greeting-card wishes for Project Joy. Return only the greeting itself: 2 to 5 short lines, no quotes, no explanations, no hashtags, no mention of tools or technology.",
+          user: `Write a greeting in ${languageNames[data.language] ?? "English"} based on these keywords: ${data.keywords.join(", ")}.${
+            data.occasion ? ` Occasion: ${data.occasion}.` : ""
+          }`,
+        },
+        ["gemini_25_flash", "replicate_gemini_25_flash", "rw_gemini_3_flash", "rw_gemini_31_flash_lite"],
+      );
+    } catch (e) {
+      const { TextEngineError } = await import("@/lib/ai/text-engine.server");
+      if (e instanceof TextEngineError) {
+        return fail(e.category, {
+          providerCalled: e.category !== "not_configured",
+          responseReceived: e.status !== null,
+          status: e.status,
+          detail: e.message.slice(0, 300),
+        });
+      }
+      return fail("provider_error", { providerCalled: true, reason: e instanceof Error ? e.name : "unknown" });
     }
-    if (!text) return fail("empty_result", { providerCalled: true, responseReceived: true, status: res.status });
-    log("completed", { providerCalled: true, responseReceived: true, status: res.status, length: text.length });
+    if (!text.trim()) return fail("empty_result", { providerCalled: true, responseReceived: true });
+    log("completed", { providerCalled: true, responseReceived: true, length: text.length });
     return { ok: true, text };
   });
 

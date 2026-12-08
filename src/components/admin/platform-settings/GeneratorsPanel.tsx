@@ -21,6 +21,7 @@ import {
   type CustomGeneratorRecord,
 } from "@/lib/admin/generators/custom";
 import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
+import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
 import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 import {
@@ -389,6 +390,30 @@ const T: Dict = {
     fr: "Voix / TTS",
     pl: "Głos / TTS",
   },
+  gc_fn_keyword_greeting: {
+    en: "Greeting from keywords (Create Card, Live Cards)",
+    ru: "Поздравление по ключевым словам (Создать открытку, Живые открытки)",
+    de: "Gruß aus Stichwörtern (Create Card, Live Cards)",
+    uk: "Привітання за ключовими словами (Створити листівку, Живі листівки)",
+    fr: "Message à partir de mots-clés (Create Card, Live Cards)",
+    pl: "Życzenia ze słów kluczowych (Create Card, Live Cards)",
+  },
+  gc_fn_greeting_shorten: {
+    en: "Shortening a greeting to the film length",
+    ru: "Сокращение поздравления под длину фильма",
+    de: "Kürzen des Grußes auf die Filmlänge",
+    uk: "Скорочення привітання під тривалість фільму",
+    fr: "Raccourcir le message à la durée du film",
+    pl: "Skracanie życzeń do długości filmu",
+  },
+  gc_fn_music_lyrics: {
+    en: "Song lyrics",
+    ru: "Текст песни",
+    de: "Liedtext",
+    uk: "Текст пісні",
+    fr: "Paroles de chanson",
+    pl: "Tekst piosenki",
+  },
   gc_fn_greeting_text: {
     en: "Greeting text",
     ru: "Текст поздравления",
@@ -727,6 +752,19 @@ export function GeneratorsPanel() {
           <p className="mt-3 text-[11px] text-muted-foreground">{g("gx_super_only")}</p>
         )}
       </div>
+
+      {!loading && persisted && (
+        <FindGeneratorsSection
+          lang={lang as Lang}
+          t={t}
+          features={features}
+          custom={custom}
+          canManage={canManage}
+          locked={saving || dirty}
+          onAdd={saveModel}
+          onManual={() => { setNotice(null); setForm({ editing: null }); }}
+        />
+      )}
 
       {form && canManage && (
         <AddGeneratorForm

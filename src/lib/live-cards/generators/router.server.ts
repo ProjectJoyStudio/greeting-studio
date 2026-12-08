@@ -62,6 +62,32 @@ const VIDEO_GENERATORS: VideoGenerator[] = [
   ...RUNWARE_VIDEO_GENERATORS,
 ];
 
+/** Builds the engine of one administrator-added animation model, if it has a usable profile. */
+async function addedVideoEngine(
+  record: import("@/lib/admin/generators/custom").CustomGeneratorRecord,
+): Promise<VideoGenerator | null> {
+  const profile = record.profile;
+  if (record.contract !== "replicate_video" || profile?.kind !== "replicate_video" || profile.v !== 1) return null;
+  const { profiledReplicateVideo } = await import("./replicate-video.server");
+  return profiledReplicateVideo(record.key, record.model, profile);
+}
+
+/** Built-in engines plus the added models a Super Admin switched on for animation. */
+export async function resolveVideoEngines(): Promise<VideoGenerator[]> {
+  const builtIn = resolveVideoGenerators();
+  try {
+    const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+    const added = await Promise.all((await customGeneratorsFor("live_cards.animation")).map(addedVideoEngine));
+    const disabled = disabledGenerators();
+    return [
+      ...builtIn,
+      ...added.filter((g): g is VideoGenerator => Boolean(g) && !disabled.includes(g!.key) && g!.isAvailable()),
+    ];
+  } catch {
+    return builtIn;
+  }
+}
+
 export function listVideoGenerators(): VideoGenerator[] {
   return VIDEO_GENERATORS.filter((g) => !disabledGenerators().includes(g.key) && g.isAvailable());
 }
@@ -115,7 +141,7 @@ export async function startVideoRequest(
   request: VideoRequest,
   checkpoint?: VideoSubmissionCheckpoint,
 ): Promise<RoutedAnimation> {
-  const engines = await orderByAdmin("live_cards.animation", resolveVideoGenerators());
+  const engines = await orderByAdmin("live_cards.animation", await resolveVideoEngines());
   if (!engines.length) {
     throw new GeneratorError("no_generator", "No animation engine is available right now.", "-", true);
   }
@@ -152,7 +178,14 @@ export async function pollVideoRequest(
   generatorKey: string,
   jobId: string,
 ): Promise<VideoProgress> {
-  const engine = VIDEO_GENERATORS.find((g) => g.key === generatorKey);
+  let engine: VideoGenerator | null = VIDEO_GENERATORS.find((g) => g.key === generatorKey) ?? null;
+  if (!engine && generatorKey.startsWith("cx_")) {
+    // An accepted animation is followed to its end even after its model was
+    // switched off or retired for new jobs.
+    const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
+    const record = await customGenerator(generatorKey).catch(() => null);
+    engine = record ? await addedVideoEngine(record) : null;
+  }
   if (!engine) {
     return {
       state: "failed",

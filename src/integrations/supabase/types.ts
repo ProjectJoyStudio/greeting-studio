@@ -2307,6 +2307,126 @@ export type Database = {
           },
         ]
       }
+      generator_catalog_config: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          interval_hours: number
+          secret: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          interval_hours?: number
+          secret?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          interval_hours?: number
+          secret?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      generator_catalog_models: {
+        Row: {
+          capabilities: string[]
+          capability_source: string | null
+          description: string | null
+          details_at: string | null
+          first_seen_at: string
+          id: string
+          input_fields: Json | null
+          last_seen_at: string
+          limits: Json | null
+          model_id: string
+          name: string
+          origin: string
+          output_kind: string | null
+          pricing: Json | null
+          provider: string
+          provider_status: string
+          provider_status_note: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          capabilities?: string[]
+          capability_source?: string | null
+          description?: string | null
+          details_at?: string | null
+          first_seen_at?: string
+          id?: string
+          input_fields?: Json | null
+          last_seen_at?: string
+          limits?: Json | null
+          model_id: string
+          name?: string
+          origin?: string
+          output_kind?: string | null
+          pricing?: Json | null
+          provider: string
+          provider_status?: string
+          provider_status_note?: string | null
+        }
+        Update: {
+          capabilities?: string[]
+          capability_source?: string | null
+          description?: string | null
+          details_at?: string | null
+          first_seen_at?: string
+          id?: string
+          input_fields?: Json | null
+          last_seen_at?: string
+          limits?: Json | null
+          model_id?: string
+          name?: string
+          origin?: string
+          output_kind?: string | null
+          pricing?: Json | null
+          provider?: string
+          provider_status?: string
+          provider_status_note?: string | null
+        }
+        Relationships: []
+      }
+      generator_catalog_sync: {
+        Row: {
+          baseline_at: string | null
+          last_attempt_at: string | null
+          last_error: string | null
+          last_success_at: string | null
+          model_count: number
+          provider: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          baseline_at?: string | null
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_success_at?: string | null
+          model_count?: number
+          provider: string
+          updated_by?: string | null
+        }
+        Update: {
+          baseline_at?: string | null
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_success_at?: string | null
+          model_count?: number
+          provider?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       generator_custom_models: {
         Row: {
           active: boolean
@@ -2318,9 +2438,11 @@ export type Database = {
           functions: string[]
           key: string
           model_id: string
+          profile: Json | null
           provider: string
           provider_cost_usd: number | null
           retired_at: string | null
+          source: string
           updated_at: string
           updated_by: string | null
         }
@@ -2335,9 +2457,11 @@ export type Database = {
           functions?: string[]
           key: string
           model_id: string
+          profile?: Json | null
           provider: string
           provider_cost_usd?: number | null
           retired_at?: string | null
+          source?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -2351,9 +2475,11 @@ export type Database = {
           functions?: string[]
           key?: string
           model_id?: string
+          profile?: Json | null
           provider?: string
           provider_cost_usd?: number | null
           retired_at?: string | null
+          source?: string
           updated_at?: string
           updated_by?: string | null
         }

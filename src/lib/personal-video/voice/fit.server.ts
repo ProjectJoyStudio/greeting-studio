@@ -26,30 +26,21 @@ export async function shortenToBudget(
   const words = wordBudget(budgetSeconds);
   if (!clean || clean.split(/\s+/).length <= words) return clean;
 
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return trimWords(clean, words);
-
+  // The engine comes from Admin → Generators. Any failure falls back to a
+  // plain cut, exactly as before, so the film is never blocked by this step.
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You shorten spoken greetings for Project Joy. Keep the meaning, the warmth and every name. " +
-              `Answer with the greeting only, in the same language as the input (${language}), ` +
-              `using at most ${words} words.`,
-          },
-          { role: "user", content: clean },
-        ],
-      }),
-    });
-    if (!res.ok) return trimWords(clean, words);
-    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const out = json.choices?.[0]?.message?.content?.trim();
+    const { completeText } = await import("@/lib/ai/text-engine.server");
+    const out = await completeText(
+      {
+        functionId: "personal_video.greeting_shorten",
+        system:
+          "You shorten spoken greetings for Project Joy. Keep the meaning, the warmth and every name. " +
+          `Answer with the greeting only, in the same language as the input (${language}), ` +
+          `using at most ${words} words.`,
+        user: clean,
+      },
+      ["gemini_25_flash", "replicate_gemini_25_flash", "rw_gemini_3_flash", "rw_gemini_31_flash_lite"],
+    );
     return trimWords(out && out.length > 1 ? out : clean, words);
   } catch {
     return trimWords(clean, words);

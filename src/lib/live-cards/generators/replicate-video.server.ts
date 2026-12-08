@@ -1,6 +1,7 @@
 // Animation engines (picture → living greeting card). The engine name, model
 // and vendor never reach the interface: the routing layer is the only caller.
 
+import { durationAccepted, type ReplicateVideoProfile } from "@/lib/admin/generators/catalog";
 import { liveCardsDurations } from "../env.server";
 import {
   GeneratorError,
@@ -44,11 +45,13 @@ async function startPrediction(
   key: string,
   model: string,
   input: Record<string, unknown>,
+  /** Exact model version; when given, that version runs instead of the latest. */
+  version?: string,
 ): Promise<VideoJob> {
-  const res = await fetch(`${API_BASE}/models/${model}/predictions`, {
+  const res = await fetch(version ? `${API_BASE}/predictions` : `${API_BASE}/models/${model}/predictions`, {
     method: "POST",
     headers: headers(key),
-    body: JSON.stringify({ input }),
+    body: JSON.stringify(version ? { version, input } : { input }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -115,3 +118,36 @@ export const wanImageToVideoGenerator: VideoGenerator = {
     return readPrediction(wanImageToVideoGenerator.key, jobId);
   },
 };
+
+/**
+ * An administrator-added Replicate animation model. Its request is built only
+ * from the stored profile — the input names and limits the provider published
+ * for that exact version — and it always runs that version, so a later change
+ * of the model's inputs cannot silently alter a paid request.
+ */
+export function profiledReplicateVideo(key: string, model: string, profile: ReplicateVideoProfile): VideoGenerator {
+  return {
+    key,
+    model,
+    metrics: { quality: 5, cost: 5, speed: 5 },
+    durations: () => liveCardsDurations(),
+    isAvailable: () => Boolean(process.env.REPLICATE_API_TOKEN),
+    async start(request: VideoRequest) {
+      if (!durationAccepted(profile.durations, request.durationSeconds)) {
+        // Nothing is sent: the model does not offer the length the person chose.
+        throw new GeneratorError("unsupported_duration", "This engine does not offer the chosen length.", key, true);
+      }
+      const input: Record<string, unknown> = {
+        [profile.image]: request.imageUrl,
+        [profile.prompt]: request.prompt,
+        [profile.duration]: request.durationSeconds,
+      };
+      if (profile.resolution) input[profile.resolution.field] = profile.resolution.value;
+      if (profile.aspect?.values.includes(request.aspectRatio)) input[profile.aspect.field] = request.aspectRatio;
+      // A living card is silent by design.
+      if (profile.mute) input[profile.mute] = false;
+      return startPrediction(key, model, input, profile.version);
+    },
+    progress: (jobId: string) => readPrediction(key, jobId),
+  };
+}

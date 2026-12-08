@@ -30,6 +30,8 @@ export interface AddGeneratorValues {
   capability: string;
   functions: string[];
   costUsd: number | null;
+  /** True when the description was taken from the provider catalog. */
+  fromCatalog?: boolean | undefined;
 }
 
 export function AddGeneratorForm(props: {

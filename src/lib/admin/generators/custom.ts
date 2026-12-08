@@ -7,6 +7,7 @@
 // as a parameter. Anything else can be kept as a disabled draft only.
 // ---------------------------------------------------------------------------
 
+import type { AdapterProfile } from "./catalog";
 import {
   GENERATOR_FEATURES,
   type CheckKind,
@@ -38,6 +39,11 @@ export interface GeneratorContract {
   credential: string;
   /** Functions whose adapter can run a model of this contract. */
   functions: string[];
+  /**
+   * Set when the adapter needs a profile derived from the provider's own
+   * metadata (catalog.ts); a bare model ID is then not enough to run it.
+   */
+  profile?: "replicate_video" | "elevenlabs_speech";
 }
 
 const IMAGE_FUNCTIONS = [
@@ -46,7 +52,13 @@ const IMAGE_FUNCTIONS = [
   "memory_book.cover",
   "memory_book.leaf_design",
 ];
-const TEXT_FUNCTIONS = ["greeting_cards.prompt_translation", "personal_video.greeting_text"];
+const TEXT_FUNCTIONS = [
+  "greeting_cards.prompt_translation",
+  "greeting_cards.greeting_text",
+  "personal_video.greeting_text",
+  "personal_video.greeting_shorten",
+  "shared_music.lyrics",
+];
 
 export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   { id: "replicate_image", provider: "Replicate", capability: "image", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: IMAGE_FUNCTIONS },
@@ -56,6 +68,11 @@ export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   { id: "runware_text", provider: "Runware", capability: "text", check: "runware", credential: "RUNWARE_API_KEY", functions: [...TEXT_FUNCTIONS, "translation.catalog_text"] },
   { id: "lovable_transcribe", provider: "Lovable AI", capability: "transcription", check: "lovable_transcribe", credential: "LOVABLE_API_KEY", functions: ["personal_video.transcription"] },
   { id: "replicate_transcribe", provider: "Replicate", capability: "transcription", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["personal_video.transcription"] },
+  // Live Cards animation: the request is mapped from the model's published
+  // input schema, so it runs only with a stored profile of that exact version.
+  { id: "replicate_video", provider: "Replicate", capability: "animation", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["live_cards.animation"], profile: "replicate_video" },
+  // Stock (non-cloned) ElevenLabs voices spoken with another ElevenLabs model.
+  { id: "elevenlabs_speech", provider: "ElevenLabs", capability: "speech", check: "elevenlabs", credential: "ELEVENLABS_API_KEY", functions: ["personal_video.voice"], profile: "elevenlabs_speech" },
   { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
 ];
 
@@ -65,9 +82,9 @@ export const DRAFT_PROVIDERS: Record<CustomCapability, CustomProvider[]> = {
   text: [],
   transcription: [],
   scene_image: ["Replicate", "Runware"],
-  animation: ["Replicate", "Runware"],
+  animation: ["Runware"],
   final_video: ["Replicate", "Runware"],
-  speech: ["ElevenLabs", "Runware"],
+  speech: ["Runware"],
   music: ["Replicate", "Runware"],
 };
 
@@ -81,7 +98,7 @@ export function findContract(id: string | null | undefined): GeneratorContract |
 
 export function providersFor(capability: CustomCapability): CustomProvider[] {
   const live = GENERATOR_CONTRACTS.filter((c) => c.capability === capability).map((c) => c.provider);
-  return live.length ? live : DRAFT_PROVIDERS[capability];
+  return [...new Set([...live, ...DRAFT_PROVIDERS[capability]])];
 }
 
 export interface CustomGeneratorRecord {
@@ -99,6 +116,10 @@ export interface CustomGeneratorRecord {
   retired: boolean;
   /** Provider cost of one generation in US dollars, when the owner knows it. */
   costUsd: number | null;
+  /** Where the description came from. */
+  source: "manual" | "catalog";
+  /** Versioned adapter profile, for contracts that need one. */
+  profile: AdapterProfile | null;
 }
 
 const REPLICATE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/;
@@ -125,6 +146,7 @@ export function modelIdProblem(provider: string, model: string): string | null {
 export function servedFunctions(record: CustomGeneratorRecord): string[] {
   const contract = findContract(record.contract);
   if (!contract || record.retired) return [];
+  if (contract.profile && record.profile?.kind !== contract.profile) return [];
   return record.functions.filter((id) => contract.functions.includes(id));
 }
 
