@@ -92,6 +92,8 @@ import {
 } from "@/lib/admin/platform-settings";
 import { useLocalPlatform } from "./i18n";
 import { GeneratorsPanel } from "./GeneratorsPanel";
+import { PvgOperationsCard } from "./PvgOperationsCard";
+import { CleanupMonitorCard } from "./CleanupMonitorCard";
 import {
   DEFAULT_INFRASTRUCTURE,
   type InfrastructureState,
@@ -1131,10 +1133,13 @@ export function PlatformSettingsPage() {
       )}
 
       {tab === "monitoring" && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {state.monitoring.map((m) => (
-            <MonitoringCard key={m.kind} check={m} t={t} />
-          ))}
+        <div className="space-y-4">
+          <PvgOperationsCard />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {state.monitoring.map((m) => (
+              <MonitoringCard key={m.kind} check={m} t={t} />
+            ))}
+          </div>
         </div>
       )}
 
@@ -2159,7 +2164,12 @@ export function PlatformSettingsPage() {
 
       {tab === "payments" && <PaymentsTab state={infra} setState={setInfra} t={t} />}
       {tab === "auth" && <AuthTab state={infra} setState={setInfra} t={t} />}
-      {tab === "storage_mgmt" && <StorageAdminPanel lang={lang} />}
+      {tab === "storage_mgmt" && (
+        <div className="space-y-4">
+          <StorageAdminPanel lang={lang} />
+          <CleanupMonitorCard />
+        </div>
+      )}
       {tab === "services" && <ServicesTab state={infra} setState={setInfra} t={t} />}
       {tab === "sandbox" && <SandboxTab state={infra} setState={setInfra} t={t} />}
       {tab === "control" && <ControlTab state={infra} setState={setInfra} t={t} lang={lang} />}
