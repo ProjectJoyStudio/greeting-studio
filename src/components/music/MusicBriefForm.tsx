@@ -20,7 +20,7 @@ const EXTRA: Record<string, { ai: string; again: string; versions: string; versi
   fr: { ai: "Créer les paroles avec l'IA", again: "Autre version des paroles", versions: "Versions des paroles", version: "Version", use: "Utiliser", approve: "J'ai relu et j'approuve ces paroles", approveHint: "La rédaction des paroles ne lance pas de génération payante. Approuvez les paroles avant de créer la chanson.", keep: "Votre texte est conservé — la nouvelle version a été ajoutée à la liste.", separate: "Vous pouvez aussi écrire vos propres paroles entièrement." },
 };
 
-export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = false, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics, enhanced = false, blockers = [], balance = null }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; repeat?: boolean; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }>; /** Create Card only: dictation, lyric versions and explicit approval. */ enhanced?: boolean; /** Server reasons why generation is unavailable. */ blockers?: string[]; balance?: number | null }) {
+export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = false, busy, onGenerate, initialBrief, sessionKey, onSave, onPrepareLyrics, enhanced = false, dictation = false, blockers = [], balance = null }: { kind: MusicGenerationKind; ready: boolean; maximumSeconds: number | null; price: number | null; repeat?: boolean; busy: boolean; onGenerate: (brief: MusicBrief) => Promise<void>; initialBrief?: MusicBrief; sessionKey?: string; onSave?: (brief: MusicBrief) => Promise<void>; onPrepareLyrics?: (brief: MusicBrief) => Promise<{ lyrics: string }>; /** Create Card only: dictation, lyric versions and explicit approval. */ enhanced?: boolean; /** Microphone dictation only, without the Create Card extras. */ dictation?: boolean; /** Server reasons why generation is unavailable. */ blockers?: string[]; balance?: number | null }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const [values, setValues] = useState({ prompt: initialBrief?.prompt ?? "", title: initialBrief?.title ?? "", recipient: initialBrief?.recipient ?? "", occasion: initialBrief?.occasion ?? "", style: initialBrief?.style ?? "", mood: initialBrief?.mood ?? "", wishes: initialBrief?.wishes ?? "", lyrics: initialBrief?.lyrics ?? "" });
@@ -33,7 +33,8 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = fa
   const [approved, setApproved] = useState(Boolean(initialBrief?.lyricsApproved && initialBrief.lyrics?.trim()));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const r = musicReasonCopy(lang);
-  const mic = (key: keyof typeof values) => enhanced ? <VoiceInputButton value={values[key]} onChange={next => { setValues(v => ({ ...v, [key]: next })); if (key === "lyrics") setApproved(false); }} /> : null;
+  const LIMITS: Record<keyof typeof values, number> = { title: 120, recipient: 120, occasion: 120, style: 120, mood: 120, prompt: 1200, wishes: 400, lyrics: 3500 };
+  const mic = (key: keyof typeof values) => enhanced || dictation ? <VoiceInputButton maxLength={LIMITS[key]} disabled={key === "lyrics" && preparing} value={values[key]} onChange={next => { setValues(v => ({ ...v, [key]: next })); if (key === "lyrics") setApproved(false); }} /> : null;
   const needsApproval = enhanced && kind === "vocal";
   const prepare = useServerFn(prepareMusicLyrics);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());

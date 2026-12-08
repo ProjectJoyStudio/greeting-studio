@@ -31,6 +31,7 @@ import {
   type LiveCardRatio,
 } from "@/lib/live-cards/types";
 import { AnimationStep } from "@/components/live-cards/AnimationStep";
+import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { LiveCardViewer } from "@/components/live-cards/LiveCardViewer";
 
 export const Route = createFileRoute("/live-cards")({
@@ -449,6 +450,7 @@ function LiveCardsPage() {
               placeholder={t("lc_prompt_ph")}
               className="mt-3 w-full resize-none rounded-2xl border border-border/60 bg-background/70 p-4 text-sm leading-relaxed outline-none transition focus:border-primary/60"
             />
+            <VoiceInputButton value={prompt} onChange={setPrompt} maxLength={1000} />
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

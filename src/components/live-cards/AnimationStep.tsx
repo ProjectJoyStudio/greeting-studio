@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Clock, Film, Images, Loader2, Lock, Play, Plus, RefreshCw, Sparkles } from "lucide-react";
@@ -409,6 +410,7 @@ export function AnimationStep({
                 placeholder={t("la_motion_ph")}
                 className="w-full resize-none rounded-2xl border border-border/60 bg-background/70 p-3 text-sm leading-relaxed outline-none transition focus:border-primary/60"
               />
+              <VoiceInputButton value={motion} onChange={setMotion} maxLength={1000} />
 
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_auto]">
                 {/* Main action: paid regeneration ------------------------ */}
@@ -597,6 +599,7 @@ export function AnimationStep({
           placeholder={t("la_motion_ph")}
           className="mt-2 w-full resize-none rounded-2xl border border-border/60 bg-background/70 p-3 text-sm leading-relaxed outline-none transition focus:border-primary/60"
         />
+        <VoiceInputButton value={motion} onChange={setMotion} maxLength={1000} />
 
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("la_presets")}

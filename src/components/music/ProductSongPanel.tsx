@@ -30,7 +30,7 @@ export function ProductSongPanel({ product, contextId, onSelected }: { product: 
     {query.isPending && <p role="status">…</p>}
     {query.isError && <div role="alert"><p className="text-destructive">{c.error}</p><Button variant="outline" onClick={() => void query.refetch()}>{c.retry}</Button></div>}
     {query.data && tariff && <>
-      <MusicBriefForm key={`${product}-${contextId}-${kind}`} kind={kind} busy={busy} ready={query.data.generationReady && next.available} maximumSeconds={tariff.seconds} price={next.price} repeat={next.repeat} {...(query.data.briefs[kind] ? { initialBrief: query.data.briefs[kind] } : {})}
+      <MusicBriefForm key={`${product}-${contextId}-${kind}`} dictation={product === "live_cards"} kind={kind} busy={busy} ready={query.data.generationReady && next.available} maximumSeconds={tariff.seconds} price={next.price} repeat={next.repeat} {...(query.data.briefs[kind] ? { initialBrief: query.data.briefs[kind] } : {})}
         onSave={async brief => { await save({ data: { ...input, brief } }); }}
         onPrepareLyrics={brief => lyrics({ data: { ...input, brief } })}
         onGenerate={async brief => { if (busy || next.price === null) return; setBusy(true); try { await request({ data: { ...input, brief, requestKey: crypto.randomUUID(), expectedPrice: next.price } }); await query.refetch(); } catch (error) { toast.error(error instanceof Error ? error.message : c.error); } finally { setBusy(false); } }} />

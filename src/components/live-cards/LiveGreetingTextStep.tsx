@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { VoiceInputButton } from "@/components/greeting-card/VoiceInputButton";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
@@ -435,6 +436,7 @@ export function LiveGreetingEditor({
                 placeholder={t("lgt_keywords_ph")}
                 className="w-full rounded-xl border border-border/60 bg-background/70 px-4 py-2.5 text-sm outline-none transition focus:border-primary/60"
               />
+              <VoiceInputButton value={state.keywords} onChange={(keywords) => patch({ keywords })} separator=", " />
               <button
                 type="button"
                 onClick={generateText}
@@ -459,6 +461,7 @@ export function LiveGreetingEditor({
             placeholder={t("lgt_text_ph")}
             className="w-full resize-none rounded-2xl border border-border/60 bg-background/70 p-4 text-sm leading-relaxed outline-none transition focus:border-primary/60"
           />
+          <VoiceInputButton value={state.text} onChange={(text) => patch({ text })} maxLength={2000} />
 
           <input
             value={state.title}
