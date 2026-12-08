@@ -262,10 +262,43 @@ function LiveCardsPage() {
     catch { setPendingImageRequest(false); }
   }, [sessionId]);
   const imageRequestBusy = useRef(false);
+  const [generating, setGenerating] = useState(false);
+
+  /**
+   * A picture can be stored although its reply was lost or reported late. The
+   * stored variants are the source of truth, so a variant that was not there
+   * before the request is shown instead of an error — nothing is regenerated.
+   */
+  async function showStoredResult(known: Set<string>, activeSession: string): Promise<boolean> {
+    try {
+      const fresh = await recent.refetch();
+      const card = fresh.data?.find((item) => !known.has(item.id));
+      if (!card) return false;
+      // The finished request must not be replayed by the next, different one.
+      finishImageRequest("live_card", activeSession);
+      setPendingImageRequest(false);
+      setCurrent(card);
+      setSelectedId(card.selected ? card.id : null);
+      toast.success(t("lc_saved"));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function generationError(code?: string): string {
+    if (code === "generation_pending" || code === "generation_busy" || code === "generation_duplicate") return t("lc_gen_pending");
+    if (code === "generation_uncertain" || code === "attempt_reservation_failed" || code === "request_conflict") return t("lc_gen_uncertain");
+    if (code === "attempt_limit") return t("lc_attempts_done");
+    return t("lc_failed");
+  }
+
   async function doGenerate() {
     if (imageRequestBusy.current || !sessionId) return;
     imageRequestBusy.current = true;
+    setGenerating(true);
     setRestored(true);
+    const known = new Set((recent.data ?? []).map((item) => item.id));
     try {
       const requestId = imageRequestId("live_card", sessionId);
       setPendingImageRequest(true);
@@ -275,7 +308,7 @@ function LiveCardsPage() {
       finishImageRequest("live_card", sessionId, result.ok ? undefined : result.errorCode);
       setPendingImageRequest(hasImageRequest("live_card", sessionId));
       if (!result.ok) {
-        toast.error(t("lc_failed"));
+        if (!(await showStoredResult(known, sessionId))) toast.error(generationError(result.errorCode));
         return;
       }
       setCurrent(result.card);
@@ -284,9 +317,10 @@ function LiveCardsPage() {
       void recent.refetch();
     } catch {
       // A lost response keeps the retry identity; the server holds uncertain attempts.
-      toast.error(t("lc_failed"));
+      if (!(await showStoredResult(known, sessionId))) toast.error(t("lc_gen_uncertain"));
     } finally {
       imageRequestBusy.current = false;
+      setGenerating(false);
       void attempts.refetch();
     }
   }
@@ -622,7 +656,7 @@ function LiveCardsPage() {
                 />
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-                  {busy === "generate" ? (
+                  {generating ? (
                     <>
                       <Loader2 className="h-7 w-7 animate-spin text-primary" />
                       <span className="text-sm">{t("lc_working")}</span>
@@ -633,6 +667,15 @@ function LiveCardsPage() {
                       <span className="text-sm">{t("lc_preview_empty")}</span>
                     </>
                   )}
+                </div>
+              )}
+              {generating && current?.imageUrl && !(animation?.status === "ready" && animation.videoUrl) && (
+                <div
+                  role="status"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/70 text-foreground"
+                >
+                  <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                  <span className="text-sm">{t("lc_working")}</span>
                 </div>
               )}
             </div>

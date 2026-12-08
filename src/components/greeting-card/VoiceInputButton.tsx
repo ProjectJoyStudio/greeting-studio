@@ -64,6 +64,8 @@ export function VoiceInputButton({
   const copyRef = useRef(c);
   copyRef.current = c;
   const owner = useRef({}).current;
+  // What is shown under the field while speaking and is not yet in the field.
+  const interimRef = useRef("");
 
   useEffect(() => { setSupported(getCtor() !== null); }, []);
 
@@ -72,6 +74,7 @@ export function VoiceInputButton({
     recRef.current = null;
     if (activeSession?.owner === owner) activeSession = null;
     if (r) { r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch { /* ignore */ } }
+    interimRef.current = "";
     setListening(false);
     setInterim("");
   };
@@ -125,6 +128,7 @@ export function VoiceInputButton({
           live += res[0]?.transcript ?? "";
         }
       }
+      interimRef.current = live;
       setInterim(live);
     };
     rec.onerror = (e: Recognition) => {
@@ -139,6 +143,10 @@ export function VoiceInputButton({
       if (recRef.current !== rec) return;
       recRef.current = null;
       if (activeSession?.owner === owner) activeSession = null;
+      // The engine ended without finalizing the last phrase: keep what was shown.
+      const pending = interimRef.current;
+      interimRef.current = "";
+      if (pending.trim()) append(pending);
       setListening(false);
       setInterim("");
     };
@@ -155,7 +163,7 @@ export function VoiceInputButton({
     <div className="mt-1.5 space-y-1">
       <button
         type="button"
-        onClick={listening ? () => { stop(); setMessage(c.stopped ?? null); } : start}
+        onClick={listening ? () => { const pending = interimRef.current; stop(); setMessage(c.stopped ?? null); if (pending.trim()) append(pending); } : start}
         aria-pressed={listening}
         disabled={disabled && !listening}
         aria-label={listening ? c.stop : c.start}

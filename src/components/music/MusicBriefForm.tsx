@@ -75,6 +75,7 @@ export function MusicBriefForm({ kind, ready, maximumSeconds, price, repeat = fa
   if (ready && price === null) reasons.push(r("missing_price"));
   if (!values.prompt.trim()) reasons.push(r("description"));
   if (!seconds) reasons.push(r("duration_missing"));
+  else if (!maximumSeconds && !ready) { /* no duration is offered while music is unavailable; the reason above explains it */ }
   else if (!maximumSeconds || !Number.isInteger(requestedSeconds) || requestedSeconds <= 0 || requestedSeconds > maximumSeconds) reasons.push(r("duration_unsupported", { max: maximumSeconds ?? 0 }));
   if (kind === "vocal" && !values.lyrics.trim()) reasons.push(r("lyrics_missing"));
   else if (needsApproval && !approved) reasons.push(r("lyrics_unapproved"));

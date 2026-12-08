@@ -30,7 +30,7 @@ export async function productMusicState(userId: string, product: AdditionalMusic
   ]);
   if (preferences.error) throw new Error("music_preferences_unavailable");
   const selectedId = preferences.data?.selected_generation_id ?? null;
-  return { ...order, tariffs, briefs: (preferences.data?.briefs ?? {}) as Partial<Record<"vocal" | "instrumental", MusicBrief>>, generationReady: runtime.generation_enabled && runtime.customer_enabled && runtime.dispatch_enabled && !order.closed, history: history.map(item => ({ ...item, selected: item.id === selectedId })) };
+  return { ...order, tariffs, briefs: (preferences.data?.briefs ?? {}) as Partial<Record<"vocal" | "instrumental", MusicBrief>>, generationReady: runtime.generation_enabled && runtime.customer_enabled && runtime.dispatch_enabled && !order.closed, blockers: [...(runtime.generation_enabled ? [] : ["music_generation_disabled"]), ...(runtime.customer_enabled ? [] : ["music_customer_not_activated"]), ...(runtime.dispatch_enabled ? [] : ["music_dispatch_not_activated"])], history: history.map(item => ({ ...item, selected: item.id === selectedId })) };
 }
 
 export async function beginProductMusic(userId: string, product: AdditionalMusicProduct, contextId: string, requestKey: string, brief: MusicBrief, expectedPrice: number) {

@@ -603,6 +603,13 @@
       "when": 1796578785408,
       "tag": "0085_preserve_unconfigured_live_completed_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796754769178,
+      "tag": "0086_fix_live_card_image_attempt_completion",
+      "breakpoints": true
     }
   ]
 }
