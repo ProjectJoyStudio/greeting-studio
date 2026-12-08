@@ -111,11 +111,14 @@ export async function speak(args: {
           })();
 
       const needsReference = REFERENCE_ENGINES.has(key);
-      const result = await engine.synthesize({
-        ...args.request,
-        modelId: model.modelKey,
-        reference: needsReference ? await referenceFor() : null,
-      });
+      const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
+      const voiceReference = needsReference ? await referenceFor() : null;
+      const result = await withGeneratorSlot(key, () =>
+        engine.synthesize({
+          ...args.request,
+          modelId: model.modelKey,
+          reference: voiceReference,
+        }));
       if (!result.audio || result.audio.byteLength === 0) throw new Error("voice_empty_response");
       return {
         ...result,

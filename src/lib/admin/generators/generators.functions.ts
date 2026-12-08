@@ -30,21 +30,68 @@ export const loadGeneratorSettings = createServerFn({ method: "POST" })
     return readGeneratorSettings(context.supabase as never);
   });
 
-/** Stores the settings. They apply to NEW jobs only; running jobs continue. */
+/**
+ * Stores the settings. They apply to NEW jobs only; running jobs continue.
+ * Changing a function's additional generators or a provider's shared limit
+ * needs a Super Admin; every routing change is written to the audit log.
+ */
 export const saveGeneratorSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { settings: unknown }) => input)
   .handler(async ({ data, context }): Promise<GeneratorControlSettings> => {
     await assertAdmin(context as never);
-    const { writeGeneratorSettings } = await import("./settings.server");
+    const { readGeneratorSettings, writeGeneratorSettings } = await import("./settings.server");
+    const { readCustomGenerators } = await import("./custom.server");
+    const { generatorChanges, mergeGeneratorSettings } = await import("./settings");
     const { invalidateGeneratorSettings } = await import("./runtime.server");
+    const before = await readGeneratorSettings(context.supabase as never);
+    const wanted = mergeGeneratorSettings(data.settings, await readCustomGenerators(context.supabase as never));
+    if (
+      generatorChanges(before, wanted).some((c) => c.superAdminOnly) &&
+      !(await isSuperAdmin(context as never))
+    ) {
+      throw new Error("Only a Super Admin can change additional generators or provider limits.");
+    }
     const saved = await writeGeneratorSettings(
       data.settings,
       context.userId,
       context.supabase as never,
     );
     invalidateGeneratorSettings();
+    const changes = generatorChanges(before, saved);
+    if (changes.length) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { error } = await supabaseAdmin.from("admin_audit_log").insert(
+          changes.map((c) => ({
+            actor_user_id: context.userId,
+            action: `generator.pool_${c.action}`,
+            entity_type: c.action === "enable" || c.action === "disable" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
+            entity_id: c.target,
+            previous_data: (c.previous ?? null) as never,
+            new_data: (c.next ?? null) as never,
+          })),
+        );
+        if (error) console.error("Generator audit entries were not written:", error);
+      } catch (err) {
+        console.error("Generator audit entries were not written:", err);
+      }
+    }
     return saved;
+  });
+
+/** Occupancy status of the generators, from the shared capacity records only. */
+export const loadGeneratorStatuses = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; busy: Record<string, "paused" | "full" | "provider_full"> }> => {
+    await assertAdmin(context as never);
+    try {
+      const { generatorStatuses } = await import("./runtime.server");
+      return { ok: true, busy: await generatorStatuses() };
+    } catch (err) {
+      console.error("Generator occupancy could not be read:", err);
+      return { ok: false, busy: {} };
+    }
   });
 
 /** Lightweight availability check of one engine. Never exposes credentials. */

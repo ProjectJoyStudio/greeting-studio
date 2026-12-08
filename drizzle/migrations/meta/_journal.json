@@ -631,6 +631,13 @@
       "when": 1796763353290,
       "tag": "0089_generator_provider_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796767497645,
+      "tag": "0090_generator_shared_capacity",
+      "breakpoints": true
     }
   ]
 }

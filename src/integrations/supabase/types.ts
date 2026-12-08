@@ -2307,6 +2307,53 @@ export type Database = {
           },
         ]
       }
+      generator_capacity_cooldowns: {
+        Row: {
+          busy_until: string
+          generator_key: string
+          reason: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          busy_until: string
+          generator_key: string
+          reason?: string
+          updated_at?: string
+        }
+        Update: {
+          busy_until?: string
+          generator_key?: string
+          reason?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      generator_capacity_leases: {
+        Row: {
+          acquired_at: string
+          expires_at: string
+          generator_key: string
+          id: string
+          provider: string
+        }
+        ComputedFields: never
+        Insert: {
+          acquired_at?: string
+          expires_at: string
+          generator_key: string
+          id?: string
+          provider: string
+        }
+        Update: {
+          acquired_at?: string
+          expires_at?: string
+          generator_key?: string
+          id?: string
+          provider?: string
+        }
+        Relationships: []
+      }
       generator_catalog_config: {
         Row: {
           enabled: boolean
@@ -8297,6 +8344,17 @@ export type Database = {
           used_at: string
         }[]
       }
+      claim_generator_capacity: {
+        Args: {
+          p_key: string
+          p_key_limit: number
+          p_provider: string
+          p_provider_keys: string[]
+          p_provider_limit: number
+          p_ttl_seconds?: number
+        }
+        Returns: string
+      }
       claim_live_card_reconcile: { Args: { _id: string }; Returns: boolean }
       claim_memory_book_backup: {
         Args: {
@@ -8485,6 +8543,21 @@ export type Database = {
         Args: { _key: string }
         Returns: boolean
       }
+      generator_async_jobs: {
+        Args: { p_keys: string[] }
+        Returns: {
+          active: number
+          generator_key: string
+        }[]
+      }
+      generator_capacity_usage: {
+        Args: { p_keys: string[] }
+        Returns: {
+          active: number
+          busy_until: string
+          generator_key: string
+        }[]
+      }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -8568,6 +8641,10 @@ export type Database = {
       music_queue_dispatch_plan: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      note_generator_cooldown: {
+        Args: { p_key: string; p_reason: string; p_seconds: number }
+        Returns: undefined
       }
       prepare_create_card_mp4: {
         Args: { _card_id: string; _order_id: string; _user_id: string }
@@ -8679,6 +8756,10 @@ export type Database = {
       release_first_free_greeting: {
         Args: { _order_id: string }
         Returns: boolean
+      }
+      release_generator_capacity: {
+        Args: { p_lease: string }
+        Returns: undefined
       }
       release_memory_book_generation: {
         Args: { _book_id: string; _stage: string; _user_id: string }

@@ -23,7 +23,7 @@ describe("owner-controlled music activation", () => {
   });
   it("cannot enable paid generation when Preview has no background processor", () => {
     const settings = defaultGeneratorSettings();
-    settings.functions["shared_music.composition"] = { primary: "music_rp_minimax26", backup: "music_rw_minimax26", autoFailover: true, loadDistribution: false };
+    settings.functions["shared_music.composition"] = { primary: "music_rp_minimax26", backup: "music_rw_minimax26", autoFailover: true, loadDistribution: false, additional: [] };
     settings.generators["music_rp_minimax26"] = { enabled: true, parallel: "auto", songLanguages: ["ru"] };
     const result = assessCardMusicReadiness({ settings, credentials: { Replicate: true, Runware: true }, tariffs: { instrumental: { price: 0, repeatPrice: 0, seconds: 60, enabled: true }, vocal: { price: 0, repeatPrice: 0, seconds: 60, enabled: true } }, runtime: { generation_enabled: true, customer_enabled: true, dispatch_enabled: true, mp4_enabled: true }, background: false, endpointConfigured: true, runpodKeyConfigured: true, storageConfigured: true });
     expect(result.primary).toBe("music_rp_minimax26");
@@ -34,7 +34,7 @@ describe("owner-controlled music activation", () => {
   });
   it("lets song generation start while the MP4 service is not configured", () => {
     const settings = defaultGeneratorSettings();
-    settings.functions["shared_music.composition"] = { primary: "music_rp_minimax26", backup: null, autoFailover: false, loadDistribution: false };
+    settings.functions["shared_music.composition"] = { primary: "music_rp_minimax26", backup: null, autoFailover: false, loadDistribution: false, additional: [] };
     settings.generators["music_rp_minimax26"] = { enabled: true, parallel: "auto", songLanguages: ["ru"] };
     const result = assessCardMusicReadiness({ settings, credentials: { Replicate: true, Runware: false }, tariffs: { instrumental: { price: 2, repeatPrice: 1, seconds: 30, enabled: true }, vocal: { price: 3, repeatPrice: 1, seconds: 120, enabled: true } }, runtime: { generation_enabled: true, customer_enabled: true, dispatch_enabled: true, mp4_enabled: false }, background: true, endpointConfigured: false, runpodKeyConfigured: false, storageConfigured: true });
     expect(result.generationReady).toBe(true);

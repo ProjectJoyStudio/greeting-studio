@@ -7,7 +7,7 @@
 // across engines, cap parallel jobs and check the connection.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
@@ -18,8 +18,11 @@ import type { Lang } from "@/lib/i18n/types";
 import {
   featuresWith,
   generatorsWith,
+  servedFunctions,
   type CustomGeneratorRecord,
 } from "@/lib/admin/generators/custom";
+import { GeneratorPoolCards, type BusyMap } from "./GeneratorPoolCards";
+import { gp } from "./generators-pool-i18n";
 import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
 import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
@@ -32,6 +35,7 @@ import {
   checkGenerator,
   loadCustomGenerators,
   loadGeneratorSettings,
+  loadGeneratorStatuses,
   retireCustomGeneratorModel,
   saveCustomGeneratorModel,
   saveGeneratorSettings,
@@ -502,6 +506,14 @@ export function GeneratorsPanel() {
   const [form, setForm] = useState<{ editing: CustomGeneratorRecord | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const g = (key: string) => gx(lang as Lang, key);
+  const p = (key: string) => gp(lang as Lang, key);
+
+  // Shared occupancy of the generators; null when it could not be read.
+  const loadStatuses = useServerFn(loadGeneratorStatuses);
+  const [busy, setBusy] = useState<BusyMap | null>(null);
+  // A model that was just registered: its function asks "replace or add".
+  const [preset, setPreset] = useState<{ functionId: string; key: string } | null>(null);
+  const clearPreset = useCallback(() => setPreset(null), []);
 
   const features = useMemo(() => featuresWith(custom), [custom]);
   const engines = useMemo(() => generatorsWith(custom), [custom]);
@@ -519,6 +531,10 @@ export function GeneratorsPanel() {
       setChecks({});
       setDirty(false);
       setProblem(null);
+      // Reads the site's own capacity records only; no provider is contacted.
+      void loadStatuses()
+        .then((result) => setBusy(result.ok ? result.busy : null))
+        .catch(() => setBusy(null));
     } catch (err) {
       setPersisted(null);
       setProblem(safeGeneratorDiagnostic(err));
@@ -559,6 +575,13 @@ export function GeneratorsPanel() {
     setDirty(true);
   }
 
+  function patchProvider(provider: string, parallel: "auto" | number) {
+    if (loading || saving || !persisted) return;
+    setSettings((prev) => ({ ...prev, providers: { ...prev.providers, [provider]: { parallel } } }));
+    setSavedAt(false);
+    setDirty(true);
+  }
+
   async function save(override?: GeneratorControlSettings) {
     if (saving || loading || !persisted) return;
     setSaving(true);
@@ -584,6 +607,8 @@ export function GeneratorsPanel() {
    */
   function toggleEngine(key: string, enabled: boolean) {
     if (saving || loading || !persisted) return;
+    // Unsaved card changes are never stored as a side effect of a switch.
+    if (dirty) { setProblem(t("gc_unsaved")); return; }
     if (custom.some((r) => r.key === key)) {
       void switchAdded(key, enabled);
       return;
@@ -633,12 +658,19 @@ export function GeneratorsPanel() {
     try {
       const result = await storeModel({ data: values });
       if (!result.ok) return result.code;
+      setForm(null);
+      await reload();
+      // A runnable model is offered to its function: replace a card or add one.
+      const functionId = servedFunctions(result.model)[0];
+      if (functionId && functionId !== "shared_music.composition") {
+        setPreset({ functionId, key: result.model.key });
+        setNotice(p("gp_preset"));
+      } else {
+        setNotice(g("gx_saved_off"));
+      }
     } catch {
       return "generic";
     }
-    setForm(null);
-    setNotice(g("gx_saved_off"));
-    await reload();
     return null;
   }
 
@@ -808,7 +840,26 @@ export function GeneratorsPanel() {
 
                   {connected && config && (
                     <>
+                      {fn.id !== "shared_music.composition" && (
+                        <div className="mb-3" id={`pool-${fn.id}`}>
+                          <GeneratorPoolCards
+                            lang={lang as Lang}
+                            fn={fn}
+                            config={config}
+                            persisted={persisted}
+                            engines={engines}
+                            busy={busy}
+                            canManage={canManage}
+                            locked={saving || loading}
+                            presetKey={preset?.functionId === fn.id ? preset.key : null}
+                            onPresetDone={clearPreset}
+                            onPatch={(patch) => patchFunction(fn.id, patch)}
+                            onToggle={toggleEngine}
+                          />
+                        </div>
+                      )}
                       <div className="grid gap-3 md:grid-cols-2">
+                        {fn.id === "shared_music.composition" && (
                         <div>
                           <div className={labelCls}>{t("gc_primary")}</div>
                           <select
@@ -826,6 +877,7 @@ export function GeneratorsPanel() {
                             ))}
                           </select>
                         </div>
+                        )}
                         <div>
                           <div className={labelCls}>{t("gc_backup")}</div>
                           <select
@@ -844,23 +896,20 @@ export function GeneratorsPanel() {
                                 </option>
                               ))}
                           </select>
+                          <p className="mt-1 text-[10px] text-muted-foreground">{p("gp_backup_hint")}</p>
                         </div>
                       </div>
+                      {fn.id !== "shared_music.composition" && (
+                        <p className="mt-2 text-[10px] text-muted-foreground">{p("gp_not_verified")}</p>
+                      )}
 
                       <div className="mt-3 grid gap-2 md:grid-cols-2">
                         <Toggle
                           label={t("gc_autofail")}
                           hint={t("gc_autofail_h")}
                           value={config.autoFailover}
-                          disabled={!config.backup}
+                          disabled={!config.backup && config.additional.length === 0}
                           onChange={(v) => patchFunction(fn.id, { autoFailover: v })}
-                        />
-                        <Toggle
-                          label={t("gc_load")}
-                          hint={t("gc_load_h")}
-                          value={config.loadDistribution}
-                          disabled={feature.id === "shared_music"}
-                          onChange={(v) => patchFunction(fn.id, { loadDistribution: v })}
                         />
                       </div>
 
@@ -1043,6 +1092,42 @@ export function GeneratorsPanel() {
               })}
             </tbody>
           </table>
+        </div>
+
+        <div className="mt-4 border-t border-border/60 pt-3">
+          <h5 className="text-xs font-semibold text-foreground">{p("gp_provider_limits")}</h5>
+          <p className="mt-1 text-[10px] text-muted-foreground">{p("gp_provider_limits_hint")}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {Object.keys(settings.providers).map((provider) => {
+              const parallel = settings.providers[provider]?.parallel ?? "auto";
+              return (
+                <div key={provider} className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-background px-3 py-2">
+                  <span className="min-w-0 truncate text-xs font-medium text-foreground">{provider}</span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <select
+                      aria-label={`${provider}: ${t("gc_parallel")}`}
+                      className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+                      value={parallel === "auto" ? "auto" : "manual"}
+                      disabled={!canManage}
+                      onChange={(e) => patchProvider(provider, e.target.value === "auto" ? "auto" : 5)}
+                    >
+                      <option value="auto">{t("gc_auto")}</option>
+                      <option value="manual">{t("gc_manual")}</option>
+                    </select>
+                    {parallel !== "auto" && (
+                      <input
+                        type="number" min={1} max={500} value={parallel} disabled={!canManage}
+                        aria-label={provider}
+                        onChange={(e) => patchProvider(provider, Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                        className="w-20 rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {!canManage && <p className="mt-2 text-[10px] text-muted-foreground">{p("gp_super_only")}</p>}
         </div>
       </div>
       </fieldset>}
