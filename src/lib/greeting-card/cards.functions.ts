@@ -93,11 +93,21 @@ export const generateCardImage = createServerFn({ method: "POST" })
       gpt_image_15_low: { quality: "low" },
     };
     // Runware engines run through the official Runware API, server-side only.
-    const { RUNWARE_CARD_IMAGE_KEYS, isRunwareImageKey } = await import("@/lib/runware/catalog");
+    const { RUNWARE_CARD_IMAGE_KEYS, isRunwareImageKey: isCatalogRunwareKey } = await import("@/lib/runware/catalog");
+    // Models an administrator added and activated for this function. Their
+    // own identifier is what the provider receives; routing stays the same.
+    const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+    const ADDED_RUNWARE: Record<string, string> = {};
+    for (const added of await customGeneratorsFor("greeting_cards.image")) {
+      if (added.provider === "Replicate") MODEL_BY_KEY[added.key] = added.model;
+      else if (added.provider === "Runware") ADDED_RUNWARE[added.key] = added.model;
+    }
+    const isRunwareImageKey = (key: string) => isCatalogRunwareKey(key) || Boolean(ADDED_RUNWARE[key]);
     const order = await generatorOrder("greeting_cards.image", [
       ...Object.keys(MODEL_BY_KEY),
       ...Object.keys(GPT_BY_KEY),
       ...RUNWARE_CARD_IMAGE_KEYS,
+      ...Object.keys(ADDED_RUNWARE),
     ]);
     // Only the engines of the saved routing configuration may run. When none
     // is usable the customer receives a normal generation error.
@@ -140,7 +150,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
         try {
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
           const rendered = await withGeneratorSlot(key, () =>
-            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
+            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
           );
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;

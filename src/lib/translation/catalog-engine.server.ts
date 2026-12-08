@@ -13,8 +13,12 @@
 // Joy function shares this prompt or this execution path.
 // ---------------------------------------------------------------------------
 
-import { generatorOrder, withGeneratorSlot } from "@/lib/admin/generators/runtime.server";
-import { findGenerator } from "@/lib/admin/generators/registry";
+import {
+  customGeneratorsFor,
+  generatorOrder,
+  resolveGenerator,
+  withGeneratorSlot,
+} from "@/lib/admin/generators/runtime.server";
 import type { Lang } from "@/lib/i18n";
 import { DEEPL_SOURCE, DEEPL_TARGET } from "./types";
 import { TranslationError } from "./deepl.server";
@@ -59,13 +63,14 @@ async function viaRunware(
   texts: string[],
   source: Lang,
   target: Lang,
+  air?: string,
 ): Promise<string[]> {
   const { runwareGenerateText } = await import("@/lib/runware/runware.server");
   const system = catalogSystemPrompt(source, target);
   const out: string[] = [];
   // One field at a time keeps the mapping between input and output exact.
   for (const text of texts) {
-    const answer = await runwareGenerateText({ generatorKey, system, user: text });
+    const answer = await runwareGenerateText({ generatorKey, air, system, user: text });
     const clean = stripWrapper(answer);
     if (!clean) throw new Error("The translation engine returned no text.");
     out.push(clean);
@@ -85,19 +90,24 @@ export async function translateCatalogTexts(
 ): Promise<string[]> {
   if (texts.length === 0) return [];
 
-  const order = await generatorOrder("translation.catalog_text", CATALOG_TRANSLATION_CANDIDATES);
+  const added = await customGeneratorsFor("translation.catalog_text");
+  const order = await generatorOrder("translation.catalog_text", [
+    ...CATALOG_TRANSLATION_CANDIDATES,
+    ...added.map((r) => r.key),
+  ]);
   if (order.length === 0) {
     throw new TranslationError("not_configured", "No translation engine is configured.");
   }
 
   let lastError: unknown = null;
   for (const key of order) {
-    const generator = findGenerator(key);
+    const generator = await resolveGenerator(key);
     if (!generator) continue;
+    const air = added.some((r) => r.key === key) ? generator.model : undefined;
     try {
       return await withGeneratorSlot(key, () =>
         generator.provider === "Runware"
-          ? viaRunware(key, texts, source, target)
+          ? viaRunware(key, texts, source, target, air)
           : viaDeepl(texts, source, target),
       );
     } catch (err) {

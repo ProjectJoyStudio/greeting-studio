@@ -617,6 +617,13 @@
       "when": 1796757553828,
       "tag": "0087_live_cards_explicit_expiry_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796759584016,
+      "tag": "0088_generator_custom_models",
+      "breakpoints": true
     }
   ]
 }

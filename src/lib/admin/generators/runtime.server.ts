@@ -6,20 +6,64 @@
 // never touched by a change here.
 // ---------------------------------------------------------------------------
 
-import { findFunction } from "./registry";
+import { customDef, functionsWith, servedFunctions, type CustomGeneratorRecord } from "./custom";
+import { findGenerator, type GeneratorDef } from "./registry";
 import { defaultGeneratorSettings, type GeneratorControlSettings } from "./settings";
 
-let cache: { at: number; value: GeneratorControlSettings } | null = null;
+type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[] };
+let cache: { at: number; value: Snapshot } | null = null;
 // Kept short so an administrator change reaches every server instance quickly.
 const TTL_MS = 3_000;
 
 /** Current settings, cached briefly so hot paths stay fast. */
-export async function generatorSettings(): Promise<GeneratorControlSettings> {
+async function snapshot(): Promise<Snapshot> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.value;
-  const { readGeneratorSettingsSafe } = await import("./settings.server");
-  const value = await readGeneratorSettingsSafe();
-  cache = { at: Date.now(), value };
-  return value;
+  try {
+    const [{ readGeneratorSettings }, { readCustomGenerators }] = await Promise.all([
+      import("./settings.server"),
+      import("./custom.server"),
+    ]);
+    const custom = await readCustomGenerators();
+    const value = { settings: await readGeneratorSettings(), custom };
+    cache = { at: Date.now(), value };
+    return value;
+  } catch (err) {
+    // The administrator's last known choice outranks the code defaults: a
+    // short storage hiccup must not quietly route a job to another model.
+    if (cache) {
+      console.error("Generator settings could not be refreshed; keeping the last saved configuration.", err);
+      return cache.value;
+    }
+    console.error("Generator settings could not be read; using defaults for this job.", err);
+    return { settings: defaultGeneratorSettings(), custom: [] };
+  }
+}
+
+export async function generatorSettings(): Promise<GeneratorControlSettings> {
+  return (await snapshot()).settings;
+}
+
+/**
+ * Administrator-added models that may serve NEW jobs of one function right
+ * now: activated, assigned to it and runnable by an existing adapter.
+ */
+export async function customGeneratorsFor(functionId: string): Promise<CustomGeneratorRecord[]> {
+  const { custom } = await snapshot();
+  return custom.filter((r) => r.active && servedFunctions(r).includes(functionId));
+}
+
+/** One added model by key — also for a job that started before it was switched off. */
+export async function customGenerator(key: string): Promise<CustomGeneratorRecord | null> {
+  if (!key.startsWith("cx_")) return null;
+  return (await snapshot()).custom.find((r) => r.key === key) ?? null;
+}
+
+/** Built-in or added engine behind one key. */
+export async function resolveGenerator(key: string): Promise<GeneratorDef | undefined> {
+  const builtIn = findGenerator(key);
+  if (builtIn) return builtIn;
+  const added = await customGenerator(key);
+  return added ? customDef(added) : undefined;
 }
 
 /** Drops the cache so an administrator change applies to the very next job. */
@@ -52,8 +96,8 @@ function rotate(functionId: string, keys: string[]): string[] {
  * must report a generation failure instead of trying something else.
  */
 export async function generatorOrder(functionId: string, available: string[]): Promise<string[]> {
-  const fn = findFunction(functionId);
-  const settings = await generatorSettings().catch(() => defaultGeneratorSettings());
+  const { settings, custom } = await snapshot();
+  const fn = functionsWith(custom).find((f) => f.id === functionId);
   if (!fn) return [];
 
   const config = settings.functions[functionId] ?? {

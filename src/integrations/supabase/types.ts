@@ -2307,6 +2307,58 @@ export type Database = {
           },
         ]
       }
+      generator_custom_models: {
+        Row: {
+          active: boolean
+          capability: string
+          contract: string | null
+          created_at: string
+          created_by: string | null
+          display_name: string
+          functions: string[]
+          key: string
+          model_id: string
+          provider: string
+          provider_cost_usd: number | null
+          retired_at: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          capability: string
+          contract?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_name: string
+          functions?: string[]
+          key: string
+          model_id: string
+          provider: string
+          provider_cost_usd?: number | null
+          retired_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          active?: boolean
+          capability?: string
+          contract?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
+          functions?: string[]
+          key?: string
+          model_id?: string
+          provider?: string
+          provider_cost_usd?: number | null
+          retired_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       hero_showcase_cards: {
         Row: {
           alt_text: string | null

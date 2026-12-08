@@ -11,11 +11,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
-import { CheckCircle2, Loader2, Plug, Power, RefreshCw, Save, XCircle } from "lucide-react";
+import { CheckCircle2, Loader2, Pencil, Plug, Plus, Power, RefreshCw, Save, XCircle } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
-import { GENERATOR_FEATURES, allGenerators, findGenerator } from "@/lib/admin/generators/registry";
+import {
+  featuresWith,
+  generatorsWith,
+  type CustomGeneratorRecord,
+} from "@/lib/admin/generators/custom";
+import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
+import { gx, gxError } from "./generators-custom-i18n";
 import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 import {
   defaultGeneratorSettings,
@@ -23,8 +29,12 @@ import {
 } from "@/lib/admin/generators/settings";
 import {
   checkGenerator,
+  loadCustomGenerators,
   loadGeneratorSettings,
+  retireCustomGeneratorModel,
+  saveCustomGeneratorModel,
   saveGeneratorSettings,
+  setCustomGeneratorModelActive,
 } from "@/lib/admin/generators/generators.functions";
 
 const cardCls = "rounded-2xl border border-border/60 bg-card/80 p-5 shadow-sm backdrop-blur";
@@ -457,12 +467,28 @@ export function GeneratorsPanel() {
   const [problem, setProblem] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
-  const engines = useMemo(() => allGenerators(), []);
+  // Models the Super Admin added; they extend the built-in registry.
+  const loadCustom = useServerFn(loadCustomGenerators);
+  const storeModel = useServerFn(saveCustomGeneratorModel);
+  const activateModel = useServerFn(setCustomGeneratorModelActive);
+  const retireModel = useServerFn(retireCustomGeneratorModel);
+  const [custom, setCustom] = useState<CustomGeneratorRecord[]>([]);
+  const [canManage, setCanManage] = useState(false);
+  const [form, setForm] = useState<{ editing: CustomGeneratorRecord | null } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const g = (key: string) => gx(lang as Lang, key);
+
+  const features = useMemo(() => featuresWith(custom), [custom]);
+  const engines = useMemo(() => generatorsWith(custom), [custom]);
 
   async function reload() {
     setLoading(true);
     try {
+      // The model list comes first: the saved routing is read against it.
+      const added = await loadCustom();
       const saved = await loadSettings();
+      setCustom(added.models);
+      setCanManage(added.canManage);
       setSettings(saved);
       setPersisted(saved);
       setChecks({});
@@ -533,6 +559,10 @@ export function GeneratorsPanel() {
    */
   function toggleEngine(key: string, enabled: boolean) {
     if (saving || loading || !persisted) return;
+    if (custom.some((r) => r.key === key)) {
+      void switchAdded(key, enabled);
+      return;
+    }
     const current = settings.generators[key];
     if (!current) return;
     const next: GeneratorControlSettings = {
@@ -540,6 +570,51 @@ export function GeneratorsPanel() {
       generators: { ...settings.generators, [key]: { ...current, enabled } },
     };
     void save(next);
+  }
+
+  /** An added model is switched on or off by its own Super Admin action. */
+  async function switchAdded(key: string, active: boolean) {
+    if (dirty) { setProblem(t("gc_unsaved")); return; }
+    if (active && !window.confirm(g("gx_activate_confirm"))) return;
+    setSaving(true);
+    try {
+      const result = await activateModel({ data: { key, active } });
+      if (!result.ok) setProblem(gxError(lang as Lang, result.code));
+      else await reload();
+    } catch (err) {
+      setProblem(safeGeneratorDiagnostic(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function retireAdded(key: string) {
+    if (dirty) { setProblem(t("gc_unsaved")); return; }
+    if (!window.confirm(g("gx_retire_confirm"))) return;
+    setSaving(true);
+    try {
+      const result = await retireModel({ data: { key } });
+      if (!result.ok) setProblem(gxError(lang as Lang, result.code));
+      else await reload();
+    } catch (err) {
+      setProblem(safeGeneratorDiagnostic(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Stores the form; the model stays switched off until it is activated. */
+  async function saveModel(values: AddGeneratorValues): Promise<string | null> {
+    try {
+      const result = await storeModel({ data: values });
+      if (!result.ok) return result.code;
+    } catch {
+      return "generic";
+    }
+    setForm(null);
+    setNotice(g("gx_saved_off"));
+    await reload();
+    return null;
   }
 
   async function check(key: string) {
@@ -557,8 +632,17 @@ export function GeneratorsPanel() {
 
   function engineLabel(key: string | null): string {
     if (!key) return t("gc_not_selected");
-    const gen = findGenerator(key);
+    const gen = engines.find((e) => e.key === key);
+    if (gen?.custom) return `${gen.custom.displayName} · ${gen.provider} · ${gen.model}`;
     return gen ? `${gen.provider} · ${gen.model}${gen.quality ? ` · ${gen.quality}` : ""}` : key;
+  }
+
+  const isAdded = (key: string) => custom.some((r) => r.key === key);
+
+  /** Text of one engine inside a main / reserve list. */
+  function optionLabel(key: string): string {
+    const off = isAdded(key) && settings.generators[key]?.enabled !== true ? ` — ${g("gx_off_option")}` : "";
+    return `${engineLabel(key)}${off}`;
   }
 
   function statusPill(key: string) {
@@ -603,7 +687,13 @@ export function GeneratorsPanel() {
             <h3 className="text-sm font-semibold text-foreground">{t("gc_title")}</h3>
             <p className="mt-1 max-w-3xl text-xs text-muted-foreground">{t("gc_intro")}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" className={btnBase} title={canManage ? undefined : g("gx_super_only")}
+              onClick={() => { setNotice(null); setForm({ editing: null }); }}
+              disabled={loading || saving || !persisted || !canManage || dirty}>
+              <Plus className="h-3.5 w-3.5" />
+              {g("gx_add").replace(/^\+\s*/, "")}
+            </Button>
             <Button variant="outline" size="sm" className={btnBase} onClick={() => void reload()} disabled={loading || saving}>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               {t("gc_reload")}
@@ -628,10 +718,30 @@ export function GeneratorsPanel() {
             {t("gc_unsaved")}
           </p>
         )}
+        {notice && !problem && (
+          <p role="status" className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            {notice}
+          </p>
+        )}
+        {!loading && persisted && !canManage && (
+          <p className="mt-3 text-[11px] text-muted-foreground">{g("gx_super_only")}</p>
+        )}
       </div>
 
+      {form && canManage && (
+        <AddGeneratorForm
+          key={form.editing?.key ?? "new"}
+          lang={lang as Lang}
+          t={t}
+          features={features}
+          editing={form.editing}
+          onCancel={() => setForm(null)}
+          onSave={saveModel}
+        />
+      )}
+
       {loading ? <p role="status" className="text-sm text-muted-foreground">…</p> : !persisted ? null : <fieldset disabled={saving} className="min-w-0 space-y-4 border-0 p-0">
-      {GENERATOR_FEATURES.map((feature) => (
+      {features.map((feature) => (
         <div key={feature.id} className={cardCls}>
           <h4 className="mb-3 text-sm font-semibold text-foreground">{t(feature.titleKey)}</h4>
           <div className="space-y-3">
@@ -639,9 +749,9 @@ export function GeneratorsPanel() {
               const config = settings.functions[fn.id];
               const connected = fn.candidates.length > 0;
               const others = fn.candidates.flatMap((c) =>
-                allGenerators()
-                  .filter((g) => g.key === c.key)
-                  .flatMap((g) => g.usedBy.filter((u) => u !== fn.id)),
+                engines
+                  .filter((e) => e.key === c.key)
+                  .flatMap((e) => e.usedBy.filter((u) => u !== fn.id)),
               );
               return (
                 <div
@@ -672,9 +782,8 @@ export function GeneratorsPanel() {
                           >
                             <option value="">{t("gc_not_selected")}</option>
                             {fn.candidates.map((c) => (
-                              <option key={c.key} value={c.key} disabled={feature.id === "shared_music" && settings.generators[c.key]?.enabled !== true}>
-                                {c.provider} · {c.model}
-                                {c.quality ? ` · ${c.quality}` : ""}
+                              <option key={c.key} value={c.key} disabled={(feature.id === "shared_music" || isAdded(c.key)) && settings.generators[c.key]?.enabled !== true && config.primary !== c.key}>
+                                {optionLabel(c.key)}
                               </option>
                             ))}
                           </select>
@@ -692,9 +801,8 @@ export function GeneratorsPanel() {
                             {fn.candidates
                               .filter((c) => feature.id === "shared_music" || c.key !== config.primary)
                               .map((c) => (
-                                <option key={c.key} value={c.key} disabled={feature.id === "shared_music" && (settings.generators[c.key]?.enabled !== true || c.key === config.primary)}>
-                                  {c.provider} · {c.model}
-                                  {c.quality ? ` · ${c.quality}` : ""}
+                                <option key={c.key} value={c.key} disabled={(feature.id === "shared_music" && (settings.generators[c.key]?.enabled !== true || c.key === config.primary)) || (isAdded(c.key) && settings.generators[c.key]?.enabled !== true && config.backup !== c.key)}>
+                                  {optionLabel(c.key)}
                                 </option>
                               ))}
                           </select>
@@ -777,12 +885,14 @@ export function GeneratorsPanel() {
         <h4 className="text-sm font-semibold text-foreground">{t("gc_engines")}</h4>
         <p className="mt-1 text-xs text-muted-foreground">{t("gc_disabled_note")}</p>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[820px] text-xs">
+          <table className="w-full min-w-[1040px] text-xs">
             <thead className="text-muted-foreground">
               <tr className="border-b border-border/60">
                 <th className="px-2 py-2 text-left">{t("gc_provider")}</th>
                 <th className="px-2 py-2 text-left">{t("gc_model")}</th>
+                <th className="px-2 py-2 text-left">{g("gx_capability_col")}</th>
                 <th className="px-2 py-2 text-left">{t("gc_used_in")}</th>
+                <th className="px-2 py-2 text-left">{g("gx_compat")}</th>
                 <th className="px-2 py-2 text-left">{t("gc_parallel")}</th>
                 <th className="px-2 py-2 text-left">{t("gc_enabled")}</th>
                 <th className="px-2 py-2 text-right"></th>
@@ -793,14 +903,30 @@ export function GeneratorsPanel() {
                 const entry = settings.generators[gen.key];
                 const enabled = persisted.generators[gen.key]?.enabled === true;
                 const parallel = entry?.parallel ?? "auto";
+                const added = gen.custom;
+                // Added models are managed by the Super Admin only; drafts and retired ones never run.
+                const cannotSwitch = Boolean(added) && (!canManage || !added?.contract || added?.retired === true);
                 return (
                   <tr key={gen.key} className="border-b border-border/40 align-top">
                     <td className="px-2 py-2 font-medium text-foreground">{gen.provider}</td>
                     <td className="px-2 py-2 font-mono text-[11px]">
-                      {gen.model}
+                      {added && <span className="block font-sans text-xs font-medium text-foreground">{added.displayName}</span>}
+                      <span className="break-all">{gen.model}</span>
                       {gen.quality ? ` · ${gen.quality}` : ""}
+                      {added && (
+                        <span className="mt-1 block font-sans text-[10px] font-semibold text-primary">
+                          {g(added.retired ? "gx_badge_retired" : added.contract ? "gx_badge_added" : "gx_badge_draft")}
+                        </span>
+                      )}
                     </td>
-                    <td className="px-2 py-2 text-muted-foreground">{gen.usedBy.join(", ")}</td>
+                    <td className="px-2 py-2 text-muted-foreground">{added ? g(`cap_${added.capability}`) : "—"}</td>
+                    <td className="px-2 py-2 text-muted-foreground">{gen.usedBy.join(", ") || "—"}</td>
+                    <td className="px-2 py-2 text-muted-foreground">
+                      {!added ? g("gx_compat_builtin") : added.contract && !added.retired ? g("gx_compat_ok") : added.retired ? g("gx_badge_retired") : g(`gx_need_${added.capability}`)}
+                      {added && added.contract && !added.retired && added.costUsd === null && (
+                        <span className="mt-1 block text-[10px] text-amber-700">{g("gx_cost_missing")}</span>
+                      )}
+                    </td>
                     <td className="px-2 py-2">
                       <div className="flex items-center gap-2">
                         <select
@@ -833,10 +959,10 @@ export function GeneratorsPanel() {
                     </td>
                     <td className="px-2 py-2">{statusPill(gen.key)}</td>
                     <td className="px-2 py-2 text-right">
-                      <div className="inline-flex gap-1">
+                      <div className="inline-flex flex-wrap justify-end gap-1">
                         <Button variant="outline" size="sm"
                           className={btnBase}
-                          disabled={saving}
+                          disabled={saving || cannotSwitch}
                           onClick={() => toggleEngine(gen.key, !enabled)}
                         >
                           <Power className="h-3.5 w-3.5" />
@@ -845,7 +971,7 @@ export function GeneratorsPanel() {
                         <Button variant="outline" size="sm"
                           className={btnBase}
                           onClick={() => void check(gen.key)}
-                          disabled={checking !== null || saving || dirty}
+                          disabled={checking !== null || saving || dirty || (added ? !added.contract || added.retired : false)}
                         >
                           {checking === gen.key ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -854,6 +980,19 @@ export function GeneratorsPanel() {
                           )}
                           {t("gc_check")}
                         </Button>
+                        {added && !added.retired && canManage && (
+                          <>
+                            <Button variant="outline" size="sm" className={btnBase} disabled={saving || dirty}
+                              onClick={() => { setNotice(null); setForm({ editing: added }); }}>
+                              <Pencil className="h-3.5 w-3.5" />
+                              {g("gx_edit")}
+                            </Button>
+                            <Button variant="outline" size="sm" className={btnBase} disabled={saving || dirty}
+                              onClick={() => void retireAdded(gen.key)}>
+                              {g("gx_retire")}
+                            </Button>
+                          </>
+                        )}
                       </div>
                       {checks[gen.key]?.detail && (
                         <p className="mt-1 text-right text-[10px] text-muted-foreground">

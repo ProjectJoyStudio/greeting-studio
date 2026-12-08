@@ -1,0 +1,177 @@
+// ---------------------------------------------------------------------------
+// Administrator-added models (client-safe: no keys, no network calls).
+//
+// A model entered in Admin → Generators is only usable when it speaks one of
+// the request/response contracts below — each contract names a provider
+// adapter that already exists in the product and takes the model identifier
+// as a parameter. Anything else can be kept as a disabled draft only.
+// ---------------------------------------------------------------------------
+
+import {
+  GENERATOR_FEATURES,
+  type CheckKind,
+  type GeneratorDef,
+  type GeneratorFeatureDef,
+  type GeneratorFunctionDef,
+} from "./registry";
+
+export const CUSTOM_PROVIDERS = ["Replicate", "Runware", "Lovable AI", "ElevenLabs"] as const;
+export type CustomProvider = (typeof CUSTOM_PROVIDERS)[number];
+
+export const CUSTOM_CAPABILITIES = [
+  "image",
+  "text",
+  "transcription",
+  "scene_image",
+  "animation",
+  "final_video",
+  "speech",
+  "music",
+] as const;
+export type CustomCapability = (typeof CUSTOM_CAPABILITIES)[number];
+
+export interface GeneratorContract {
+  id: string;
+  provider: CustomProvider;
+  capability: CustomCapability;
+  check: CheckKind;
+  credential: string;
+  /** Functions whose adapter can run a model of this contract. */
+  functions: string[];
+}
+
+const IMAGE_FUNCTIONS = [
+  "greeting_cards.image",
+  "live_cards.start_image",
+  "memory_book.cover",
+  "memory_book.leaf_design",
+];
+const TEXT_FUNCTIONS = ["greeting_cards.prompt_translation", "personal_video.greeting_text"];
+
+export const GENERATOR_CONTRACTS: GeneratorContract[] = [
+  { id: "replicate_image", provider: "Replicate", capability: "image", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: IMAGE_FUNCTIONS },
+  { id: "runware_image", provider: "Runware", capability: "image", check: "runware", credential: "RUNWARE_API_KEY", functions: IMAGE_FUNCTIONS },
+  { id: "lovable_text", provider: "Lovable AI", capability: "text", check: "lovable_chat", credential: "LOVABLE_API_KEY", functions: TEXT_FUNCTIONS },
+  { id: "replicate_text", provider: "Replicate", capability: "text", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: TEXT_FUNCTIONS },
+  { id: "runware_text", provider: "Runware", capability: "text", check: "runware", credential: "RUNWARE_API_KEY", functions: [...TEXT_FUNCTIONS, "translation.catalog_text"] },
+  { id: "lovable_transcribe", provider: "Lovable AI", capability: "transcription", check: "lovable_transcribe", credential: "LOVABLE_API_KEY", functions: ["personal_video.transcription"] },
+  { id: "replicate_transcribe", provider: "Replicate", capability: "transcription", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["personal_video.transcription"] },
+  { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
+];
+
+/** Providers a draft of a capability without a dynamic adapter may name. */
+export const DRAFT_PROVIDERS: Record<CustomCapability, CustomProvider[]> = {
+  image: [],
+  text: [],
+  transcription: [],
+  scene_image: ["Replicate", "Runware"],
+  animation: ["Replicate", "Runware"],
+  final_video: ["Replicate", "Runware"],
+  speech: ["ElevenLabs", "Runware"],
+  music: ["Replicate", "Runware"],
+};
+
+export function contractFor(provider: string, capability: string): GeneratorContract | null {
+  return GENERATOR_CONTRACTS.find((c) => c.provider === provider && c.capability === capability) ?? null;
+}
+
+export function findContract(id: string | null | undefined): GeneratorContract | null {
+  return id ? (GENERATOR_CONTRACTS.find((c) => c.id === id) ?? null) : null;
+}
+
+export function providersFor(capability: CustomCapability): CustomProvider[] {
+  const live = GENERATOR_CONTRACTS.filter((c) => c.capability === capability).map((c) => c.provider);
+  return live.length ? live : DRAFT_PROVIDERS[capability];
+}
+
+export interface CustomGeneratorRecord {
+  key: string;
+  provider: CustomProvider;
+  /** The identifier exactly as the provider accepts it. */
+  model: string;
+  displayName: string;
+  capability: CustomCapability;
+  /** null = no adapter can run it; kept as a disabled draft. */
+  contract: string | null;
+  functions: string[];
+  /** Explicit Super Admin activation for new customer jobs. */
+  active: boolean;
+  retired: boolean;
+  /** Provider cost of one generation in US dollars, when the owner knows it. */
+  costUsd: number | null;
+}
+
+const REPLICATE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$/;
+const RUNWARE_AIR = /^[A-Za-z0-9][A-Za-z0-9_-]{0,60}:[A-Za-z0-9][A-Za-z0-9_.-]{0,80}@[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$/;
+const GATEWAY_ID = /^[a-z0-9][a-z0-9-]{0,40}\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,100}$/;
+const PLAIN_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,100}$/;
+
+/**
+ * Syntax only. An identifier is never a URL and never leaves the provider's
+ * fixed API host, so it cannot redirect a server request elsewhere.
+ */
+export function modelIdProblem(provider: string, model: string): string | null {
+  const id = model.trim();
+  if (!id || id.length > 200 || id.includes("..") || /[\s?#%\\]/.test(id) || id.includes("//")) return "model_id_invalid";
+  const rule = provider === "Replicate" ? REPLICATE_ID
+    : provider === "Runware" ? RUNWARE_AIR
+    : provider === "Lovable AI" ? GATEWAY_ID
+    : provider === "ElevenLabs" ? PLAIN_ID : null;
+  if (!rule) return "provider_unsupported";
+  return rule.test(id) ? null : "model_id_invalid";
+}
+
+/** Functions this model is really offered to: assigned AND runnable by its adapter. */
+export function servedFunctions(record: CustomGeneratorRecord): string[] {
+  const contract = findContract(record.contract);
+  if (!contract || record.retired) return [];
+  return record.functions.filter((id) => contract.functions.includes(id));
+}
+
+export function customDef(record: CustomGeneratorRecord): GeneratorDef {
+  const contract = findContract(record.contract);
+  return {
+    key: record.key,
+    provider: record.provider,
+    model: record.model,
+    check: contract?.check ?? "none",
+    credential: contract?.credential ?? null,
+    defaultEnabled: false,
+  };
+}
+
+/** The built-in registry plus the administrator-added candidates. */
+export function featuresWith(custom: CustomGeneratorRecord[]): GeneratorFeatureDef[] {
+  if (!custom.length) return GENERATOR_FEATURES;
+  return GENERATOR_FEATURES.map((feature) => ({
+    ...feature,
+    functions: feature.functions.map((fn) => {
+      const extra = custom.filter((r) => servedFunctions(r).includes(fn.id)).map(customDef);
+      return extra.length ? { ...fn, candidates: [...fn.candidates, ...extra] } : fn;
+    }),
+  }));
+}
+
+export function functionsWith(custom: CustomGeneratorRecord[]): GeneratorFunctionDef[] {
+  return featuresWith(custom).flatMap((f) => f.functions);
+}
+
+export type ListedGenerator = GeneratorDef & { usedBy: string[]; custom?: CustomGeneratorRecord };
+
+/** Every distinct engine, built-in and added, with the functions it serves. */
+export function generatorsWith(custom: CustomGeneratorRecord[]): ListedGenerator[] {
+  const map = new Map<string, ListedGenerator>();
+  for (const fn of functionsWith(custom)) {
+    for (const gen of fn.candidates) {
+      const existing = map.get(gen.key);
+      if (existing) existing.usedBy.push(fn.id);
+      else map.set(gen.key, { ...gen, usedBy: [fn.id] });
+    }
+  }
+  for (const record of custom) {
+    const listed = map.get(record.key);
+    if (listed) listed.custom = record;
+    else map.set(record.key, { ...customDef(record), usedBy: [], custom: record });
+  }
+  return [...map.values()];
+}

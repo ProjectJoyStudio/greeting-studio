@@ -5,7 +5,9 @@ import {
   mergeGeneratorSettings,
   type GeneratorControlSettings,
 } from "./settings";
-import { findGenerator, type CheckKind } from "./registry";
+import { type CheckKind } from "./registry";
+import { generatorsWith } from "./custom";
+import { readCustomGenerators } from "./custom.server";
 import { runwareLookupResult, safeGeneratorDiagnostic } from "./diagnostics";
 import { musicGenerator } from "@/lib/music/generators";
 
@@ -54,7 +56,9 @@ export async function readGeneratorSettings(db?: SettingsDb): Promise<GeneratorC
     .eq("key", GENERATOR_SETTINGS_KEY)
     .maybeSingle();
   if (error) throw new Error(`Could not read generator settings: ${messageOf(error)}`);
-  return mergeGeneratorSettings(data?.value ?? null);
+  // Added models are part of the same configuration: without them a selected
+  // model would look "unknown" and be dropped, so an unreadable list fails.
+  return mergeGeneratorSettings(data?.value ?? null, await readCustomGenerators(db));
 }
 
 /** Used by background routing, where no administrator session exists. */
@@ -74,7 +78,7 @@ export async function writeGeneratorSettings(
   db?: SettingsDb,
 ): Promise<GeneratorControlSettings> {
   const client = db ?? (await admin());
-  const merged = mergeGeneratorSettings(next);
+  const merged = mergeGeneratorSettings(next, await readCustomGenerators(db));
   const { error } = await client
     .from("app_settings")
     .upsert(
@@ -254,12 +258,20 @@ export async function checkGeneratorConnection(
   key: string,
   db?: SettingsDb,
 ): Promise<ConnectionResult> {
-  const generator = findGenerator(key);
-  if (!generator) return { state: "error", detail: "Unknown generator." };
   let settings: GeneratorControlSettings;
-  try { settings = await readGeneratorSettings(db); }
+  let generator: ReturnType<typeof generatorsWith>[number] | undefined;
+  try {
+    settings = await readGeneratorSettings(db);
+    generator = generatorsWith(await readCustomGenerators(db)).find((g) => g.key === key);
+  }
   catch (err) { return { state: "error", code: "settings_unavailable", detail: safeGeneratorDiagnostic(err) }; }
-  if (settings.generators[key]?.enabled === false) {
+  if (!generator) return { state: "error", detail: "Unknown generator." };
+  if (generator.custom && generator.check === "none") {
+    return { state: "unknown", code: "adapter_missing", detail: "No adapter can run this model yet, so there is nothing to check." };
+  }
+  // An added model may be looked up before it is switched on: that is how a
+  // replacement is confirmed first. Built-in engines keep their behaviour.
+  if (!generator.custom && settings.generators[key]?.enabled === false) {
     return { state: "disabled", detail: "Switched off for new jobs." };
   }
   try {

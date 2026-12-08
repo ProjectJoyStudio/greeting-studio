@@ -195,6 +195,8 @@ export function runwareVideoSize(
 export interface RunwareImageInput {
   /** Generator key of the Admin Panel. */
   generatorKey: string;
+  /** Model address of an administrator-added engine; the catalogue is not consulted. */
+  air?: string | undefined;
   prompt: string;
   aspectRatio?: string;
   /** Reference pictures for identity keeping, when the model supports them. */
@@ -204,7 +206,9 @@ export interface RunwareImageInput {
 }
 
 function imageTask(input: RunwareImageInput, taskUUID: string): RunwareTask {
-  const model = RUNWARE_IMAGE_MODELS[input.generatorKey];
+  const model = input.air
+    ? { air: input.air, supportsReferenceImages: false }
+    : RUNWARE_IMAGE_MODELS[input.generatorKey];
   if (!model) {
     throw new RunwareError("api_error", `Unknown Runware image engine: ${input.generatorKey}.`);
   }
@@ -261,7 +265,7 @@ export async function runwareRenderImage(input: RunwareImageInput): Promise<Runw
   await input.checkpoint?.(taskUUID, "succeeded");
   return {
     url,
-    model: RUNWARE_IMAGE_MODELS[input.generatorKey]!.air,
+    model: input.air ?? RUNWARE_IMAGE_MODELS[input.generatorKey]!.air,
     contentType: "image/jpeg",
     fileExtension: "jpg",
     costUsd: Number(row?.["cost"] ?? 0),
@@ -425,6 +429,8 @@ export async function runwareProgress(taskUUID: string): Promise<RunwareProgress
 export interface RunwareTextInput {
   /** Generator key of the Admin Panel. */
   generatorKey: string;
+  /** Model address of an administrator-added engine; the catalogue is not consulted. */
+  air?: string | undefined;
   system: string;
   user: string;
 }
@@ -436,7 +442,7 @@ export interface RunwareTextInput {
  */
 export async function runwareGenerateText(input: RunwareTextInput): Promise<string> {
   const { RUNWARE_TEXT_MODELS } = await import("./catalog");
-  const model = RUNWARE_TEXT_MODELS[input.generatorKey];
+  const model = input.air ? { air: input.air } : RUNWARE_TEXT_MODELS[input.generatorKey];
   if (!model) {
     throw new RunwareError("api_error", `Unknown Runware writing engine: ${input.generatorKey}.`);
   }
@@ -587,6 +593,8 @@ export async function runwareSynthesizeSpeech(
 export interface RunwareTranscribeInput {
   /** Generator key of the Admin Panel. */
   generatorKey: string;
+  /** Model address of an administrator-added engine; the catalogue is not consulted. */
+  air?: string | undefined;
   /** The authorized recording, as raw base64 (never logged). */
   base64: string;
   mimeType: string;
@@ -612,7 +620,7 @@ export async function runwareTranscribeAudio(
   input: RunwareTranscribeInput,
 ): Promise<string | null> {
   const { RUNWARE_TRANSCRIBE_MODELS } = await import("./catalog");
-  const model = RUNWARE_TRANSCRIBE_MODELS[input.generatorKey];
+  const model = input.air ? { air: input.air } : RUNWARE_TRANSCRIBE_MODELS[input.generatorKey];
   if (!model) {
     throw new RunwareError("api_error", `Unknown Runware listening engine: ${input.generatorKey}.`);
   }

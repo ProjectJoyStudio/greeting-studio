@@ -7,8 +7,12 @@
 // depends on one provider.
 // ---------------------------------------------------------------------------
 
-import { generatorOrder, withGeneratorSlot } from "@/lib/admin/generators/runtime.server";
-import { findGenerator } from "@/lib/admin/generators/registry";
+import {
+  customGeneratorsFor,
+  generatorOrder,
+  resolveGenerator,
+  withGeneratorSlot,
+} from "@/lib/admin/generators/runtime.server";
 
 export interface TextRequest {
   /** Registry function id, e.g. "greeting_cards.prompt_translation". */
@@ -51,9 +55,9 @@ async function viaReplicate(model: string, req: TextRequest): Promise<string> {
 }
 
 /** Runware writing engines receive the very same instructions. */
-async function viaRunware(generatorKey: string, req: TextRequest): Promise<string> {
+async function viaRunware(generatorKey: string, req: TextRequest, air?: string): Promise<string> {
   const { runwareGenerateText } = await import("@/lib/runware/runware.server");
-  return runwareGenerateText({ generatorKey, system: req.system, user: req.user });
+  return runwareGenerateText({ generatorKey, air, system: req.system, user: req.user });
 }
 
 
@@ -63,15 +67,19 @@ async function viaRunware(generatorKey: string, req: TextRequest): Promise<strin
  * is asked at most once per request — no duplicate paid calls.
  */
 export async function completeText(req: TextRequest, candidates: string[]): Promise<string> {
-  const order = await generatorOrder(req.functionId, candidates);
+  // Models an administrator added for this function join the built-in ones;
+  // the saved routing still decides which of them runs.
+  const added = await customGeneratorsFor(req.functionId);
+  const order = await generatorOrder(req.functionId, [...candidates, ...added.map((r) => r.key)]);
   let lastError: unknown = null;
 
   for (const key of order) {
-    const generator = findGenerator(key);
+    const generator = await resolveGenerator(key);
     if (!generator) continue;
+    const isAdded = added.some((r) => r.key === key);
     try {
       return await withGeneratorSlot(key, () => {
-        if (generator.provider === "Runware") return viaRunware(key, req);
+        if (generator.provider === "Runware") return viaRunware(key, req, isAdded ? generator.model : undefined);
         if (generator.provider === "Replicate") return viaReplicate(generator.model, req);
         return viaLovable(generator.model, req);
       });

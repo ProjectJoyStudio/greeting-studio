@@ -2,8 +2,12 @@
 // what was said. It is used for one purpose: to be sure the person really read
 // the whole prepared sentence.
 
-import { generatorOrder, withGeneratorSlot } from "@/lib/admin/generators/runtime.server";
-import { findGenerator } from "@/lib/admin/generators/registry";
+import {
+  customGeneratorsFor,
+  generatorOrder,
+  resolveGenerator,
+  withGeneratorSlot,
+} from "@/lib/admin/generators/runtime.server";
 
 const ENDPOINT = "https://ai.gateway.lovable.dev/v1/audio/transcriptions";
 
@@ -78,10 +82,11 @@ async function viaReplicate(model: string, input: Sample): Promise<string | null
 }
 
 /** Same interface, served by a Runware listening model. */
-async function viaRunware(generatorKey: string, input: Sample): Promise<string | null> {
+async function viaRunware(generatorKey: string, input: Sample, air?: string): Promise<string | null> {
   const { runwareTranscribeAudio } = await import("@/lib/runware/runware.server");
   return runwareTranscribeAudio({
     generatorKey,
+    air,
     base64: input.base64,
     mimeType: input.mimeType,
     language: input.language ?? null,
@@ -90,14 +95,19 @@ async function viaRunware(generatorKey: string, input: Sample): Promise<string |
 
 /** The words heard in a short sample, or null when listening was not possible. */
 export async function transcribeSample(input: Sample): Promise<string | null> {
-  const order = await generatorOrder("personal_video.transcription", CANDIDATES);
+  const added = await customGeneratorsFor("personal_video.transcription");
+  const order = await generatorOrder("personal_video.transcription", [
+    ...CANDIDATES,
+    ...added.map((r) => r.key),
+  ]);
   for (const key of order) {
-    const generator = findGenerator(key);
+    const generator = await resolveGenerator(key);
     if (!generator) continue;
+    const air = added.some((r) => r.key === key) ? generator.model : undefined;
     try {
       return await withGeneratorSlot(key, () =>
         generator.provider === "Runware"
-          ? viaRunware(key, input)
+          ? viaRunware(key, input, air)
           : generator.provider === "Replicate"
             ? viaReplicate(generator.model, input)
             : viaLovable(generator.model, input),

@@ -49,19 +49,27 @@ export const generateTestImage = createServerFn({ method: "POST" })
     const { RUNWARE_CARD_IMAGE_KEYS, RUNWARE_IMAGE_MODELS } = await import(
       "@/lib/runware/catalog"
     );
+    // Added models join the diagnostic exactly as they join customer routing.
+    const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+    const ADDED_RUNWARE: Record<string, string> = {};
+    for (const added of await customGeneratorsFor("greeting_cards.image")) {
+      if (added.provider === "Replicate") MODEL_BY_KEY[added.key] = added.model;
+      else if (added.provider === "Runware") ADDED_RUNWARE[added.key] = added.model;
+    }
     const order = await generatorOrder("greeting_cards.image", [
       ...Object.keys(MODEL_BY_KEY),
       ...RUNWARE_CARD_IMAGE_KEYS,
+      ...Object.keys(ADDED_RUNWARE),
     ]);
 
     // A Runware engine leads: the diagnostic runs on the real Runware API.
-    const runwareKey = order.find((key) => RUNWARE_CARD_IMAGE_KEYS.includes(key));
+    const runwareKey = order.find((key) => RUNWARE_CARD_IMAGE_KEYS.includes(key) || Boolean(ADDED_RUNWARE[key]));
     if (runwareKey && order[0] === runwareKey) {
       const { runwareRenderImage, RunwareError } = await import("@/lib/runware/runware.server");
-      const air = RUNWARE_IMAGE_MODELS[runwareKey]!.air;
+      const air = ADDED_RUNWARE[runwareKey] ?? RUNWARE_IMAGE_MODELS[runwareKey]!.air;
       try {
         const rendered = await withGeneratorSlot(runwareKey, () =>
-          runwareRenderImage({ generatorKey: runwareKey, prompt: data.prompt }),
+          runwareRenderImage({ generatorKey: runwareKey, air: ADDED_RUNWARE[runwareKey], prompt: data.prompt }),
         );
         return {
           ok: true,

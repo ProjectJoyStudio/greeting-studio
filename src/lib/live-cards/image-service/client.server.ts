@@ -108,6 +108,8 @@ export async function renderPrimaryImage(
   aspectRatio: string,
   explicitModel?: string,
   checkpoint?: ImagePredictionCheckpoint,
+  /** Administrator-added model: only the contract's own inputs are sent. */
+  plainInput = false,
 ): Promise<LiveImageRender> {
   const token = process.env.LIVE_CARDS_IMAGE_API_TOKEN || process.env.REPLICATE_API_TOKEN;
   if (!token) {
@@ -126,7 +128,7 @@ export async function renderPrimaryImage(
         aspect_ratio: aspectRatio,
         num_outputs: 1,
         output_format: "jpg",
-        go_fast: true,
+        ...(plainInput ? {} : { go_fast: true }),
       },
     }),
   });

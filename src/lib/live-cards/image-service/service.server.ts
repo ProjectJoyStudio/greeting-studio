@@ -58,10 +58,13 @@ const OPENAI_START_IMAGE: Record<string, { model: string; quality: "low" | "medi
  */
 async function engineKeys(): Promise<string[]> {
   const { RUNWARE_CARD_IMAGE_KEYS } = await import("@/lib/runware/catalog");
+  const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
   return [
     ...Object.keys(MODEL_BY_KEY),
     ...Object.keys(OPENAI_START_IMAGE),
     ...RUNWARE_CARD_IMAGE_KEYS,
+    // Models an administrator added and activated for this function.
+    ...(await customGeneratorsFor("live_cards.start_image")).map((r) => r.key),
   ];
 }
 
@@ -83,11 +86,27 @@ async function renderWithEngine(
   checkpoint?: ImagePredictionCheckpoint,
 ): Promise<EngineRender> {
   const { isRunwareImageKey } = await import("@/lib/runware/catalog");
+  const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
+  // The model identifier the administrator entered is what the provider receives.
+  const added = await customGenerator(key);
+  if (added && added.provider === "Replicate") {
+    const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, added.model, checkpoint, true);
+    return {
+      url: rendered.url,
+      contentType: rendered.contentType,
+      fileExtension: rendered.fileExtension,
+      model: rendered.model,
+    };
+  }
+  if (added && added.provider !== "Runware") {
+    throw new LiveImageError("api_error", "This engine cannot render a start picture.");
+  }
 
-  if (isRunwareImageKey(key)) {
+  if (added || isRunwareImageKey(key)) {
     const { runwareRenderImage } = await import("@/lib/runware/runware.server");
     const rendered = await runwareRenderImage({
       generatorKey: key,
+      air: added?.model,
       prompt: input.prompt,
       aspectRatio: input.aspectRatio,
       checkpoint,

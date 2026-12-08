@@ -1,7 +1,7 @@
 // Shape of the generator control settings. Client-safe: types, defaults and
 // merging only — no keys, no network calls.
 
-import { ALL_FUNCTIONS, allGenerators } from "./registry";
+import { functionsWith, generatorsWith, type CustomGeneratorRecord } from "./custom";
 import { allowedMusicLanguages, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 
 export type ParallelJobs = "auto" | number;
@@ -32,17 +32,20 @@ export interface GeneratorControlSettings {
 
 export const GENERATOR_SETTINGS_KEY = "generator_control";
 
-export function defaultGeneratorSettings(): GeneratorControlSettings {
+export function defaultGeneratorSettings(
+  custom: CustomGeneratorRecord[] = [],
+): GeneratorControlSettings {
   const generators: Record<string, GeneratorEntrySettings> = {};
-  for (const gen of allGenerators()) {
+  for (const gen of generatorsWith(custom)) {
     generators[gen.key] = {
-      enabled: gen.defaultEnabled !== false,
+      // An added model is on only by its own explicit Super Admin activation.
+      enabled: gen.custom ? gen.custom.active && !gen.custom.retired : gen.defaultEnabled !== false,
       parallel: "auto",
       ...(musicGenerator(gen.key) ? { songLanguages: [] } : {}),
     };
   }
   const functions: Record<string, FunctionSettings> = {};
-  for (const fn of ALL_FUNCTIONS) {
+  for (const fn of functionsWith(custom)) {
     functions[fn.id] = {
       primary: fn.defaultPrimary,
       backup: fn.defaultBackup,
@@ -59,21 +62,27 @@ function parallelOf(value: unknown): ParallelJobs {
 }
 
 /** Merges stored settings over the defaults, dropping anything unknown. */
-export function mergeGeneratorSettings(stored: unknown): GeneratorControlSettings {
-  const base = defaultGeneratorSettings();
+export function mergeGeneratorSettings(
+  stored: unknown,
+  custom: CustomGeneratorRecord[] = [],
+): GeneratorControlSettings {
+  const base = defaultGeneratorSettings(custom);
+  const functionDefs = functionsWith(custom);
+  const customKeys = new Set(custom.map((r) => r.key));
   const raw = (stored ?? {}) as Partial<GeneratorControlSettings>;
 
   for (const [key, entry] of Object.entries(raw.generators ?? {})) {
     if (!base.generators[key]) continue;
     base.generators[key] = {
-      enabled: entry?.enabled !== false,
+      // Stored JSON can never activate an added model; only its own record can.
+      enabled: customKeys.has(key) ? base.generators[key]!.enabled : entry?.enabled !== false,
       parallel: parallelOf((entry as GeneratorEntrySettings)?.parallel),
       ...(musicGenerator(key) ? { songLanguages: allowedMusicLanguages(key, entry?.songLanguages) } : {}),
     };
   }
 
   for (const [id, entry] of Object.entries(raw.functions ?? {})) {
-    const fn = ALL_FUNCTIONS.find((f) => f.id === id);
+    const fn = functionDefs.find((f) => f.id === id);
     const current = base.functions[id];
     if (!fn || !current) continue;
     const valid = (key: unknown): string | null =>

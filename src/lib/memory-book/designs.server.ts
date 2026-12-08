@@ -111,6 +111,7 @@ async function renderWithRunware(
   key: string,
   prompt: string,
   stage: MemoryBookStage,
+  addedModel?: string,
 ): Promise<string> {
   const { runwareTasks } = await import("@/lib/runware/runware.server");
   const size = RUNWARE_SIZE_OVERRIDES[key] ?? SIZE;
@@ -118,7 +119,7 @@ async function renderWithRunware(
     {
       taskType: "imageInference",
       taskUUID: crypto.randomUUID(),
-      model: RUNWARE_ENGINES[key],
+      model: addedModel ?? RUNWARE_ENGINES[key],
       positivePrompt: promptWithExclusions(prompt, stage),
       width: size.width,
       height: size.height,
@@ -137,9 +138,10 @@ async function renderWithReplicate(
   key: string,
   prompt: string,
   stage: MemoryBookStage,
+  addedModel?: string,
 ): Promise<string> {
   const { runReplicate } = await import("@/lib/replicate/run.server");
-  const output = await runReplicate(REPLICATE_ENGINES[key]!, {
+  const output = await runReplicate(addedModel ?? REPLICATE_ENGINES[key]!, {
     prompt,
     aspect_ratio: ASPECT[stage],
     // This one engine rejects "jpg" during input validation; others keep theirs.
@@ -171,10 +173,16 @@ export async function renderMemoryBookDesign(
   stage: MemoryBookStage,
   description: string,
 ): Promise<RenderedDesign> {
-  const { generatorOrder, withGeneratorSlot } = await import(
+  const { customGeneratorsFor, generatorOrder, withGeneratorSlot } = await import(
     "@/lib/admin/generators/runtime.server"
   );
-  const order = await generatorOrder(functionIdOf(stage), ALL_KEYS).catch(() => []);
+  // Models an administrator added for this function; the saved routing still
+  // decides which engine runs.
+  const added = await customGeneratorsFor(functionIdOf(stage));
+  const order = await generatorOrder(functionIdOf(stage), [
+    ...ALL_KEYS,
+    ...added.map((r) => r.key),
+  ]).catch(() => []);
   if (!order.length) {
     throw new Error("no_generator");
   }
@@ -184,10 +192,15 @@ export async function renderMemoryBookDesign(
 
   for (const key of order) {
     try {
+      const custom = added.find((r) => r.key === key);
       const url = await withGeneratorSlot(key, () =>
-        RUNWARE_ENGINES[key]
-          ? renderWithRunware(key, prompt, stage)
-          : renderWithReplicate(key, prompt, stage),
+        custom
+          ? custom.provider === "Runware"
+            ? renderWithRunware(key, prompt, stage, custom.model)
+            : renderWithReplicate(key, prompt, stage, custom.model)
+          : RUNWARE_ENGINES[key]
+            ? renderWithRunware(key, prompt, stage)
+            : renderWithReplicate(key, prompt, stage),
       );
       return await download(url);
     } catch (err) {
