@@ -58,6 +58,16 @@ export function submissionEvidence(error: unknown): SubmissionEvidence {
   return "uncertain";
 }
 
+/**
+ * True when the error only says "this job waits in the queue" or "this job is
+ * already being handled": not a failure, so nothing is refunded, released or
+ * sent elsewhere — the product leaves its reservation as it is.
+ */
+export function isQueueSignal(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && STOP_CODES.has(code);
+}
+
 /** True only when another permitted generator may receive the same job. */
 export function mayFailover(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
@@ -75,13 +85,12 @@ export function jobKeyOf(functionId: string, id: string): string {
 }
 
 /**
- * Identity for a request that has no record of its own (a text, a translation):
- * derived from who asks and from the exact content, never from the clock or a
- * random value. Repeating the same request yields the same key.
+ * Identity for a request that has no product record of its own: the id of the
+ * authorized attempt, minted once where the customer's action enters the
+ * server and reused by every engine and retry of that action. Two separate
+ * actions — even with identical words and pictures — get different ids, so
+ * they are never mistaken for one job.
  */
-export async function contentJobKey(functionId: string, scope: string | null | undefined, parts: unknown[]): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify([scope ?? "", ...parts]));
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return jobKeyOf(functionId, `c-${hex.slice(0, 40)}`);
+export function attemptJobKey(functionId: string, attemptId?: string | null): string {
+  return jobKeyOf(functionId, attemptId && attemptId.length >= 8 ? attemptId : `a-${crypto.randomUUID()}`);
 }

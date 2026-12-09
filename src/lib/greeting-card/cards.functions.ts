@@ -828,10 +828,18 @@ export type GreetingComposeError =
   | "network"
   | "empty_result";
 
+export type GreetingComposeResult = {
+  ok: boolean;
+  text: string;
+  errorMessage?: GreetingComposeError;
+  /** Set when every writing engine was busy: the request is stored and waits its turn. */
+  queued?: { jobId: string };
+};
+
 /** Writes a greeting from the person's keywords. Always editable afterwards. */
 export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { keywords: string[]; language: string; occasion?: string; product?: string; orderRef?: string }) => {
+  .inputValidator((input: { keywords: string[]; language: string; occasion?: string; product?: string; orderRef?: string; attemptId?: string }) => {
     let budget = 600;
     const keywords: string[] = [];
     for (const raw of Array.isArray(input?.keywords) ? input.keywords : []) {
@@ -847,62 +855,26 @@ export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
       occasion: String(input?.occasion ?? "").slice(0, 120),
       product: input?.product === "live_cards" ? "live_cards" : "create_card",
       orderRef: /^[0-9a-f-]{36}$/i.test(String(input?.orderRef ?? "")) ? String(input.orderRef) : null,
+      // One id per click; a network retry of the same click repeats it.
+      attemptId: /^[0-9a-f-]{36}$/i.test(String(input?.attemptId ?? "")) ? String(input.attemptId) : crypto.randomUUID(),
     };
   })
-  .handler(async ({ data, context }): Promise<{ ok: boolean; text: string; errorMessage?: GreetingComposeError }> => {
-    // Diagnostics name the stage and category only; keywords and the greeting are never logged.
-    const started = Date.now();
-    const log = (stage: string, extra: Record<string, unknown> = {}) =>
-      console.info(
-        `[greeting-compose] ${JSON.stringify({ stage, product: data.product, order: data.orderRef, user: context.userId, keywords: data.keywords.length, language: data.language, ms: Date.now() - started, ...extra })}`,
-      );
-    const fail = (errorMessage: GreetingComposeError, extra: Record<string, unknown> = {}) => {
-      log("failed", { category: errorMessage, ...extra });
-      return { ok: false, text: "", errorMessage };
-    };
-    log("received");
-    if (data.keywords.length === 0) return fail("no_keywords", { providerCalled: false });
-    const languageNames: Record<string, string> = {
-      en: "English",
-      ru: "Russian",
-      de: "German",
-      uk: "Ukrainian",
-      fr: "French",
-      pl: "Polish",
-    };
-
-    // The engine comes from Admin → Generators; the instructions are unchanged.
-    const functionId = "greeting_cards.greeting_text";
-    log("provider_call", { function: functionId });
-    let text = "";
+  .handler(async ({ data, context }): Promise<GreetingComposeResult> => {
+    const { attemptId, ...input } = data;
+    const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+    const { greetingFromJob } = await import("./greeting-compose.server");
     try {
-      const { completeText } = await import("@/lib/ai/text-engine.server");
-      text = await completeText(
-        {
-          functionId,
-          system:
-            "You write warm, elegant greeting-card wishes for Project Joy. Return only the greeting itself: 2 to 5 short lines, no quotes, no explanations, no hashtags, no mention of tools or technology.",
-          user: `Write a greeting in ${languageNames[data.language] ?? "English"} based on these keywords: ${data.keywords.join(", ")}.${
-            data.occasion ? ` Occasion: ${data.occasion}.` : ""
-          }`,
-        },
-        ["gemini_25_flash", "replicate_gemini_25_flash", "rw_gemini_3_flash", "rw_gemini_31_flash_lite"],
-      );
-    } catch (e) {
-      const { TextEngineError } = await import("@/lib/ai/text-engine.server");
-      if (e instanceof TextEngineError) {
-        return fail(e.category, {
-          providerCalled: e.category !== "not_configured",
-          responseReceived: e.status !== null,
-          status: e.status,
-          detail: e.message.slice(0, 300),
-        });
-      }
-      return fail("provider_error", { providerCalled: true, reason: e instanceof Error ? e.name : "unknown" });
+      return greetingFromJob(await runQueuedJob({
+        functionId: "greeting_cards.greeting_text",
+        ownerId: context.userId,
+        product: data.product === "live_cards" ? "live_card" : "create_card",
+        subject: data.orderRef,
+        attemptId,
+        input,
+      }));
+    } catch {
+      return { ok: false, text: "", errorMessage: "provider_error" };
     }
-    if (!text.trim()) return fail("empty_result", { providerCalled: true, responseReceived: true });
-    log("completed", { providerCalled: true, responseReceived: true, length: text.length });
-    return { ok: true, text };
   });
 
 export type CardVariantRow = {

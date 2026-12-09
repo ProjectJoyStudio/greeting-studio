@@ -14,7 +14,7 @@ import {
   resolveGenerator,
   withGeneratorSlot,
 } from "@/lib/admin/generators/runtime.server";
-import { contentJobKey, jobKeyOf, mayFailover } from "@/lib/admin/generators/failover";
+import { attemptJobKey, jobKeyOf, mayFailover } from "@/lib/admin/generators/failover";
 
 export interface TextRequest {
   /** Registry function id, e.g. "greeting_cards.prompt_translation". */
@@ -23,7 +23,7 @@ export interface TextRequest {
   user: string;
   /** The product record this text belongs to, when it has one. */
   jobId?: string;
-  /** Who asks (user, order, book): part of the identity of a record-less request. */
+  /** Who asks (user, order, book); kept for diagnostics, never an identity. */
   scope?: string;
 }
 
@@ -129,7 +129,7 @@ export async function completeText(
   // One logical request, one identity — the same for every engine and retry.
   const jobKey = req.jobId
     ? jobKeyOf(req.functionId, req.jobId)
-    : await contentJobKey(req.functionId, req.scope, [req.system, req.user]);
+    : attemptJobKey(req.functionId);
 
   for (const key of order) {
     const generator = await resolveGenerator(key);

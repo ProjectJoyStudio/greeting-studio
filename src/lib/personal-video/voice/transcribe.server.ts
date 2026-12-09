@@ -100,8 +100,8 @@ export async function transcribeSample(input: Sample): Promise<string | null> {
     ...CANDIDATES,
     ...added.map((r) => r.key),
   ]);
-  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
-  const jobKey = await contentJobKey("personal_video.transcription", null, [input.mimeType, input.language ?? null, input.base64]);
+  const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const jobKey = attemptJobKey("personal_video.transcription");
   for (const key of order) {
     const generator = await resolveGenerator(key);
     if (!generator) continue;

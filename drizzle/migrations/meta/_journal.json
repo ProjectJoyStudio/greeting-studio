@@ -666,6 +666,13 @@
       "when": 1796833328482,
       "tag": "0094_generator_durable_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796839138905,
+      "tag": "0095_generator_job_queue",
+      "breakpoints": true
     }
   ]
 }

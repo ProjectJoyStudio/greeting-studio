@@ -172,8 +172,8 @@ async function download(url: string): Promise<RenderedDesign> {
 export async function renderMemoryBookDesign(
   stage: MemoryBookStage,
   description: string,
-  /** What the picture is for (book and stage or page): part of the job identity. */
-  scope: string,
+  /** The id of this authorized creation; a queued job supplies its own. */
+  attemptId?: string,
 ): Promise<RenderedDesign> {
   const { customGeneratorsFor, generatorOrder, withGeneratorSlot } = await import(
     "@/lib/admin/generators/runtime.server"
@@ -191,8 +191,8 @@ export async function renderMemoryBookDesign(
 
   const prompt = await buildPrompt(description, stage);
   let lastError: Error | null = null;
-  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
-  const jobKey = await contentJobKey(functionIdOf(stage), scope, [stage, description]);
+  const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const jobKey = attemptJobKey(functionIdOf(stage), attemptId);
 
   for (const key of order) {
     try {

@@ -16,7 +16,10 @@ import {
   type GeneratorControlSettings,
 } from "./settings";
 
-export { contentJobKey, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
+import { jobKeyOf } from "./failover";
+import { activeJob } from "@/lib/generation-queue/context.server";
+
+export { attemptJobKey, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
 
 type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[] };
 let cache: { at: number; value: Snapshot } | null = null;
@@ -319,6 +322,15 @@ export class GeneratorJobInProgressError extends GeneratorBusyError {
   }
 }
 
+/** The durable checkpoint before the provider request could not be written; nothing was sent. */
+export class GeneratorCheckpointError extends GeneratorBusyError {
+  override readonly code = "checkpoint_failed";
+  constructor(key: string) {
+    super(key, `The submission to "${key}" could not be recorded; the job was not sent.`);
+    this.name = "GeneratorCheckpointError";
+  }
+}
+
 /** The job stays in the durable queue; nothing was sent. A dispatcher resumes it. */
 export class GeneratorQueuedError extends GeneratorBusyError {
   override readonly code = "generator_queued";
@@ -357,7 +369,7 @@ export interface SlotOptions {
   /** Function the job belongs to; recorded with the place. */
   functionId: string;
   /**
-   * Durable identity of the customer job (jobKeyOf / contentJobKey). While one
+   * Durable identity of the customer job (jobKeyOf / attemptJobKey). While one
    * place or one waiting ticket carries it, no second one is handed out for
    * the same job — so one job is never run by two generators at once.
    */
@@ -393,6 +405,23 @@ export async function withGeneratorSlot<T>(
 ): Promise<T> {
   const snap = await snapshot();
   const limits = limitsOf(key, snap);
+  // A request made on behalf of a queued job carries that job's identity, so
+  // the job can never hold two places. Only the job's own function waits
+  // durably; its helper steps (a translation, say) wait within the run.
+  const job = activeJob();
+  const own = Boolean(job && job.functionId === options.functionId);
+  if (job) {
+    options = {
+      ...options,
+      jobKey: jobKeyOf(options.functionId, job.jobId),
+      ...(own ? { waitMs: job.waitMs } : {}),
+    };
+    if (own) {
+      const { holdSeconds: _unused, ...rest } = options;
+      void _unused;
+      options = job.holdSeconds ? { ...rest, holdSeconds: job.holdSeconds } : rest;
+    }
+  }
   // A generator the saved configuration does not know cannot be coordinated.
   if (!limits || !options.jobKey) throw new GeneratorCapacityUnavailableError(key);
   const waitMs = Math.max(0, options.waitMs ?? CLAIM_WAIT_MS);
@@ -447,6 +476,11 @@ export async function withGeneratorSlot<T>(
   }, RENEW_MS);
 
   try {
+    if (job && own) {
+      // The job record shows "submitting" before anything leaves the server.
+      try { await job.onContact(key); }
+      catch { throw new GeneratorCheckpointError(key); }
+    }
     return await run();
   } catch (err) {
     if (isRateLimited(err)) {

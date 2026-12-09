@@ -56,10 +56,10 @@ export const generateTestImage = createServerFn({ method: "POST" })
       if (added.provider === "Replicate") MODEL_BY_KEY[added.key] = added.model;
       else if (added.provider === "Runware") ADDED_RUNWARE[added.key] = added.model;
     }
-    const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+    const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
     const slot = {
       functionId: "greeting_cards.image",
-      jobKey: await contentJobKey("greeting_cards.image", `diagnostic:${context.userId}`, [data.prompt]),
+      jobKey: attemptJobKey("greeting_cards.image"),
     };
     const order = await generatorOrder("greeting_cards.image", [
       ...Object.keys(MODEL_BY_KEY),

@@ -95,6 +95,7 @@ import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.u
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
+import { Route as ApiPublicGenerationQueueRouteImport } from './routes/api/public/generation-queue'
 import { Route as ApiPublicGeneratorCatalogSyncRouteImport } from './routes/api/public/generator-catalog-sync'
 import { Route as ApiPublicLiveCardsReconcileRouteImport } from './routes/api/public/live-cards-reconcile'
 import { Route as ApiPublicMemoryBookBackupRetryRouteImport } from './routes/api/public/memory-book-backup-retry'
@@ -552,6 +553,12 @@ const AdminVoiceSettingsTestingRoute =
     path: '/voice-settings/testing',
     getParentRoute: () => AdminRoute,
   } as any)
+const ApiPublicGenerationQueueRoute =
+  ApiPublicGenerationQueueRouteImport.update({
+    id: '/api/public/generation-queue',
+    path: '/api/public/generation-queue',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicGeneratorCatalogSyncRoute =
   ApiPublicGeneratorCatalogSyncRouteImport.update({
     id: '/api/public/generator-catalog-sync',
@@ -765,6 +772,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
@@ -871,6 +879,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
@@ -982,6 +991,7 @@ export interface FileRoutesById {
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
@@ -1094,6 +1104,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
@@ -1200,6 +1211,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
@@ -1310,6 +1322,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/upload'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
@@ -1372,6 +1385,7 @@ export interface RootRouteChildren {
   CatalogCategoryRoute: typeof CatalogCategoryRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
+  ApiPublicGenerationQueueRoute: typeof ApiPublicGenerationQueueRoute
   ApiPublicGeneratorCatalogSyncRoute: typeof ApiPublicGeneratorCatalogSyncRoute
   ApiPublicLiveCardsReconcileRoute: typeof ApiPublicLiveCardsReconcileRoute
   ApiPublicMemoryBookBackupRetryRoute: typeof ApiPublicMemoryBookBackupRetryRoute
@@ -1991,6 +2005,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminVoiceSettingsTestingRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/public/generation-queue': {
+      id: '/api/public/generation-queue'
+      path: '/api/public/generation-queue'
+      fullPath: '/api/public/generation-queue'
+      preLoaderRoute: typeof ApiPublicGenerationQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/generator-catalog-sync': {
       id: '/api/public/generator-catalog-sync'
       path: '/api/public/generator-catalog-sync'
@@ -2353,6 +2374,7 @@ const rootRouteChildren: RootRouteChildren = {
   CatalogCategoryRoute: CatalogCategoryRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
+  ApiPublicGenerationQueueRoute: ApiPublicGenerationQueueRoute,
   ApiPublicGeneratorCatalogSyncRoute: ApiPublicGeneratorCatalogSyncRoute,
   ApiPublicLiveCardsReconcileRoute: ApiPublicLiveCardsReconcileRoute,
   ApiPublicMemoryBookBackupRetryRoute: ApiPublicMemoryBookBackupRetryRoute,

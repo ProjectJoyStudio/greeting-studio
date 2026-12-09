@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentJobKey, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
+import { attemptJobKey, isQueueSignal, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
 
 describe("failover evidence", () => {
   it("allows another generator only when the first one certainly did not take the job", () => {
@@ -25,12 +25,20 @@ describe("failover evidence", () => {
 });
 
 describe("job identity", () => {
-  it("is the same for every retry of the same job", async () => {
+  it("is the same for every retry of the same job", () => {
     expect(jobKeyOf("live_cards.animation", "a1")).toBe("live_cards.animation:a1");
-    const first = await contentJobKey("translation.catalog_text", "u1", [["hello"], "en", "de"]);
-    const again = await contentJobKey("translation.catalog_text", "u1", [["hello"], "en", "de"]);
-    const other = await contentJobKey("translation.catalog_text", "u1", [["hello"], "en", "fr"]);
-    expect(again).toBe(first);
-    expect(other).not.toBe(first);
+    expect(attemptJobKey("greeting_cards.greeting_text", "attempt-0001")).toBe("greeting_cards.greeting_text:attempt-0001");
+  });
+
+  it("keeps two separately authorized requests apart, even with identical content", () => {
+    const first = attemptJobKey("translation.catalog_text");
+    const second = attemptJobKey("translation.catalog_text");
+    expect(second).not.toBe(first);
+  });
+
+  it("treats a queued or already-handled job as a signal, not a failure", () => {
+    expect(isQueueSignal({ code: "generator_queued" })).toBe(true);
+    expect(isQueueSignal({ code: "job_in_progress" })).toBe(true);
+    expect(isQueueSignal({ code: "generator_busy" })).toBe(false);
   });
 });

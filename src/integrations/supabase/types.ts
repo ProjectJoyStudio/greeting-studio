@@ -2547,6 +2547,110 @@ export type Database = {
         }
         Relationships: []
       }
+      generator_jobs: {
+        Row: {
+          attempt_key: string
+          attempts: number
+          attended_at: string
+          claim_token: string | null
+          claim_until: string | null
+          contacted_at: string | null
+          created_at: string
+          error_code: string | null
+          finished_at: string | null
+          function_id: string
+          generator_key: string | null
+          id: string
+          input: NonNullable<Json>
+          owner_id: string
+          product: string
+          queued_at: string
+          result: Json | null
+          resumable: boolean
+          state: NonNullable<Json>
+          status: string
+          subject: string | null
+          updated_at: string
+          wait_deadline: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_key: string
+          attempts?: number
+          attended_at?: string
+          claim_token?: string | null
+          claim_until?: string | null
+          contacted_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          function_id: string
+          generator_key?: string | null
+          id?: string
+          input?: NonNullable<Json>
+          owner_id: string
+          product: string
+          queued_at?: string
+          result?: Json | null
+          resumable?: boolean
+          state?: NonNullable<Json>
+          status?: string
+          subject?: string | null
+          updated_at?: string
+          wait_deadline: string
+        }
+        Update: {
+          attempt_key?: string
+          attempts?: number
+          attended_at?: string
+          claim_token?: string | null
+          claim_until?: string | null
+          contacted_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          function_id?: string
+          generator_key?: string | null
+          id?: string
+          input?: NonNullable<Json>
+          owner_id?: string
+          product?: string
+          queued_at?: string
+          result?: Json | null
+          resumable?: boolean
+          state?: NonNullable<Json>
+          status?: string
+          subject?: string | null
+          updated_at?: string
+          wait_deadline?: string
+        }
+        Relationships: []
+      }
+      generator_queue_config: {
+        Row: {
+          default_wait_seconds: number
+          enabled: boolean
+          id: boolean
+          secret: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          default_wait_seconds?: number
+          enabled?: boolean
+          id?: boolean
+          secret?: string | null
+          updated_at?: string
+        }
+        Update: {
+          default_wait_seconds?: number
+          enabled?: boolean
+          id?: boolean
+          secret?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       generator_queue_tickets: {
         Row: {
           attempts: number
@@ -8407,6 +8511,14 @@ export type Database = {
         }
         Returns: string
       }
+      claim_generator_job: {
+        Args: { p_id: string; p_lease_seconds?: number }
+        Returns: Json
+      }
+      claim_generator_jobs: {
+        Args: { p_lease_seconds?: number; p_per_function?: number }
+        Returns: Json
+      }
       claim_live_card_reconcile: { Args: { _id: string }; Returns: boolean }
       claim_memory_book_backup: {
         Args: {
@@ -8565,6 +8677,19 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      enqueue_generator_job: {
+        Args: {
+          p_attempt_key: string
+          p_function: string
+          p_input: Json
+          p_owner: string
+          p_product: string
+          p_resumable: boolean
+          p_subject: string
+          p_wait_seconds: number
+        }
+        Returns: Json
+      }
       enter_memory_book_reserve: { Args: { _book: string }; Returns: Json }
       extend_memory_book_storage: {
         Args: {
@@ -8575,6 +8700,16 @@ export type Database = {
           _user_id: string
         }
         Returns: Json
+      }
+      finish_generator_job: {
+        Args: {
+          p_code: string
+          p_id: string
+          p_result: Json
+          p_status: string
+          p_token: string
+        }
+        Returns: boolean
       }
       finish_live_order_purge: { Args: { _id: string }; Returns: undefined }
       finish_memory_book_expiration_delete: {
@@ -8698,6 +8833,15 @@ export type Database = {
         Returns: string
       }
       live_retention_hours: { Args: { _kind: string }; Returns: number }
+      mark_generator_job_contacted: {
+        Args: {
+          p_generator: string
+          p_id: string
+          p_lease_seconds?: number
+          p_token: string
+        }
+        Returns: boolean
+      }
       memory_book_effective_expiration: {
         Args: { _book: string }
         Returns: string
@@ -8736,6 +8880,10 @@ export type Database = {
       note_generator_cooldown: {
         Args: { p_key: string; p_reason: string; p_seconds: number }
         Returns: undefined
+      }
+      park_image_attempt: {
+        Args: { _claim_token: string; _id: string; _user_id: string }
+        Returns: boolean
       }
       prepare_create_card_mp4: {
         Args: { _card_id: string; _order_id: string; _user_id: string }
@@ -8835,6 +8983,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      recover_generator_jobs: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       refund_live_card_animation: {
         Args: { _price: number; _reason: string; _user_id: string }
         Returns: number
@@ -8874,6 +9026,10 @@ export type Database = {
       }
       renew_generator_capacity: {
         Args: { p_lease: string; p_ttl_seconds?: number }
+        Returns: boolean
+      }
+      renew_generator_job: {
+        Args: { p_id: string; p_lease_seconds?: number; p_token: string }
         Returns: boolean
       }
       renew_memory_book_storage: {
@@ -8927,6 +9083,10 @@ export type Database = {
           _user_id: string
         }
         Returns: undefined
+      }
+      save_generator_job_state: {
+        Args: { p_id: string; p_state: Json; p_token: string }
+        Returns: boolean
       }
       save_memory_book_auto_renewal: {
         Args: {

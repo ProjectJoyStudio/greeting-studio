@@ -90,9 +90,9 @@ export async function speak(args: {
   };
 
   let lastError: unknown = null;
-  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
-  // One greeting voice of one project: the same identity for every studio and retry.
-  const jobKey = await contentJobKey("personal_video.voice", args.projectId ?? args.userId ?? null, [args.request]);
+  const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  // One authorized voice request: the same identity for every studio it is offered to.
+  const jobKey = attemptJobKey("personal_video.voice");
   for (const key of order) {
     const addedModel = added.find((r) => r.key === key);
     const providerId = addedModel ? "elevenlabs" : engineIdFor(key);
