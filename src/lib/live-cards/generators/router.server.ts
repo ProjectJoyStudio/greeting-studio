@@ -163,7 +163,9 @@ export async function startVideoRequest(
               "unknown",
               err instanceof Error ? err.message : "Unexpected error.",
               engine.key,
-              code === "queue_full" || code === "queue_timeout",
+              // A job refused for lack of a place was never sent to the provider.
+              code === "queue_full" || code === "queue_timeout" ||
+                (err as { notSent?: boolean } | null)?.notSent === true,
             );
       if (!lastError.rejected || isTerminal(lastError.code)) break;
     }

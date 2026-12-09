@@ -16,13 +16,14 @@ import type { AdapterProfile } from "./catalog";
 import { ALL_FUNCTIONS } from "./registry";
 
 const TABLE = "generator_custom_models";
-const COLUMNS = "key,provider,model_id,display_name,capability,contract,functions,active,provider_cost_usd,retired_at,source,profile";
+const COLUMNS = "key,provider,model_id,display_name,capability,contract,functions,active,provider_cost_usd,retired_at,source,profile,removed_at,removed_note";
 
 type Row = {
   key: string; provider: string; model_id: string; display_name: string; capability: string;
   contract: string | null; functions: string[] | null; active: boolean;
   provider_cost_usd: number | string | null; retired_at: string | null;
   source?: string | null; profile?: Record<string, unknown> | null;
+  removed_at?: string | null; removed_note?: string | null;
 };
 
 /** Loose view of a Supabase client; only what this module calls. */
@@ -45,6 +46,7 @@ function toRecord(row: Row): CustomGeneratorRecord {
     functions: row.functions ?? [],
     active: row.active === true && !row.retired_at,
     retired: Boolean(row.retired_at),
+    ...(row.removed_at ? { removed: true, removedNote: row.removed_note ?? null } : {}),
     costUsd: cost !== null && Number.isFinite(cost) ? cost : null,
     source: row.source === "catalog" ? "catalog" : "manual",
     profile: (row.profile as AdapterProfile | null | undefined) ?? null,
@@ -198,6 +200,11 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
     .eq("provider", provider).eq("model_id", model).eq("capability", capability).is("retired_at", null);
   if (twinError) throw new CustomGeneratorError("storage_unavailable");
   if (Array.isArray(twins) && twins.length) throw new CustomGeneratorError("duplicate");
+  // A model removed as discontinued is not quietly registered again.
+  const { data: tombstones, error: tombError } = await db.from(TABLE).select("key")
+    .eq("provider", provider).eq("model_id", model).not("removed_at", "is", null);
+  if (tombError) throw new CustomGeneratorError("storage_unavailable");
+  if (Array.isArray(tombstones) && tombstones.length) throw new CustomGeneratorError("removed_model");
 
   const key = `cx_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const { error } = await db.from(TABLE).insert({ key, ...values, active: false, created_by: actor });

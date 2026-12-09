@@ -4,7 +4,7 @@ import { defaultGeneratorSettings } from "./settings";
 
 function settingsDb(key: string, enabled: boolean): SettingsDb {
   const value = defaultGeneratorSettings();
-  value.generators[key] = { enabled, parallel: "auto" };
+  value.generators[key] = { enabled, parallel: "auto", reserve: 0, archived: false, removed: false };
   return { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value }, error: null }) }) }), upsert: async () => ({ error: null }) }) };
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });

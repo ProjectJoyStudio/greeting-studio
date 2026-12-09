@@ -7,27 +7,29 @@
 // across engines, cap parallel jobs and check the connection.
 // ---------------------------------------------------------------------------
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
-import { CheckCircle2, Loader2, Pencil, Plug, Plus, Power, RefreshCw, Save, XCircle } from "lucide-react";
+import { Archive, CheckCircle2, Loader2, Pencil, Plug, Plus, Power, RefreshCw, Save, XCircle } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 import {
   featuresWith,
   generatorsWith,
-  servedFunctions,
   type CustomGeneratorRecord,
 } from "@/lib/admin/generators/custom";
-import { GeneratorPoolCards, type BusyMap } from "./GeneratorPoolCards";
+import { GeneratorPoolRows, type GeneratorOccupancyView } from "./GeneratorPoolRows";
+import { GeneratorArchiveSection, type DiscontinuationMap } from "./GeneratorArchiveSection";
 import { gp } from "./generators-pool-i18n";
 import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
 import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
 import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 import {
+  ASSIGNMENTS_SUPER_ADMIN_ONLY,
+  assignmentsOf,
   defaultGeneratorSettings,
   type GeneratorControlSettings,
 } from "@/lib/admin/generators/settings";
@@ -35,8 +37,11 @@ import {
   checkGenerator,
   loadCustomGenerators,
   loadGeneratorSettings,
+  loadGeneratorDiscontinuations,
   loadGeneratorStatuses,
+  removeDiscontinuedGeneratorModel,
   retireCustomGeneratorModel,
+  setGeneratorArchivedState,
   saveCustomGeneratorModel,
   saveGeneratorSettings,
   setCustomGeneratorModelActive,
@@ -510,10 +515,14 @@ export function GeneratorsPanel() {
 
   // Shared occupancy of the generators; null when it could not be read.
   const loadStatuses = useServerFn(loadGeneratorStatuses);
-  const [busy, setBusy] = useState<BusyMap | null>(null);
-  // A model that was just registered: its function asks "replace or add".
-  const [preset, setPreset] = useState<{ functionId: string; key: string } | null>(null);
-  const clearPreset = useCallback(() => setPreset(null), []);
+  const [occupancy, setOccupancy] = useState<GeneratorOccupancyView | null>(null);
+  // Archive and removal of discontinued models (Super Admin).
+  const archiveModel = useServerFn(setGeneratorArchivedState);
+  const removeModel = useServerFn(removeDiscontinuedGeneratorModel);
+  const loadDiscontinued = useServerFn(loadGeneratorDiscontinuations);
+  const [discontinued, setDiscontinued] = useState<DiscontinuationMap>({});
+  // Who may change which generator serves a function.
+  const mayAssign = canManage || !ASSIGNMENTS_SUPER_ADMIN_ONLY;
 
   const features = useMemo(() => featuresWith(custom), [custom]);
   const engines = useMemo(() => generatorsWith(custom), [custom]);
@@ -533,8 +542,10 @@ export function GeneratorsPanel() {
       setProblem(null);
       // Reads the site's own capacity records only; no provider is contacted.
       void loadStatuses()
-        .then((result) => setBusy(result.ok ? result.busy : null))
-        .catch(() => setBusy(null));
+        .then((result) => setOccupancy(result.ok ? { busy: result.busy, active: result.active, waiting: result.waiting } : null))
+        .catch(() => setOccupancy(null));
+      // The stored provider listings only; nothing is refreshed here.
+      void loadDiscontinued().then(setDiscontinued).catch(() => setDiscontinued({}));
     } catch (err) {
       setPersisted(null);
       setProblem(safeGeneratorDiagnostic(err));
@@ -660,18 +671,59 @@ export function GeneratorsPanel() {
       if (!result.ok) return result.code;
       setForm(null);
       await reload();
-      // A runnable model is offered to its function: replace a card or add one.
-      const functionId = servedFunctions(result.model)[0];
-      if (functionId && functionId !== "shared_music.composition") {
-        setPreset({ functionId, key: result.model.key });
-        setNotice(p("gp_preset"));
-      } else {
-        setNotice(g("gx_saved_off"));
-      }
+      // The model now appears in the dropdowns of its functions; nothing is
+      // assigned or switched on by saving it.
+      setNotice(g("gx_saved_off"));
     } catch {
       return "generic";
     }
     return null;
+  }
+
+  function lifecycleProblem(code: string): string {
+    return p(["assigned", "jobs_open", "no_confirmation"].includes(code) ? `ga_err_${code}` : "ga_err_generic");
+  }
+
+  /** Archive / restore is its own confirmed action and is stored at once. */
+  async function setArchived(key: string, archived: boolean) {
+    if (saving || loading || !persisted || !canManage) return;
+    if (dirty) { setProblem(t("gc_unsaved")); return; }
+    if (archived && assignmentsOf(persisted, key).length) { setProblem(p("ga_err_assigned")); return; }
+    if (archived && !window.confirm(p("ga_archive_confirm"))) return;
+    setSaving(true);
+    try {
+      const result = await archiveModel({ data: { key, archived } });
+      if (!result.ok) setProblem(lifecycleProblem(result.code));
+      else { await reload(); setNotice(archived ? null : p("ga_restored")); }
+    } catch (err) {
+      setProblem(safeGeneratorDiagnostic(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Removal of a model the provider discontinued for good. */
+  async function removeDiscontinued(key: string) {
+    if (saving || loading || !persisted || !canManage) return;
+    if (dirty) { setProblem(t("gc_unsaved")); return; }
+    let statement = "";
+    if (discontinued[key]?.status !== "retired") {
+      const typed = window.prompt(p("ga_remove_statement"), "");
+      if (typed === null) return;
+      statement = typed.trim();
+      if (statement.length < 10) { setProblem(p("ga_err_no_confirmation")); return; }
+    }
+    if (!window.confirm(p("ga_remove_confirm"))) return;
+    setSaving(true);
+    try {
+      const result = await removeModel({ data: { key, statement } });
+      if (!result.ok) setProblem(lifecycleProblem(result.code));
+      else await reload();
+    } catch (err) {
+      setProblem(safeGeneratorDiagnostic(err));
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function check(key: string) {
@@ -842,19 +894,18 @@ export function GeneratorsPanel() {
                     <>
                       {fn.id !== "shared_music.composition" && (
                         <div className="mb-3" id={`pool-${fn.id}`}>
-                          <GeneratorPoolCards
+                          <GeneratorPoolRows
                             lang={lang as Lang}
                             fn={fn}
                             config={config}
+                            settings={settings}
                             persisted={persisted}
                             engines={engines}
-                            busy={busy}
+                            occupancy={occupancy}
                             canManage={canManage}
                             locked={saving || loading}
-                            presetKey={preset?.functionId === fn.id ? preset.key : null}
-                            onPresetDone={clearPreset}
                             onPatch={(patch) => patchFunction(fn.id, patch)}
-                            onToggle={toggleEngine}
+                            onCapacity={patchGenerator}
                           />
                         </div>
                       )}
@@ -865,6 +916,7 @@ export function GeneratorsPanel() {
                           <select
                             className={selectCls}
                             value={config.primary ?? ""}
+                            disabled={!mayAssign}
                             onChange={(e) =>
                               patchFunction(fn.id, { primary: e.target.value || null })
                             }
@@ -879,10 +931,11 @@ export function GeneratorsPanel() {
                         </div>
                         )}
                         <div>
-                          <div className={labelCls}>{t("gc_backup")}</div>
+                          <div className={labelCls}>{fn.id === "shared_music.composition" ? t("gc_backup") : p("gr_failure_reserve")}</div>
                           <select
                             className={selectCls}
                             value={config.backup ?? ""}
+                            disabled={!mayAssign}
                             onChange={(e) =>
                               patchFunction(fn.id, { backup: e.target.value || null })
                             }
@@ -890,6 +943,7 @@ export function GeneratorsPanel() {
                             <option value="">{t("gc_not_selected")}</option>
                             {fn.candidates
                               .filter((c) => feature.id === "shared_music" || c.key !== config.primary)
+                              .filter((c) => c.key === config.backup || !(settings.generators[c.key]?.archived || settings.generators[c.key]?.removed))
                               .map((c) => (
                                 <option key={c.key} value={c.key} disabled={(feature.id === "shared_music" && (settings.generators[c.key]?.enabled !== true || c.key === config.primary)) || (isAdded(c.key) && settings.generators[c.key]?.enabled !== true && config.backup !== c.key)}>
                                   {optionLabel(c.key)}
@@ -908,13 +962,13 @@ export function GeneratorsPanel() {
                           label={t("gc_autofail")}
                           hint={t("gc_autofail_h")}
                           value={config.autoFailover}
-                          disabled={!config.backup && config.additional.length === 0}
+                          disabled={!mayAssign || (!config.backup && config.participating.length === 0)}
                           onChange={(v) => patchFunction(fn.id, { autoFailover: v })}
                         />
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-2">
-                        {fn.candidates.map((c) => (
+                        {fn.candidates.filter((c) => !(persisted.generators[c.key]?.archived || persisted.generators[c.key]?.removed)).map((c) => (
                           <span
                             key={c.key}
                             className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background px-2 py-1 text-[10px] text-muted-foreground"
@@ -986,7 +1040,7 @@ export function GeneratorsPanel() {
               </tr>
             </thead>
             <tbody>
-              {engines.map((gen) => {
+              {engines.filter((gen) => !(persisted.generators[gen.key]?.archived || persisted.generators[gen.key]?.removed)).map((gen) => {
                 const entry = settings.generators[gen.key];
                 const enabled = persisted.generators[gen.key]?.enabled === true;
                 const parallel = entry?.parallel ?? "auto";
@@ -1019,10 +1073,9 @@ export function GeneratorsPanel() {
                         <select
                           className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
                           value={parallel === "auto" ? "auto" : "manual"}
+                          disabled={!canManage}
                           onChange={(e) =>
-                            patchGenerator(gen.key, {
-                              parallel: e.target.value === "auto" ? "auto" : 5,
-                            })
+                            patchGenerator(gen.key, e.target.value === "auto" ? { parallel: "auto", reserve: 0 } : { parallel: 1, reserve: 0 })
                           }
                         >
                           <option value="auto">{t("gc_auto")}</option>
@@ -1034,11 +1087,11 @@ export function GeneratorsPanel() {
                             min={1}
                             max={500}
                             value={parallel}
-                            onChange={(e) =>
-                              patchGenerator(gen.key, {
-                                parallel: Math.max(1, Math.min(500, Number(e.target.value) || 1)),
-                              })
-                            }
+                            disabled={!canManage}
+                            onChange={(e) => {
+                              const next = Math.max(1, Math.min(500, Number(e.target.value) || 1));
+                              patchGenerator(gen.key, { parallel: next, reserve: Math.min(entry?.reserve ?? 0, next - 1) });
+                            }}
                             className="w-20 rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
                           />
                         )}
@@ -1067,6 +1120,14 @@ export function GeneratorsPanel() {
                           )}
                           {t("gc_check")}
                         </Button>
+                        {canManage && (
+                          <Button variant="outline" size="sm" className={btnBase} disabled={saving || dirty}
+                            title={assignmentsOf(persisted, gen.key).length ? p("ga_err_assigned") : undefined}
+                            onClick={() => void setArchived(gen.key, true)}>
+                            <Archive className="h-3.5 w-3.5" />
+                            {p("ga_archive")}
+                          </Button>
+                        )}
                         {added && !added.retired && canManage && (
                           <>
                             <Button variant="outline" size="sm" className={btnBase} disabled={saving || dirty}
@@ -1109,7 +1170,7 @@ export function GeneratorsPanel() {
                       className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
                       value={parallel === "auto" ? "auto" : "manual"}
                       disabled={!canManage}
-                      onChange={(e) => patchProvider(provider, e.target.value === "auto" ? "auto" : 5)}
+                      onChange={(e) => patchProvider(provider, e.target.value === "auto" ? "auto" : 1)}
                     >
                       <option value="auto">{t("gc_auto")}</option>
                       <option value="manual">{t("gc_manual")}</option>
@@ -1127,8 +1188,19 @@ export function GeneratorsPanel() {
               );
             })}
           </div>
-          {!canManage && <p className="mt-2 text-[10px] text-muted-foreground">{p("gp_super_only")}</p>}
+          {!canManage && <p className="mt-2 text-[10px] text-muted-foreground">{p("gr_super_only")}</p>}
         </div>
+
+        <GeneratorArchiveSection
+          lang={lang as Lang}
+          persisted={persisted}
+          engines={engines}
+          discontinued={discontinued}
+          canManage={canManage}
+          locked={saving || dirty}
+          onRestore={(key) => void setArchived(key, false)}
+          onRemove={(key) => void removeDiscontinued(key)}
+        />
       </div>
       </fieldset>}
     </div>

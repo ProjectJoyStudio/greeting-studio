@@ -2333,24 +2333,33 @@ export type Database = {
         Row: {
           acquired_at: string
           expires_at: string
+          function_id: string | null
           generator_key: string
           id: string
+          job_key: string | null
           provider: string
+          renewed_at: string
         }
         ComputedFields: never
         Insert: {
           acquired_at?: string
           expires_at: string
+          function_id?: string | null
           generator_key: string
           id?: string
+          job_key?: string | null
           provider: string
+          renewed_at?: string
         }
         Update: {
           acquired_at?: string
           expires_at?: string
+          function_id?: string | null
           generator_key?: string
           id?: string
+          job_key?: string | null
           provider?: string
+          renewed_at?: string
         }
         Relationships: []
       }
@@ -2488,6 +2497,8 @@ export type Database = {
           profile: Json | null
           provider: string
           provider_cost_usd: number | null
+          removed_at: string | null
+          removed_note: string | null
           retired_at: string | null
           source: string
           updated_at: string
@@ -2507,6 +2518,8 @@ export type Database = {
           profile?: Json | null
           provider: string
           provider_cost_usd?: number | null
+          removed_at?: string | null
+          removed_note?: string | null
           retired_at?: string | null
           source?: string
           updated_at?: string
@@ -2525,10 +2538,40 @@ export type Database = {
           profile?: Json | null
           provider?: string
           provider_cost_usd?: number | null
+          removed_at?: string | null
+          removed_note?: string | null
           retired_at?: string | null
           source?: string
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      generator_queue_tickets: {
+        Row: {
+          enqueued_at: string
+          function_id: string | null
+          generator_key: string
+          id: string
+          job_key: string | null
+          seen_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enqueued_at?: string
+          function_id?: string | null
+          generator_key: string
+          id?: string
+          job_key?: string | null
+          seen_at?: string
+        }
+        Update: {
+          enqueued_at?: string
+          function_id?: string | null
+          generator_key?: string
+          id?: string
+          job_key?: string | null
+          seen_at?: string
         }
         Relationships: []
       }
@@ -8558,6 +8601,28 @@ export type Database = {
           generator_key: string
         }[]
       }
+      generator_open_jobs: { Args: { p_key: string }; Returns: number }
+      generator_queue_claim: {
+        Args: {
+          p_function: string
+          p_job_key: string
+          p_key: string
+          p_key_limit: number
+          p_provider: string
+          p_provider_keys: string[]
+          p_provider_limit: number
+          p_ticket: string
+          p_ttl_seconds?: number
+        }
+        Returns: Json
+      }
+      generator_queue_depth: {
+        Args: { p_keys: string[] }
+        Returns: {
+          generator_key: string
+          waiting: number
+        }[]
+      }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -8583,6 +8648,7 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      leave_generator_queue: { Args: { p_ticket: string }; Returns: undefined }
       list_due_card_order_media: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -8775,6 +8841,10 @@ export type Database = {
       }
       release_unused_card_free_attempt: {
         Args: { _session_key: string; _user_id: string }
+        Returns: boolean
+      }
+      renew_generator_capacity: {
+        Args: { p_lease: string; p_ttl_seconds?: number }
         Returns: boolean
       }
       renew_memory_book_storage: {

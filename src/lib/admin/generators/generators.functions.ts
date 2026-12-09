@@ -32,8 +32,8 @@ export const loadGeneratorSettings = createServerFn({ method: "POST" })
 
 /**
  * Stores the settings. They apply to NEW jobs only; running jobs continue.
- * Changing a function's additional generators or a provider's shared limit
- * needs a Super Admin; every routing change is written to the audit log.
+ * Assignments, load participation and capacity limits need a Super Admin;
+ * every routing change is written to the audit log.
  */
 export const saveGeneratorSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -46,14 +46,29 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
     const { invalidateGeneratorSettings } = await import("./runtime.server");
     const before = await readGeneratorSettings(context.supabase as never);
     const wanted = mergeGeneratorSettings(data.settings, await readCustomGenerators(context.supabase as never));
+    // Archive and removal have their own confirmed actions; an ordinary save
+    // can neither set nor clear them.
+    for (const [key, entry] of Object.entries(wanted.generators)) {
+      const kept = before.generators[key];
+      entry.archived = kept?.archived === true;
+      entry.removed = kept?.removed === true;
+      if (kept?.removedNote) entry.removedNote = kept.removedNote; else delete entry.removedNote;
+    }
+    for (const fn of Object.values(wanted.functions)) {
+      for (const key of [fn.primary, fn.backup, ...fn.additional]) {
+        if (key && (wanted.generators[key]?.archived || wanted.generators[key]?.removed)) {
+          throw new Error("An archived or removed model cannot be assigned. Restore it from the archive first.");
+        }
+      }
+    }
     if (
       generatorChanges(before, wanted).some((c) => c.superAdminOnly) &&
       !(await isSuperAdmin(context as never))
     ) {
-      throw new Error("Only a Super Admin can change additional generators or provider limits.");
+      throw new Error("Only a Super Admin can change generator assignments, load participation or capacity limits.");
     }
     const saved = await writeGeneratorSettings(
-      data.settings,
+      wanted,
       context.userId,
       context.supabase as never,
     );
@@ -66,7 +81,7 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
           changes.map((c) => ({
             actor_user_id: context.userId,
             action: `generator.pool_${c.action}`,
-            entity_type: c.action === "enable" || c.action === "disable" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
+            entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
             entity_id: c.target,
             previous_data: (c.previous ?? null) as never,
             new_data: (c.next ?? null) as never,
@@ -83,14 +98,73 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
 /** Occupancy status of the generators, from the shared capacity records only. */
 export const loadGeneratorStatuses = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ ok: boolean; busy: Record<string, "paused" | "full" | "provider_full"> }> => {
+  .handler(async ({ context }): Promise<{
+    ok: boolean;
+    busy: Record<string, "paused" | "full" | "provider_full">;
+    active: Record<string, number>;
+    waiting: Record<string, number>;
+  }> => {
     await assertAdmin(context as never);
     try {
       const { generatorStatuses } = await import("./runtime.server");
-      return { ok: true, busy: await generatorStatuses() };
+      return { ok: true, ...(await generatorStatuses()) };
     } catch (err) {
       console.error("Generator occupancy could not be read:", err);
-      return { ok: false, busy: {} };
+      return { ok: false, busy: {}, active: {}, waiting: {} };
+    }
+  });
+
+// --- archive and removal of discontinued models -----------------------------
+
+export type LifecycleResult =
+  | { ok: true; settings: GeneratorControlSettings }
+  | { ok: false; code: string };
+
+async function lifecycle(
+  context: AdminContext,
+  run: (api: typeof import("./lifecycle.server")) => Promise<GeneratorControlSettings>,
+): Promise<LifecycleResult> {
+  if (!(await isSuperAdmin(context))) return { ok: false, code: "forbidden" };
+  const api = await import("./lifecycle.server");
+  try {
+    const settings = await run(api);
+    const { invalidateGeneratorSettings } = await import("./runtime.server");
+    invalidateGeneratorSettings();
+    return { ok: true, settings };
+  } catch (err) {
+    if (err instanceof api.LifecycleError) return { ok: false, code: err.code };
+    console.error("Generator lifecycle change failed:", err);
+    return { ok: false, code: "storage_unavailable" };
+  }
+}
+
+const lifecycleKey = z.object({ key: z.string().min(1).max(80) });
+
+/** Puts a still-usable model into the archive, or takes it back out. */
+export const setGeneratorArchivedState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => lifecycleKey.extend({ archived: z.boolean() }).parse(input))
+  .handler(async ({ data, context }): Promise<LifecycleResult> =>
+    lifecycle(context as never, (api) => api.setGeneratorArchived(data.key, data.archived, context.userId)));
+
+/** Removes a model the provider discontinued for good. Orders and files stay. */
+export const removeDiscontinuedGeneratorModel = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => lifecycleKey.extend({ statement: z.string().max(300) }).parse(input))
+  .handler(async ({ data, context }): Promise<LifecycleResult> =>
+    lifecycle(context as never, (api) => api.removeDiscontinuedGenerator(data.key, data.statement, context.userId)));
+
+/** What the stored provider listings say about discontinued models. */
+export const loadGeneratorDiscontinuations = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<Record<string, { status: "deprecated" | "retired"; note: string | null }>> => {
+    await assertAdmin(context as never);
+    try {
+      const { readDiscontinuations } = await import("./lifecycle.server");
+      return await readDiscontinuations();
+    } catch (err) {
+      console.error("Discontinuation notes could not be read:", err);
+      return {};
     }
   });
 

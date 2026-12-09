@@ -8,7 +8,13 @@
 
 import { customDef, functionsWith, generatorsWith, servedFunctions, type CustomGeneratorRecord } from "./custom";
 import { findGenerator, type GeneratorDef } from "./registry";
-import { defaultGeneratorSettings, poolOf, type GeneratorControlSettings } from "./settings";
+import {
+  defaultGeneratorSettings,
+  dispatchPool,
+  generatorInService,
+  usableCapacity,
+  type GeneratorControlSettings,
+} from "./settings";
 
 type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[] };
 let cache: { at: number; value: Snapshot } | null = null;
@@ -48,8 +54,11 @@ export async function generatorSettings(): Promise<GeneratorControlSettings> {
  * now: activated, assigned to it and runnable by an existing adapter.
  */
 export async function customGeneratorsFor(functionId: string): Promise<CustomGeneratorRecord[]> {
-  const { custom } = await snapshot();
-  return custom.filter((r) => r.active && servedFunctions(r).includes(functionId));
+  const { custom, settings } = await snapshot();
+  // An archived or removed model takes no new job, whatever its own switch says.
+  return custom.filter((r) =>
+    r.active && !r.removed && !settings.generators[r.key]?.archived && !settings.generators[r.key]?.removed &&
+    servedFunctions(r).includes(functionId));
 }
 
 /** One added model by key — also for a job that started before it was switched off. */
@@ -73,10 +82,12 @@ export function invalidateGeneratorSettings(): void {
 
 // --- shared capacity -------------------------------------------------------
 //
-// Occupancy lives in the database (generator_capacity_leases plus the provider
-// jobs still running in the existing job records), so every server instance
-// sees the same numbers and a restart never leaves a place taken for longer
-// than its lease.
+// Three durable states, all in the database so every server instance agrees:
+//   waiting    — a ticket in generator_queue_tickets (first come, first served);
+//   submitting — a renewed lease in generator_capacity_leases while the request
+//                to the provider is running;
+//   accepted   — the product's own job record (live_card_animations,
+//                pvg_videos), counted by its state until it is finished.
 
 type ServiceDb = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
@@ -87,12 +98,10 @@ async function serviceDb(): Promise<ServiceDb> {
   return supabaseAdmin as unknown as ServiceDb;
 }
 
-const numeric = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
-
 interface Limits {
   provider: string;
   providerKeys: string[];
+  /** Usable places: maximum concurrent jobs minus the reserved spare slots. */
   keyLimit: number | null;
   providerLimit: number | null;
 }
@@ -101,12 +110,21 @@ function limitsOf(key: string, snap: Snapshot): Limits | null {
   const all = generatorsWith(snap.custom);
   const gen = all.find((g) => g.key === key);
   if (!gen) return null;
+  const providerParallel = snap.settings.providers[gen.provider]?.parallel;
   return {
     provider: gen.provider,
     providerKeys: all.filter((g) => g.provider === gen.provider).map((g) => g.key),
-    keyLimit: numeric(snap.settings.generators[key]?.parallel),
-    providerLimit: numeric(snap.settings.providers[gen.provider]?.parallel),
+    keyLimit: usableCapacity(snap.settings.generators[key]),
+    providerLimit: typeof providerParallel === "number" && providerParallel > 0 ? providerParallel : null,
   };
+}
+
+/** True when the generator shares some function's jobs with another generator. */
+function inSharedPool(key: string, snap: Snapshot): boolean {
+  return Object.values(snap.settings.functions).some((fn) => {
+    const pool = dispatchPool(fn, snap.settings.generators);
+    return pool.length > 1 && pool.includes(key);
+  });
 }
 
 export interface GeneratorLoad {
@@ -128,12 +146,14 @@ export async function generatorLoad(keys: string[]): Promise<Record<string, Gene
   return load;
 }
 
+export type BusyReason = "paused" | "full" | "provider_full";
+
 /** Why a generator cannot take one more job right now, or null when it can. */
 export function busyReason(
   key: string,
   limits: Limits | null,
   load: Record<string, GeneratorLoad>,
-): "paused" | "full" | "provider_full" | null {
+): BusyReason | null {
   if (load[key]?.pausedUntil) return "paused";
   if (!limits) return null;
   if (limits.keyLimit !== null && (load[key]?.active ?? 0) >= limits.keyLimit) return "full";
@@ -144,101 +164,160 @@ export function busyReason(
   return null;
 }
 
-/** Occupancy status of every generator, for the administrator's cards. */
-export async function generatorStatuses(): Promise<Record<string, "paused" | "full" | "provider_full">> {
+export interface GeneratorOccupancy {
+  busy: Record<string, BusyReason>;
+  /** Places taken right now, as recorded by the site itself. */
+  active: Record<string, number>;
+  /** Jobs waiting for a place. */
+  waiting: Record<string, number>;
+}
+
+/** Occupancy of every generator, for the administrator's page. Never guessed. */
+export async function generatorStatuses(): Promise<GeneratorOccupancy> {
   const snap = await snapshot();
   const keys = generatorsWith(snap.custom).map((g) => g.key);
   const load = await generatorLoad(keys);
-  const result: Record<string, "paused" | "full" | "provider_full"> = {};
+  const db = await serviceDb();
+  const depth = await db.rpc("generator_queue_depth", { p_keys: keys });
+  if (depth.error) throw new Error("Generator queue could not be read.");
+  const result: GeneratorOccupancy = { busy: {}, active: {}, waiting: {} };
   for (const key of keys) {
     const reason = busyReason(key, limitsOf(key, snap), load);
-    if (reason) result[key] = reason;
+    if (reason) result.busy[key] = reason;
+    result.active[key] = load[key]?.active ?? 0;
+  }
+  for (const row of (depth.data ?? []) as Array<{ generator_key: string; waiting: number }>) {
+    result.waiting[row.generator_key] = Number(row.waiting) || 0;
   }
   return result;
 }
 
 /**
- * The enabled generators of one function's pool, the one with free capacity
- * and the highest priority first. A single-generator pool needs no lookup.
+ * Orders one function's pool for ONE new job: generators with a free usable
+ * place first, the least occupied of them leading and the administrator's
+ * priority deciding ties. So the primary takes the first job, an idle reserve
+ * takes the next one instead of piling work on the primary, and the primary
+ * is preferred again whenever the pool is evenly loaded.
  */
 async function byFreeCapacity(pool: string[], snap: Snapshot): Promise<string[]> {
   if (pool.length < 2) return pool;
   try {
     const keys = [...new Set(pool.flatMap((key) => limitsOf(key, snap)?.providerKeys ?? [key]))];
     const load = await generatorLoad(keys);
-    const free = pool.find((key) => busyReason(key, limitsOf(key, snap), load) === null);
-    // Everything is busy: the job waits for the preferred generator.
-    if (!free) return pool;
-    return [free, ...pool.filter((key) => key !== free)];
+    const free = pool.filter((key) => busyReason(key, limitsOf(key, snap), load) === null);
+    // Everything is busy: the job waits its turn at the preferred generator.
+    if (!free.length) return pool;
+    const ranked = free
+      .map((key, index) => ({ key, index, active: load[key]?.active ?? 0 }))
+      .sort((a, b) => a.active - b.active || a.index - b.index)
+      .map((item) => item.key);
+    return [...ranked, ...pool.filter((key) => !free.includes(key))];
   } catch (err) {
-    console.error("Generator occupancy is unavailable; the preferred generator takes this job.", err);
+    // The choice falls back to priority; the place itself is still claimed
+    // through the shared records, which refuse the job if they are unreachable.
+    console.error("Generator occupancy is unavailable; the pool is used in priority order.", err);
     return pool;
   }
 }
 
-/**
- * Ordered engine keys for ONE new job of one function.
- *
- *  • disabled engines are skipped — nothing ever switches one on;
- *  • the pool is the primary followed by the additional generators in the
- *    administrator's priority order;
- *  • the job goes to the highest-priority pool member with free capacity, so
- *    the primary is preferred again as soon as it has room;
- *  • the rest of the pool and the backup follow ONLY when automatic failover
- *    is on, for a confirmed failure before the job was accepted.
- *
- * The saved configuration is the source of truth: an engine that is not part
- * of the active routing configuration is NEVER used implicitly. When no
- * configured engine can serve the job, the list is empty and the caller must
- * report that instead of trying something else.
- */
-export async function generatorOrder(functionId: string, available: string[]): Promise<string[]> {
-  const snap = await snapshot();
+function poolFor(functionId: string, available: string[], snap: Snapshot) {
   const { settings, custom } = snap;
   const fn = functionsWith(custom).find((f) => f.id === functionId);
-  if (!fn) return [];
-
+  if (!fn) return null;
   const config = settings.functions[functionId] ?? {
     primary: fn.defaultPrimary,
     backup: fn.defaultBackup,
     autoFailover: fn.defaultAutoFailover,
     loadDistribution: false,
     additional: [],
+    participating: [],
   };
-
-  const usable = (key: string | null): key is string =>
-    Boolean(key) && available.includes(key!) && settings.generators[key!]?.enabled !== false;
-
-  const backup = config.autoFailover && usable(config.backup) ? config.backup : null;
-  const pool = await byFreeCapacity(poolOf(config).filter((key) => usable(key)), snap);
-  const chosen = pool[0];
-  if (!chosen) return backup ? [backup] : [];
-  return [...new Set([chosen, ...(config.autoFailover ? pool.slice(1) : []), ...(backup ? [backup] : [])])];
+  const pool = dispatchPool(config, settings.generators).filter((key) => available.includes(key));
+  // The failure reserve of earlier settings keeps its own meaning: it is used
+  // only after a confirmed failure and never shares ordinary load.
+  const backup =
+    config.autoFailover && config.backup && available.includes(config.backup) &&
+    generatorInService(settings.generators[config.backup])
+      ? config.backup
+      : null;
+  return { pool, backup, autoFailover: config.autoFailover };
 }
 
-/** The engine an administrator chose as primary, when it is switched on. */
+/**
+ * Ordered engine keys for ONE new job of one function.
+ *
+ *  • only the primary and the reserves ticked "participates in load
+ *    distribution" for THIS function are considered, and only while their
+ *    model is switched on and neither archived nor removed;
+ *  • the first key is where the job goes: the least occupied generator with a
+ *    free usable place, the primary winning ties;
+ *  • the rest of the pool and the failure reserve follow ONLY when automatic
+ *    failover is on, for a confirmed failure before the job was accepted. An
+ *    unticked reserve is never used, not even then.
+ *
+ * The saved configuration is the source of truth: an engine outside it is
+ * NEVER used implicitly. An empty list means "nothing may serve this job".
+ */
+export async function generatorOrder(functionId: string, available: string[]): Promise<string[]> {
+  const snap = await snapshot();
+  const route = poolFor(functionId, available, snap);
+  if (!route) return [];
+  const pool = await byFreeCapacity(route.pool, snap);
+  const chosen = pool[0];
+  if (!chosen) return route.backup ? [route.backup] : [];
+  return [...new Set([chosen, ...(route.autoFailover ? pool.slice(1) : []), ...(route.backup ? [route.backup] : [])])];
+}
+
+/**
+ * The first generator of the function in the administrator's priority order.
+ * Stable within one job — callers that ask more than once must get the same
+ * answer — so occupancy is deliberately not considered here.
+ */
 export async function primaryGenerator(
   functionId: string,
   available: string[],
 ): Promise<string | null> {
-  const order = await generatorOrder(functionId, available);
-  return order[0] ?? null;
+  const route = poolFor(functionId, available, await snapshot());
+  return route?.pool[0] ?? route?.backup ?? null;
 }
 
-// --- parallel job limits ---------------------------------------------------
+// --- the queue and the places ----------------------------------------------
 
-/** Raised before anything was sent to a provider: the generator stayed full. */
+/** Raised before anything was sent to a provider: no place could be taken. */
 export class GeneratorBusyError extends Error {
-  readonly code = "generator_busy";
-  constructor(key: string) {
-    super(`Generator "${key}" had no free capacity for this job.`);
+  readonly code: string = "generator_busy";
+  /** Evidence for payment logic: the provider was never contacted. */
+  readonly notSent = true;
+  readonly definitelyRejected = true;
+  constructor(key: string, message?: string) {
+    super(message ?? `Generator "${key}" had no free capacity for this job.`);
     this.name = "GeneratorBusyError";
+  }
+}
+
+/** The shared capacity records could not be reached; nothing was sent. */
+export class GeneratorCapacityUnavailableError extends GeneratorBusyError {
+  override readonly code = "capacity_unavailable";
+  constructor(key: string) {
+    super(key, `Capacity of "${key}" could not be coordinated; the job was not sent.`);
+    this.name = "GeneratorCapacityUnavailableError";
+  }
+}
+
+/** The same job already holds a place or is already waiting; nothing was sent. */
+export class GeneratorJobInProgressError extends GeneratorBusyError {
+  override readonly code = "job_in_progress";
+  constructor(key: string) {
+    super(key, "This job is already being handled by a generator.");
+    this.name = "GeneratorJobInProgressError";
   }
 }
 
 const CLAIM_WAIT_MS = 60_000;
 const CLAIM_POLL_MS = 2_000;
-const LEASE_SECONDS = 600;
+/** A place lives this long without a renewal — the bound for a crashed worker. */
+const LEASE_SECONDS = 180;
+const RENEW_MS = 60_000;
 const PAUSE_SECONDS = 60;
 
 /** True for an answer in which the provider itself reports too many requests. */
@@ -250,43 +329,93 @@ export function isRateLimited(err: unknown): boolean {
   return typeof e.message === "string" && /\b429\b|rate.?limit|too many requests/i.test(e.message);
 }
 
+/** The pause the provider asked for, when its answer carried one. */
+function retryAfterSeconds(err: unknown): number {
+  const e = (err ?? {}) as { retryAfter?: unknown; retryAfterSeconds?: unknown; retry_after?: unknown };
+  const value = Number(e.retryAfterSeconds ?? e.retryAfter ?? e.retry_after);
+  return Number.isFinite(value) && value > 0 ? Math.min(900, Math.ceil(value)) : PAUSE_SECONDS;
+}
+
+export interface SlotOptions {
+  /** Function the job belongs to; recorded with the place. */
+  functionId?: string;
+  /**
+   * Durable identity of the customer job. While one place or one waiting
+   * ticket carries it, no second one is handed out for the same job.
+   */
+  jobKey?: string;
+}
+
 /**
- * Runs one request under the generator's own parallel limit and the shared
- * limit of its provider account. "Auto" on both means the provider's own
- * pacing is used and nothing is held back here. With a limit, the place is
- * taken atomically in the database; a job that finds no place waits, and is
- * refused — before anything is sent — if none frees up in time.
+ * Runs one provider request inside a place of the generator.
+ *
+ * A place is needed when the generator has a limit, its provider account has
+ * one, the generator shares a function with others, or the job has a durable
+ * identity. The job joins the first-come-first-served queue of the generator
+ * and receives the place only when it is the oldest waiting job and capacity
+ * is free. The place is renewed while the request runs and released when it
+ * ends; if this server stops, it frees itself after a few minutes.
+ *
+ * Nothing is ever sent without the place: if the shared records cannot be
+ * reached, or no place frees up in time, the job is refused before the
+ * provider is contacted.
  */
-export async function withGeneratorSlot<T>(key: string, run: () => Promise<T>): Promise<T> {
+export async function withGeneratorSlot<T>(
+  key: string,
+  run: () => Promise<T>,
+  options: SlotOptions = {},
+): Promise<T> {
   const snap = await snapshot();
   const limits = limitsOf(key, snap);
-  const limited = Boolean(limits && (limits.keyLimit !== null || limits.providerLimit !== null));
+  const coordinated = Boolean(
+    limits &&
+      (limits.keyLimit !== null || limits.providerLimit !== null || inSharedPool(key, snap) || options.jobKey),
+  );
   let db: ServiceDb | null = null;
   let lease: string | null = null;
+  let renewal: ReturnType<typeof setInterval> | null = null;
 
-  if (limits && limited) {
+  if (limits && coordinated) {
+    let ticket: string | null = null;
     try {
       db = await serviceDb();
       const started = Date.now();
       for (;;) {
-        const { data, error } = await db.rpc("claim_generator_capacity", {
+        const { data, error } = await db.rpc("generator_queue_claim", {
           p_key: key,
           p_provider: limits.provider,
           p_provider_keys: limits.providerKeys,
           p_key_limit: limits.keyLimit,
           p_provider_limit: limits.providerLimit,
+          p_function: options.functionId ?? null,
+          p_job_key: options.jobKey ?? null,
+          p_ticket: ticket,
           p_ttl_seconds: LEASE_SECONDS,
         });
-        if (error) throw new Error("capacity_unavailable");
-        if (typeof data === "string") { lease = data; break; }
+        if (error || !data || typeof data !== "object") throw new GeneratorCapacityUnavailableError(key);
+        const answer = data as { state?: string; lease?: string; ticket?: string };
+        if (answer.state === "granted" && typeof answer.lease === "string") { lease = answer.lease; ticket = null; break; }
+        if (answer.state === "duplicate") throw new GeneratorJobInProgressError(key);
+        if (answer.state !== "waiting" || typeof answer.ticket !== "string") throw new GeneratorCapacityUnavailableError(key);
+        ticket = answer.ticket;
         if (Date.now() - started >= CLAIM_WAIT_MS) throw new GeneratorBusyError(key);
         await new Promise((resolve) => setTimeout(resolve, CLAIM_POLL_MS));
       }
     } catch (err) {
+      if (ticket && db) {
+        try { await db.rpc("leave_generator_queue", { p_ticket: ticket }); }
+        catch { /* an unseen ticket drops out of the queue on its own */ }
+      }
       if (err instanceof GeneratorBusyError) throw err;
-      // A capacity-store outage must not stop paid work that is otherwise fine.
-      console.error(`Capacity of "${key}" could not be reserved; the job runs without a reservation.`, err);
+      console.error(`Capacity of "${key}" could not be coordinated; the job was not sent.`, err);
+      throw new GeneratorCapacityUnavailableError(key);
     }
+    const held = lease;
+    const store = db;
+    renewal = setInterval(() => {
+      void store.rpc("renew_generator_capacity", { p_lease: held, p_ttl_seconds: LEASE_SECONDS })
+        .then(undefined, () => { /* the next renewal tries again */ });
+    }, RENEW_MS);
   }
 
   try {
@@ -295,13 +424,15 @@ export async function withGeneratorSlot<T>(key: string, run: () => Promise<T>): 
     if (isRateLimited(err)) {
       try {
         await (db ?? (await serviceDb())).rpc("note_generator_cooldown", {
-          p_key: key, p_seconds: PAUSE_SECONDS, p_reason: "rate_limited",
+          p_key: key, p_seconds: retryAfterSeconds(err), p_reason: "rate_limited",
         });
       } catch { /* the pause is advisory */ }
     }
     throw err;
   } finally {
+    if (renewal) clearInterval(renewal);
     if (lease && db) {
+      // Releasing twice is harmless; a missed release ends with the lease.
       try { await db.rpc("release_generator_capacity", { p_lease: lease }); }
       catch { /* the lease expires on its own */ }
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultGeneratorSettings, generatorChanges, mergeGeneratorSettings } from "./settings";
+import { defaultGeneratorSettings, dispatchPool, generatorChanges, mergeGeneratorSettings, usableCapacity } from "./settings";
 
 const FN = "greeting_cards.image";
 
@@ -30,5 +30,58 @@ describe("additional generators of one function", () => {
     expect(generatorChanges(before, after)).toEqual([
       expect.objectContaining({ action: "priority", target: FN, superAdminOnly: true }),
     ]);
+  });
+
+  it("starts a newly added reserve without load participation", () => {
+    const stored = { functions: { [FN]: { primary: "flux_schnell", backup: null, autoFailover: true, loadDistribution: true, additional: ["rw_krea2_medium_turbo"], participating: [] } } };
+    const settings = mergeGeneratorSettings(stored);
+    expect(settings.functions[FN]!.participating).toEqual([]);
+    expect(dispatchPool(settings.functions[FN]!, settings.generators)).toEqual(["flux_schnell"]);
+  });
+
+  it("keeps reserves saved before the checkbox existed in the pool they already shared", () => {
+    const stored = { functions: { [FN]: { primary: "flux_schnell", backup: null, autoFailover: false, loadDistribution: true, additional: ["rw_krea2_medium_turbo"] } } };
+    expect(mergeGeneratorSettings(stored).functions[FN]!.participating).toEqual(["rw_krea2_medium_turbo"]);
+  });
+
+  it("keeps participation separate per function", () => {
+    const settings = defaultGeneratorSettings();
+    const [a, b] = Object.keys(settings.functions);
+    const key = "rw_krea2_medium_turbo";
+    settings.functions[a!]!.additional = [key];
+    settings.functions[a!]!.participating = [key];
+    settings.functions[b!]!.additional = [key];
+    expect(dispatchPool(settings.functions[a!]!, settings.generators)).toContain(key);
+    expect(dispatchPool(settings.functions[b!]!, settings.generators)).not.toContain(key);
+  });
+
+  it("gives an archived model no new jobs", () => {
+    const settings = defaultGeneratorSettings();
+    const fn = settings.functions[FN]!;
+    settings.generators[fn.primary!]!.archived = true;
+    expect(dispatchPool(fn, settings.generators)).toEqual([]);
+  });
+
+  it("uses maximum minus spare slots and never leaves a generator without a place", () => {
+    expect(usableCapacity({ parallel: 5, reserve: 1 })).toBe(4);
+    expect(usableCapacity({ parallel: "auto", reserve: 0 })).toBeNull();
+    const stored = { generators: { flux_schnell: { enabled: true, parallel: 1, reserve: 1 } } };
+    const entry = mergeGeneratorSettings(stored).generators["flux_schnell"]!;
+    expect(entry.reserve).toBe(0);
+    expect(usableCapacity(entry)).toBe(1);
+  });
+
+  it("treats participation and capacity changes as Super Admin only", () => {
+    const before = defaultGeneratorSettings();
+    const key = "rw_krea2_medium_turbo";
+    before.functions[FN]!.additional = [key];
+    const after = structuredClone(before);
+    after.functions[FN]!.participating = [key];
+    after.generators[key]!.parallel = 3;
+    const changes = generatorChanges(before, after);
+    expect(changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: "participation", superAdminOnly: true }),
+      expect.objectContaining({ action: "capacity", superAdminOnly: true }),
+    ]));
   });
 });

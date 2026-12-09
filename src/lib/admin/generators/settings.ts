@@ -10,6 +10,16 @@ export interface GeneratorEntrySettings {
   /** Disabled engines keep every setting; they are only skipped for NEW jobs. */
   enabled: boolean;
   parallel: ParallelJobs;
+  /**
+   * Spare places kept free out of `parallel`: usable capacity is
+   * `parallel - reserve`. A safety margin chosen by the owner, not a provider rule.
+   */
+  reserve: number;
+  /** Still usable, but put away: hidden from the lists and given no new jobs. */
+  archived: boolean;
+  /** The provider discontinued it for good; kept only as a name for past orders. */
+  removed: boolean;
+  removedNote?: string;
   /** Explicit Admin eligibility; never a pronunciation-quality guarantee. */
   songLanguages?: SongLanguage[];
 }
@@ -26,10 +36,14 @@ export interface FunctionSettings {
    */
   loadDistribution: boolean;
   /**
-   * Additional generators in priority order (the primary is priority 1).
-   * Enabled ones share NEW jobs with the primary according to free capacity.
+   * Reserve generators in priority order (the primary is priority 1).
    */
   additional: string[];
+  /**
+   * Reserves allowed to receive NEW jobs of THIS function. A reserve that is
+   * not listed here gets nothing — neither shared load nor failover.
+   */
+  participating: string[];
 }
 
 export interface ProviderSettings {
@@ -47,6 +61,45 @@ export interface GeneratorControlSettings {
 /** Two entries with the same identity are one model and one provider capacity. */
 export function generatorIdentity(gen: { provider: string; model: string; quality?: string }): string {
   return `${gen.provider}|${gen.model}|${gen.quality ?? ""}`;
+}
+
+/** Places a generator may really use at once; null = no limit is set here. */
+export function usableCapacity(entry: Pick<GeneratorEntrySettings, "parallel" | "reserve"> | undefined): number | null {
+  if (!entry || entry.parallel === "auto") return null;
+  return Math.max(1, entry.parallel - Math.max(0, entry.reserve));
+}
+
+/** Largest spare-slot number that still leaves one usable place. */
+export function maxReserve(parallel: ParallelJobs): number {
+  return parallel === "auto" ? 0 : Math.max(0, parallel - 1);
+}
+
+/** True when the model may be given NEW jobs at all (global state). */
+export function generatorInService(entry: GeneratorEntrySettings | undefined): boolean {
+  return Boolean(entry) && entry!.enabled && !entry!.archived && !entry!.removed;
+}
+
+/**
+ * The generators that may receive NEW jobs of one function, in priority
+ * order: the primary and the reserves ticked for load distribution, each only
+ * while its model is in service.
+ */
+export function dispatchPool(
+  config: Pick<FunctionSettings, "primary" | "additional" | "participating">,
+  generators: Record<string, GeneratorEntrySettings>,
+): string[] {
+  const keys = [
+    ...(config.primary ? [config.primary] : []),
+    ...config.additional.filter((key) => config.participating.includes(key)),
+  ];
+  return [...new Set(keys)].filter((key) => generatorInService(generators[key]));
+}
+
+/** Every function a generator is assigned to (primary, reserve or failover reserve). */
+export function assignmentsOf(settings: GeneratorControlSettings, key: string): string[] {
+  return Object.entries(settings.functions)
+    .filter(([, fn]) => fn.primary === key || fn.backup === key || fn.additional.includes(key))
+    .map(([id]) => id);
 }
 
 /** Functions whose jobs follow their own order rules and take no additional generators. */
@@ -68,6 +121,9 @@ export function defaultGeneratorSettings(
       // An added model is on only by its own explicit Super Admin activation.
       enabled: gen.custom ? gen.custom.active && !gen.custom.retired : gen.defaultEnabled !== false,
       parallel: "auto",
+      reserve: 0,
+      archived: false,
+      removed: gen.custom?.removed === true,
       ...(musicGenerator(gen.key) ? { songLanguages: [] } : {}),
     };
   }
@@ -79,6 +135,7 @@ export function defaultGeneratorSettings(
       autoFailover: fn.defaultAutoFailover,
       loadDistribution: false,
       additional: [],
+      participating: [],
     };
   }
   const providers: Record<string, ProviderSettings> = {};
@@ -107,6 +164,16 @@ export function mergeGeneratorSettings(
       // Stored JSON can never activate an added model; only its own record can.
       enabled: customKeys.has(key) ? base.generators[key]!.enabled : entry?.enabled !== false,
       parallel: parallelOf((entry as GeneratorEntrySettings)?.parallel),
+      // A spare-slot number can never leave a generator without a usable place.
+      reserve: Math.min(
+        maxReserve(parallelOf((entry as GeneratorEntrySettings)?.parallel)),
+        Math.max(0, Math.round(Number((entry as GeneratorEntrySettings)?.reserve) || 0)),
+      ),
+      archived: (entry as GeneratorEntrySettings)?.archived === true,
+      removed: base.generators[key]!.removed || (entry as GeneratorEntrySettings)?.removed === true,
+      ...(typeof (entry as GeneratorEntrySettings)?.removedNote === "string"
+        ? { removedNote: (entry as GeneratorEntrySettings).removedNote!.slice(0, 300) }
+        : {}),
       ...(musicGenerator(key) ? { songLanguages: allowedMusicLanguages(key, entry?.songLanguages) } : {}),
     };
   }
@@ -159,6 +226,12 @@ export function mergeGeneratorSettings(
       autoFailover: (entry as FunctionSettings)?.autoFailover === true,
       loadDistribution: additional.length > 0,
       additional,
+      // Settings saved before the per-function checkbox existed: every listed
+      // reserve was already sharing the load, so that is kept. From then on a
+      // reserve takes part only when it is ticked explicitly.
+      participating: Array.isArray((entry as FunctionSettings)?.participating)
+        ? additional.filter((key) => (entry as FunctionSettings).participating.includes(key))
+        : [...additional],
     };
   }
 
@@ -173,14 +246,22 @@ export function mergeGeneratorSettings(
 // --- what changed between two saved configurations -------------------------
 
 export interface GeneratorChange {
-  action: "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit";
+  action:
+    | "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit"
+    | "participation" | "capacity" | "failover";
   /** Function or generator the change belongs to. */
   target: string;
   previous: unknown;
   next: unknown;
-  /** Changes to the additional-generator pool are a Super Admin matter. */
+  /** Assignments, participation and capacity are a Super Admin matter. */
   superAdminOnly: boolean;
 }
+
+/**
+ * The owner's rule: only a Super Admin changes which generator serves a
+ * function. One switch, so the boundary can be moved without touching logic.
+ */
+export const ASSIGNMENTS_SUPER_ADMIN_ONLY = true;
 
 /** Every routing change of one save, in the words the audit log keeps. */
 export function generatorChanges(
@@ -194,8 +275,25 @@ export function generatorChanges(
     for (const slot of ["primary", "backup"] as const) {
       if (prev[slot] !== next[slot]) {
         changes.push({
-          action: "replace", target: id, superAdminOnly: false,
+          action: "replace", target: id, superAdminOnly: ASSIGNMENTS_SUPER_ADMIN_ONLY,
           previous: { slot, generator: prev[slot] }, next: { slot, generator: next[slot] },
+        });
+      }
+    }
+    if (prev.autoFailover !== next.autoFailover) {
+      changes.push({
+        action: "failover", target: id, superAdminOnly: ASSIGNMENTS_SUPER_ADMIN_ONLY,
+        previous: { autoFailover: prev.autoFailover }, next: { autoFailover: next.autoFailover },
+      });
+    }
+    for (const key of next.additional) {
+      if (!prev.additional.includes(key)) continue;
+      const was = prev.participating.includes(key);
+      const now = next.participating.includes(key);
+      if (was !== now) {
+        changes.push({
+          action: "participation", target: id, superAdminOnly: true,
+          previous: { generator: key, participates: was }, next: { generator: key, participates: now },
         });
       }
     }
@@ -210,7 +308,7 @@ export function generatorChanges(
         previous: { slot: "additional", generator: removed[0] }, next: { slot: "additional", generator: added[0] },
       });
     } else {
-      for (const key of added) changes.push({ action: "add", target: id, superAdminOnly: true, previous: null, next: { generator: key } });
+      for (const key of added) changes.push({ action: "add", target: id, superAdminOnly: true, previous: null, next: { generator: key, participates: next.participating.includes(key) } });
       for (const key of removed) changes.push({ action: "remove", target: id, superAdminOnly: true, previous: { generator: key }, next: null });
     }
     const keptBefore = prev.additional.filter((k) => next.additional.includes(k));
@@ -223,6 +321,12 @@ export function generatorChanges(
     const prev = before.generators[key];
     if (prev && prev.enabled !== next.enabled) {
       changes.push({ action: next.enabled ? "enable" : "disable", target: key, superAdminOnly: false, previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
+    }
+    if (prev && (prev.parallel !== next.parallel || prev.reserve !== next.reserve)) {
+      changes.push({
+        action: "capacity", target: key, superAdminOnly: true,
+        previous: { parallel: prev.parallel, reserve: prev.reserve }, next: { parallel: next.parallel, reserve: next.reserve },
+      });
     }
   }
   for (const [provider, next] of Object.entries(after.providers)) {

@@ -638,6 +638,13 @@
       "when": 1796767497645,
       "tag": "0090_generator_shared_capacity",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796826740041,
+      "tag": "0091_generator_queue_and_lifecycle",
+      "breakpoints": true
     }
   ]
 }

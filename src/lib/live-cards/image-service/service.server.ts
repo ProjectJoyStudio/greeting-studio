@@ -226,7 +226,7 @@ export async function createLiveCardImage(input: {
           };
         } catch (err) {
           // Preserve the reservation's evidence; uncertain or accepted failures never fall through.
-          if ((err as { code?: unknown } | null)?.code === "generator_busy") {
+          if ((err as { notSent?: unknown } | null)?.notSent === true) {
             failure = { code: "queue_full", message: "The picture generator is busy right now." };
             logWarn("engine_busy", { ...base, engine: role, generator: key, handover: order[index + 1] ?? "none" });
             continue;

@@ -114,6 +114,9 @@ export interface CustomGeneratorRecord {
   /** Explicit Super Admin activation for new customer jobs. */
   active: boolean;
   retired: boolean;
+  /** Discontinued by the provider and taken out of operation; a name for past orders only. */
+  removed?: boolean;
+  removedNote?: string | null;
   /** Provider cost of one generation in US dollars, when the owner knows it. */
   costUsd: number | null;
   /** Where the description came from. */
