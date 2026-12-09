@@ -5815,6 +5815,7 @@ export type Database = {
           callback_base_url: string | null
           enabled: boolean
           id: boolean
+          pvg_new_cleanup_enabled: boolean
           secret: string
           updated_at: string
         }
@@ -5823,6 +5824,7 @@ export type Database = {
           callback_base_url?: string | null
           enabled?: boolean
           id?: boolean
+          pvg_new_cleanup_enabled?: boolean
           secret?: string
           updated_at?: string
         }
@@ -5830,6 +5832,7 @@ export type Database = {
           callback_base_url?: string | null
           enabled?: boolean
           id?: boolean
+          pvg_new_cleanup_enabled?: boolean
           secret?: string
           updated_at?: string
         }

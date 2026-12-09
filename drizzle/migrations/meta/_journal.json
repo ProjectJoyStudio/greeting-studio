@@ -687,6 +687,13 @@
       "when": 1796847490279,
       "tag": "0097_pvg_media_protection_listening_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796850683464,
+      "tag": "0098_pvg_new_cleanup_switch",
+      "breakpoints": true
     }
   ]
 }

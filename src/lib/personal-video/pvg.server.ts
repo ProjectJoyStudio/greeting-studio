@@ -278,6 +278,8 @@ export async function collectProjectFiles(
   projectId: string,
 ): Promise<Array<{ bucket: string; path: string; role: string }>> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { pvgNewCleanupEnabled } = await import("./cleanup-switch.server");
+  const newCleanup = await pvgNewCleanupEnabled();
   const [{ data: people, error: e1 }, { data: scenes, error: e2 }, { data: videos, error: e3 }, { data: voiceovers, error: e4 }, { data: recordings, error: e5 }] = await Promise.all([
     supabaseAdmin
       .from("pvg_people")
@@ -314,8 +316,9 @@ export async function collectProjectFiles(
     add(row["storage_bucket"], row["mix_storage_path"], "final_video_mix");
     add(row["silent_bucket"], row["silent_path"], "video_silent");
     // The film's own sound file is referenced only by its saved request.
+    // It joins the order's cleanup only once the owner's switch for the new cleanup is on.
     const audio = (row["request_snapshot"] as { audio?: { bucket?: unknown; path?: unknown } } | null)?.audio;
-    if (audio) add(audio.bucket, audio.path, "final_video_audio");
+    if (audio && newCleanup) add(audio.bucket, audio.path, "final_video_audio");
   }
   for (const row of (voiceovers ?? []) as Array<Record<string, unknown>>) add(row["storage_bucket"], row["storage_path"], "voiceover");
   for (const row of (recordings ?? []) as Array<Record<string, unknown>>) {

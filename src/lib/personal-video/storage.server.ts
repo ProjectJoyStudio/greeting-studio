@@ -174,8 +174,12 @@ export async function removeLegacyPvgFiles(files: Array<{ bucket: string | null 
  * Carries out removals that were postponed because a film needed the file.
  * Each is done only when no unfinished film holds the file any more, and is
  * marked done only when storage no longer lists the file.
+ * While the owner's switch for the new cleanup is off nothing is read, removed
+ * or counted: every postponed request stays exactly as it was written down.
  */
-export async function completeDeferredPvgRemovals(limit = 10): Promise<{ removed: number; waiting: number }> {
+export async function completeDeferredPvgRemovals(limit = 10): Promise<{ removed: number; waiting: number; paused?: true }> {
+  const { pvgNewCleanupEnabled } = await import("./cleanup-switch.server");
+  if (!(await pvgNewCleanupEnabled())) return { removed: 0, waiting: 0, paused: true };
   const db = await admin();
   const table = () => (db as unknown as { from: (table: string) => any }).from("pvg_deferred_file_removals");
   const pass = { removed: 0, waiting: 0 };

@@ -31,6 +31,8 @@ export const Route = createFileRoute("/api/public/pvg-reconcile")({
         // Small, bounded housekeeping that only finishes what is already decided:
         // removals postponed while a film needed the file, and temporary voice
         // recordings whose listening check has an outcome or never started.
+        // Both check the owner's pvg_new_cleanup_enabled switch themselves and
+        // do nothing ("paused") while it is off.
         const housekeeping: Record<string, unknown> = {};
         try {
           const { completeDeferredPvgRemovals } = await import("@/lib/personal-video/storage.server");

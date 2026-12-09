@@ -97,6 +97,13 @@ async function readAttempt(ownerId: string, attemptId: string): Promise<AttemptR
  */
 async function releaseSample(row: AttemptRow): Promise<AttemptRow> {
   if (row.sample_state !== "kept" && row.sample_state !== "removal_pending") return row;
+  // A repeated attempt belongs to the new cleanup: while the owner's switch is
+  // off it is not made and not counted. The first release, right when the
+  // check gets its outcome, is the long-standing behaviour and stays.
+  if (row.sample_state === "removal_pending") {
+    const { pvgNewCleanupEnabled } = await import("../cleanup-switch.server");
+    if (!(await pvgNewCleanupEnabled())) return row;
+  }
   const db = await admin();
   const pending = async (reason: string): Promise<AttemptRow> => {
     const patch = { sample_state: "removal_pending" as const, removal_attempts: row.removal_attempts + 1 };
@@ -354,15 +361,19 @@ export async function dropSampleCheck(userId: string, attemptId: string): Promis
   return { dropped: true };
 }
 
-export interface ListeningSweep { checked: number; removed: number; pending: number; adopted: number }
+export interface ListeningSweep { checked: number; removed: number; pending: number; adopted: number; paused?: true }
 
 /**
  * Finishes what a closed page, a crash or a storage error left behind:
  * settled checks whose recording is still stored, and recordings no check and
  * no open job refers to. A recording of a check that still waits, is being
  * listened to or has an unknown outcome is never touched, however old it is.
+ * While the owner's switch for the new cleanup is off the sweep does nothing:
+ * no record is read, changed or adopted and no recording is removed.
  */
 export async function sweepListeningSamples(limit = 10): Promise<ListeningSweep> {
+  const { pvgNewCleanupEnabled } = await import("../cleanup-switch.server");
+  if (!(await pvgNewCleanupEnabled())) return { checked: 0, removed: 0, pending: 0, adopted: 0, paused: true };
   const db = await admin();
   const pass: ListeningSweep = { checked: 0, removed: 0, pending: 0, adopted: 0 };
   const tally = (row: AttemptRow) => {
