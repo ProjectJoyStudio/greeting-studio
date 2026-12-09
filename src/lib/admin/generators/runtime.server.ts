@@ -16,12 +16,44 @@ import {
   type GeneratorControlSettings,
 } from "./settings";
 
-import { jobKeyOf } from "./failover";
+import { healthSignal, jobKeyOf } from "./failover";
 import { activeJob } from "@/lib/generation-queue/context.server";
 
 export { attemptJobKey, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
 
-type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[] };
+/** Generators and provider accounts that currently take no new job (health restrictions). */
+interface Health { models: string[]; providers: string[] }
+const NO_HEALTH: Health = { models: [], providers: [] };
+type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[]; health: Health };
+
+/**
+ * Active health restrictions (generator_restrictions). Used only to prefer
+ * healthy generators when choosing; the database refuses a place on a
+ * restricted generator by itself, so an unreadable list never lets a job in.
+ */
+async function readHealth(previous: Health): Promise<Health> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("generator_restrictions").select("scope, target, expires_at").is("lifted_at", null);
+    if (error) return previous;
+    const live = (data ?? []).filter((r) => !r.expires_at || Date.parse(r.expires_at) > Date.now());
+    return {
+      models: live.filter((r) => r.scope === "model").map((r) => r.target),
+      providers: live.filter((r) => r.scope === "provider").map((r) => r.target),
+    };
+  } catch {
+    return previous;
+  }
+}
+
+/** True while a health restriction keeps this generator from taking new jobs. */
+function restricted(key: string, snap: Snapshot): boolean {
+  if (snap.health.models.includes(key)) return true;
+  if (!snap.health.providers.length) return false;
+  const provider = generatorsWith(snap.custom).find((g) => g.key === key)?.provider;
+  return provider !== undefined && snap.health.providers.includes(provider);
+}
 let cache: { at: number; value: Snapshot } | null = null;
 // Kept short so an administrator change reaches every server instance quickly.
 const TTL_MS = 3_000;
@@ -35,7 +67,7 @@ async function snapshot(): Promise<Snapshot> {
       import("./custom.server"),
     ]);
     const custom = await readCustomGenerators();
-    const value = { settings: await readGeneratorSettings(), custom };
+    const value = { settings: await readGeneratorSettings(), custom, health: await readHealth(cache?.value.health ?? NO_HEALTH) };
     cache = { at: Date.now(), value };
     return value;
   } catch (err) {
@@ -46,7 +78,7 @@ async function snapshot(): Promise<Snapshot> {
       return cache.value;
     }
     console.error("Generator settings could not be read; using defaults for this job.", err);
-    return { settings: defaultGeneratorSettings(), custom: [] };
+    return { settings: defaultGeneratorSettings(), custom: [], health: NO_HEALTH };
   }
 }
 
@@ -204,12 +236,15 @@ export async function generatorStatuses(): Promise<GeneratorOccupancy> {
  * takes the next one instead of piling work on the primary, and the primary
  * is preferred again whenever the pool is evenly loaded.
  */
-async function byFreeCapacity(pool: string[], snap: Snapshot): Promise<string[]> {
+async function byFreeCapacity(members: string[], snap: Snapshot): Promise<string[]> {
+  // A generator under a health restriction is asked last: a new job goes to a
+  // healthy member of the pool, and waits in line only when there is none.
+  const pool = [...members.filter((key) => !restricted(key, snap)), ...members.filter((key) => restricted(key, snap))];
   if (pool.length < 2) return pool;
   try {
     const keys = [...new Set(pool.flatMap((key) => limitsOf(key, snap)?.providerKeys ?? [key]))];
     const load = await generatorLoad(keys);
-    const free = pool.filter((key) => busyReason(key, limitsOf(key, snap), load) === null);
+    const free = pool.filter((key) => !restricted(key, snap) && busyReason(key, limitsOf(key, snap), load) === null);
     // Everything is busy: the job waits its turn at the preferred generator.
     if (!free.length) return pool;
     const ranked = free
@@ -270,20 +305,29 @@ export async function generatorOrder(functionId: string, available: string[]): P
   const pool = await byFreeCapacity(route.pool, snap);
   const chosen = pool[0];
   if (!chosen) return route.backup ? [route.backup] : [];
-  return [...new Set([chosen, ...(route.autoFailover ? pool.slice(1) : []), ...(route.backup ? [route.backup] : [])])];
+  // After a confirmed refusal only a healthy generator is tried next.
+  const healthy = (key: string) => !restricted(key, snap);
+  return [...new Set([
+    chosen,
+    ...(route.autoFailover ? pool.slice(1).filter(healthy) : []),
+    ...(route.backup && healthy(route.backup) ? [route.backup] : []),
+  ])];
 }
 
 /**
  * The first generator of the function in the administrator's priority order.
  * Stable within one job — callers that ask more than once must get the same
- * answer — so occupancy is deliberately not considered here.
+ * answer — so occupancy is deliberately not considered here. Only a health
+ * restriction moves the choice to the next pool member.
  */
 export async function primaryGenerator(
   functionId: string,
   available: string[],
 ): Promise<string | null> {
-  const route = poolFor(functionId, available, await snapshot());
-  return route?.pool[0] ?? route?.backup ?? null;
+  const snap = await snapshot();
+  const route = poolFor(functionId, available, snap);
+  // A restricted generator is passed over while a healthy pool member exists.
+  return route?.pool.find((key) => !restricted(key, snap)) ?? route?.pool[0] ?? route?.backup ?? null;
 }
 
 // --- the queue and the places ----------------------------------------------
@@ -487,8 +531,11 @@ export async function withGeneratorSlot<T>(
       try { await job.onContact(key); }
       catch { throw new GeneratorCheckpointError(key); }
     }
-    return await run();
+    const result = await run();
+    await noteOutcome(store, key, limits.provider, options, null);
+    return result;
   } catch (err) {
+    await noteOutcome(store, key, limits.provider, options, err);
     if (isRateLimited(err)) {
       try {
         await store.rpc("note_generator_cooldown", {
@@ -503,6 +550,24 @@ export async function withGeneratorSlot<T>(
     try { await store.rpc("release_generator_capacity", { p_lease: heldLease }); }
     catch { /* the lease expires on its own */ }
   }
+}
+
+/**
+ * Records what this provider request says about the generator's health: a
+ * success clears its failure streak, a substantiated failure (failover.ts
+ * healthSignal) adds to it. Never changes the job's own outcome.
+ */
+async function noteOutcome(store: ServiceDb, key: string, provider: string, options: SlotOptions, err: unknown): Promise<void> {
+  const signal = err === null ? null : healthSignal(err);
+  if (err !== null && !signal) return;
+  try {
+    const { data } = await store.rpc("note_generator_outcome", {
+      p_key: key, p_provider: provider, p_function: options.functionId, p_job_key: options.jobKey,
+      p_kind: signal ? signal.kind : "success", p_scope: signal ? signal.scope : null, p_detail: signal ? signal.detail : null,
+    });
+    // A new restriction applies to the very next choice on this server too.
+    if ((data as { restricted?: unknown } | null)?.restricted === true) cache = null;
+  } catch { /* monitoring never fails a job */ }
 }
 
 /** Confirms that these queued jobs are still attended to, so they keep their turn. */

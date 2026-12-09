@@ -71,7 +71,11 @@ interface RunMode {
   waitMs: number;
   /** The limit passed and no generator had taken the job: it must not be sent any more. */
   expired: boolean;
-  /** A generator took the job long ago and there is still no outcome: review, never expiry. */
+  /**
+   * A generator took the job more than the review time ago (one hour,
+   * generator_queue_config.review_seconds) and there is still no outcome:
+   * review, never expiry, refund or a second send.
+   */
   overdue: boolean;
 }
 
@@ -345,6 +349,15 @@ export async function processGenerationQueue(perFunction = 2, budgetMs = 45_000)
     await touchQueuedJobs(((waitingRows ?? []) as Array<{ id: string; function_id: string }>).map((r) => jobKeyOf(r.function_id, r.id)));
   } catch (err) {
     console.error("Generator places of waiting jobs could not be refreshed in this pass.", err);
+  }
+  // Incident monitoring rides on the same pass: attempts without a final
+  // outcome for the review time are recorded, and recorded ones are updated
+  // from the product records (a late result, a confirmed failure). It only
+  // reads product records and never contacts a provider.
+  try {
+    await store.rpc("detect_generator_incidents", { p_limit: 50, p_force: false });
+  } catch (err) {
+    console.error("Generator incidents could not be checked in this pass.", err);
   }
   return pass;
 }

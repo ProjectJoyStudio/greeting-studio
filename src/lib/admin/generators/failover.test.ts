@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptJobKey, isQueueSignal, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
+import { attemptJobKey, healthSignal, isQueueSignal, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
 
 describe("failover evidence", () => {
   it("allows another generator only when the first one certainly did not take the job", () => {
@@ -40,5 +40,27 @@ describe("job identity", () => {
     expect(isQueueSignal({ code: "generator_queued" })).toBe(true);
     expect(isQueueSignal({ code: "job_in_progress" })).toBe(true);
     expect(isQueueSignal({ code: "generator_busy" })).toBe(false);
+  });
+});
+
+describe("generator health evidence", () => {
+  it("places rejected credentials and account limits on the whole provider account", () => {
+    expect(healthSignal({ status: 401 })?.scope).toBe("provider");
+    expect(healthSignal({ code: "insufficient_credit" })?.kind).toBe("account_limit");
+  });
+
+  it("places provider server errors and a missing model on that model only", () => {
+    expect(healthSignal({ status: 503 })).toEqual({ scope: "model", kind: "provider_error", detail: "http 503" });
+    expect(healthSignal({ status: 404, message: "Model not found" })?.kind).toBe("model_unavailable");
+  });
+
+  it("never blames the generator for a slow, lost, busy or content-refused request", () => {
+    expect(healthSignal(new Error("fetch failed"))).toBeNull();
+    expect(healthSignal({ status: 408 })).toBeNull();
+    expect(healthSignal({ status: 422 })).toBeNull();
+    expect(healthSignal({ status: 429 })).toBeNull();
+    expect(healthSignal({ status: 404, message: "Image could not be loaded" })).toBeNull();
+    expect(healthSignal({ notSent: true, code: "generator_busy" })).toBeNull();
+    expect(healthSignal({ notSent: true, code: "generator_queued" })).toBeNull();
   });
 });

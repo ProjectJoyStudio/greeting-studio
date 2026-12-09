@@ -29,10 +29,12 @@ import {
   Sparkles,
   X,
   Cpu,
+  Activity,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
 import { gp } from "@/components/admin/platform-settings/generators-pool-i18n";
+import { gi } from "@/components/admin/generator-incidents/i18n";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -186,6 +188,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          <Link
+            to="/admin/generator-incidents"
+            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+              pathname.startsWith("/admin/generator-incidents")
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            }`}
+          >
+            <Activity className="h-4 w-4" />
+            <span>{gi(lang as Lang, "title")}</span>
+          </Link>
           {generatorEntry && (
             <Link
               to="/admin/generators"

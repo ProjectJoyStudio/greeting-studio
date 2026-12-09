@@ -30,6 +30,19 @@ async function waitSeconds(): Promise<number> {
   return waitSecondsFor("personal_video.start_scene", DEFAULT_WAIT_SECONDS);
 }
 
+type SceneClock = { created_at: string; wait_deadline?: string | null };
+
+/**
+ * Until when a scene may wait for a generator. New scenes carry the deadline
+ * fixed when the attempt was created; a later change of the setting never
+ * moves it. Scenes created before that keep the earlier rule (creation time
+ * plus the configured limit).
+ */
+async function sceneDeadline(row: SceneClock): Promise<number> {
+  const fixed = row.wait_deadline ? Date.parse(row.wait_deadline) : NaN;
+  return Number.isFinite(fixed) ? fixed : Date.parse(row.created_at) + (await waitSeconds()) * 1000;
+}
+
 export async function submitScene(input: {
   sceneId: string;
   prompt: string;
@@ -47,11 +60,10 @@ export async function submitScene(input: {
     .eq("status", "pending")
     .is("prediction_id", null)
     .or("error_code.is.null,error_code.eq.waiting_for_generator")
-    .select("id, created_at")
+    .select("id, created_at, wait_deadline")
     .maybeSingle();
   if (!held) return "not_owner";
-  const hold = await waitSeconds();
-  const left = Math.floor(hold - (Date.now() - Date.parse((held as { created_at: string }).created_at)) / 1000);
+  const left = Math.floor((await sceneDeadline(held as SceneClock) - Date.now()) / 1000);
 
   try {
     const { startSceneRender } = await import("./generator/image-engine.server");
@@ -66,7 +78,7 @@ export async function submitScene(input: {
         beforeSubmit: async (engineKey) => {
           const { data: marked, error } = await store
             .from("pvg_scenes")
-            .update({ error_code: "submitting", generator_key: engineKey, updated_at: now() })
+            .update({ error_code: "submitting", generator_key: engineKey, submitted_at: now(), updated_at: now() })
             .eq("id", input.sceneId)
             .eq("status", "pending")
             .eq("error_code", "dispatching")
@@ -161,22 +173,21 @@ export async function dispatchQueuedScenes(limit = 10): Promise<{ sceneQueue: nu
     .select("id");
   closed += ((lost ?? []) as unknown[]).length;
 
-  const hold = await waitSeconds();
   const { data } = await store
     .from("pvg_scenes")
-    .select("id, project_id, prompt, created_at")
+    .select("id, project_id, prompt, created_at, wait_deadline")
     .eq("status", "pending")
     .is("prediction_id", null)
     .eq("error_code", "waiting_for_generator")
     .order("created_at", { ascending: true })
     .limit(limit);
-  const rows = (data ?? []) as Array<{ id: string; project_id: string; prompt: string | null; created_at: string }>;
+  const rows = (data ?? []) as Array<{ id: string; project_id: string; prompt: string | null; created_at: string; wait_deadline: string | null }>;
   // Attended scenes keep their place in line ahead of newer requests.
   await runtime.touchQueuedJobs(rows.map((r) => SCENE_JOB(r.id))).catch(() => undefined);
 
   let sent = 0;
   for (const row of rows) {
-    const expired = now - Date.parse(row.created_at) > hold * 1000;
+    const expired = now > (await sceneDeadline(row));
     if (expired || !row.prompt) {
       const { data: done } = await store
         .from("pvg_scenes")

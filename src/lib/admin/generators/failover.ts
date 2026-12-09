@@ -94,3 +94,43 @@ export function jobKeyOf(functionId: string, id: string): string {
 export function attemptJobKey(functionId: string, attemptId?: string | null): string {
   return jobKeyOf(functionId, attemptId && attemptId.length >= 8 ? attemptId : `a-${crypto.randomUUID()}`);
 }
+
+// --- Generator health evidence ----------------------------------------------
+
+/** What one failed provider request says about the generator itself. */
+export interface HealthSignal {
+  /** "model": this model; "provider": the whole provider account. */
+  scope: "model" | "provider";
+  kind: "credentials_rejected" | "account_limit" | "model_unavailable" | "provider_error";
+  /** Safe to store and show: a status number or a code, never provider text. */
+  detail: string;
+}
+
+const CREDENTIAL_CODES = new Set(["missing_token", "invalid_token", "not_configured"]);
+const ACCOUNT_CODES = new Set(["insufficient_credit", "quota_exceeded"]);
+
+/**
+ * Evidence that the generator (not this customer's request) is at fault, or
+ * null when the failure proves nothing about it. Deliberately narrow: a
+ * refusal of one request's content, a timeout, a lost connection or our own
+ * busy queue never count, because their cause cannot be placed. Rate limits
+ * are handled by the existing pause and are not counted here.
+ */
+export function healthSignal(error: unknown): HealthSignal | null {
+  if (!error || typeof error !== "object") return null;
+  const e = error as { code?: unknown; category?: unknown; status?: unknown; httpStatus?: unknown; message?: unknown; notSent?: unknown };
+  const codes = [e.code, e.category].filter((c): c is string => typeof c === "string");
+  const status = typeof e.status === "number" ? e.status : typeof e.httpStatus === "number" ? e.httpStatus : null;
+  const named = (set: Set<string>) => codes.find((c) => set.has(c));
+  const credential = named(CREDENTIAL_CODES);
+  if (credential || status === 401) return { scope: "provider", kind: "credentials_rejected", detail: credential ?? "http 401" };
+  const account = named(ACCOUNT_CODES);
+  if (account || status === 402) return { scope: "provider", kind: "account_limit", detail: account ?? "http 402" };
+  // Everything below needs a real answer from the provider.
+  if (e.notSent === true || status === null) return null;
+  if (codes.includes("model_not_found") || ((status === 404 || status === 410) && typeof e.message === "string" && /\bmodel\b|\bversion\b/i.test(e.message))) {
+    return { scope: "model", kind: "model_unavailable", detail: `http ${status}` };
+  }
+  if (status >= 500 && status <= 504) return { scope: "model", kind: "provider_error", detail: `http ${status}` };
+  return null;
+}

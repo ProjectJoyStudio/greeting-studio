@@ -39,13 +39,18 @@ export async function submitRecordedAnimation(input: {
     .eq("submission_token", input.token)
     .eq("submission_state", "pending")
     .eq("status", "preparing")
-    .select("id, submission_attempts")
+    .select("id, submission_attempts, capacity_queued_at, capacity_wait_deadline")
     .maybeSingle();
   if (!claimed) return { outcome: "not_owner" };
   let attempts: unknown[] = Array.isArray(claimed.submission_attempts) ? claimed.submission_attempts : [];
   // The configured waiting limit of animations; the established six hours when it cannot be read.
   const { waitSecondsFor } = await import("@/lib/generation-queue/wait-limits.server");
-  const hold = await waitSecondsFor("live_cards.animation", CAPACITY_QUEUE_SECONDS);
+  // An animation already in the waiting line keeps the deadline fixed when it
+  // entered it; only a fresh attempt takes the limit configured now.
+  const fixed = claimed.capacity_queued_at && claimed.capacity_wait_deadline ? Date.parse(claimed.capacity_wait_deadline) : NaN;
+  const hold = Number.isFinite(fixed)
+    ? Math.max(60, Math.floor((fixed - Date.now()) / 1000))
+    : await waitSecondsFor("live_cards.animation", CAPACITY_QUEUE_SECONDS);
 
   try {
     const routed = await startVideoRequest(input.request, async (attempt) => {

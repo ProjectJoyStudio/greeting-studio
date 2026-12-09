@@ -701,6 +701,13 @@
       "when": 1796852012220,
       "tag": "0099_generator_wait_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796856576963,
+      "tag": "0100_generator_incidents_and_fixed_deadlines",
+      "breakpoints": true
     }
   ]
 }

@@ -44,8 +44,10 @@ export async function generatorRights(userId: string): Promise<GeneratorRights> 
   return { superAdmin: false, role, permissions: (data ?? []).map((r) => r.permission).filter(known) };
 }
 
-/** Every Admin and Editor with the generator permissions they hold. Super Admin view only. */
-export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
+/** Every Admin and Editor with the permissions of one family they hold. Super Admin view only. */
+export async function listStaffGrants<T extends string>(
+  allowed: readonly T[],
+): Promise<Array<{ userId: string; email: string | null; role: GeneratorStaffRole; permissions: T[] }>> {
   const db = await service();
   const staff = await db.from("user_roles").select("user_id, role").in("role", [...GENERATOR_STAFF_ROLES]);
   if (staff.error) throw new Error("rights_unavailable");
@@ -61,23 +63,30 @@ export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
   if (!ids.length) return [];
   const grants = await db.from("admin_permissions").select("user_id, permission").in("user_id", ids);
   if (grants.error) throw new Error("rights_unavailable");
+  const listed = (value: string): value is T => (allowed as readonly string[]).includes(value);
   return Promise.all(ids.map(async (userId) => {
     const { data } = await db.auth.admin.getUserById(userId);
     return {
       userId,
       email: data?.user?.email ?? null,
       role: roleOf.get(userId)!,
-      permissions: (grants.data ?? []).filter((g) => g.user_id === userId).map((g) => g.permission).filter(known),
+      permissions: (grants.data ?? []).filter((g) => g.user_id === userId).map((g) => g.permission).filter(listed),
     };
   }));
 }
 
+/** Every Admin and Editor with the generator permissions they hold. Super Admin view only. */
+export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
+  return listStaffGrants(GENERATOR_PERMISSIONS);
+}
+
 /**
- * Grants or revokes one permission for one staff member. The caller's Super
- * Admin check happens before this is reached; roles are never changed here.
+ * Grants or revokes one permission for one staff member and records it. The
+ * caller's Super Admin check happens before this is reached; roles are never
+ * changed here.
  */
-export async function setGeneratorGrant(
-  actor: string, userId: string, permission: GeneratorPermission, grant: boolean,
+export async function setStaffGrant(
+  actor: string, userId: string, permission: string, grant: boolean, family: "generator" | "incident",
 ): Promise<void> {
   const db = await service();
   if (grant) {
@@ -91,10 +100,29 @@ export async function setGeneratorGrant(
   }
   const audit = await db.from("admin_audit_log").insert({
     actor_user_id: actor,
-    action: grant ? "permission.generator_granted" : "permission.generator_revoked",
+    action: grant ? `permission.${family}_granted` : `permission.${family}_revoked`,
     entity_type: "admin_permission",
     entity_id: userId,
     new_data: { permission, granted: grant } as never,
   } as never);
-  if (audit.error) console.error("Generator permission audit entry was not written:", audit.error);
+  if (audit.error) console.error("Staff permission audit entry was not written:", audit.error);
+}
+
+export async function setGeneratorGrant(
+  actor: string, userId: string, permission: GeneratorPermission, grant: boolean,
+): Promise<void> {
+  return setStaffGrant(actor, userId, permission, grant, "generator");
+}
+
+/** Super Admin, or the staff role (Admin first) of one signed-in user; null = not staff. */
+export async function staffStanding(userId: string): Promise<{ superAdmin: boolean; role: GeneratorStaffRole | null; permissions: string[] }> {
+  const db = await service();
+  const superAdmin = await db.rpc("is_super_admin", { _user_id: userId });
+  if (superAdmin.error) throw new Error("rights_unavailable");
+  if (superAdmin.data === true) return { superAdmin: true, role: null, permissions: [] };
+  const role = await staffRole(db, userId);
+  if (!role) return { superAdmin: false, role: null, permissions: [] };
+  const { data, error } = await db.from("admin_permissions").select("permission").eq("user_id", userId);
+  if (error) throw new Error("rights_unavailable");
+  return { superAdmin: false, role, permissions: (data ?? []).map((r) => r.permission) };
 }

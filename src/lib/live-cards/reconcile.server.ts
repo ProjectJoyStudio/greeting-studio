@@ -241,6 +241,8 @@ export async function reconcilePendingAnimations(limit = 40): Promise<{
 type QueuedRow = PendingRow & {
   submission_token: string | null;
   capacity_queued_at: string | null;
+  /** Fixed when the animation entered the waiting line; null on older rows. */
+  capacity_wait_deadline?: string | null;
   prompt: string | null;
   prompt_en: string | null;
   aspect_ratio: string | null;
@@ -270,7 +272,7 @@ export async function dispatchQueuedAnimations(limit = 10): Promise<{ waiting: n
   }
   const { data } = await supabaseAdmin
     .from("live_card_animations")
-    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path, submission_token, capacity_queued_at, prompt, prompt_en, aspect_ratio, resolution" as never)
+    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path, submission_token, capacity_queued_at, capacity_wait_deadline, prompt, prompt_en, aspect_ratio, resolution" as never)
     .eq("status", "preparing")
     .eq("submission_state", "pending")
     .not("capacity_queued_at" as never, "is", null)
@@ -291,7 +293,11 @@ export async function dispatchQueuedAnimations(limit = 10): Promise<{ waiting: n
     if (claimed !== true) continue;
     try {
       const queuedAt = row.capacity_queued_at ? Date.parse(row.capacity_queued_at) : NaN;
-      const tooOld = Number.isFinite(queuedAt) && Date.now() - queuedAt > limitSeconds * 1000;
+      const fixed = row.capacity_wait_deadline ? Date.parse(row.capacity_wait_deadline) : NaN;
+      // The stored deadline decides; rows from before it existed keep the earlier rule.
+      const tooOld = Number.isFinite(fixed)
+        ? Date.now() > fixed
+        : Number.isFinite(queuedAt) && Date.now() - queuedAt > limitSeconds * 1000;
       if (tooOld || !row.submission_token || !row.source_path) {
         // Never sent to any provider: a confirmed refusal, refunded once.
         const code = tooOld ? "queue_expired" : "image_missing";

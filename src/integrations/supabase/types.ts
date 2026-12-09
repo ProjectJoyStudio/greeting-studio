@@ -2547,6 +2547,227 @@ export type Database = {
         }
         Relationships: []
       }
+      generator_health_signals: {
+        Row: {
+          failures: number
+          first_failure_at: string | null
+          generator_key: string | null
+          job_keys: NonNullable<Json>
+          last_detail: string | null
+          last_failure_at: string | null
+          last_function: string | null
+          last_kind: string | null
+          last_success_at: string | null
+          provider: string | null
+          signal_key: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          failures?: number
+          first_failure_at?: string | null
+          generator_key?: string | null
+          job_keys?: NonNullable<Json>
+          last_detail?: string | null
+          last_failure_at?: string | null
+          last_function?: string | null
+          last_kind?: string | null
+          last_success_at?: string | null
+          provider?: string | null
+          signal_key: string
+          updated_at?: string
+        }
+        Update: {
+          failures?: number
+          first_failure_at?: string | null
+          generator_key?: string | null
+          job_keys?: NonNullable<Json>
+          last_detail?: string | null
+          last_failure_at?: string | null
+          last_function?: string | null
+          last_kind?: string | null
+          last_success_at?: string | null
+          provider?: string | null
+          signal_key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      generator_incident_events: {
+        Row: {
+          action: string
+          actor: string | null
+          created_at: string
+          data: Json | null
+          generator_key: string | null
+          id: string
+          incident_id: string | null
+          provider: string | null
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          created_at?: string
+          data?: Json | null
+          generator_key?: string | null
+          id?: string
+          incident_id?: string | null
+          provider?: string | null
+          reason?: string | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          created_at?: string
+          data?: Json | null
+          generator_key?: string | null
+          id?: string
+          incident_id?: string | null
+          provider?: string | null
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generator_incident_events_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "generator_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      generator_incident_jobs: {
+        Row: {
+          checked_at: string
+          detected_at: string
+          external_id: string | null
+          function_id: string
+          generator_key: string | null
+          id: string
+          incident_id: string
+          job_key: string
+          nature: string | null
+          order_ref: string | null
+          output_stored: boolean
+          product: string | null
+          refunded: boolean | null
+          resolved_at: string | null
+          review_required: boolean
+          source: string
+          source_id: string
+          source_status: string | null
+          state: string
+          status_at: string | null
+          submitted_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          detected_at?: string
+          external_id?: string | null
+          function_id: string
+          generator_key?: string | null
+          id?: string
+          incident_id: string
+          job_key: string
+          nature?: string | null
+          order_ref?: string | null
+          output_stored?: boolean
+          product?: string | null
+          refunded?: boolean | null
+          resolved_at?: string | null
+          review_required?: boolean
+          source: string
+          source_id: string
+          source_status?: string | null
+          state?: string
+          status_at?: string | null
+          submitted_at: string
+        }
+        Update: {
+          checked_at?: string
+          detected_at?: string
+          external_id?: string | null
+          function_id?: string
+          generator_key?: string | null
+          id?: string
+          incident_id?: string
+          job_key?: string
+          nature?: string | null
+          order_ref?: string | null
+          output_stored?: boolean
+          product?: string | null
+          refunded?: boolean | null
+          resolved_at?: string | null
+          review_required?: boolean
+          source?: string
+          source_id?: string
+          source_status?: string | null
+          state?: string
+          status_at?: string | null
+          submitted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generator_incident_jobs_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "generator_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      generator_incidents: {
+        Row: {
+          detected_at: string
+          function_id: string | null
+          generator_key: string | null
+          id: string
+          kind: string
+          last_response: string | null
+          last_response_at: string | null
+          provider: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          state: string
+          state_changed_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          detected_at?: string
+          function_id?: string | null
+          generator_key?: string | null
+          id?: string
+          kind: string
+          last_response?: string | null
+          last_response_at?: string | null
+          provider?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          state?: string
+          state_changed_at?: string
+          updated_at?: string
+        }
+        Update: {
+          detected_at?: string
+          function_id?: string | null
+          generator_key?: string | null
+          id?: string
+          kind?: string
+          last_response?: string | null
+          last_response_at?: string | null
+          provider?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          state?: string
+          state_changed_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       generator_jobs: {
         Row: {
           attempt_key: string
@@ -2631,26 +2852,35 @@ export type Database = {
       }
       generator_queue_config: {
         Row: {
+          auto_restriction_enabled: boolean
           default_wait_seconds: number
           enabled: boolean
           id: boolean
+          incidents_checked_at: string | null
+          review_seconds: number
           secret: string | null
           updated_at: string
           wait_seconds: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
+          auto_restriction_enabled?: boolean
           default_wait_seconds?: number
           enabled?: boolean
           id?: boolean
+          incidents_checked_at?: string | null
+          review_seconds?: number
           secret?: string | null
           updated_at?: string
           wait_seconds?: NonNullable<Json>
         }
         Update: {
+          auto_restriction_enabled?: boolean
           default_wait_seconds?: number
           enabled?: boolean
           id?: boolean
+          incidents_checked_at?: string | null
+          review_seconds?: number
           secret?: string | null
           updated_at?: string
           wait_seconds?: NonNullable<Json>
@@ -2690,6 +2920,60 @@ export type Database = {
           seen_at?: string
         }
         Relationships: []
+      }
+      generator_restrictions: {
+        Row: {
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          incident_id: string | null
+          lift_reason: string | null
+          lifted_at: string | null
+          lifted_by: string | null
+          reason: string | null
+          restricted_at: string
+          scope: string
+          source: string
+          target: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          incident_id?: string | null
+          lift_reason?: string | null
+          lifted_at?: string | null
+          lifted_by?: string | null
+          reason?: string | null
+          restricted_at?: string
+          scope: string
+          source: string
+          target: string
+        }
+        Update: {
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          incident_id?: string | null
+          lift_reason?: string | null
+          lifted_at?: string | null
+          lifted_by?: string | null
+          reason?: string | null
+          restricted_at?: string
+          scope?: string
+          source?: string
+          target?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generator_restrictions_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "generator_incidents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       hero_showcase_cards: {
         Row: {
@@ -2840,6 +3124,7 @@ export type Database = {
           admin_resolution: Json | null
           aspect_ratio: string | null
           capacity_queued_at: string | null
+          capacity_wait_deadline: string | null
           charge_txn_id: string | null
           completed_at: string | null
           created_at: string
@@ -2907,6 +3192,7 @@ export type Database = {
           admin_resolution?: Json | null
           aspect_ratio?: string | null
           capacity_queued_at?: string | null
+          capacity_wait_deadline?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -2973,6 +3259,7 @@ export type Database = {
           admin_resolution?: Json | null
           aspect_ratio?: string | null
           capacity_queued_at?: string | null
+          capacity_wait_deadline?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -6389,9 +6676,11 @@ export type Database = {
           status: string
           storage_bucket: string | null
           storage_path: string | null
+          submitted_at: string | null
           updated_at: string
           user_id: string
           variation_index: number
+          wait_deadline: string | null
         }
         ComputedFields: never
         Insert: {
@@ -6409,9 +6698,11 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submitted_at?: string | null
           updated_at?: string
           user_id: string
           variation_index?: number
+          wait_deadline?: string | null
         }
         Update: {
           completed_at?: string | null
@@ -6428,9 +6719,11 @@ export type Database = {
           status?: string
           storage_bucket?: string | null
           storage_path?: string | null
+          submitted_at?: string | null
           updated_at?: string
           user_id?: string
           variation_index?: number
+          wait_deadline?: string | null
         }
         Relationships: [
           {
@@ -8827,6 +9120,10 @@ export type Database = {
         }
         Returns: Json
       }
+      detect_generator_incidents: {
+        Args: { p_force?: boolean; p_limit?: number }
+        Returns: Json
+      }
       dispatch_memory_book_backups: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -8932,6 +9229,35 @@ export type Database = {
           waiting: number
         }[]
       }
+      generator_restricted: {
+        Args: { p_key: string; p_provider: string }
+        Returns: boolean
+      }
+      generator_review_interval: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      generator_tracked_attempts: {
+        Args: { p_before: string; p_ids: string[] }
+        Returns: {
+          external_id: string
+          function_id: string
+          generator_key: string
+          job_key: string
+          nature: string
+          order_ref: string
+          outcome: string
+          output_stored: boolean
+          product: string
+          refunded: boolean
+          review_required: boolean
+          source: string
+          source_id: string
+          source_status: string
+          status_at: string
+          submitted_at: string
+        }[]
+      }
       generator_wait_seconds: { Args: { p_function: string }; Returns: number }
       generator_wait_seconds_valid: { Args: { p: Json }; Returns: boolean }
       get_first_free_greeting_status: {
@@ -8964,6 +9290,10 @@ export type Database = {
       }
       is_full_admin: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      lapse_generator_restrictions: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       leave_generator_queue: { Args: { p_ticket: string }; Returns: undefined }
       leave_generator_queue_job: {
         Args: { p_job_key: string }
@@ -9040,6 +9370,27 @@ export type Database = {
       note_generator_cooldown: {
         Args: { p_key: string; p_reason: string; p_seconds: number }
         Returns: undefined
+      }
+      note_generator_outcome: {
+        Args: {
+          p_detail: string
+          p_function: string
+          p_job_key: string
+          p_key: string
+          p_kind: string
+          p_provider: string
+          p_scope: string
+        }
+        Returns: Json
+      }
+      open_generator_incident: {
+        Args: {
+          p_function: string
+          p_key: string
+          p_kind: string
+          p_provider: string
+        }
+        Returns: string
       }
       park_image_attempt: {
         Args: { _claim_token: string; _id: string; _user_id: string }
@@ -9232,9 +9583,23 @@ export type Database = {
         Args: { _id: string; _provider: string; _token: string }
         Returns: boolean
       }
+      restore_generator: {
+        Args: { p_actor: string; p_reason: string; p_restriction: string }
+        Returns: boolean
+      }
       restore_legacy_live_media: {
         Args: { _actor: string; _id: string; _kind: string }
         Returns: undefined
+      }
+      restrict_generator: {
+        Args: {
+          p_actor: string
+          p_incident: string
+          p_reason: string
+          p_scope: string
+          p_target: string
+        }
+        Returns: string
       }
       retire_card_drafts: {
         Args: { _actor: string; _ids: string[] }
@@ -9298,6 +9663,15 @@ export type Database = {
           _user: string
         }
         Returns: undefined
+      }
+      set_generator_incident_state: {
+        Args: {
+          p_actor: string
+          p_incident: string
+          p_reason: string
+          p_state: string
+        }
+        Returns: boolean
       }
       set_generator_wait_seconds: {
         Args: { p_actor: string; p_function: string; p_seconds: number }
