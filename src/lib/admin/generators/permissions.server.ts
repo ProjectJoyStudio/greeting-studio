@@ -1,7 +1,14 @@
 // Server-side source of generator-management rights. Every write in
 // generators.functions.ts asks here; the page's buttons are only a reflection.
 
-import { GENERATOR_PERMISSIONS, type GeneratorGrantRow, type GeneratorPermission, type GeneratorRights } from "./permissions";
+import {
+  GENERATOR_PERMISSIONS,
+  GENERATOR_STAFF_ROLES,
+  type GeneratorGrantRow,
+  type GeneratorPermission,
+  type GeneratorRights,
+  type GeneratorStaffRole,
+} from "./permissions";
 
 async function service() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -11,27 +18,46 @@ async function service() {
 const known = (value: unknown): value is GeneratorPermission =>
   typeof value === "string" && (GENERATOR_PERMISSIONS as readonly string[]).includes(value);
 
-/** Rights of one signed-in user. Unreadable rights are no rights. */
+type StaffDb = Awaited<ReturnType<typeof service>>;
+
+/** The staff role a permission can attach to, Admin first. */
+async function staffRole(db: StaffDb, userId: string): Promise<GeneratorStaffRole | null> {
+  for (const role of GENERATOR_STAFF_ROLES) {
+    const held = await db.rpc("has_role", { _user_id: userId, _role: role });
+    if (held.error) throw new Error("rights_unavailable");
+    if (held.data === true) return role;
+  }
+  return null;
+}
+
+/** Rights of one signed-in user, read fresh on every request. Unreadable rights are no rights. */
 export async function generatorRights(userId: string): Promise<GeneratorRights> {
   const db = await service();
   const superAdmin = await db.rpc("is_super_admin", { _user_id: userId });
   if (superAdmin.error) throw new Error("rights_unavailable");
-  if (superAdmin.data === true) return { superAdmin: true, permissions: [...GENERATOR_PERMISSIONS] };
-  // A delegated permission counts only while its holder is still an Admin.
-  const admin = await db.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (admin.error) throw new Error("rights_unavailable");
-  if (admin.data !== true) return { superAdmin: false, permissions: [] };
+  if (superAdmin.data === true) return { superAdmin: true, role: "super_admin", permissions: [...GENERATOR_PERMISSIONS] };
+  // A delegated permission counts only while its holder is still staff.
+  const role = await staffRole(db, userId);
+  if (!role) return { superAdmin: false, role: null, permissions: [] };
   const { data, error } = await db.from("admin_permissions").select("permission").eq("user_id", userId);
   if (error) throw new Error("rights_unavailable");
-  return { superAdmin: false, permissions: (data ?? []).map((r) => r.permission).filter(known) };
+  return { superAdmin: false, role, permissions: (data ?? []).map((r) => r.permission).filter(known) };
 }
 
-/** Every Admin with the generator permissions they hold. Super Admin view only. */
+/** Every Admin and Editor with the generator permissions they hold. Super Admin view only. */
 export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
   const db = await service();
-  const admins = await db.from("user_roles").select("user_id").eq("role", "admin");
-  if (admins.error) throw new Error("rights_unavailable");
-  const ids = [...new Set((admins.data ?? []).map((r) => r.user_id))];
+  const staff = await db.from("user_roles").select("user_id, role").in("role", [...GENERATOR_STAFF_ROLES]);
+  if (staff.error) throw new Error("rights_unavailable");
+  const supers = await db.from("user_roles").select("user_id").eq("role", "super_admin");
+  if (supers.error) throw new Error("rights_unavailable");
+  const full = new Set((supers.data ?? []).map((r) => r.user_id));
+  const roleOf = new Map<string, GeneratorStaffRole>();
+  for (const row of staff.data ?? []) {
+    if (full.has(row.user_id)) continue; // already holds everything
+    if (row.role === "admin" || !roleOf.has(row.user_id)) roleOf.set(row.user_id, row.role as GeneratorStaffRole);
+  }
+  const ids = [...roleOf.keys()];
   if (!ids.length) return [];
   const grants = await db.from("admin_permissions").select("user_id, permission").in("user_id", ids);
   if (grants.error) throw new Error("rights_unavailable");
@@ -40,23 +66,22 @@ export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
     return {
       userId,
       email: data?.user?.email ?? null,
+      role: roleOf.get(userId)!,
       permissions: (grants.data ?? []).filter((g) => g.user_id === userId).map((g) => g.permission).filter(known),
     };
   }));
 }
 
 /**
- * Grants or revokes one permission for one Admin. The caller's Super Admin
- * check happens before this is reached; roles are never changed here.
+ * Grants or revokes one permission for one staff member. The caller's Super
+ * Admin check happens before this is reached; roles are never changed here.
  */
 export async function setGeneratorGrant(
   actor: string, userId: string, permission: GeneratorPermission, grant: boolean,
 ): Promise<void> {
   const db = await service();
   if (grant) {
-    const admin = await db.rpc("has_role", { _user_id: userId, _role: "admin" });
-    if (admin.error) throw new Error("rights_unavailable");
-    if (admin.data !== true) throw new Error("not_an_admin");
+    if (!(await staffRole(db, userId))) throw new Error("not_staff");
     const { error } = await db.from("admin_permissions")
       .upsert({ user_id: userId, permission, granted_by: actor }, { onConflict: "user_id,permission" });
     if (error) throw new Error("rights_unavailable");

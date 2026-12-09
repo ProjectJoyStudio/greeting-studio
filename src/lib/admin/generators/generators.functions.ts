@@ -11,6 +11,7 @@ import {
   GENERATOR_PERMISSIONS,
   NO_GENERATOR_RIGHTS,
   holds,
+  mayViewGenerators,
   type GeneratorGrantRow,
   type GeneratorPermission,
   type GeneratorRights,
@@ -24,9 +25,13 @@ type AdminContext = {
   userId: string;
 };
 
+/**
+ * Who may open the generator configuration: a Super Admin, an Admin, or
+ * support-level staff holding at least one generator permission. Checked on
+ * the server for every read, so a hidden page is never the only barrier.
+ */
 async function assertAdmin(context: AdminContext): Promise<void> {
-  const { data } = await context.supabase.rpc("is_admin", { _user_id: context.userId });
-  if (data !== true) throw new Error("forbidden");
+  if (!mayViewGenerators(await rightsOf(context))) throw new Error("forbidden");
 }
 
 /** Current generator control settings. */
@@ -35,7 +40,7 @@ export const loadGeneratorSettings = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<GeneratorControlSettings> => {
     await assertAdmin(context as never);
     const { readGeneratorSettings } = await import("./settings.server");
-    return readGeneratorSettings(context.supabase as never);
+    return readGeneratorSettings();
   });
 
 /**
@@ -52,8 +57,10 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
     const { readCustomGenerators } = await import("./custom.server");
     const { generatorChanges, mergeGeneratorSettings } = await import("./settings");
     const { invalidateGeneratorSettings } = await import("./runtime.server");
-    const before = await readGeneratorSettings(context.supabase as never);
-    const wanted = mergeGeneratorSettings(data.settings, await readCustomGenerators(context.supabase as never));
+    // Read and written with the server's own access: the browser session can
+    // no longer write this record, so the checks below cannot be bypassed.
+    const before = await readGeneratorSettings();
+    const wanted = mergeGeneratorSettings(data.settings, await readCustomGenerators());
     // Archive and removal have their own confirmed actions; an ordinary save
     // can neither set nor clear them.
     for (const [key, entry] of Object.entries(wanted.generators)) {
@@ -69,7 +76,7 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
         }
       }
     }
-    const needed = [...new Set(generatorChanges(before, wanted).flatMap((c) => (c.permission ? [c.permission] : [])))];
+    const needed = [...new Set(generatorChanges(before, wanted).map((c) => c.permission))];
     if (needed.length) {
       const rights = await rightsOf(context as never);
       const missing = needed.filter((permission) => !holds(rights, permission));
@@ -77,11 +84,7 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
         throw new Error(`Missing generator permission: ${missing.join(", ")}. A Super Admin can grant it.`);
       }
     }
-    const saved = await writeGeneratorSettings(
-      wanted,
-      context.userId,
-      context.supabase as never,
-    );
+    const saved = await writeGeneratorSettings(wanted, context.userId);
     invalidateGeneratorSettings();
     const changes = generatorChanges(before, saved);
     if (changes.length) {
@@ -91,7 +94,7 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
           changes.map((c) => ({
             actor_user_id: context.userId,
             action: `generator.pool_${c.action}`,
-            entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
+            entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" || c.action === "song_languages" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
             entity_id: c.target,
             previous_data: (c.previous ?? null) as never,
             new_data: (c.next ?? null) as never,
@@ -187,7 +190,7 @@ export const checkGenerator = createServerFn({ method: "POST" })
     await assertAdmin(context as never);
     const { checkGeneratorConnection } = await import("./settings.server");
     try {
-      return await checkGeneratorConnection(data.key, context.supabase as never);
+      return await checkGeneratorConnection(data.key);
     } catch (err) {
       return {
         state: "error" as const,
@@ -227,9 +230,10 @@ async function allowed(context: AdminContext, permission: GeneratorPermission): 
 /** Runs one model-management write; it needs the model-registration permission. */
 async function manage(
   context: AdminContext,
+  permission: GeneratorPermission,
   run: (api: typeof import("./custom.server")) => Promise<CustomGeneratorRecord>,
 ): Promise<CustomGeneratorResult> {
-  if (!(await allowed(context, "generator_models"))) return { ok: false, code: "forbidden" };
+  if (!(await allowed(context, permission))) return { ok: false, code: "forbidden" };
   const api = await import("./custom.server");
   try {
     const model = await run(api);
@@ -250,7 +254,7 @@ export const loadCustomGenerators = createServerFn({ method: "POST" })
     await assertAdmin(context as never);
     const { readCustomGenerators } = await import("./custom.server");
     const [models, rights] = await Promise.all([
-      readCustomGenerators(context.supabase),
+      readCustomGenerators(),
       rightsOf(context as never),
     ]);
     return { models, rights };
@@ -272,7 +276,7 @@ export const saveCustomGeneratorModel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => modelInput.parse(input))
   .handler(async ({ data, context }): Promise<CustomGeneratorResult> =>
-    manage(context as never, (api) => api.saveCustomGenerator(data, context.userId)));
+    manage(context as never, "generator_models", (api) => api.saveCustomGenerator(data, context.userId)));
 
 const keyInput = z.object({ key: z.string().regex(/^cx_[a-z0-9]{8,40}$/) });
 
@@ -281,14 +285,14 @@ export const setCustomGeneratorModelActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => keyInput.extend({ active: z.boolean() }).parse(input))
   .handler(async ({ data, context }): Promise<CustomGeneratorResult> =>
-    manage(context as never, (api) => api.setCustomGeneratorActive(data.key, data.active, context.userId)));
+    manage(context as never, "generator_enable", (api) => api.setCustomGeneratorActive(data.key, data.active, context.userId)));
 
 /** Retires a model for new jobs; its key stays in the history of past orders. */
 export const retireCustomGeneratorModel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => keyInput.parse(input))
   .handler(async ({ data, context }): Promise<CustomGeneratorResult> =>
-    manage(context as never, (api) => api.retireCustomGenerator(data.key, context.userId)));
+    manage(context as never, "generator_models", (api) => api.retireCustomGenerator(data.key, context.userId)));
 
 // --- provider catalog ------------------------------------------------------
 
@@ -368,7 +372,7 @@ export const saveGeneratorCatalogSchedule = createServerFn({ method: "POST" })
 
 // --- delegated generator permissions ----------------------------------------
 
-/** Every Admin and the generator permissions they hold. Super Admin only. */
+/** Every Admin and Editor with the generator permissions they hold. Super Admin only. */
 export const loadGeneratorGrants = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ ok: boolean; rows: GeneratorGrantRow[] }> => {
@@ -395,12 +399,19 @@ export const setGeneratorGrantState = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }): Promise<{ ok: boolean; code?: string }> => {
     if (!(await isSuperAdmin(context as never))) return { ok: false, code: "forbidden" };
+    // Nobody edits their own record; a Super Admin holds everything anyway.
+    if (data.userId === context.userId) return { ok: false, code: "forbidden" };
     try {
       const { setGeneratorGrant } = await import("./permissions.server");
       await setGeneratorGrant(context.userId, data.userId, data.permission, data.grant);
       return { ok: true };
     } catch (err) {
       console.error("Generator permission change failed:", err);
-      return { ok: false, code: err instanceof Error && err.message === "not_an_admin" ? "not_an_admin" : "storage_unavailable" };
+      return { ok: false, code: err instanceof Error && err.message === "not_staff" ? "not_staff" : "storage_unavailable" };
     }
   });
+
+/** The caller's own generator rights — for showing or hiding the staff menu entry. */
+export const loadMyGeneratorRights = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<GeneratorRights> => rightsOf(context as never));

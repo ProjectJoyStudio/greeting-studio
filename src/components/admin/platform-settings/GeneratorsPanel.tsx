@@ -514,6 +514,9 @@ export function GeneratorsPanel() {
   const canCapacity = holds(rights, "generator_capacity");
   const canArchive = holds(rights, "generator_archive");
   const canRemove = holds(rights, "generator_removal");
+  // Global on/off of a model and the song-language lists are separate rights.
+  const canEnable = holds(rights, "generator_enable");
+  const canSongs = holds(rights, "generator_song_languages");
   const [form, setForm] = useState<{ editing: CustomGeneratorRecord | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const g = (key: string) => gx(lang as Lang, key);
@@ -554,7 +557,8 @@ export function GeneratorsPanel() {
       void loadDiscontinued().then(setDiscontinued).catch(() => setDiscontinued({}));
     } catch (err) {
       setPersisted(null);
-      setProblem(safeGeneratorDiagnostic(err));
+      const detail = safeGeneratorDiagnostic(err);
+      setProblem(/forbidden/i.test(detail) ? p("pm_no_access") : detail);
     } finally {
       setLoading(false);
     }
@@ -623,7 +627,7 @@ export function GeneratorsPanel() {
    * never differ between the panel and the running product.
    */
   function toggleEngine(key: string, enabled: boolean) {
-    if (saving || loading || !persisted) return;
+    if (saving || loading || !persisted || !canEnable) return;
     // Unsaved card changes are never stored as a side effect of a switch.
     if (dirty) { setProblem(t("gc_unsaved")); return; }
     if (custom.some((r) => r.key === key)) {
@@ -1015,7 +1019,7 @@ export function GeneratorsPanel() {
                   {SONG_LANGUAGES.map((language) => (
                     <label key={language} className="inline-flex items-center gap-1.5 text-xs">
                       <input type="checkbox" checked={languages.includes(language)}
-                        disabled={loading || saving || Boolean(official && !(official as readonly string[]).includes(language))}
+                        disabled={loading || saving || !canSongs || Boolean(official && !(official as readonly string[]).includes(language))}
                         onChange={(event) => patchGenerator(generator.key, { songLanguages: event.target.checked
                           ? [...languages, language] as SongLanguage[] : languages.filter((value) => value !== language) })} />
                       {new Intl.DisplayNames([lang], { type: "language" }).of(language) ?? language}
@@ -1053,7 +1057,7 @@ export function GeneratorsPanel() {
                 const parallel = entry?.parallel ?? "auto";
                 const added = gen.custom;
                 // Added models are managed by the Super Admin only; drafts and retired ones never run.
-                const cannotSwitch = Boolean(added) && (!canManage || !added?.contract || added?.retired === true);
+                const cannotSwitch = !canEnable || (Boolean(added) && (!added?.contract || added?.retired === true));
                 return (
                   <tr key={gen.key} className="border-b border-border/40 align-top">
                     <td className="px-2 py-2 font-medium text-foreground">{gen.provider}</td>

@@ -1,4 +1,4 @@
-// Super Admin only: which Admin holds which generator permission. Each tick
+// Super Admin only: which staff member (Admin or Editor) holds which generator permission. Each tick
 // is one audited grant or revoke; the server refuses anyone else.
 
 import { useEffect, useState } from "react";
@@ -61,6 +61,9 @@ export function GeneratorPermissionsSection({ lang }: { lang: Lang }) {
           {rows.map((row) => (
             <li key={row.userId} className="rounded-lg border border-border/50 bg-background px-3 py-2">
               <p className="break-all text-xs font-medium text-foreground">{row.email ?? row.userId}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {t(`pm_role_${row.role}`)}{row.permissions.length === 0 ? ` · ${t("pm_no_grants")}` : ""}
+              </p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                 {GENERATOR_PERMISSIONS.map((permission) => (
                   <label key={permission} className="inline-flex items-center gap-1.5 text-xs text-foreground">

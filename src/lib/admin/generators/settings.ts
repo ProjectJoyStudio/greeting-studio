@@ -249,16 +249,13 @@ export function mergeGeneratorSettings(
 export interface GeneratorChange {
   action:
     | "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit"
-    | "participation" | "capacity" | "failover";
+    | "participation" | "capacity" | "failover" | "song_languages";
   /** Function or generator the change belongs to. */
   target: string;
   previous: unknown;
   next: unknown;
-  /**
-   * The individual permission this change needs (a Super Admin holds all);
-   * null = any administrator, as before.
-   */
-  permission: GeneratorPermission | null;
+  /** The individual permission this change needs; a Super Admin holds all. */
+  permission: GeneratorPermission;
 }
 
 /** Every routing change of one save, in the words the audit log keeps. */
@@ -318,7 +315,15 @@ export function generatorChanges(
   for (const [key, next] of Object.entries(after.generators)) {
     const prev = before.generators[key];
     if (prev && prev.enabled !== next.enabled) {
-      changes.push({ action: next.enabled ? "enable" : "disable", target: key, permission: null, previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
+      changes.push({ action: next.enabled ? "enable" : "disable", target: key, permission: "generator_enable", previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
+    }
+    const langsBefore = [...(prev?.songLanguages ?? [])].sort().join(",");
+    const langsAfter = [...(next.songLanguages ?? [])].sort().join(",");
+    if (prev && langsBefore !== langsAfter) {
+      changes.push({
+        action: "song_languages", target: key, permission: "generator_song_languages",
+        previous: { songLanguages: prev.songLanguages ?? [] }, next: { songLanguages: next.songLanguages ?? [] },
+      });
     }
     if (prev && (prev.parallel !== next.parallel || prev.reserve !== next.reserve)) {
       changes.push({

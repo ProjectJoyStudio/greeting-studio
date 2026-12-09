@@ -51,6 +51,7 @@ import { Route as AdminDeletedLiveCardsRouteImport } from './routes/admin.delete
 import { Route as AdminDeletedVideoDraftsRouteImport } from './routes/admin.deleted-video-drafts'
 import { Route as AdminDevCreditsRouteImport } from './routes/admin.dev-credits'
 import { Route as AdminEconomyRouteImport } from './routes/admin.economy'
+import { Route as AdminGeneratorsRouteImport } from './routes/admin.generators'
 import { Route as AdminHomepageHeroRouteImport } from './routes/admin.homepage-hero'
 import { Route as AdminLanguagesRouteImport } from './routes/admin.languages'
 import { Route as AdminMemoryBookRouteImport } from './routes/admin.memory-book'
@@ -325,6 +326,11 @@ const AdminDevCreditsRoute = AdminDevCreditsRouteImport.update({
 const AdminEconomyRoute = AdminEconomyRouteImport.update({
   id: '/economy',
   path: '/economy',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGeneratorsRoute = AdminGeneratorsRouteImport.update({
+  id: '/generators',
+  path: '/generators',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminHomepageHeroRoute = AdminHomepageHeroRouteImport.update({
@@ -716,6 +722,7 @@ export interface FileRoutesByFullPath {
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
   '/admin/economy': typeof AdminEconomyRoute
+  '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -822,6 +829,7 @@ export interface FileRoutesByTo {
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
   '/admin/economy': typeof AdminEconomyRoute
+  '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -931,6 +939,7 @@ export interface FileRoutesById {
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
   '/admin/economy': typeof AdminEconomyRoute
+  '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -1042,6 +1051,7 @@ export interface FileRouteTypes {
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
     | '/admin/economy'
+    | '/admin/generators'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1148,6 +1158,7 @@ export interface FileRouteTypes {
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
     | '/admin/economy'
+    | '/admin/generators'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1256,6 +1267,7 @@ export interface FileRouteTypes {
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
     | '/admin/economy'
+    | '/admin/generators'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1669,6 +1681,13 @@ declare module '@tanstack/react-router' {
       path: '/economy'
       fullPath: '/admin/economy'
       preLoaderRoute: typeof AdminEconomyRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/generators': {
+      id: '/admin/generators'
+      path: '/generators'
+      fullPath: '/admin/generators'
+      preLoaderRoute: typeof AdminGeneratorsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/homepage-hero': {
@@ -2188,6 +2207,7 @@ interface AdminRouteChildren {
   AdminDeletedVideoDraftsRoute: typeof AdminDeletedVideoDraftsRoute
   AdminDevCreditsRoute: typeof AdminDevCreditsRoute
   AdminEconomyRoute: typeof AdminEconomyRoute
+  AdminGeneratorsRoute: typeof AdminGeneratorsRoute
   AdminHomepageHeroRoute: typeof AdminHomepageHeroRoute
   AdminLanguagesRoute: typeof AdminLanguagesRoute
   AdminMemoryBookRoute: typeof AdminMemoryBookRoute
@@ -2221,6 +2241,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminDeletedVideoDraftsRoute: AdminDeletedVideoDraftsRoute,
   AdminDevCreditsRoute: AdminDevCreditsRoute,
   AdminEconomyRoute: AdminEconomyRoute,
+  AdminGeneratorsRoute: AdminGeneratorsRoute,
   AdminHomepageHeroRoute: AdminHomepageHeroRoute,
   AdminLanguagesRoute: AdminLanguagesRoute,
   AdminMemoryBookRoute: AdminMemoryBookRoute,
