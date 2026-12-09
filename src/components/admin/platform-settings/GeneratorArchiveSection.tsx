@@ -19,12 +19,15 @@ export function GeneratorArchiveSection(props: {
   persisted: GeneratorControlSettings;
   engines: ListedGenerator[];
   discontinued: DiscontinuationMap;
-  canManage: boolean;
+  /** May archive and restore. */
+  canArchive: boolean;
+  /** May remove a discontinued model for good. */
+  canRemove: boolean;
   locked: boolean;
   onRestore: (key: string) => void;
   onRemove: (key: string) => void;
 }) {
-  const { lang, persisted, engines, discontinued, canManage, locked } = props;
+  const { lang, persisted, engines, discontinued, canArchive, canRemove, locked } = props;
   const t = (key: string) => gp(lang, key);
   const name = (gen: ListedGenerator) =>
     `${gen.custom?.displayName ? `${gen.custom.displayName} · ` : ""}${gen.provider} · ${gen.model}${gen.quality ? ` · ${gen.quality}` : ""}`;
@@ -53,11 +56,11 @@ export function GeneratorArchiveSection(props: {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                  <button type="button" className={btn} disabled={locked || !canManage} onClick={() => props.onRestore(gen.key)}>
+                  <button type="button" className={btn} disabled={locked || !canArchive} onClick={() => props.onRestore(gen.key)}>
                     <RotateCcw className="h-3 w-3" />
                     {t("ga_restore")}
                   </button>
-                  <button type="button" className={btn} disabled={locked || !canManage} onClick={() => props.onRemove(gen.key)}>
+                  <button type="button" className={btn} disabled={locked || !canRemove} onClick={() => props.onRemove(gen.key)}>
                     <Trash2 className="h-3 w-3" />
                     {t("ga_remove")}
                   </button>
@@ -79,7 +82,7 @@ export function GeneratorArchiveSection(props: {
           </ul>
         </div>
       )}
-      {!canManage && <p className="mt-2 text-[10px] text-muted-foreground">{t("gr_super_only")}</p>}
+      {(!canArchive || !canRemove) && <p className="mt-2 text-[10px] text-muted-foreground">{t("gr_super_only")}</p>}
     </section>
   );
 }

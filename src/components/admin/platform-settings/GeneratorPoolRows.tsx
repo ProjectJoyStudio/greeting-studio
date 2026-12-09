@@ -16,6 +16,7 @@ import {
   type GeneratorControlSettings,
   type GeneratorEntrySettings,
 } from "@/lib/admin/generators/settings";
+import { holds, type GeneratorRights } from "@/lib/admin/generators/permissions";
 import { gp } from "./generators-pool-i18n";
 
 export interface GeneratorOccupancyView {
@@ -43,17 +44,21 @@ export function GeneratorPoolRows(props: {
   engines: ListedGenerator[];
   /** The site's own occupancy records; null when they could not be read. */
   occupancy: GeneratorOccupancyView | null;
-  /** Super Admin: may change assignments, participation and capacity. */
-  canManage: boolean;
+  /** The signed-in administrator's own generator permissions. */
+  rights: GeneratorRights;
   locked: boolean;
   onPatch: (patch: Partial<FunctionSettings>) => void;
   onCapacity: (key: string, patch: Pick<GeneratorEntrySettings, "parallel" | "reserve">) => void;
 }) {
-  const { lang, fn, config, settings, persisted, engines, occupancy, canManage, locked } = props;
+  const { lang, fn, config, settings, persisted, engines, occupancy, rights, locked } = props;
   const t = (key: string) => gp(lang, key);
   const [adding, setAdding] = useState(false);
   const [spareWarning, setSpareWarning] = useState<string | null>(null);
-  const off = locked || !canManage;
+  const offPrimary = locked || !holds(rights, "generator_primary");
+  const offReserves = locked || !holds(rights, "generator_reserves");
+  const offParticipation = locked || !holds(rights, "generator_participation");
+  const offCapacity = locked || !holds(rights, "generator_capacity");
+  const limited = offPrimary || offReserves || offParticipation || offCapacity;
 
   const engine = (key: string | null) => (key ? engines.find((e) => e.key === key) : undefined);
   const identity = (key: string) => {
@@ -148,7 +153,7 @@ export function GeneratorPoolRows(props: {
           <select
             className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs disabled:opacity-60"
             value={entry.parallel === "auto" ? "auto" : "manual"}
-            disabled={off}
+            disabled={offCapacity}
             onChange={(e) => props.onCapacity(key, e.target.value === "auto" ? { parallel: "auto", reserve: 0 } : { parallel: 1, reserve: 0 })}
           >
             <option value="auto">{t("gr_no_limit")}</option>
@@ -156,7 +161,7 @@ export function GeneratorPoolRows(props: {
           </select>
           {entry.parallel !== "auto" && (
             <input
-              type="number" min={1} max={500} className={numCls} value={entry.parallel} disabled={off}
+              type="number" min={1} max={500} className={numCls} value={entry.parallel} disabled={offCapacity}
               aria-label={`${label(key)}: ${t("gr_max")}`}
               onChange={(e) => {
                 const parallel = Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1));
@@ -169,7 +174,7 @@ export function GeneratorPoolRows(props: {
           <label className="inline-flex items-center gap-1.5">
             {t("gr_spare")}
             <input
-              type="number" min={0} max={maxReserve(entry.parallel)} className={numCls} value={entry.reserve} disabled={off}
+              type="number" min={0} max={maxReserve(entry.parallel)} className={numCls} value={entry.reserve} disabled={offCapacity}
               aria-label={`${label(key)}: ${t("gr_spare")}`}
               onChange={(e) => {
                 const wanted = Math.max(0, Math.round(Number(e.target.value)) || 0);
@@ -208,7 +213,7 @@ export function GeneratorPoolRows(props: {
           <span className={labelCls}>{t("gp_primary")}</span>
           {config.primary && state(config.primary)}
         </div>
-        <select className={`${selectCls} mt-1`} value={config.primary ?? ""} disabled={off}
+        <select className={`${selectCls} mt-1`} value={config.primary ?? ""} disabled={offPrimary}
           aria-label={t("gp_primary")} onChange={(e) => setPrimary(e.target.value)}>
           <option value="">{t("gp_none")}</option>
           {options(config.primary)}
@@ -225,27 +230,27 @@ export function GeneratorPoolRows(props: {
               {state(key)}
             </div>
             <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-              <select className={selectCls} value={key} disabled={off}
+              <select className={selectCls} value={key} disabled={offReserves}
                 aria-label={`${t("gr_reserve")} ${index + 1}`} onChange={(e) => setReserve(index, e.target.value)}>
                 {options(key)}
               </select>
               <div className="flex shrink-0 items-center gap-1">
                 <button type="button" className={btn} aria-label={t("gp_up")} title={t("gp_up")}
-                  disabled={off || index === 0} onClick={() => move(index, -1)}>
+                  disabled={offReserves || index === 0} onClick={() => move(index, -1)}>
                   <ArrowUp className="h-3 w-3" />
                 </button>
                 <button type="button" className={btn} aria-label={t("gp_down")} title={t("gp_down")}
-                  disabled={off || index === config.additional.length - 1} onClick={() => move(index, 1)}>
+                  disabled={offReserves || index === config.additional.length - 1} onClick={() => move(index, 1)}>
                   <ArrowDown className="h-3 w-3" />
                 </button>
                 <button type="button" className={btn} aria-label={t("gp_remove")} title={t("gp_remove")}
-                  disabled={off} onClick={() => removeReserve(index)}>
+                  disabled={offReserves} onClick={() => removeReserve(index)}>
                   <Trash2 className="h-3 w-3" />
                 </button>
               </div>
             </div>
-            <label className={`mt-2 inline-flex items-center gap-1.5 text-xs text-foreground ${off ? "opacity-60" : ""}`}>
-              <input type="checkbox" className="h-3.5 w-3.5" checked={ticked} disabled={off}
+            <label className={`mt-2 inline-flex items-center gap-1.5 text-xs text-foreground ${offParticipation ? "opacity-60" : ""}`}>
+              <input type="checkbox" className="h-3.5 w-3.5" checked={ticked} disabled={offParticipation}
                 onChange={(e) => participate(key, e.target.checked)} />
               {t("gr_participates")}
             </label>
@@ -268,11 +273,11 @@ export function GeneratorPoolRows(props: {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={btn} disabled={off || adding} onClick={() => setAdding(true)}>
+        <button type="button" className={btn} disabled={offReserves || adding} onClick={() => setAdding(true)}>
           <Plus className="h-3 w-3" />
           {t("gr_add")}
         </button>
-        {!canManage && <span className="text-[10px] text-muted-foreground">{t("gr_super_only")}</span>}
+        {limited && !locked && <span className="text-[10px] text-muted-foreground">{t("gr_super_only")}</span>}
       </div>
 
       {config.additional.length > 0 && (

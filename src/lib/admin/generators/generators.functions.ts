@@ -7,6 +7,14 @@ import { z } from "zod";
 import type { CatalogModel, CatalogSyncState } from "./catalog";
 import type { CustomGeneratorRecord } from "./custom";
 import type { GeneratorControlSettings } from "./settings";
+import {
+  GENERATOR_PERMISSIONS,
+  NO_GENERATOR_RIGHTS,
+  holds,
+  type GeneratorGrantRow,
+  type GeneratorPermission,
+  type GeneratorRights,
+} from "./permissions";
 import { safeGeneratorDiagnostic } from "./diagnostics";
 
 type AdminContext = {
@@ -61,11 +69,13 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
         }
       }
     }
-    if (
-      generatorChanges(before, wanted).some((c) => c.superAdminOnly) &&
-      !(await isSuperAdmin(context as never))
-    ) {
-      throw new Error("Only a Super Admin can change generator assignments, load participation or capacity limits.");
+    const needed = [...new Set(generatorChanges(before, wanted).flatMap((c) => (c.permission ? [c.permission] : [])))];
+    if (needed.length) {
+      const rights = await rightsOf(context as never);
+      const missing = needed.filter((permission) => !holds(rights, permission));
+      if (missing.length) {
+        throw new Error(`Missing generator permission: ${missing.join(", ")}. A Super Admin can grant it.`);
+      }
     }
     const saved = await writeGeneratorSettings(
       wanted,
@@ -122,9 +132,10 @@ export type LifecycleResult =
 
 async function lifecycle(
   context: AdminContext,
+  permission: GeneratorPermission,
   run: (api: typeof import("./lifecycle.server")) => Promise<GeneratorControlSettings>,
 ): Promise<LifecycleResult> {
-  if (!(await isSuperAdmin(context))) return { ok: false, code: "forbidden" };
+  if (!(await allowed(context, permission))) return { ok: false, code: "forbidden" };
   const api = await import("./lifecycle.server");
   try {
     const settings = await run(api);
@@ -145,14 +156,14 @@ export const setGeneratorArchivedState = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => lifecycleKey.extend({ archived: z.boolean() }).parse(input))
   .handler(async ({ data, context }): Promise<LifecycleResult> =>
-    lifecycle(context as never, (api) => api.setGeneratorArchived(data.key, data.archived, context.userId)));
+    lifecycle(context as never, "generator_archive", (api) => api.setGeneratorArchived(data.key, data.archived, context.userId)));
 
 /** Removes a model the provider discontinued for good. Orders and files stay. */
 export const removeDiscontinuedGeneratorModel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => lifecycleKey.extend({ statement: z.string().max(300) }).parse(input))
   .handler(async ({ data, context }): Promise<LifecycleResult> =>
-    lifecycle(context as never, (api) => api.removeDiscontinuedGenerator(data.key, data.statement, context.userId)));
+    lifecycle(context as never, "generator_removal", (api) => api.removeDiscontinuedGenerator(data.key, data.statement, context.userId)));
 
 /** What the stored provider listings say about discontinued models. */
 export const loadGeneratorDiscontinuations = createServerFn({ method: "POST" })
@@ -198,12 +209,27 @@ export type CustomGeneratorResult =
   | { ok: true; model: CustomGeneratorRecord }
   | { ok: false; code: string };
 
-/** Runs one model-management write; only a Super Admin gets past the first line. */
+/** Rights of the caller, read on the server for every request. */
+async function rightsOf(context: AdminContext): Promise<GeneratorRights> {
+  try {
+    const { generatorRights } = await import("./permissions.server");
+    return await generatorRights(context.userId);
+  } catch (err) {
+    console.error("Generator rights could not be read; nothing is allowed.", err);
+    return NO_GENERATOR_RIGHTS;
+  }
+}
+
+async function allowed(context: AdminContext, permission: GeneratorPermission): Promise<boolean> {
+  return holds(await rightsOf(context), permission);
+}
+
+/** Runs one model-management write; it needs the model-registration permission. */
 async function manage(
   context: AdminContext,
   run: (api: typeof import("./custom.server")) => Promise<CustomGeneratorRecord>,
 ): Promise<CustomGeneratorResult> {
-  if (!(await isSuperAdmin(context))) return { ok: false, code: "forbidden" };
+  if (!(await allowed(context, "generator_models"))) return { ok: false, code: "forbidden" };
   const api = await import("./custom.server");
   try {
     const model = await run(api);
@@ -217,17 +243,17 @@ async function manage(
   }
 }
 
-/** Added models, readable by every administrator; `canManage` is Super Admin only. */
+/** Added models, readable by every administrator, with the caller's own rights. */
 export const loadCustomGenerators = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ models: CustomGeneratorRecord[]; canManage: boolean }> => {
+  .handler(async ({ context }): Promise<{ models: CustomGeneratorRecord[]; rights: GeneratorRights }> => {
     await assertAdmin(context as never);
     const { readCustomGenerators } = await import("./custom.server");
-    const [models, canManage] = await Promise.all([
+    const [models, rights] = await Promise.all([
       readCustomGenerators(context.supabase),
-      isSuperAdmin(context as never),
+      rightsOf(context as never),
     ]);
-    return { models, canManage };
+    return { models, rights };
   });
 
 const modelInput = z.object({
@@ -339,3 +365,42 @@ export const saveGeneratorCatalogSchedule = createServerFn({ method: "POST" })
     catalogAction(context as never, async (api) => {
       await api.saveCatalogSchedule(data.enabled, data.intervalHours, context.userId);
     }));
+
+// --- delegated generator permissions ----------------------------------------
+
+/** Every Admin and the generator permissions they hold. Super Admin only. */
+export const loadGeneratorGrants = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; rows: GeneratorGrantRow[] }> => {
+    if (!(await isSuperAdmin(context as never))) return { ok: false, rows: [] };
+    try {
+      const { listGeneratorGrants } = await import("./permissions.server");
+      return { ok: true, rows: await listGeneratorGrants() };
+    } catch (err) {
+      console.error("Generator permissions could not be listed:", err);
+      return { ok: false, rows: [] };
+    }
+  });
+
+/**
+ * Grants or revokes one permission for one Admin. Only a Super Admin may do
+ * this; a delegated user can never pass a permission on.
+ */
+export const setGeneratorGrantState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({
+    userId: z.string().uuid(),
+    permission: z.enum(GENERATOR_PERMISSIONS),
+    grant: z.boolean(),
+  }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: boolean; code?: string }> => {
+    if (!(await isSuperAdmin(context as never))) return { ok: false, code: "forbidden" };
+    try {
+      const { setGeneratorGrant } = await import("./permissions.server");
+      await setGeneratorGrant(context.userId, data.userId, data.permission, data.grant);
+      return { ok: true };
+    } catch (err) {
+      console.error("Generator permission change failed:", err);
+      return { ok: false, code: err instanceof Error && err.message === "not_an_admin" ? "not_an_admin" : "storage_unavailable" };
+    }
+  });

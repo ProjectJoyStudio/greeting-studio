@@ -20,7 +20,7 @@ describe("additional generators of one function", () => {
     expect(mergeGeneratorSettings(stored).generators["rw_krea2_medium_turbo"]!.enabled).toBe(false);
   });
 
-  it("marks pool changes as Super Admin only and records priority changes", () => {
+  it("asks for the reserve permission on pool changes and records priority changes", () => {
     const before = defaultGeneratorSettings();
     const candidates = Object.keys(before.generators);
     const [a, b] = [candidates[0]!, candidates[1]!];
@@ -28,7 +28,7 @@ describe("additional generators of one function", () => {
     const after = structuredClone(before);
     after.functions[FN]!.additional = [b, a];
     expect(generatorChanges(before, after)).toEqual([
-      expect.objectContaining({ action: "priority", target: FN, superAdminOnly: true }),
+      expect.objectContaining({ action: "priority", target: FN, permission: "generator_reserves" }),
     ]);
   });
 
@@ -71,7 +71,7 @@ describe("additional generators of one function", () => {
     expect(usableCapacity(entry)).toBe(1);
   });
 
-  it("treats participation and capacity changes as Super Admin only", () => {
+  it("asks for separate permissions on participation and capacity changes", () => {
     const before = defaultGeneratorSettings();
     const key = "rw_krea2_medium_turbo";
     before.functions[FN]!.additional = [key];
@@ -80,8 +80,8 @@ describe("additional generators of one function", () => {
     after.generators[key]!.parallel = 3;
     const changes = generatorChanges(before, after);
     expect(changes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ action: "participation", superAdminOnly: true }),
-      expect.objectContaining({ action: "capacity", superAdminOnly: true }),
+      expect.objectContaining({ action: "participation", permission: "generator_participation" }),
+      expect.objectContaining({ action: "capacity", permission: "generator_capacity" }),
     ]));
   });
 });

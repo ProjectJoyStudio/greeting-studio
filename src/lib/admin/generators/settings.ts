@@ -2,6 +2,7 @@
 // merging only — no keys, no network calls.
 
 import { functionsWith, generatorsWith, type CustomGeneratorRecord } from "./custom";
+import type { GeneratorPermission } from "./permissions";
 import { allowedMusicLanguages, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 
 export type ParallelJobs = "auto" | number;
@@ -253,15 +254,12 @@ export interface GeneratorChange {
   target: string;
   previous: unknown;
   next: unknown;
-  /** Assignments, participation and capacity are a Super Admin matter. */
-  superAdminOnly: boolean;
+  /**
+   * The individual permission this change needs (a Super Admin holds all);
+   * null = any administrator, as before.
+   */
+  permission: GeneratorPermission | null;
 }
-
-/**
- * The owner's rule: only a Super Admin changes which generator serves a
- * function. One switch, so the boundary can be moved without touching logic.
- */
-export const ASSIGNMENTS_SUPER_ADMIN_ONLY = true;
 
 /** Every routing change of one save, in the words the audit log keeps. */
 export function generatorChanges(
@@ -275,24 +273,24 @@ export function generatorChanges(
     for (const slot of ["primary", "backup"] as const) {
       if (prev[slot] !== next[slot]) {
         changes.push({
-          action: "replace", target: id, superAdminOnly: ASSIGNMENTS_SUPER_ADMIN_ONLY,
+          action: "replace", target: id, permission: "generator_primary",
           previous: { slot, generator: prev[slot] }, next: { slot, generator: next[slot] },
         });
       }
     }
     if (prev.autoFailover !== next.autoFailover) {
       changes.push({
-        action: "failover", target: id, superAdminOnly: ASSIGNMENTS_SUPER_ADMIN_ONLY,
+        action: "failover", target: id, permission: "generator_primary",
         previous: { autoFailover: prev.autoFailover }, next: { autoFailover: next.autoFailover },
       });
     }
     for (const key of next.additional) {
-      if (!prev.additional.includes(key)) continue;
-      const was = prev.participating.includes(key);
+      // A reserve added already ticked needs the participation permission too.
+      const was = prev.additional.includes(key) && prev.participating.includes(key);
       const now = next.participating.includes(key);
       if (was !== now) {
         changes.push({
-          action: "participation", target: id, superAdminOnly: true,
+          action: "participation", target: id, permission: "generator_participation",
           previous: { generator: key, participates: was }, next: { generator: key, participates: now },
         });
       }
@@ -304,27 +302,27 @@ export function generatorChanges(
       next.additional.indexOf(added[0]!) === prev.additional.indexOf(removed[0]!);
     if (sameCard) {
       changes.push({
-        action: "replace", target: id, superAdminOnly: true,
+        action: "replace", target: id, permission: "generator_reserves",
         previous: { slot: "additional", generator: removed[0] }, next: { slot: "additional", generator: added[0] },
       });
     } else {
-      for (const key of added) changes.push({ action: "add", target: id, superAdminOnly: true, previous: null, next: { generator: key, participates: next.participating.includes(key) } });
-      for (const key of removed) changes.push({ action: "remove", target: id, superAdminOnly: true, previous: { generator: key }, next: null });
+      for (const key of added) changes.push({ action: "add", target: id, permission: "generator_reserves", previous: null, next: { generator: key, participates: next.participating.includes(key) } });
+      for (const key of removed) changes.push({ action: "remove", target: id, permission: "generator_reserves", previous: { generator: key }, next: null });
     }
     const keptBefore = prev.additional.filter((k) => next.additional.includes(k));
     const keptAfter = next.additional.filter((k) => prev.additional.includes(k));
     if (keptBefore.join("|") !== keptAfter.join("|")) {
-      changes.push({ action: "priority", target: id, superAdminOnly: true, previous: prev.additional, next: next.additional });
+      changes.push({ action: "priority", target: id, permission: "generator_reserves", previous: prev.additional, next: next.additional });
     }
   }
   for (const [key, next] of Object.entries(after.generators)) {
     const prev = before.generators[key];
     if (prev && prev.enabled !== next.enabled) {
-      changes.push({ action: next.enabled ? "enable" : "disable", target: key, superAdminOnly: false, previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
+      changes.push({ action: next.enabled ? "enable" : "disable", target: key, permission: null, previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
     }
     if (prev && (prev.parallel !== next.parallel || prev.reserve !== next.reserve)) {
       changes.push({
-        action: "capacity", target: key, superAdminOnly: true,
+        action: "capacity", target: key, permission: "generator_capacity",
         previous: { parallel: prev.parallel, reserve: prev.reserve }, next: { parallel: next.parallel, reserve: next.reserve },
       });
     }
@@ -332,7 +330,7 @@ export function generatorChanges(
   for (const [provider, next] of Object.entries(after.providers)) {
     const prev = before.providers[provider];
     if (prev && prev.parallel !== next.parallel) {
-      changes.push({ action: "provider_limit", target: provider, superAdminOnly: true, previous: prev, next });
+      changes.push({ action: "provider_limit", target: provider, permission: "generator_capacity", previous: prev, next });
     }
   }
   return changes;

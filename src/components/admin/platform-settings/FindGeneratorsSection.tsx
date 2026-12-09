@@ -50,13 +50,15 @@ export function FindGeneratorsSection(props: {
   features: GeneratorFeatureDef[];
   custom: CustomGeneratorRecord[];
   canManage: boolean;
+  /** Contacting a provider for its listing stays with the Super Admin. */
+  canRefresh: boolean;
   /** True while the panel has unsaved routing changes or is saving. */
   locked: boolean;
   /** Stores a model switched off; resolves to an error code or null. */
   onAdd: (values: AddGeneratorValues) => Promise<string | null>;
   onManual: () => void;
 }) {
-  const { lang, t, canManage } = props;
+  const { lang, t, canManage, canRefresh } = props;
   const read = useServerFn(loadGeneratorCatalog);
   const refresh = useServerFn(refreshGeneratorCatalog);
   const searchAt = useServerFn(searchGeneratorCatalog);
@@ -163,7 +165,7 @@ export function FindGeneratorsSection(props: {
     setBusy(null);
   }
 
-  const canSearchAt = canManage && (provider === "Replicate" || provider === "Runware") && search.trim().length >= 2;
+  const canSearchAt = canRefresh && (provider === "Replicate" || provider === "Runware") && search.trim().length >= 2;
   const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString(lang) : gc(lang, "never"));
 
   function row(entry: CatalogEntry) {
@@ -251,13 +253,13 @@ export function FindGeneratorsSection(props: {
           <input className={inputCls} value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" disabled={!canSearchAt || Boolean(busy)}
-          title={canManage ? undefined : gc(lang, "super_only")}
+          title={canRefresh ? undefined : gc(lang, "super_only")}
           onClick={() => void act("search", () => searchAt({ data: { provider: provider as CatalogProvider, query: search.trim() } }), (n) => gc(lang, "found", { n: n ?? 0 }))}>
           {busy === "search" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
           {gc(lang, "search_provider")}
         </Button>
-        <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" disabled={!canManage || Boolean(busy)}
-          title={canManage ? undefined : gc(lang, "super_only")} onClick={() => void refreshAll()}>
+        <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" disabled={!canRefresh || Boolean(busy)}
+          title={canRefresh ? undefined : gc(lang, "super_only")} onClick={() => void refreshAll()}>
           <RefreshCw className={`h-3.5 w-3.5 ${busy === "refresh" ? "animate-spin" : ""}`} />
           {gc(lang, "refresh")}
         </Button>
@@ -308,7 +310,7 @@ export function FindGeneratorsSection(props: {
         </div>
       )}
 
-      {canManage && auto && (
+      {canRefresh && auto && (
         <div className="mt-4 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <label className="flex items-center gap-2">

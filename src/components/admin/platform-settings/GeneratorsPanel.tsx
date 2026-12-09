@@ -21,6 +21,8 @@ import {
   type CustomGeneratorRecord,
 } from "@/lib/admin/generators/custom";
 import { GeneratorPoolRows, type GeneratorOccupancyView } from "./GeneratorPoolRows";
+import { GeneratorPermissionsSection } from "./GeneratorPermissionsSection";
+import { NO_GENERATOR_RIGHTS, holds, type GeneratorRights } from "@/lib/admin/generators/permissions";
 import { GeneratorArchiveSection, type DiscontinuationMap } from "./GeneratorArchiveSection";
 import { gp } from "./generators-pool-i18n";
 import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
@@ -28,7 +30,6 @@ import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
 import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
 import {
-  ASSIGNMENTS_SUPER_ADMIN_ONLY,
   assignmentsOf,
   defaultGeneratorSettings,
   type GeneratorControlSettings,
@@ -507,7 +508,12 @@ export function GeneratorsPanel() {
   const activateModel = useServerFn(setCustomGeneratorModelActive);
   const retireModel = useServerFn(retireCustomGeneratorModel);
   const [custom, setCustom] = useState<CustomGeneratorRecord[]>([]);
-  const [canManage, setCanManage] = useState(false);
+  const [rights, setRights] = useState<GeneratorRights>(NO_GENERATOR_RIGHTS);
+  // Registering, editing and switching added models.
+  const canManage = holds(rights, "generator_models");
+  const canCapacity = holds(rights, "generator_capacity");
+  const canArchive = holds(rights, "generator_archive");
+  const canRemove = holds(rights, "generator_removal");
   const [form, setForm] = useState<{ editing: CustomGeneratorRecord | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const g = (key: string) => gx(lang as Lang, key);
@@ -521,8 +527,8 @@ export function GeneratorsPanel() {
   const removeModel = useServerFn(removeDiscontinuedGeneratorModel);
   const loadDiscontinued = useServerFn(loadGeneratorDiscontinuations);
   const [discontinued, setDiscontinued] = useState<DiscontinuationMap>({});
-  // Who may change which generator serves a function.
-  const mayAssign = canManage || !ASSIGNMENTS_SUPER_ADMIN_ONLY;
+  // Who may change the primary generator and the failure reserve.
+  const mayAssign = holds(rights, "generator_primary");
 
   const features = useMemo(() => featuresWith(custom), [custom]);
   const engines = useMemo(() => generatorsWith(custom), [custom]);
@@ -534,7 +540,7 @@ export function GeneratorsPanel() {
       const added = await loadCustom();
       const saved = await loadSettings();
       setCustom(added.models);
-      setCanManage(added.canManage);
+      setRights(added.rights);
       setSettings(saved);
       setPersisted(saved);
       setChecks({});
@@ -686,7 +692,7 @@ export function GeneratorsPanel() {
 
   /** Archive / restore is its own confirmed action and is stored at once. */
   async function setArchived(key: string, archived: boolean) {
-    if (saving || loading || !persisted || !canManage) return;
+    if (saving || loading || !persisted || !canArchive) return;
     if (dirty) { setProblem(t("gc_unsaved")); return; }
     if (archived && assignmentsOf(persisted, key).length) { setProblem(p("ga_err_assigned")); return; }
     if (archived && !window.confirm(p("ga_archive_confirm"))) return;
@@ -704,7 +710,7 @@ export function GeneratorsPanel() {
 
   /** Removal of a model the provider discontinued for good. */
   async function removeDiscontinued(key: string) {
-    if (saving || loading || !persisted || !canManage) return;
+    if (saving || loading || !persisted || !canRemove) return;
     if (dirty) { setProblem(t("gc_unsaved")); return; }
     let statement = "";
     if (discontinued[key]?.status !== "retired") {
@@ -844,6 +850,7 @@ export function GeneratorsPanel() {
           features={features}
           custom={custom}
           canManage={canManage}
+          canRefresh={rights.superAdmin}
           locked={saving || dirty}
           onAdd={saveModel}
           onManual={() => { setNotice(null); setForm({ editing: null }); }}
@@ -902,7 +909,7 @@ export function GeneratorsPanel() {
                             persisted={persisted}
                             engines={engines}
                             occupancy={occupancy}
-                            canManage={canManage}
+                            rights={rights}
                             locked={saving || loading}
                             onPatch={(patch) => patchFunction(fn.id, patch)}
                             onCapacity={patchGenerator}
@@ -1073,7 +1080,7 @@ export function GeneratorsPanel() {
                         <select
                           className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
                           value={parallel === "auto" ? "auto" : "manual"}
-                          disabled={!canManage}
+                          disabled={!canCapacity}
                           onChange={(e) =>
                             patchGenerator(gen.key, e.target.value === "auto" ? { parallel: "auto", reserve: 0 } : { parallel: 1, reserve: 0 })
                           }
@@ -1087,7 +1094,7 @@ export function GeneratorsPanel() {
                             min={1}
                             max={500}
                             value={parallel}
-                            disabled={!canManage}
+                            disabled={!canCapacity}
                             onChange={(e) => {
                               const next = Math.max(1, Math.min(500, Number(e.target.value) || 1));
                               patchGenerator(gen.key, { parallel: next, reserve: Math.min(entry?.reserve ?? 0, next - 1) });
@@ -1120,7 +1127,7 @@ export function GeneratorsPanel() {
                           )}
                           {t("gc_check")}
                         </Button>
-                        {canManage && (
+                        {canArchive && (
                           <Button variant="outline" size="sm" className={btnBase} disabled={saving || dirty}
                             title={assignmentsOf(persisted, gen.key).length ? p("ga_err_assigned") : undefined}
                             onClick={() => void setArchived(gen.key, true)}>
@@ -1169,7 +1176,7 @@ export function GeneratorsPanel() {
                       aria-label={`${provider}: ${t("gc_parallel")}`}
                       className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
                       value={parallel === "auto" ? "auto" : "manual"}
-                      disabled={!canManage}
+                      disabled={!canCapacity}
                       onChange={(e) => patchProvider(provider, e.target.value === "auto" ? "auto" : 1)}
                     >
                       <option value="auto">{t("gc_auto")}</option>
@@ -1177,7 +1184,7 @@ export function GeneratorsPanel() {
                     </select>
                     {parallel !== "auto" && (
                       <input
-                        type="number" min={1} max={500} value={parallel} disabled={!canManage}
+                        type="number" min={1} max={500} value={parallel} disabled={!canCapacity}
                         aria-label={provider}
                         onChange={(e) => patchProvider(provider, Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
                         className="w-20 rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
@@ -1188,7 +1195,7 @@ export function GeneratorsPanel() {
               );
             })}
           </div>
-          {!canManage && <p className="mt-2 text-[10px] text-muted-foreground">{p("gr_super_only")}</p>}
+          {!canCapacity && <p className="mt-2 text-[10px] text-muted-foreground">{p("gr_super_only")}</p>}
         </div>
 
         <GeneratorArchiveSection
@@ -1196,12 +1203,14 @@ export function GeneratorsPanel() {
           persisted={persisted}
           engines={engines}
           discontinued={discontinued}
-          canManage={canManage}
+          canArchive={canArchive}
+          canRemove={canRemove}
           locked={saving || dirty}
           onRestore={(key) => void setArchived(key, false)}
           onRemove={(key) => void removeDiscontinued(key)}
         />
       </div>
+      {rights.superAdmin && <GeneratorPermissionsSection lang={lang as Lang} />}
       </fieldset>}
     </div>
   );
