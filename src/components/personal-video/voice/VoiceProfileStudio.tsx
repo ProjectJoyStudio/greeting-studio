@@ -22,12 +22,13 @@ import {
 import type { SampleCheck, SampleIssue } from "@/lib/personal-video/voice/quality";
 import { coverageOf } from "@/lib/personal-video/voice/coverage";
 import {
+  acknowledgeVoiceSampleCheck,
   dropVoiceSampleCheck,
-  heardVoiceSample,
+  getVoiceSampleCheck,
   hearVoiceSample,
 } from "@/lib/personal-video/voice/transcribe.functions";
-import { watchGenerationJob } from "@/lib/generation-queue/client";
-import { getGenerationJob } from "@/lib/generation-queue/queue.functions";
+import { listeningOpen } from "@/lib/personal-video/voice/listening";
+import type { HeardSample, ListeningCheck } from "@/lib/personal-video/voice/listening";
 import {
   addVoiceSample,
   createVoiceProfile,
@@ -76,9 +77,9 @@ export function VoiceProfileStudio({
   const addSample = useServerFn(addVoiceSample);
   const speakPreview = useServerFn(previewMyVoice);
   const listen = useServerFn(hearVoiceSample);
-  const heardLater = useServerFn(heardVoiceSample);
+  const readCheck = useServerFn(getVoiceSampleCheck);
   const dropCheck = useServerFn(dropVoiceSampleCheck);
-  const readJob = useServerFn(getGenerationJob);
+  const ackCheck = useServerFn(acknowledgeVoiceSampleCheck);
 
   const textId: "sample1" | "sample2" = updateVoice ? "sample2" : "sample1";
   const prompt = enrollmentText(language, textId);
@@ -99,6 +100,15 @@ export function VoiceProfileStudio({
   const [previewing, setPreviewing] = useState(false);
   const [extra, setExtra] = useState(false);
 
+  /**
+   * A check of an earlier recording of this sentence that the person has not
+   * seen yet: still waiting, or finished while they were away. It is only
+   * shown — it never changes the check of a newer recording.
+   */
+  const [earlier, setEarlier] = useState<ListeningCheck | null>(null);
+  /** True once a recording was made here: an earlier check no longer applies. */
+  const recordedHere = useRef(false);
+
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
 
@@ -110,6 +120,44 @@ export function VoiceProfileStudio({
   );
 
   const activePrompt = extra ? secondPrompt : prompt;
+  const activeKey: "sample1" | "sample2" = extra ? "sample2" : textId;
+
+  // Reopened screen: the earlier check of this sentence is looked up — never
+  // started again — and followed while it is still waiting.
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      const found = (
+        await readCheck({ data: { projectId: projectId ?? null, promptKey: activeKey } }).catch(() => ({ check: null }))
+      ).check;
+      if (!alive || recordedHere.current) return;
+      setEarlier(found);
+      if (found && listeningOpen(found.status)) timer = setTimeout(() => void look(), 5_000);
+    };
+    void look();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+    // The lookup function is the same server call on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, activeKey]);
+
+  function dismissEarlier() {
+    if (earlier && !listeningOpen(earlier.status)) {
+      void ackCheck({ data: { attemptId: earlier.attemptId } }).catch(() => undefined);
+    }
+    setEarlier(null);
+  }
+
+  /** How completely the earlier recording read the sentence it was made for. */
+  const earlierIssue = (() => {
+    if (!earlier || earlier.status !== "completed" || !earlier.text) return null;
+    const expected = enrollmentText(earlier.language ?? language, activeKey).text;
+    const spoken = coverageOf(expected, earlier.text);
+    return spoken.coverage < 0.75 || spoken.missingTail >= 2;
+  })();
 
   async function accept(blob: Blob, mimeType: string, extension: string) {
     setBusy(true);
@@ -148,25 +196,35 @@ export function VoiceProfileStudio({
       // What was really said decides whether the sentence was read in full.
       // When listening is not possible, the recording is simply accepted.
       const found = [...(result?.issues ?? [])];
-      let heard: { text: string | null; queued?: { jobId: string } } = await listen({
-        data: { base64, mimeType, language, attemptId: crypto.randomUUID() },
+      recordedHere.current = true;
+      setEarlier(null);
+      const attemptId = crypto.randomUUID();
+      let heard: HeardSample = await listen({
+        data: { base64, mimeType, language, attemptId, projectId, promptKey: extra ? "sample2" : textId },
       }).catch(() => ({ text: null as string | null }));
       if (heard.queued) {
         // Every listening engine is busy: the stored check is followed for a
         // short while. After that the recording is accepted as it is — the
         // same rule as whenever listening is not possible — and a check that
-        // nobody has started is withdrawn.
-        const jobId = heard.queued.jobId;
-        const stop = new AbortController();
-        const timer = setTimeout(() => stop.abort(), 40_000);
-        const ended = await watchGenerationJob(jobId, readJob, { signal: stop.signal });
-        clearTimeout(timer);
-        if (ended) {
-          heard = await heardLater({ data: { jobId } }).catch(() => ({ text: null as string | null }));
+        // nobody has started is withdrawn. One that is already being listened
+        // to keeps its outcome and is shown when this screen is opened again.
+        const until = Date.now() + 40_000;
+        let state: ListeningCheck | null = null;
+        while (Date.now() < until) {
+          await new Promise((resolve) => setTimeout(resolve, 4_000));
+          state = (await readCheck({ data: { attemptId } }).catch(() => ({ check: null }))).check;
+          if (state && !listeningOpen(state.status)) break;
+        }
+        if (state && !listeningOpen(state.status)) {
+          heard = { text: state.text, attemptId, status: state.status };
         } else {
-          void dropCheck({ data: { jobId } }).catch(() => undefined);
+          void dropCheck({ data: { attemptId } }).catch(() => undefined);
           heard = { text: null };
         }
+      }
+      // The outcome was applied to this very recording: it is not offered again.
+      if (heard.attemptId && heard.status && !listeningOpen(heard.status)) {
+        void ackCheck({ data: { attemptId: heard.attemptId } }).catch(() => undefined);
       }
       if (heard.text && heard.text.trim().length > 0) {
         const spoken = coverageOf(activePrompt.text, heard.text);
@@ -359,6 +417,39 @@ export function VoiceProfileStudio({
           </span>
         )}
       </div>
+
+      {/* The check of an earlier recording, restored ------------------- */}
+      {earlier && !sample && !busy && (
+        <div className="mt-4 rounded-2xl border border-border/60 bg-card/60 p-4" role="status">
+          <p className="text-xs font-semibold">{t("gq_listen_title")}</p>
+          <p className="mt-1 inline-flex items-center gap-2 text-[11px] text-muted-foreground">
+            {listeningOpen(earlier.status) && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t(`gq_listen_${earlier.status}`)}
+          </p>
+          {earlier.status === "completed" && earlier.text && (
+            <>
+              <p className="mt-2 rounded-xl border border-border/50 bg-background/70 p-3 text-xs leading-relaxed">
+                {earlier.text}
+              </p>
+              <p className={`mt-2 text-[11px] ${earlierIssue ? "text-destructive" : "text-primary"}`}>
+                {earlierIssue ? t("gq_listen_incomplete") : t("gq_listen_complete")}
+              </p>
+            </>
+          )}
+          {!listeningOpen(earlier.status) && (
+            <>
+              <p className="mt-2 text-[11px] text-muted-foreground">{t("gq_listen_again")}</p>
+              <button
+                type="button"
+                onClick={dismissEarlier}
+                className="mt-3 rounded-full border border-border/60 px-4 py-1.5 text-xs font-medium transition hover:border-primary/50"
+              >
+                {t("gq_listen_dismiss")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Listen before anything is prepared --------------------------- */}
       {sample && (

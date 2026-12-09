@@ -497,7 +497,10 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     if (!p) return null;
     const vids = (await q(db.from("pvg_videos").select("status, needs_review, storage_bucket, silent_bucket, delivered_at").eq("project_id", id))) as Record<string, any>[];
     const scenes = (await q(db.from("pvg_scenes").select("status, storage_bucket").eq("project_id", id))) as Record<string, any>[];
+    // Source files held by a film that waits, is being made or awaits a decision.
+    const holds = (await q(db.from("pvg_media_dependencies").select("id").eq("project_id", id).is("released_at", null).limit(1))) as unknown[];
     return {
+      activeDependents: (holds ?? []).length,
       routing: p.storage_routing,
       buckets: [...vids.flatMap((v) => [v.storage_bucket, v.silent_bucket]), ...scenes.map((s) => s.storage_bucket)],
       reviewPending: vids.some((v) => v.needs_review === true),

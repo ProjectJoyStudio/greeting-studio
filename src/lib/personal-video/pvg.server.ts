@@ -284,7 +284,7 @@ export async function collectProjectFiles(
       .select("optimized_bucket, optimized_path, original_bucket, original_path, extra_photos, recording_bucket, recording_path")
       .eq("project_id", projectId),
     supabaseAdmin.from("pvg_scenes").select("storage_bucket, storage_path").eq("project_id", projectId),
-    supabaseAdmin.from("pvg_videos").select("storage_bucket, storage_path, mix_storage_path, silent_bucket, silent_path").eq("project_id", projectId),
+    supabaseAdmin.from("pvg_videos").select("storage_bucket, storage_path, mix_storage_path, silent_bucket, silent_path, request_snapshot").eq("project_id", projectId),
     supabaseAdmin.from("pvg_voiceovers").select("storage_bucket, storage_path").eq("project_id", projectId),
     supabaseAdmin.from("pvg_voice_recordings").select("original_bucket, original_path, processed_bucket, processed_path, enhanced_bucket, enhanced_path").eq("project_id", projectId),
   ]);
@@ -313,6 +313,9 @@ export async function collectProjectFiles(
     add(row["storage_bucket"], row["storage_path"], "final_video");
     add(row["storage_bucket"], row["mix_storage_path"], "final_video_mix");
     add(row["silent_bucket"], row["silent_path"], "video_silent");
+    // The film's own sound file is referenced only by its saved request.
+    const audio = (row["request_snapshot"] as { audio?: { bucket?: unknown; path?: unknown } } | null)?.audio;
+    if (audio) add(audio.bucket, audio.path, "final_video_audio");
   }
   for (const row of (voiceovers ?? []) as Array<Record<string, unknown>>) add(row["storage_bucket"], row["storage_path"], "voiceover");
   for (const row of (recordings ?? []) as Array<Record<string, unknown>>) {

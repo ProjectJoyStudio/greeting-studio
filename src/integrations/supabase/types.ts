@@ -5770,6 +5770,46 @@ export type Database = {
         }
         Relationships: []
       }
+      pvg_deferred_file_removals: {
+        Row: {
+          attempts: number
+          bucket: string
+          id: string
+          last_error: string | null
+          owner_id: string | null
+          path: string
+          project_id: string | null
+          reason: string
+          removed_at: string | null
+          requested_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          bucket: string
+          id?: string
+          last_error?: string | null
+          owner_id?: string | null
+          path: string
+          project_id?: string | null
+          reason?: string
+          removed_at?: string | null
+          requested_at?: string
+        }
+        Update: {
+          attempts?: number
+          bucket?: string
+          id?: string
+          last_error?: string | null
+          owner_id?: string | null
+          path?: string
+          project_id?: string | null
+          reason?: string
+          removed_at?: string | null
+          requested_at?: string
+        }
+        Relationships: []
+      }
       pvg_dispatch_config: {
         Row: {
           callback_base_url: string | null
@@ -5792,6 +5832,107 @@ export type Database = {
           id?: boolean
           secret?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      pvg_listening_attempts: {
+        Row: {
+          created_at: string
+          dismissed_at: string | null
+          heard_text: string | null
+          id: string
+          job_id: string | null
+          language: string | null
+          owner_id: string
+          project_id: string | null
+          prompt_key: string
+          removal_attempts: number
+          removal_error: string | null
+          sample_bucket: string | null
+          sample_path: string | null
+          sample_removed_at: string | null
+          sample_state: string
+          settled_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dismissed_at?: string | null
+          heard_text?: string | null
+          id: string
+          job_id?: string | null
+          language?: string | null
+          owner_id: string
+          project_id?: string | null
+          prompt_key?: string
+          removal_attempts?: number
+          removal_error?: string | null
+          sample_bucket?: string | null
+          sample_path?: string | null
+          sample_removed_at?: string | null
+          sample_state?: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          dismissed_at?: string | null
+          heard_text?: string | null
+          id?: string
+          job_id?: string | null
+          language?: string | null
+          owner_id?: string
+          project_id?: string | null
+          prompt_key?: string
+          removal_attempts?: number
+          removal_error?: string | null
+          sample_bucket?: string | null
+          sample_path?: string | null
+          sample_removed_at?: string | null
+          sample_state?: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      pvg_media_dependencies: {
+        Row: {
+          bucket: string
+          created_at: string
+          id: string
+          owner_id: string
+          path: string
+          project_id: string
+          released_at: string | null
+          role: string
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          created_at?: string
+          id?: string
+          owner_id: string
+          path: string
+          project_id: string
+          released_at?: string | null
+          role: string
+          video_id: string
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          path?: string
+          project_id?: string
+          released_at?: string | null
+          role?: string
+          video_id?: string
         }
         Relationships: []
       }
@@ -8976,6 +9117,15 @@ export type Database = {
       pvg_final_price: {
         Args: { _another: boolean; _seconds: number }
         Returns: number
+      }
+      pvg_orphan_listening_files: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempt_id: string
+          created_at: string
+          owner_id: string
+          path: string
+        }[]
       }
       read_memory_book_notice: { Args: { _id: string }; Returns: undefined }
       reconcile_generator_capacity: {

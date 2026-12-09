@@ -28,7 +28,23 @@ export const Route = createFileRoute("/api/public/pvg-reconcile")({
         }
         const result = await reconcilePendingScenes(40);
         const videos = await reconcilePendingVideos(20);
-        return json({ ok: true, ...result, ...videos, ...queued });
+        // Small, bounded housekeeping that only finishes what is already decided:
+        // removals postponed while a film needed the file, and temporary voice
+        // recordings whose listening check has an outcome or never started.
+        const housekeeping: Record<string, unknown> = {};
+        try {
+          const { completeDeferredPvgRemovals } = await import("@/lib/personal-video/storage.server");
+          housekeeping["deferredRemovals"] = await completeDeferredPvgRemovals(10);
+        } catch (err) {
+          console.error("Postponed file removals could not be continued in this sweep.", err);
+        }
+        try {
+          const { sweepListeningSamples } = await import("@/lib/personal-video/voice/transcribe-job.server");
+          housekeeping["listeningSamples"] = await sweepListeningSamples(10);
+        } catch (err) {
+          console.error("Temporary voice recordings could not be tidied in this sweep.", err);
+        }
+        return json({ ok: true, ...result, ...videos, ...queued, ...housekeeping });
       },
     },
   },
