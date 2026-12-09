@@ -1,4 +1,5 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -777,6 +778,18 @@ function CreateCardPage() {
     } finally { setDeliveryBusy(false); }
   }
 
+  // A greeting text that was finished in the background while this order was
+  // closed comes back once; text already in the editor is never replaced.
+  const greetingNow = useRef(greeting);
+  greetingNow.current = greeting;
+  const greetingTextShown = useGeneratedTextRecovery({
+    functionIds: ["greeting_cards.greeting_text"],
+    subject: sessionKey || null,
+    ready: Boolean(user && booted && sessionKey && stage !== "done" && (!search.cardId || card)),
+    current: () => greetingNow.current,
+    apply: (text) => setGreeting(text),
+  });
+
   async function handleCompose() {
     if (keywordList.length === 0) {
       toast.error(t("gc_err_keywords"));
@@ -784,13 +797,14 @@ function CreateCardPage() {
     }
     setComposing(true);
     try {
-      const request = { data: { keywords: keywordList, language: lang, attemptId: crypto.randomUUID() } };
+      const request = { data: { keywords: keywordList, language: lang, orderRef: sessionKey, attemptId: crypto.randomUUID() } };
       const res = await settleQueuedGeneration(await runCompose(request), () => runCompose(request));
       if (!res.ok) {
         toast.error(t("gc_err_compose"));
         return;
       }
       setGreeting(res.text);
+      greetingTextShown(res.jobId);
     } catch {
       toast.error(t("gc_err_compose"));
     } finally {

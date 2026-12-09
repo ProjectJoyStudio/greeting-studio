@@ -16,24 +16,41 @@ export const getPvgVoiceover = createServerFn({ method: "POST" })
     return { voiceover: await readVoiceover(data.projectId) };
   });
 
-/** Speaks the greeting and replaces any earlier voice of the same order. */
+/**
+ * Speaks the greeting and replaces any earlier voice of the same order. When
+ * every voice studio is busy the request is stored and `queued` is returned:
+ * the voice is then made in the background and saved to the order.
+ */
 export const generatePvgVoiceover = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: { projectId: string; text: string; voiceId: string; language: string }) => input,
+    (input: { projectId: string; text: string; voiceId: string; language: string; attemptId?: string }) => input,
   )
-  .handler(async ({ data, context }): Promise<{ voiceover: PvgVoiceover }> => {
+  .handler(async ({ data, context }): Promise<{ voiceover: PvgVoiceover | null; queued?: { jobId: string } }> => {
     const { assertPvgOwner } = await import("./voice/voice-actions.server");
     await assertPvgOwner(context.supabase, data.projectId, context.userId);
+    const request = { projectId: data.projectId, text: data.text, voiceId: data.voiceId, language: data.language };
+    let view: import("@/lib/generation-queue/queue.server").JobView | null = null;
+    try {
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      view = await runQueuedJob({
+        functionId: "personal_video.voice",
+        ownerId: context.userId,
+        product: "pvg",
+        subject: data.projectId,
+        // One id per click; repeating the same call returns the stored outcome.
+        attemptId: /^[0-9a-f-]{36}$/i.test(data.attemptId ?? "") ? data.attemptId! : crypto.randomUUID(),
+        input: request,
+      });
+    } catch {
+      /* the queue could not store the request: speak it directly, as before */
+    }
+    if (view) {
+      const { voiceoverFromJob } = await import("./voice/voice-job.server");
+      return voiceoverFromJob(view, data.projectId);
+    }
     const { generateVoiceover } = await import("./voice/voice.server");
-    const voiceover = await generateVoiceover({
-      projectId: data.projectId,
-      userId: context.userId,
-      text: data.text,
-      voiceId: data.voiceId,
-      language: data.language,
-    });
-    return { voiceover };
+    return { voiceover: await generateVoiceover({ ...request, userId: context.userId }) };
   });
 
 /** A short sample of one voice. It never creates or replaces the order audio. */

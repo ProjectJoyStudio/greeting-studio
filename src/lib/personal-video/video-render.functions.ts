@@ -72,6 +72,14 @@ export const getPvgVideo = createServerFn({ method: "POST" })
         (r.status === "failed" && r.credits_charged > 0),
     );
     if (running.length > 0) {
+      // A film waiting for a free generator gets its turn while the page is open.
+      const waiting = running.filter((r) => r.status === "pending" && r.submission_state === "queued");
+      if (waiting.length > 0) {
+        const { driveAttempt } = await import("@/lib/generation-queue/queue.server");
+        for (const row of waiting) {
+          await driveAttempt(userId, "personal_video.final_video", row.id).catch(() => null);
+        }
+      }
       await Promise.all(running.map((row) => reconcileVideo(row.id)));
       rows = await read();
     }
@@ -274,20 +282,25 @@ export const startPvgVideo = createServerFn({ method: "POST" })
       const route: "person" | "scene" = speaker ? "person" : "scene";
 
       const duration = clampDuration(project.video_duration_seconds ?? 10);
+      const { openJobsOfOwner, runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      // A greeting voice that is still being made must be finished first: the
+      // film is always built on the completed voice, never on the one before it.
+      if ((await openJobsOfOwner(userId, ["personal_video.voice"], project.id)).length > 0) {
+        return { ok: false, error: "pvr_err_no_voice", video: null, balance: await balanceOf() };
+      }
       // The finished greeting voice from page two is what the film is built
       // on. It is sent once, and never laid over the result again.
       const { readVoiceover } = await import("./voice/voice.server");
       const voiceover = await readVoiceover(project.id);
-      const audioUrl = voiceover?.audioUrl ?? null;
-      if (!audioUrl) {
+      if (!voiceover?.audioUrl) {
         return { ok: false, error: "pvr_err_no_voice", video: null, balance: await balanceOf() };
       }
       // The greeting itself is never stretched or slowed: the chosen slider
       // length is the length of the finished film, and a greeting that is
       // shorter simply leaves a quiet, naturally animated ending.
-      const spokenSeconds = Number(voiceover?.durationSeconds ?? 0);
+      const spokenSeconds = Number(voiceover.durationSeconds ?? 0);
       const audioSeconds = Math.max(spokenSeconds, duration);
-      const { maxGreetingAudioSeconds } = await import("./generator/pipeline.server");
+      const { maxGreetingAudioSeconds, finalVideoOrder } = await import("./generator/pipeline.server");
       const maxAudio = maxGreetingAudioSeconds(route);
       if (audioSeconds > maxAudio) {
         return {
@@ -296,6 +309,11 @@ export const startPvgVideo = createServerFn({ method: "POST" })
           video: null,
           balance: await balanceOf(),
         };
+      }
+      // No generator may serve this film: nothing is charged, nothing is queued
+      // and no other model is chosen in its place.
+      if ((await finalVideoOrder(route)).length === 0) {
+        return { ok: false, error: "pvr_err_temporary", video: null, balance: await balanceOf() };
       }
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -322,7 +340,20 @@ export const startPvgVideo = createServerFn({ method: "POST" })
         : buildSceneVideoPrompt(translatedAction.english);
 
       const seed = Math.floor(Math.random() * 2_147_483_647);
-      // Translation and audio validation are preparation, not a paid operation.
+      // Translation and audio preparation are preparation, not a paid operation.
+      // The film's sound is kept as the film's own file BEFORE anything is
+      // charged, so the film can be sent later without this request: the
+      // greeting exactly as it was spoken, followed by silence up to the chosen
+      // length. The engine then keeps the same scene alive to the end.
+      const { prepareRenderAudio, storedRef, FINAL_VIDEO_FUNCTION } = await import("./final-video-job.server");
+      if (data.expectedPrice != null && (await balanceOf()) < data.expectedPrice) {
+        return { ok: false, error: "pvr_err_credits", video: null, balance: await balanceOf() };
+      }
+      const audio = await prepareRenderAudio({ projectId: project.id, userId, spokenSeconds, duration });
+      if (!audio) {
+        return { ok: false, error: "pvr_err_temporary", video: null, balance: await balanceOf() };
+      }
+      const image = { bucket: chosen.storage_bucket, path: chosen.storage_path };
       // Generated RPC types mark UUID parameters non-null although PostgreSQL accepts NULL.
       const purchaseRpc = supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (
         name: string,
@@ -334,10 +365,15 @@ export const startPvgVideo = createServerFn({ method: "POST" })
           _user_id: userId,
           _project_id: project.id,
           _previous_video_id: data.previousVideoId,
+          // Everything needed to send the film later, as durable references.
+          // No signed address is stored: those are made when the film is sent.
           _snapshot: {
+            v: 2,
             prompt,
-            imageUrl,
-            audioUrl,
+            image,
+            audio,
+            imageUrl: storedRef(image),
+            audioUrl: storedRef(audio),
             audioSeconds,
             seed,
             duration,
@@ -378,130 +414,48 @@ export const startPvgVideo = createServerFn({ method: "POST" })
         return { ok: false, error: "pvr_err_temporary", video: null, balance: await balanceOf() };
       if (!payment.created)
         return { ok: true, video: await toVideoJob(videoRow), balance: await balanceOf() };
-      const claim = await supabaseAdmin.rpc("claim_pvg_video_submission", {
-        _video_id: videoRow.id,
-      });
-      if (claim.error || !claim.data)
-        return { ok: true, video: await toVideoJob(videoRow), balance: await balanceOf() };
-      let submitted = false;
 
+      // The paid film enters the shared generation queue exactly once. Its own
+      // record id is the attempt id, so a repeated request finds the same job.
+      const queuedMark = await supabaseAdmin
+        .from("pvg_videos")
+        .update({ submission_state: "queued" })
+        .eq("id", videoRow.id)
+        .eq("status", "pending")
+        .eq("submission_state", "paid")
+        .select("id")
+        .maybeSingle();
+      if (queuedMark.error || !queuedMark.data)
+        return { ok: true, video: await toVideoJob(videoRow), balance: await balanceOf() };
       try {
-        // Picture + finished greeting voice in, speaking film out.
-        // The sound handed over always lasts the full chosen length: the
-        // greeting exactly as it was spoken, followed by silence. The engine
-        // then keeps the same scene alive, calm and speechless, to the end.
-        let renderAudioUrl = audioUrl;
-        if (duration > spokenSeconds + 0.25) {
-          const { padAudioToDuration } = await import("./generator/audio-tail.server");
-          const { storeRenderAudio } = await import("./voice/voice.server");
-          const padded = await padAudioToDuration(audioUrl, spokenSeconds, duration);
-          if (padded) {
-            const stored = await storeRenderAudio(project.id, userId, padded);
-            if (stored) renderAudioUrl = stored;
-          }
-        }
-        const { startFinalVideo } = await import("./generator/pipeline.server");
-        // Signed provider callback for this exact operation (see pvg-provider-callback).
-        const { data: dispatchCfg } = await supabaseAdmin
-          .from("pvg_dispatch_config")
-          .select("callback_base_url, enabled")
-          .eq("id", true)
-          .maybeSingle();
-        const base = (dispatchCfg as { callback_base_url: string | null } | null)?.callback_base_url;
-        const webhookUrl = base
-          ? `${base.replace(/\/$/, "")}/api/public/pvg-provider-callback?op=${videoRow.id}`
-          : null;
-        const started = await startFinalVideo({
-          jobId: videoRow.id,
-          prompt,
-          imageUrl,
-          audioUrl: renderAudioUrl,
-          audioSeconds,
-          seed,
-          route,
-          webhookUrl,
-          beforeSubmit: async (attempt) => {
-            const write = await supabaseAdmin
-              .from("pvg_videos")
-              .update({
-                submission_state: "dispatching",
-                video_generator_key: attempt.engineKey,
-                video_generator_model: attempt.model,
-                video_prediction_id: attempt.predictionId,
-                dispatch_fingerprint: attempt.fingerprint,
-                dispatched_at: new Date().toISOString(),
-              })
-              .eq("id", videoRow.id)
-              .eq("status", "pending");
-            if (write.error) throw new Error("submission_checkpoint_failed");
-            submitted = true;
-          },
+        // Sent at once when a generator is free; otherwise it stays stored and
+        // waits its turn — this request may end and the customer may leave.
+        await runQueuedJob({
+          functionId: FINAL_VIDEO_FUNCTION,
+          ownerId: userId,
+          product: "pvg",
+          subject: project.id,
+          attemptId: videoRow.id,
+          input: { videoId: videoRow.id },
+          // The film record itself refuses a second provider request.
+          resumable: true,
         });
-        const accepted = await supabaseAdmin
-          .from("pvg_videos")
-          .update({
-            submission_state: "accepted",
-            status: "processing",
-            prediction_id: started.predictionId,
-            generator_key: started.engineKey,
-            generator_model: started.model,
-            video_prediction_id: started.predictionId,
-            video_generator_key: started.engineKey,
-            video_generator_model: started.model,
-          } as never)
-          .eq("id", videoRow.id)
-          .eq("status", "pending");
-        if (accepted.error) throw new Error("accepted_checkpoint_failed");
-      } catch (err) {
-        const { PvgSubmissionUncertain, PvgStageError } =
-          await import("./generator/pipeline.server");
-        if (
-          err instanceof PvgSubmissionUncertain ||
-          (submitted && !(err instanceof PvgStageError))
-        ) {
-          await supabaseAdmin
-            .from("pvg_videos")
-            .update({ submission_state: "uncertain", error_code: "submission_uncertain" })
-            .eq("id", videoRow.id)
-            .eq("status", "pending");
-          return { ok: true, video: await toVideoJob(videoRow), balance: await balanceOf() };
-        }
-        await supabaseAdmin
-          .from("pvg_videos")
-          .update({
-            status: "failed",
-            submission_state: "rejected",
-            error_code: "engine_error",
-            error_message:
-              err instanceof Error ? err.message.slice(0, 300) : "The engine refused the request.",
-          } as never)
-          .eq("id", videoRow.id);
-        const { refundVideo } = await import("./video-render.server");
+      } catch {
+        // The queue could not store the film: nothing was sent, and the film's
+        // own follow-up closes and refunds a film that never reached the queue.
+      }
+
+      const fresh = (await loadRow(supabase, videoRow.id)) ?? videoRow;
+      if (fresh.status === "failed") {
         // The customer is only told about a return that really happened.
-        let refunded = 0;
-        try {
-          refunded = await refundVideo(videoRow, "engine_error");
-        } catch {
-          refunded = 0;
-        }
         return {
           ok: false,
-          error: refunded > 0 ? "pvr_err_generic" : "pvr_err_refund_pending",
-          video: await toVideoJob({
-            ...videoRow,
-            status: "failed",
-            credits_charged: refunded > 0 ? 0 : videoRow.credits_charged,
-          }),
+          error: fresh.credits_charged > 0 ? "pvr_err_refund_pending" : "pvr_err_generic",
+          video: await toVideoJob(fresh),
           balance: await balanceOf(),
         };
       }
-
-      const fresh = await loadRow(supabase, videoRow.id);
-      return {
-        ok: true,
-        video: fresh ? await toVideoJob(fresh) : await toVideoJob(videoRow),
-        balance: await balanceOf(),
-      };
+      return { ok: true, video: await toVideoJob(fresh), balance: await balanceOf() };
     },
   );
 

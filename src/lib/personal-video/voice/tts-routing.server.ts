@@ -90,7 +90,7 @@ export async function speak(args: {
   };
 
   let lastError: unknown = null;
-  const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const { attemptJobKey, mayFailover, isQueueSignal } = await import("@/lib/admin/generators/failover");
   // One authorized voice request: the same identity for every studio it is offered to.
   const jobKey = attemptJobKey("personal_video.voice");
   for (const key of order) {
@@ -130,6 +130,9 @@ export async function speak(args: {
         creditMultiplier: model.multiplier,
       };
     } catch (error) {
+      // Waiting in the shared queue is not a failure of any studio: nothing was
+      // sent, nothing is logged as failed and no other studio is tried.
+      if (isQueueSignal(error)) throw error;
       lastError = error;
       const message = error instanceof Error ? error.message : "unknown_error";
       console.error(`[pvg-voice] engine "${key}" failed:`, error);

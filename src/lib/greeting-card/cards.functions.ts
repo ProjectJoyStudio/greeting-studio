@@ -505,6 +505,8 @@ export type GreetingComposeResult = {
   errorMessage?: GreetingComposeError;
   /** Set when every writing engine was busy: the request is stored and waits its turn. */
   queued?: { jobId: string };
+  /** The stored request this text came from, so the screen can confirm it was shown. */
+  jobId?: string;
 };
 
 /** Writes a greeting from the person's keywords. Always editable afterwards. */
@@ -525,7 +527,8 @@ export const composeGreetingFromKeywords = createServerFn({ method: "POST" })
       language: String(input?.language ?? "en").slice(0, 5),
       occasion: String(input?.occasion ?? "").slice(0, 120),
       product: input?.product === "live_cards" ? "live_cards" : "create_card",
-      orderRef: /^[0-9a-f-]{36}$/i.test(String(input?.orderRef ?? "")) ? String(input.orderRef) : null,
+      // The order, draft or editing session the text belongs to (a reference only).
+      orderRef: /^[A-Za-z0-9_-]{8,80}$/.test(String(input?.orderRef ?? "")) ? String(input.orderRef) : null,
       // One id per click; a network retry of the same click repeats it.
       attemptId: /^[0-9a-f-]{36}$/i.test(String(input?.attemptId ?? "")) ? String(input.attemptId) : crypto.randomUUID(),
     };

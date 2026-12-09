@@ -20,8 +20,8 @@ export async function greetingShortenJob(input: unknown): Promise<JobOutcome> {
  * The customer's answer for a stored text job, or null when the job ended
  * without a text — the caller then uses its ordinary direct path.
  */
-export function textFromJob(view: JobView): { text: string; queued?: { jobId: string } } | null {
+export function textFromJob(view: JobView): { text: string; queued?: { jobId: string }; jobId?: string } | null {
   if (view.status === "waiting" || view.status === "submitting") return { text: "", queued: { jobId: view.jobId } };
   const text = (view.result as { text?: unknown } | null)?.text;
-  return typeof text === "string" && text ? { text } : null;
+  return typeof text === "string" && text ? { text, jobId: view.jobId } : null;
 }

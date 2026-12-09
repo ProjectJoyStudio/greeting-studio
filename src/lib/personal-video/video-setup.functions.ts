@@ -60,9 +60,11 @@ export const composePvgGreeting = createServerFn({ method: "POST" })
       language?: string | undefined;
       /** One id per click; a network retry of the same click repeats it. */
       attemptId?: string | undefined;
+      /** The order the text is written for, so a finished text finds its way back. */
+      projectId?: string | undefined;
     }) => input,
   )
-  .handler(async ({ data, context }): Promise<{ text: string; queued?: { jobId: string } }> => {
+  .handler(async ({ data, context }): Promise<{ text: string; queued?: { jobId: string }; jobId?: string }> => {
     const args = {
       task: data.task,
       text: data.text ?? "",
@@ -79,6 +81,7 @@ export const composePvgGreeting = createServerFn({ method: "POST" })
         functionId: "personal_video.greeting_text",
         ownerId: context.userId,
         product: "pvg",
+        subject: /^[0-9a-f-]{36}$/i.test(data.projectId ?? "") ? data.projectId! : null,
         attemptId: /^[0-9a-f-]{36}$/i.test(data.attemptId ?? "") ? data.attemptId! : crypto.randomUUID(),
         input: args,
       });

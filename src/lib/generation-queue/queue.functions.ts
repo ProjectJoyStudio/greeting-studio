@@ -39,3 +39,34 @@ export const listOpenGenerationJobs = createServerFn({ method: "POST" })
     const { openJobsOfOwner } = await import("./queue.server");
     return { jobs: await openJobsOfOwner(context.userId, data.functionIds, data.subject) };
   });
+
+/**
+ * A generated text of one order that finished while the customer was away and
+ * has not been shown yet, or the request that is still waiting for it.
+ */
+export const getPendingGeneratedText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { functionIds: string[]; subject: string }) => ({
+    functionIds: (Array.isArray(input?.functionIds) ? input.functionIds : [])
+      .filter((id): id is string => typeof id === "string" && /^[a-z_]+\.[a-z_]+$/.test(id))
+      .slice(0, 5),
+    subject: typeof input?.subject === "string" ? input.subject.slice(0, 80) : "",
+  }))
+  .handler(async ({ data, context }) => {
+    const { pendingTextOf } = await import("./queue.server");
+    return pendingTextOf(context.userId, data.functionIds, data.subject);
+  });
+
+/** The customer's screen confirms that it has shown a generated result. */
+export const acknowledgeGeneratedText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { jobId: string }) => {
+    const jobId = String(input?.jobId ?? "");
+    if (!UUID.test(jobId)) throw new Error("invalid_job");
+    return { jobId };
+  })
+  .handler(async ({ data, context }) => {
+    const { markDelivered } = await import("./queue.server");
+    await markDelivered(context.userId, data.jobId);
+    return { ok: true as const };
+  });

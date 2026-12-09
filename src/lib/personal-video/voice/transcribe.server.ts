@@ -100,7 +100,7 @@ export async function transcribeSample(input: Sample): Promise<string | null> {
     ...CANDIDATES,
     ...added.map((r) => r.key),
   ]);
-  const { attemptJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const { attemptJobKey, mayFailover, isQueueSignal } = await import("@/lib/admin/generators/failover");
   const jobKey = attemptJobKey("personal_video.transcription");
   for (const key of order) {
     const generator = await resolveGenerator(key);
@@ -116,6 +116,8 @@ export async function transcribeSample(input: Sample): Promise<string | null> {
         { functionId: "personal_video.transcription", jobKey },
       );
     } catch (err) {
+      // Waiting in the shared queue is not a failure: the stored check keeps its turn.
+      if (isQueueSignal(err)) throw err;
       console.error(`Listening engine "${key}" failed:`, err);
       // Another engine follows only when this one certainly did not take the work.
       if (!mayFailover(err)) break;

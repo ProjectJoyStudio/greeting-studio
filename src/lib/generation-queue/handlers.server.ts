@@ -47,6 +47,19 @@ const LOADERS: Record<string, Loader> = {
     const { greetingShortenJob } = await import("@/lib/personal-video/text-jobs.server");
     return (run) => greetingShortenJob(run.input);
   },
+  // The paid film: its own record stays its single life; the job only sends it.
+  "personal_video.final_video": async () => {
+    const { finalVideoJob } = await import("@/lib/personal-video/final-video-job.server");
+    return finalVideoJob;
+  },
+  "personal_video.voice": async () => {
+    const { voiceJob } = await import("@/lib/personal-video/voice/voice-job.server");
+    return voiceJob;
+  },
+  "personal_video.transcription": async () => {
+    const { transcriptionJob } = await import("@/lib/personal-video/voice/transcribe-job.server");
+    return transcriptionJob;
+  },
   "memory_book.cover": memoryBook,
   "memory_book.leaf_design": memoryBook,
 };

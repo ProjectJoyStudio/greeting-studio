@@ -2556,6 +2556,7 @@ export type Database = {
           claim_until: string | null
           contacted_at: string | null
           created_at: string
+          delivered_at: string | null
           error_code: string | null
           finished_at: string | null
           function_id: string
@@ -2582,6 +2583,7 @@ export type Database = {
           claim_until?: string | null
           contacted_at?: string | null
           created_at?: string
+          delivered_at?: string | null
           error_code?: string | null
           finished_at?: string | null
           function_id: string
@@ -2607,6 +2609,7 @@ export type Database = {
           claim_until?: string | null
           contacted_at?: string | null
           created_at?: string
+          delivered_at?: string | null
           error_code?: string | null
           finished_at?: string | null
           function_id?: string
@@ -8451,6 +8454,10 @@ export type Database = {
         Returns: Json
       }
       can_recover_cards: { Args: { _user_id: string }; Returns: boolean }
+      cancel_generator_job: {
+        Args: { p_id: string; p_owner: string }
+        Returns: boolean
+      }
       change_live_order_trash: {
         Args: {
           _actor: string

@@ -311,3 +311,121 @@ export async function processGenerationQueue(perFunction = 2, budgetMs = 45_000)
   }
   return pass;
 }
+
+// --- Jobs looked up by the product's own attempt ---------------------------
+
+export interface AttemptJob {
+  jobId: string;
+  status: JobStatus;
+  code: string | null;
+  /** Until when the job may wait for a generator. */
+  waitDeadline: string;
+  /** True while a runner holds the job. */
+  claimed: boolean;
+}
+
+/** The stored job of one authorized attempt (for example a film's own record id). */
+export async function jobOfAttempt(ownerId: string, functionId: string, attemptId: string): Promise<AttemptJob | null> {
+  const store = await db();
+  const { data } = await store.from("generator_jobs")
+    .select("id, status, error_code, wait_deadline, claim_until")
+    .eq("owner_id", ownerId).eq("function_id", functionId).eq("attempt_key", attemptId)
+    .maybeSingle();
+  const row = data as { id: string; status: JobStatus; error_code: string | null; wait_deadline: string; claim_until: string | null } | null;
+  if (!row) return null;
+  return {
+    jobId: row.id, status: row.status, code: row.error_code,
+    waitDeadline: row.wait_deadline,
+    claimed: Boolean(row.claim_until && Date.parse(row.claim_until) > Date.now()),
+  };
+}
+
+/** Gives the job of one attempt a chance to run now, as an open page does. */
+export async function driveAttempt(ownerId: string, functionId: string, attemptId: string): Promise<JobView | null> {
+  const found = await jobOfAttempt(ownerId, functionId, attemptId);
+  return found ? jobForOwner(ownerId, found.jobId) : null;
+}
+
+/**
+ * Withdraws a job that is still waiting and that nobody is running. False
+ * when a runner holds it or it already ended — then nothing is changed.
+ */
+export async function cancelWaitingJob(ownerId: string, jobId: string): Promise<boolean> {
+  const store = await db();
+  const { data, error } = await store.rpc("cancel_generator_job", { p_id: jobId, p_owner: ownerId });
+  return !error && data === true;
+}
+
+/** What the handler stored for one of the owner's jobs. */
+export async function jobRecordForOwner(ownerId: string, jobId: string): Promise<{ functionId: string; status: JobStatus; input: unknown; result: unknown } | null> {
+  const row = await readJob(await db(), jobId, ownerId);
+  return row ? { functionId: row.function_id, status: row.status, input: row.input, result: row.result } : null;
+}
+
+/**
+ * True when the same customer asked for the same thing again (same function,
+ * same order) after this job was stored: the newer request replaces it, so an
+ * older job that only now gets its turn must not overwrite the newer result.
+ */
+export async function isSuperseded(jobId: string): Promise<boolean> {
+  const store = await db();
+  const { data: own } = await store.from("generator_jobs")
+    .select("owner_id, function_id, subject, queued_at").eq("id", jobId).maybeSingle();
+  const job = own as { owner_id: string; function_id: string; subject: string | null; queued_at: string } | null;
+  if (!job?.subject) return false;
+  const { data: newer } = await store.from("generator_jobs").select("id")
+    .eq("owner_id", job.owner_id).eq("function_id", job.function_id).eq("subject", job.subject)
+    .gt("queued_at", job.queued_at).neq("status", "cancelled").limit(1);
+  return ((newer ?? []) as unknown[]).length > 0;
+}
+
+// --- Generated texts that finished while the customer was away -------------
+
+export interface PendingText {
+  jobId: string | null;
+  status: "none" | "waiting" | "ready";
+  text: string | null;
+  /** The language the text was requested in, as the request recorded it. */
+  language: string | null;
+}
+
+/**
+ * The newest generated text of one order that the customer has not been shown
+ * yet. Older requests of the same order are superseded by it and are never
+ * offered again.
+ */
+export async function pendingTextOf(ownerId: string, functionIds: string[], subject: string): Promise<PendingText> {
+  const none: PendingText = { jobId: null, status: "none", text: null, language: null };
+  if (!functionIds.length || !subject) return none;
+  const store = await db();
+  const { data } = await store.from("generator_jobs")
+    .select("id, status, result, input, queued_at")
+    .eq("owner_id", ownerId).eq("subject", subject).in("function_id", functionIds)
+    .is("delivered_at", null)
+    .order("queued_at", { ascending: false }).limit(20);
+  const rows = (data ?? []) as Array<{ id: string; status: JobStatus; result: unknown; input: unknown }>;
+  const newest = rows[0];
+  if (!newest) return none;
+  const settle = async (ids: string[]) => {
+    if (ids.length) await store.from("generator_jobs").update({ delivered_at: new Date().toISOString() }).in("id", ids).eq("owner_id", ownerId);
+  };
+  await settle(rows.slice(1).map((r) => r.id));
+  if (newest.status === "waiting" || newest.status === "submitting") {
+    return { jobId: newest.id, status: "waiting", text: null, language: null };
+  }
+  const text = (newest.result as { text?: unknown } | null)?.text;
+  if (newest.status !== "completed" || typeof text !== "string" || !text.trim()) {
+    // Nothing to restore: a failed request is not offered on reopening.
+    await settle([newest.id]);
+    return none;
+  }
+  const language = (newest.input as { language?: unknown } | null)?.language;
+  return { jobId: newest.id, status: "ready", text, language: typeof language === "string" ? language : null };
+}
+
+/** Records that the customer has been shown this job's outcome. */
+export async function markDelivered(ownerId: string, jobId: string): Promise<void> {
+  const store = await db();
+  await store.from("generator_jobs").update({ delivered_at: new Date().toISOString() })
+    .eq("id", jobId).eq("owner_id", ownerId).is("delivered_at", null);
+}

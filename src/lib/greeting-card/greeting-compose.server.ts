@@ -92,6 +92,7 @@ export function greetingFromJob(view: JobView): GreetingComposeResult {
   if (stored && typeof stored.ok === "boolean") {
     return {
       ok: stored.ok,
+      jobId: view.jobId,
       text: typeof stored.text === "string" ? stored.text : "",
       ...(typeof stored.errorMessage === "string" ? { errorMessage: stored.errorMessage as GreetingComposeError } : {}),
     };

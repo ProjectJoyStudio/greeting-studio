@@ -673,6 +673,13 @@
       "when": 1796839138905,
       "tag": "0095_generator_job_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796845526134,
+      "tag": "0096_pvg_queue_integration",
+      "breakpoints": true
     }
   ]
 }

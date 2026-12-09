@@ -1,4 +1,5 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceInputButton, finishActiveDictation } from "@/components/greeting-card/VoiceInputButton";
 import { useServerFn } from "@tanstack/react-start";
@@ -143,6 +144,17 @@ export function LiveGreetingEditor({
     setState((s) => ({ ...s, design: { ...s.design, ...next } }));
   }, []);
 
+  // A greeting text finished in the background while this card was closed
+  // comes back once, after the saved draft is loaded; text already in the
+  // editor is never replaced, and a finished card is left alone.
+  const greetingTextShown = useGeneratedTextRecovery({
+    functionIds: ["greeting_cards.greeting_text"],
+    subject: animationId,
+    ready: ready && !finalUrl,
+    current: () => latest.current.text,
+    apply: (text) => patch({ text: text.slice(0, 2000) }),
+  });
+
   // ---- Draft recovery ----------------------------------------------------
   // The stored draft in the personal account is the only source of truth.
   useEffect(() => {
@@ -252,6 +264,7 @@ export function LiveGreetingEditor({
       } else {
         patch({ text: result.text.slice(0, 2000) });
       }
+      greetingTextShown(result.jobId);
       toast.success(t("lgt_compose_done"));
     } catch (e) {
       // Nothing came back from the server: offline, timed out, or the session ended.

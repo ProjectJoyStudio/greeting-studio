@@ -15,6 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { watchGenerationJob } from "@/lib/generation-queue/client";
+import { getGenerationJob, listOpenGenerationJobs } from "@/lib/generation-queue/queue.functions";
 
 import { useI18n } from "@/lib/i18n";
 import { languageName } from "@/lib/personal-video/voice/language-name";
@@ -238,6 +241,39 @@ export function VoicePanel({
     queryFn: () => load({ data: { projectId } }),
   });
   const queryClient = useQueryClient();
+  const settleQueuedGeneration = useQueuedGeneration();
+  const listOpenJobs = useServerFn(listOpenGenerationJobs);
+  const readJob = useServerFn(getGenerationJob);
+
+  // A greeting voice that was still waiting for a free studio when the page
+  // was closed: it is followed, never started again, and the saved voice is
+  // read once it exists.
+  useEffect(() => {
+    const stop = new AbortController();
+    void (async () => {
+      try {
+        const { jobs } = await listOpenJobs({ data: { functionIds: ["personal_video.voice"], subject: projectId } });
+        const open = jobs[jobs.length - 1];
+        if (!open || stop.signal.aborted || running.current) return;
+        running.current = true;
+        setBusy(true);
+        toast.message(t("gq_waiting"), { duration: 12_000 });
+        try {
+          const ended = await watchGenerationJob(open.jobId, readJob, { signal: stop.signal });
+          if (ended?.status === "completed") {
+            await queryClient.invalidateQueries({ queryKey: pvgVoiceQueryKey(projectId) });
+          }
+        } finally {
+          running.current = false;
+          setBusy(false);
+        }
+      } catch {
+        /* the saved voice of the order is shown as it is */
+      }
+    })();
+    return () => stop.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   useEffect(() => {
     const found = saved.data?.voiceover ?? null;
@@ -654,9 +690,12 @@ export function VoicePanel({
         toast.error(t("pvv_err_no_greeting"));
         return;
       }
-      const res = await create({
-        data: { projectId, text, voiceId: speakerVoice.speakId, language },
-      });
+      // One id for this click: when every voice studio is busy the request is
+      // stored, followed, and the same call then returns the saved voice.
+      const request = {
+        data: { projectId, text, voiceId: speakerVoice.speakId, language, attemptId: crypto.randomUUID() },
+      };
+      const res = await settleQueuedGeneration(await create(request), () => create(request));
       // A greeting counts as spoken only when a real, playable recording came
       // back. Anything else is a failure, never a success.
       const made = res.voiceover;

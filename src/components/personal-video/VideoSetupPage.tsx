@@ -1,4 +1,5 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -193,6 +194,19 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
   const cost = costSummary(project?.creditsCharged ?? 0, duration, balance, false, pricesQuery.data?.pvg.final_per_second ?? 1);
   const word = creditWord(lang, isTest, t("pvg_credits_word"));
 
+  // A greeting text finished in the background while this order was closed
+  // comes back once, after the saved text is loaded; text already in the
+  // editor is never replaced, and a delivered greeting is left alone.
+  const greetingNow = useRef(greeting);
+  greetingNow.current = greeting;
+  const greetingTextShown = useGeneratedTextRecovery({
+    functionIds: ["personal_video.greeting_text"],
+    subject: project?.id ?? null,
+    ready: Boolean(project) && !readOnly,
+    current: () => greetingNow.current,
+    apply: (text) => setGreeting(text),
+  });
+
   async function runCompose(task: "compose" | "shorten" | "expand") {
     if (!project || working) return;
     setWorking(task);
@@ -207,10 +221,12 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
           durationSeconds: duration,
           language: LANG_NAMES[lang] ?? "English",
           attemptId: crypto.randomUUID(),
+          projectId: project.id,
         },
       };
       const res = await settleQueuedGeneration(await compose(request), () => compose(request));
       setGreeting(res.text);
+      greetingTextShown(res.jobId);
       toast.success(t("pvs_saved"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error");

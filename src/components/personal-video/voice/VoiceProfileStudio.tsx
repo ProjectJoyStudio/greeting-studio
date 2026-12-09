@@ -21,7 +21,13 @@ import {
 } from "@/lib/personal-video/voice/quality";
 import type { SampleCheck, SampleIssue } from "@/lib/personal-video/voice/quality";
 import { coverageOf } from "@/lib/personal-video/voice/coverage";
-import { hearVoiceSample } from "@/lib/personal-video/voice/transcribe.functions";
+import {
+  dropVoiceSampleCheck,
+  heardVoiceSample,
+  hearVoiceSample,
+} from "@/lib/personal-video/voice/transcribe.functions";
+import { watchGenerationJob } from "@/lib/generation-queue/client";
+import { getGenerationJob } from "@/lib/generation-queue/queue.functions";
 import {
   addVoiceSample,
   createVoiceProfile,
@@ -70,6 +76,9 @@ export function VoiceProfileStudio({
   const addSample = useServerFn(addVoiceSample);
   const speakPreview = useServerFn(previewMyVoice);
   const listen = useServerFn(hearVoiceSample);
+  const heardLater = useServerFn(heardVoiceSample);
+  const dropCheck = useServerFn(dropVoiceSampleCheck);
+  const readJob = useServerFn(getGenerationJob);
 
   const textId: "sample1" | "sample2" = updateVoice ? "sample2" : "sample1";
   const prompt = enrollmentText(language, textId);
@@ -139,9 +148,26 @@ export function VoiceProfileStudio({
       // What was really said decides whether the sentence was read in full.
       // When listening is not possible, the recording is simply accepted.
       const found = [...(result?.issues ?? [])];
-      const heard = await listen({
-        data: { base64, mimeType, language },
+      let heard: { text: string | null; queued?: { jobId: string } } = await listen({
+        data: { base64, mimeType, language, attemptId: crypto.randomUUID() },
       }).catch(() => ({ text: null as string | null }));
+      if (heard.queued) {
+        // Every listening engine is busy: the stored check is followed for a
+        // short while. After that the recording is accepted as it is — the
+        // same rule as whenever listening is not possible — and a check that
+        // nobody has started is withdrawn.
+        const jobId = heard.queued.jobId;
+        const stop = new AbortController();
+        const timer = setTimeout(() => stop.abort(), 40_000);
+        const ended = await watchGenerationJob(jobId, readJob, { signal: stop.signal });
+        clearTimeout(timer);
+        if (ended) {
+          heard = await heardLater({ data: { jobId } }).catch(() => ({ text: null as string | null }));
+        } else {
+          void dropCheck({ data: { jobId } }).catch(() => undefined);
+          heard = { text: null };
+        }
+      }
       if (heard.text && heard.text.trim().length > 0) {
         const spoken = coverageOf(activePrompt.text, heard.text);
         if (spoken.coverage < 0.75) found.push("incomplete");

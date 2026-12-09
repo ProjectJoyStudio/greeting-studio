@@ -12,6 +12,8 @@
 // Control Centre (primary, backup, load distribution, parallel limits).
 // ---------------------------------------------------------------------------
 
+import { isQueueSignal } from "@/lib/admin/generators/failover";
+
 const API_BASE = "https://api.replicate.com/v1";
 
 /** The admin function id of the final-video group. */
@@ -330,6 +332,9 @@ export async function startFinalVideo(
       };
     } catch (err) {
       if (err instanceof PvgSubmissionUncertain) throw err;
+      // Waiting in the shared queue, or handled elsewhere, before anything left:
+      // not a failure — no other engine is tried and the caller keeps the film.
+      if (!attempted && isQueueSignal(err)) throw err;
       // The same film already holds a generator elsewhere: never start a second one.
       if ((err as { code?: unknown } | null)?.code === "job_in_progress") throw new PvgSubmissionUncertain();
       if (attempted && !(err instanceof PvgStageError)) throw new PvgSubmissionUncertain();

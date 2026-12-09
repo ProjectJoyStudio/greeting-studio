@@ -327,6 +327,11 @@ export async function generateVoiceover(args: {
   provider?: string;
   /** How the greeting is delivered; only meaningful for cloned personal voices. */
   style?: string;
+  /**
+   * Asked right before the audio is stored. False means a newer request has
+   * replaced this one: the audio is dropped and the saved voice is untouched.
+   */
+  keep?: () => Promise<boolean>;
 }): Promise<PvgVoiceover> {
   const db = await admin();
   const voice = await resolveVoice(args.voiceId, args.userId);
@@ -355,6 +360,9 @@ export async function generateVoiceover(args: {
     });
     provider = result.providerId;
   } catch (error) {
+    // A request that only waits for a free studio has not failed.
+    const { isQueueSignal } = await import("@/lib/admin/generators/failover");
+    if (isQueueSignal(error)) throw error;
     await logVoiceRequest({
       projectId: args.projectId,
       userId: args.userId,
@@ -368,6 +376,7 @@ export async function generateVoiceover(args: {
     });
     throw error;
   }
+  if (args.keep && !(await args.keep())) throw new Error("voice_superseded");
 
   const { data: previous } = await db
     .from("pvg_voiceovers")
@@ -506,27 +515,4 @@ export async function previewVoice(args: {
     audioBase64: Buffer.from(result.audio).toString("base64"),
     mimeType: result.mimeType,
   };
-}
-
-/**
- * Stores the sound one film is built from: the greeting exactly as it was
- * spoken, followed by the silence that carries the scene to the chosen
- * length. It never replaces the saved greeting of the order.
- */
-export async function storeRenderAudio(
-  projectId: string,
-  userId: string,
-  audio: { bytes: Uint8Array; mimeType: string; extension: string },
-): Promise<string | null> {
-  const { storePvgFile } = await pvgStorage();
-  try {
-    const stored = await storePvgFile({
-      projectId, userId, stage: "working", fileName: `render-audio.${audio.extension}`,
-      bytes: audio.bytes, contentType: audio.mimeType, legacyBucket: BUCKET,
-      legacyPath: `${userId}/${projectId}/render-${Date.now()}.${audio.extension}`, upsert: true,
-    });
-    return signed(stored.bucket, stored.path);
-  } catch {
-    return null;
-  }
 }

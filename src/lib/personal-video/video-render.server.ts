@@ -94,6 +94,7 @@ export async function toVideoJob(row: VideoRow): Promise<PvgVideoJob> {
     sceneSounds: Boolean(row.scene_sounds),
     creditsCharged: row.credits_charged,
     paymentUncertain: row.submission_state === "uncertain",
+    queued: row.status === "pending" && row.submission_state === "queued",
     videoUrl,
     errorCode: row.error_code,
     errorMessage: row.error_message,
@@ -214,7 +215,55 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
         next_reconcile_at: new Date(now + pvgBackoffMs(attempts)).toISOString(),
       });
     };
-    if (now - Date.parse(row.created_at) > PVG_MAX_OPEN_MS) {
+    // A film that waits in the shared queue has not been sent anywhere. Its
+    // waiting time is not provider time: it is only closed when its queue job
+    // can no longer send it — and then nothing was sent, so the credits return.
+    if (row.status === "pending" && row.submission_state === "queued") {
+      const { jobOfAttempt, cancelWaitingJob } = await import("@/lib/generation-queue/queue.server");
+      const job = await jobOfAttempt(row.user_id, "personal_video.final_video", row.id);
+      const closeUnsent = async (code: string, message: string) => {
+        await patch({
+          status: "failed",
+          submission_state: "rejected",
+          error_code: code,
+          error_message: message,
+          completed_at: new Date().toISOString(),
+        });
+        try {
+          await refundVideo(row, code);
+        } catch {
+          // Left charged on purpose; the next reconcile pass tries again.
+        }
+        return "failed" as const;
+      };
+      const settled = now - Date.parse(row.updated_at ?? row.created_at) > 10 * 60_000;
+      if (!job) {
+        // The request never reached the queue (the purchase was interrupted).
+        if (!settled) return "pending";
+        return closeUnsent("submission_not_started", "The film never reached the generator queue; nothing was sent.");
+      }
+      if (job.status === "waiting") {
+        // Past its waiting limit and no runner holds it: withdrawn atomically,
+        // so no runner can send it afterwards.
+        if (
+          !job.claimed &&
+          now - Date.parse(job.waitDeadline) > 15 * 60_000 &&
+          (await cancelWaitingJob(row.user_id, job.jobId))
+        ) {
+          return closeUnsent("queue_expired", "No generator became free in time; nothing was sent.");
+        }
+        return "pending";
+      }
+      if (job.status === "submitting") return "pending";
+      if (job.status === "needs_review" || job.status === "completed") {
+        // The queue job ended without the film leaving "queued": a person decides.
+        if (job.status === "needs_review" || settled) await flag("queue_outcome_unknown");
+        return "pending";
+      }
+      return closeUnsent(job.code ?? "queue_failed", "The film could not be sent to a generator; nothing was sent.");
+    }
+    // Only time since the film was handed to a provider counts as open time.
+    if (now - Date.parse(row.dispatched_at ?? row.created_at) > PVG_MAX_OPEN_MS) {
       await flag("open_too_long");
       return statusOf(row.status);
     }

@@ -24,6 +24,8 @@ export interface PvgVideoJob {
   sceneSounds: boolean;
   creditsCharged: number;
   paymentUncertain?: boolean;
+  /** True while the paid film waits for a free generator; nothing was sent yet. */
+  queued?: boolean;
   videoUrl: string | null;
   errorCode: string | null;
   errorMessage: string | null;
@@ -51,7 +53,8 @@ export function isPvgVideoRunning(job: PvgVideoJob | null): boolean {
 }
 
 /** Translation key of the plain sentence shown under the picture. */
-export function pvgVideoStatusKey(status: PvgVideoStatus): string {
+export function pvgVideoStatusKey(status: PvgVideoStatus, queued = false): string {
+  if (status === "pending" && queued) return "gq_status_waiting";
   switch (status) {
     case "pending":
       return "pvr_status_preparing";

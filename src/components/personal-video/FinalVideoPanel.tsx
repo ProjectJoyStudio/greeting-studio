@@ -395,7 +395,7 @@ export function FinalVideoPanel({
               {t(
                 video?.paymentUncertain
                   ? "pvr_payment_uncertain"
-                  : pvgVideoStatusKey(video?.status ?? "pending"),
+                  : pvgVideoStatusKey(video?.status ?? "pending", video?.queued === true),
               )}
             </p>
           ) : (
@@ -474,7 +474,7 @@ export function FinalVideoPanel({
             {t(
               video?.paymentUncertain
                 ? "pvr_payment_uncertain"
-                : pvgVideoStatusKey(video?.status ?? "pending"),
+                : pvgVideoStatusKey(video?.status ?? "pending", video?.queued === true),
             )}
           </p>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -483,7 +483,7 @@ export function FinalVideoPanel({
               style={{
                 width:
                   video?.status === "pending"
-                    ? "20%"
+                    ? video.queued ? "8%" : "20%"
                     : video?.status === "processing"
                       ? "60%"
                       : "92%",
