@@ -109,6 +109,12 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
     return viewOf({ id: job.id, status, error_code: status === "completed" ? null : code, result }, status !== "waiting");
   };
 
+  // "Still handled elsewhere" keeps the job waiting — but not past its waiting
+  // limit: then the outcome is unknown and a person decides, nothing is resent.
+  const unresolved = () => mode.lastChance
+    ? finish("needs_review", null, "unresolved_after_wait")
+    : finish("waiting", null, null);
+
   const handler = await handlerFor(job.function_id);
   if (!handler) return finish("unavailable", null, "no_handler");
 
@@ -145,12 +151,15 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
         if (error || data !== true) throw new Error("job_state_not_saved");
       },
     }));
-    if (outcome.status === "waiting") return await finish("waiting", null, null);
+    if (outcome.status === "waiting") return await unresolved();
     if (outcome.status === "completed") return await finish("completed", outcome.result, null);
     return await finish(outcome.status, outcome.result ?? null, outcome.code);
   } catch (err) {
     // Waiting for a generator, or already handled elsewhere: back in line, same turn.
-    if (isQueueSignal(err)) return await finish("waiting", null, null);
+    if (isQueueSignal(err)) {
+      const queuedOnly = (err as { code?: unknown }).code === "generator_queued";
+      return queuedOnly ? await finish("waiting", null, null) : await unresolved();
+    }
     const code = String((err as { code?: unknown } | null)?.code ?? "generation_failed").slice(0, 80);
     const evidence = submissionEvidence(err);
     if (evidence === "not_sent") {

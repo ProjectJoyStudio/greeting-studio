@@ -1,3 +1,4 @@
+import { isQueueSignal } from "@/lib/admin/generators/failover";
 import { ImageAttemptError, type ImageAttempt } from "@/lib/image-attempts.server";
 import type { ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
 
@@ -228,7 +229,8 @@ export async function createLiveCardImage(input: {
         } catch (err) {
           // Preserve the reservation's evidence; uncertain or accepted failures never fall through.
           // The same picture is already being made elsewhere: no second engine.
-          if ((err as { code?: unknown } | null)?.code === "job_in_progress") throw err;
+          // Nor when the job now waits in the durable queue: it keeps its turn there.
+          if (isQueueSignal(err)) throw err;
           if ((err as { notSent?: unknown } | null)?.notSent === true) {
             failure = { code: "queue_full", message: "The picture generator is busy right now." };
             logWarn("engine_busy", { ...base, engine: role, generator: key, handover: order[index + 1] ?? "none" });

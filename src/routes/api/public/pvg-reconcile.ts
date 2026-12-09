@@ -18,9 +18,17 @@ export const Route = createFileRoute("/api/public/pvg-reconcile")({
         const { reconcilePendingVideos } = await import(
           "@/lib/personal-video/video-render.server"
         );
+        // Scenes that waited for a free generator are sent first, then all are checked.
+        let queued = {};
+        try {
+          const { dispatchQueuedScenes } = await import("@/lib/personal-video/scene-submission.server");
+          queued = await dispatchQueuedScenes(10);
+        } catch (err) {
+          console.error("Queued starting scenes could not be dispatched in this sweep.", err);
+        }
         const result = await reconcilePendingScenes(40);
         const videos = await reconcilePendingVideos(20);
-        return json({ ok: true, ...result, ...videos });
+        return json({ ok: true, ...result, ...videos, ...queued });
       },
     },
   },

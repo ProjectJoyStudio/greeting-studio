@@ -18,12 +18,11 @@ export const getGenerationJob = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<QueuedJobStatus> => {
     const { jobForOwner } = await import("./queue.server");
     const view = await jobForOwner(context.userId, data.jobId);
-    if (!view) return { jobId: data.jobId, status: "failed", code: "not_found", result: null };
+    if (!view) return { jobId: data.jobId, status: "failed", code: "not_found" };
     return {
       jobId: view.jobId,
       status: view.status === "submitting" ? "processing" : view.status === "cancelled" ? "failed" : view.status,
       code: view.code,
-      result: view.result,
     };
   });
 

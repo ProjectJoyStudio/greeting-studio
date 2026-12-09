@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceInputButton, finishActiveDictation } from "@/components/greeting-card/VoiceInputButton";
 import { useServerFn } from "@tanstack/react-start";
@@ -106,6 +107,7 @@ export function LiveGreetingEditor({
   const finalize = useServerFn(finalizeLiveGreeting);
   const loadDraft = useServerFn(getLiveGreetingDraft);
   const compose = useServerFn(composeGreetingFromKeywords);
+  const settleQueuedGeneration = useQueuedGeneration();
   const logStage = useServerFn(recordLiveCardStage);
   const markDelivered = useServerFn(markLiveGreetingDelivered);
 
@@ -219,9 +221,10 @@ export function LiveGreetingEditor({
     setComposeError(null);
     const textBefore = latest.current.text;
     try {
-      const result = await compose({
-        data: { keywords: list, language: lang, product: "live_cards", orderRef: animationId },
-      });
+      const request = {
+        data: { keywords: list, language: lang, product: "live_cards", orderRef: animationId, attemptId: crypto.randomUUID() },
+      };
+      const result = await settleQueuedGeneration(await compose(request), () => compose(request));
       if (!result.ok || !result.text.trim()) {
         const reason = result.errorMessage;
         setComposeError(

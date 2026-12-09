@@ -110,6 +110,8 @@ export interface ImprovePageResult {
   backgroundUrl?: string | null;
   improve?: MemoryBookImproveState;
   creditsSpent?: number;
+  /** Set when every generator was busy: the request is stored and waits its turn. */
+  queued?: { jobId: string };
 }
 
 
@@ -136,6 +138,78 @@ export const improveMemoryBookPage = createServerFn({ method: "POST" })
     }
     if (!data.prompt.trim()) return { ok: false, error: "empty_prompt" };
 
+    let stored: ImproveJobResult | null = null;
+    try {
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      // The claim key of this paid action is the job's identity: a retry repeats it.
+      const view = await runQueuedJob({
+        functionId: "memory_book.leaf_design",
+        ownerId: context.userId,
+        product: "memory_book",
+        subject: data.bookId,
+        attemptId: `improve-${data.claimKey}`,
+        input: { kind: "improve", ...data },
+      });
+      // Every generator is busy: the request is stored and keeps its turn.
+      if (view.status === "waiting" || view.status === "submitting") return { ok: false, queued: { jobId: view.jobId } };
+      stored = view.result as ImproveJobResult | null;
+    } catch {
+      stored = null;
+    }
+    const db = await admin();
+    const fresh = await ownedBook(context, data.bookId);
+    const improve = await improveStateOf(
+      data.bookId,
+      book.packageCode,
+      data.pageIndex,
+      fresh?.packRemaining ?? book.packRemaining,
+    );
+    const creditsSpent = fresh?.creditsSpent ?? book.creditsSpent;
+    if (stored?.ok !== true) return { ok: false, error: stored?.error ?? "failed", improve, creditsSpent };
+    const { data: page } = await db
+      .from("memory_book_pages")
+      .select("background_bucket, background_path" as never)
+      .eq("book_id", data.bookId)
+      .eq("user_id", context.userId)
+      .eq("page_index", data.pageIndex)
+      .maybeSingle();
+    const placed = page as { background_bucket?: string | null; background_path?: string | null } | null;
+    return {
+      ok: true,
+      mode: stored.mode === "paid" ? "paid" : "included",
+      backgroundUrl: placed?.background_bucket && placed.background_path
+        ? await signedBackground(placed.background_bucket, placed.background_path)
+        : null,
+      improve,
+      creditsSpent,
+    };
+  });
+
+type ImproveJobResult = Pick<ImprovePageResult, "ok" | "error" | "mode">;
+
+/**
+ * One run of a queued page improvement (the customer's own request or the
+ * background dispatcher). The allowance or credit is claimed once per job; a
+ * job that merely waits for a generator keeps it and gives nothing back.
+ */
+export async function memoryBookImproveJob(run: {
+  jobId: string;
+  ownerId: string;
+  input: unknown;
+  state: Record<string, unknown>;
+  saveState: (patch: Record<string, unknown>) => Promise<void>;
+}): Promise<ImproveJobResult> {
+  const data = run.input as { bookId: string; pageIndex: number; prompt: string; claimKey: string };
+  // The owner is named explicitly in every query, so server rights never widen access.
+  const context = { supabase: await admin(), userId: run.ownerId };
+
+    const book = await ownedBook(context, data.bookId);
+    if (!book || !data.claimKey) return { ok: false, error: "not_found" };
+    if (data.pageIndex < 1 || data.pageIndex > book.internalPages) {
+      return { ok: false, error: "bad_page" };
+    }
+    if (!data.prompt.trim()) return { ok: false, error: "empty_prompt" };
+
     const db = await admin();
 
     // The description belongs to this exact page and is kept even when the
@@ -151,47 +225,40 @@ export const improveMemoryBookPage = createServerFn({ method: "POST" })
       { onConflict: "book_id,page_index" },
     );
 
-    const { data: claimRaw } = await db.rpc("claim_memory_book_page_improvement", {
-      _user_id: context.userId,
-      _book_id: data.bookId,
-      _page_index: data.pageIndex,
-      _price: MEMORY_BOOK_IMPROVE_PAGE_CREDITS,
-      _claim_key: data.claimKey,
-    });
-    const claim = (claimRaw ?? {}) as {
-      ok?: boolean;
-      error?: string;
-      mode?: string;
-      remaining?: number;
-    };
-    if (!claim.ok) {
-      const improve = await improveStateOf(
-        data.bookId,
-        book.packageCode,
-        data.pageIndex,
-        book.packRemaining,
-      );
-      return {
-        ok: false,
-        error:
-          claim.error === "needs_pack"
-            ? "needs_pack"
-            : claim.error === "page_limit"
-              ? "page_limit"
-              : claim.error === "insufficient_credits"
-                ? "insufficient_credits"
-                : claim.error === "bad_page"
-                  ? "bad_page"
-                  : "not_found",
-        improve,
-        creditsSpent: book.creditsSpent,
-      };
+    let mode = run.state["mode"] === "paid" ? "paid" : "included";
+    if (run.state["claimed"] !== true) {
+      // Noted first: a repeated run can then never charge or claim a second time.
+      await run.saveState({ claimed: true });
+      const { data: claimRaw } = await db.rpc("claim_memory_book_page_improvement", {
+        _user_id: context.userId,
+        _book_id: data.bookId,
+        _page_index: data.pageIndex,
+        _price: MEMORY_BOOK_IMPROVE_PAGE_CREDITS,
+        _claim_key: data.claimKey,
+      });
+      const claim = (claimRaw ?? {}) as { ok?: boolean; error?: string; mode?: string };
+      if (!claim.ok) {
+        return {
+          ok: false,
+          error:
+            claim.error === "needs_pack"
+              ? "needs_pack"
+              : claim.error === "page_limit"
+                ? "page_limit"
+                : claim.error === "insufficient_credits"
+                  ? "insufficient_credits"
+                  : claim.error === "bad_page"
+                    ? "bad_page"
+                    : "not_found",
+        };
+      }
+      mode = claim.mode === "paid" ? "paid" : "included";
+      await run.saveState({ mode }).catch(() => undefined);
     }
-
 
     try {
       const { renderMemoryBookDesign } = await import("./designs.server");
-      const rendered = await renderMemoryBookDesign("leaf", data.prompt, `${data.bookId}:page:${data.pageIndex}`);
+      const rendered = await renderMemoryBookDesign("leaf", data.prompt, run.jobId);
       const name = `page-${data.pageIndex}-${crypto.randomUUID()}.${rendered.fileExtension}`;
       const { storeMemoryBookFile } = await import("./generated-storage.server");
       const stored = await storeMemoryBookFile({
@@ -229,21 +296,11 @@ export const improveMemoryBookPage = createServerFn({ method: "POST" })
         prompt: data.prompt,
       } as never);
 
-      const url = await signedBackground(stored.bucket, stored.path);
-      const fresh = await ownedBook(context, data.bookId);
-      return {
-        ok: true,
-        mode: claim.mode === "paid" ? "paid" : "included",
-        backgroundUrl: url,
-        improve: await improveStateOf(
-          data.bookId,
-          book.packageCode,
-          data.pageIndex,
-          fresh?.packRemaining ?? book.packRemaining,
-        ),
-        creditsSpent: fresh?.creditsSpent ?? book.creditsSpent,
-      };
-    } catch {
+      return { ok: true, mode: mode === "paid" ? "paid" : "included" };
+    } catch (err) {
+      // Waiting for a generator is not a failure: nothing was sent, the claim stays as it is.
+      const { isQueueSignal } = await import("@/lib/admin/generators/failover");
+      if (isQueueSignal(err)) throw err;
       // A technical failure gives the included allowance — or the paid
       // variant — straight back, and never charges anything again.
       await db.rpc("release_memory_book_page_improvement", {
@@ -251,20 +308,10 @@ export const improveMemoryBookPage = createServerFn({ method: "POST" })
         _book_id: data.bookId,
         _claim_key: data.claimKey,
       });
-      const fresh = await ownedBook(context, data.bookId);
-      return {
-        ok: false,
-        error: "failed",
-        improve: await improveStateOf(
-          data.bookId,
-          book.packageCode,
-          data.pageIndex,
-          fresh?.packRemaining ?? book.packRemaining,
-        ),
-        creditsSpent: fresh?.creditsSpent ?? book.creditsSpent,
-      };
+      return { ok: false, error: "failed" };
     }
-  });
+
+}
 
 /**
  * Buys ONE bundle of extra page variants for this book: 3 credits are charged

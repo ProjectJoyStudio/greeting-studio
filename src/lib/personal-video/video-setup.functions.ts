@@ -58,10 +58,12 @@ export const composePvgGreeting = createServerFn({ method: "POST" })
       occasion?: string | undefined;
       durationSeconds: number;
       language?: string | undefined;
+      /** One id per click; a network retry of the same click repeats it. */
+      attemptId?: string | undefined;
     }) => input,
   )
-  .handler(async ({ data }) => ({
-    text: await writeGreeting({
+  .handler(async ({ data, context }): Promise<{ text: string; queued?: { jobId: string } }> => {
+    const args = {
       task: data.task,
       text: data.text ?? "",
       keywords: data.keywords ?? "",
@@ -69,5 +71,21 @@ export const composePvgGreeting = createServerFn({ method: "POST" })
       occasion: data.occasion ?? "",
       durationSeconds: data.durationSeconds,
       language: data.language ?? "English",
-    }),
-  }));
+    };
+    try {
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      const { textFromJob } = await import("./text-jobs.server");
+      const view = await runQueuedJob({
+        functionId: "personal_video.greeting_text",
+        ownerId: context.userId,
+        product: "pvg",
+        attemptId: /^[0-9a-f-]{36}$/i.test(data.attemptId ?? "") ? data.attemptId! : crypto.randomUUID(),
+        input: args,
+      });
+      const answer = textFromJob(view);
+      if (answer) return answer;
+    } catch {
+      /* the queue could not store the request: write it directly, as before */
+    }
+    return { text: await writeGreeting(args) };
+  });

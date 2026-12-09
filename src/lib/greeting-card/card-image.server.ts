@@ -1,0 +1,419 @@
+// Server-only: creates one Create Card picture for one reserved paid attempt.
+// The same code runs for the customer's own request and, when every permitted
+// generator was busy, later from the shared generation queue.
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isQueueSignal } from "@/lib/admin/generators/failover";
+import type { JobOutcome, JobView } from "@/lib/generation-queue/queue.server";
+import type { GenerateCardResult } from "./cards.functions";
+import { USER_CARD_BUCKET } from "./buckets";
+import type { GreetingMode } from "./types";
+
+export interface CardImageInput {
+  prompt: string;
+  requestId: string;
+  keywords: string[];
+  greetingText: string;
+  greetingMode: GreetingMode;
+  sessionKey: string;
+  replaceCardId: string;
+  email: string | null;
+}
+
+export async function runCardImage(data: CardImageInput, userId: string): Promise<GenerateCardResult> {
+  // Every query below names the owner explicitly, so server rights never widen access.
+  const context = { userId, supabase: supabaseAdmin, email: data.email };
+
+    const { runModel, ReplicateError, PRIMARY_MODEL, FALLBACK_MODEL } =
+      await import("@/lib/replicate/replicate.server");
+    const { toEnglishImagePrompt } = await import("./prompt-translate.server");
+    const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
+    return withImageAttempt<GenerateCardResult>({
+      userId: context.userId, product: "create_card", sessionKey: data.sessionKey,
+      requestId: data.requestId, identity: { prompt: data.prompt },
+      replay: async (id) => {
+        const { data: existing } = await context.supabase.from("user_greeting_cards")
+          .select("id, storage_bucket, storage_path, permanently_deleted_at, deleted_at")
+          .eq("id", id).eq("user_id", context.userId).maybeSingle();
+        if (!existing?.storage_path || existing.permanently_deleted_at || existing.deleted_at) return { ok: false, errorCode: "stored_result_unavailable", errorMessage: "The stored result is unavailable." };
+        const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
+        return { ok: true, cardId: existing.id, storagePath: existing.storage_path,
+          imageUrl: (await signedCustomerUrl(existing.storage_bucket, existing.storage_path, 60 * 60 * 24)) ?? "" };
+      },
+      run: async (attempt) => {
+    // The person writes in their own language; the engine always receives English.
+    const enginePrompt = await toEnglishImagePrompt(data.prompt);
+
+    let imageSource: string | null = null;
+    let imageBytes: Uint8Array | null = null;
+    let imageContentType = "image/webp";
+    let imageExtension = "webp";
+    let lastError = { code: "generation_failed", message: "Image generation failed." };
+
+    // The administrator decides in the Admin Panel which engine leads and
+    // whether a backup may take over after a genuine technical failure.
+    const { generatorOrder, withGeneratorSlot } =
+      await import("@/lib/admin/generators/runtime.server");
+    const MODEL_BY_KEY: Record<string, string> = {
+      flux_schnell: PRIMARY_MODEL,
+      flux_dev: FALLBACK_MODEL,
+      flux_1_1_pro: "black-forest-labs/flux-1.1-pro",
+    };
+    // GPT Image 1.5 runs through the server-side Replicate adapter.
+    const GPT_BY_KEY: Record<string, { quality: "low" | "medium" | "high" }> = {
+      gpt_image_15_low: { quality: "low" },
+    };
+    // Runware engines run through the official Runware API, server-side only.
+    const { RUNWARE_CARD_IMAGE_KEYS, isRunwareImageKey: isCatalogRunwareKey } = await import("@/lib/runware/catalog");
+    // Models an administrator added and activated for this function. Their
+    // own identifier is what the provider receives; routing stays the same.
+    const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+    const ADDED_RUNWARE: Record<string, string> = {};
+    for (const added of await customGeneratorsFor("greeting_cards.image")) {
+      if (added.provider === "Replicate") MODEL_BY_KEY[added.key] = added.model;
+      else if (added.provider === "Runware") ADDED_RUNWARE[added.key] = added.model;
+    }
+    const isRunwareImageKey = (key: string) => isCatalogRunwareKey(key) || Boolean(ADDED_RUNWARE[key]);
+    const order = await generatorOrder("greeting_cards.image", [
+      ...Object.keys(MODEL_BY_KEY),
+      ...Object.keys(GPT_BY_KEY),
+      ...RUNWARE_CARD_IMAGE_KEYS,
+      ...Object.keys(ADDED_RUNWARE),
+    ]);
+    // Only the engines of the saved routing configuration may run. When none
+    // is usable the customer receives a normal generation error.
+    if (!order.length) {
+      return {
+        ok: false,
+        errorCode: "no_generator",
+        errorMessage: "No image generator is configured for greeting cards right now.",
+      };
+    }
+    const chosen = order;
+    const genLog = await import("./generation-log.server");
+    const requestId = data.requestId;
+    let providerAttempt = 0;
+    let winningAttempt = 0;
+    const failAttempt = (e: { code: string; message: string }, taskUuid?: string | null) =>
+      genLog.updateGenerationLog(requestId, providerAttempt, {
+        outcome: "failed",
+        error_code: e.code.slice(0, 80),
+        error_message: e.message.slice(0, 500),
+        provider_task_uuid: taskUuid ?? null,
+        completed_at: new Date().toISOString(),
+      });
+
+    for (const key of chosen) {
+      console.log(`[cards.image] routing: order=${chosen.join(",")} trying=${key}`);
+      const isKnown = isRunwareImageKey(key) || Boolean(GPT_BY_KEY[key]) || Boolean(MODEL_BY_KEY[key]);
+      if (isKnown) {
+        providerAttempt += 1;
+        await genLog.logGenerationRequest({
+          requestId,
+          attempt: providerAttempt,
+          userId: context.userId,
+          sessionKey: data.sessionKey || null,
+          generatorKey: key,
+          provider: isRunwareImageKey(key) ? "runware" : "replicate",
+        });
+      }
+      if (isRunwareImageKey(key)) {
+        try {
+          const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
+          const rendered = await withGeneratorSlot(key, () =>
+            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
+            { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
+          );
+          imageBytes = rendered.bytes;
+          imageContentType = rendered.contentType;
+          imageExtension = rendered.fileExtension;
+          winningAttempt = providerAttempt;
+          await genLog.updateGenerationLog(requestId, providerAttempt, {
+            outcome: "generated",
+            model: rendered.model,
+            provider_task_uuid: rendered.taskUUID,
+            generated_at: new Date().toISOString(),
+          });
+          break;
+        } catch (caught) {
+          // Waiting for a generator is not a failure: nothing was sent, the attempt stays reserved.
+          if (isQueueSignal(caught)) throw caught;
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
+          const { RunwareError, isTerminalRunwareCode } = await import(
+            "@/lib/runware/runware.server"
+          );
+          if (err instanceof RunwareError) {
+            lastError = { code: err.code, message: err.message };
+            await failAttempt(lastError, err.taskUUID);
+            if (isTerminalRunwareCode(err.code)) break;
+          } else {
+            lastError = {
+              code: "unknown",
+              message: err instanceof Error ? err.message : "Unexpected error.",
+            };
+            await failAttempt(lastError);
+          }
+          if (!mayFallback) break;
+          continue;
+        }
+      }
+      const gpt = GPT_BY_KEY[key];
+      if (gpt) {
+        try {
+          const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
+          const rendered = await withGeneratorSlot(key, () =>
+            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint })),
+            { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
+          );
+          imageBytes = rendered.bytes;
+          imageContentType = rendered.contentType;
+          imageExtension = rendered.fileExtension;
+          winningAttempt = providerAttempt;
+          await genLog.updateGenerationLog(requestId, providerAttempt, {
+            outcome: "generated",
+            model: "openai/gpt-image-1.5",
+            generated_at: new Date().toISOString(),
+          });
+          break;
+        } catch (caught) {
+          // Waiting for a generator is not a failure: nothing was sent, the attempt stays reserved.
+          if (isQueueSignal(caught)) throw caught;
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
+          const { GptImageError, isTerminalGptImageCode } =
+            await import("@/lib/replicate/gpt-image.server");
+          if (err instanceof GptImageError) {
+            lastError = { code: err.code, message: err.message };
+            await failAttempt(lastError);
+            if (isTerminalGptImageCode(err.code)) break;
+          } else {
+            lastError = {
+              code: "unknown",
+              message: err instanceof Error ? err.message : "Unexpected error.",
+            };
+            await failAttempt(lastError);
+          }
+          if (!mayFallback) break;
+          continue;
+        }
+      }
+      const model = MODEL_BY_KEY[key];
+      if (!model) continue;
+      try {
+        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
+        imageSource = imageUrl;
+        winningAttempt = providerAttempt;
+        await genLog.updateGenerationLog(requestId, providerAttempt, {
+          outcome: "generated",
+          model,
+          generated_at: new Date().toISOString(),
+        });
+        break;
+      } catch (caught) {
+          // Waiting for a generator is not a failure: nothing was sent, the attempt stays reserved.
+          if (isQueueSignal(caught)) throw caught;
+          const mayFallback = caught instanceof ImageAttemptError && caught.canFallback;
+          const err = caught instanceof ImageAttemptError ? caught.original : caught;
+        if (err instanceof ReplicateError) {
+          lastError = { code: err.code, message: err.message };
+          await failAttempt(lastError);
+          if (
+            err.code === "missing_token" ||
+            err.code === "invalid_token" ||
+            err.code === "insufficient_credit"
+          ) {
+            break;
+          }
+        } else {
+          lastError = {
+            code: "unknown",
+            message: err instanceof Error ? err.message : "Unexpected error.",
+          };
+          await failAttempt(lastError);
+        }
+        if (!mayFallback) break;
+      }
+    }
+
+    // A generated picture that could not be stored is recorded as such.
+    const failSave = (code: string, message: string) =>
+      winningAttempt
+        ? genLog.updateGenerationLog(requestId, winningAttempt, {
+            outcome: "save_failed",
+            error_code: code,
+            error_message: message.slice(0, 500),
+            completed_at: new Date().toISOString(),
+          })
+        : Promise.resolve();
+
+    if (!imageSource && !imageBytes)
+      return { ok: false, errorCode: lastError.code, errorMessage: lastError.message };
+
+    let bytes: Uint8Array;
+    if (imageBytes) {
+      bytes = imageBytes;
+    } else {
+      const res = await fetch(imageSource!);
+      if (!res.ok) {
+        await failSave("download_failed", `status ${res.status}`);
+        return {
+          ok: false,
+          errorCode: "download_failed",
+          errorMessage: `Could not download the artwork (${res.status}).`,
+        };
+      }
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+    const cardId = attempt.id;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const cf = await import("@/lib/storage/customer-files.server");
+    const { pinnedRoutingForNewCard } = await import("./storage-routing.server");
+    // Storage is pinned per order: every variant of one paid package uses the
+    // provider its first card was given; only a new order reads the setting.
+    let routing: "r2" | "legacy";
+    try {
+      routing = await pinnedRoutingForNewCard(context.userId, data.sessionKey);
+      if (routing === "r2") cf.requireR2();
+    } catch (e) {
+      // The reservation is returned under the existing no-usable-result policy.
+      await failSave("storage_failed", e instanceof Error ? e.message : "storage_failed");
+      return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
+    }
+    let storageBucket: string = USER_CARD_BUCKET;
+    let storagePath = `${context.userId}/${crypto.randomUUID()}.${imageExtension}`;
+    if (routing === "r2") {
+      try {
+        const stored = await cf.storeCustomerFileInR2({ userId: context.userId, product: "create_card", projectId: cardId, stage: "source", fileName: `artwork.${imageExtension}`, bytes, contentType: imageContentType });
+        storageBucket = stored.bucket; storagePath = stored.path;
+      } catch (e) {
+        await failSave("storage_failed", e instanceof Error ? e.message : "storage_failed");
+        return { ok: false, errorCode: "storage_failed", errorMessage: e instanceof Error ? e.message : "storage_failed" };
+      }
+    } else {
+      const upload = await supabaseAdmin.storage
+        .from(USER_CARD_BUCKET)
+        .upload(storagePath, bytes, { contentType: imageContentType, upsert: false });
+      if (upload.error) {
+        await failSave("storage_failed", upload.error.message);
+        return { ok: false, errorCode: "storage_failed", errorMessage: upload.error.message };
+      }
+    }
+
+    // Written with server rights: storage columns are server-only.
+    const { data: row, error } = await supabaseAdmin
+      .from("user_greeting_cards")
+      .insert({
+        id: cardId,
+        user_id: context.userId,
+        status: "preview",
+        prompt: data.prompt,
+        keywords: data.keywords,
+        greeting_mode: data.greetingMode,
+        greeting_text: data.greetingText,
+        storage_bucket: storageBucket,
+        storage_path: storagePath,
+        storage_routing: routing,
+        // Every variant of one paid package carries that package's key, so the
+        // person can come back and compare all of them.
+        attempt_session_key: data.sessionKey || null,
+      })
+
+      .select("id")
+      .single();
+    if (error || !row) {
+      // R2 copies stay recorded in storage placements; nothing is deleted there.
+      if (storageBucket === USER_CARD_BUCKET) await supabaseAdmin.storage.from(USER_CARD_BUCKET).remove([storagePath]);
+      await failSave("db_failed", error?.message ?? "db_failed");
+      return {
+        ok: false,
+        errorCode: "db_failed",
+        errorMessage: error?.message ?? "Could not save the card.",
+      };
+    }
+
+    await attempt.consume();
+    const savedAt = new Date().toISOString();
+    await genLog.updateGenerationLog(requestId, winningAttempt, {
+      outcome: "saved",
+      card_id: row.id,
+      storage_bucket: storageBucket,
+      storage_path: storagePath,
+      saved_at: savedAt,
+      completed_at: savedAt,
+    });
+
+    const signed = { data: { signedUrl: await cf.signedCustomerUrl(storageBucket, storagePath, 60 * 60 * 24) } };
+
+    // The previous version leaves the account only now, once the new one is
+    // safely stored, so a failed attempt never loses the current card.
+    // A variant of the same paid package is never archived: the person paid to
+    // compare all of them. Only a card from another order steps aside.
+    if (data.replaceCardId && data.replaceCardId !== row.id) {
+      const { data: previous } = await context.supabase
+        .from("user_greeting_cards")
+        .select("attempt_session_key")
+        .eq("id", data.replaceCardId)
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      const sameOrder =
+        Boolean(data.sessionKey) && previous?.attempt_session_key === data.sessionKey;
+      if (!sameOrder) {
+        const { moveCardToDrafts } = await import("./reject.server");
+        try {
+          await moveCardToDrafts(
+            data.replaceCardId,
+            context.userId,
+            context.email,
+          );
+        } catch {
+          // The new card is already in place; the old one stays untouched.
+        }
+      }
+    }
+
+
+    return {
+      ok: true,
+      cardId: row.id,
+      storagePath,
+      imageUrl: signed.data?.signedUrl ?? "",
+    };
+      },
+    });
+}
+
+
+/** The queue's view of one run. */
+export async function cardImageJob(input: unknown, ownerId: string): Promise<JobOutcome> {
+  const result = await runCardImage(input as CardImageInput, ownerId);
+  if (result.ok) return { status: "completed", result: { ok: true, cardId: result.cardId } };
+  // Another runner still holds this attempt: the job keeps its turn.
+  if (result.errorCode === "generation_pending") return { status: "waiting" };
+  const stored = { ok: false, errorCode: result.errorCode, errorMessage: result.errorMessage };
+  if (result.errorCode === "generation_uncertain") return { status: "needs_review", code: result.errorCode, result: stored };
+  if (result.errorCode === "no_generator") return { status: "unavailable", code: result.errorCode, result: stored };
+  return { status: "failed", code: result.errorCode, result: stored };
+}
+
+/**
+ * The customer's answer for a stored job. A finished job is answered from the
+ * attempt reservation itself (the stored picture with a fresh link, or the
+ * recorded refusal) — that path never generates anything.
+ */
+export async function cardImageFromJob(view: JobView, input: CardImageInput, userId: string): Promise<GenerateCardResult> {
+  if (view.status === "waiting" || view.status === "submitting") {
+    return {
+      ok: false,
+      errorCode: "generation_queued",
+      errorMessage: "All generators are busy. The request is stored and will be made as soon as one is free.",
+      queued: { jobId: view.jobId },
+    };
+  }
+  if (view.status === "completed") return runCardImage(input, userId);
+  const stored = view.result as { errorCode?: unknown; errorMessage?: unknown } | null;
+  return {
+    ok: false,
+    errorCode: typeof stored?.errorCode === "string" ? stored.errorCode : view.status === "needs_review" ? "generation_uncertain" : (view.code ?? "generation_failed"),
+    errorMessage: typeof stored?.errorMessage === "string" ? stored.errorMessage : "The generation did not complete.",
+  };
+}

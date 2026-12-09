@@ -102,7 +102,11 @@ export async function writeGreeting(args: ComposeArgs): Promise<string> {
       )
     ).trim();
     return capLength(out && out.length > 0 ? out : localFallback(args));
-  } catch {
+  } catch (err) {
+    // As a queued job the request waits for a writing engine instead of
+    // settling for the plain fallback; any real failure falls back as before.
+    const { isQueueSignal } = await import("@/lib/admin/generators/failover");
+    if (isQueueSignal(err)) throw err;
     return capLength(localFallback(args));
   }
 }

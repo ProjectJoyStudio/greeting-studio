@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { getMemoryBookPrices } from "@/lib/pricing/tariffs.functions";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -62,6 +63,7 @@ export function MemoryBookDesignStudio({
   useEffect(() => { let active = true; readPrices().then((r) => { if (active) setPackPrice(r.prices.generation_pack); }).catch(() => undefined); return () => { active = false; }; }, [readPrices]);
   const saveDescription = useServerFn(saveMemoryBookDescription);
   const generate = useServerFn(generateMemoryBookDesign);
+  const settleQueuedGeneration = useQueuedGeneration();
   const purchase = useServerFn(purchaseMemoryBookGenerations);
   const select = useServerFn(selectMemoryBookDesign);
   const setStage = useServerFn(setMemoryBookStage);
@@ -138,7 +140,10 @@ export function MemoryBookDesignStudio({
     setBusy(true);
     setMessage(null);
     try {
-      const res = await generate({ data: { bookId, stage, prompt } });
+      const request = { data: { bookId, stage, prompt, attemptId: crypto.randomUUID() } };
+      // When every generator is busy the creation waits in the queue; the same
+      // attempt id then returns its stored outcome, never a second picture.
+      const res = await settleQueuedGeneration(await generate(request), () => generate(request));
       apply(res.state);
       if (!res.ok) {
         setMessage(res.error === "empty_prompt" ? t("mbd_empty_prompt") : t("mbd_failed"));

@@ -42,7 +42,10 @@ export async function shortenToBudget(
       ["gemini_25_flash", "replicate_gemini_25_flash", "rw_gemini_3_flash", "rw_gemini_31_flash_lite"],
     );
     return trimWords(out && out.length > 1 ? out : clean, words);
-  } catch {
+  } catch (err) {
+    // As a queued job the request waits for a writing engine instead of the plain cut.
+    const { isQueueSignal } = await import("@/lib/admin/generators/failover");
+    if (isQueueSignal(err)) throw err;
     return trimWords(clean, words);
   }
 }

@@ -25,6 +25,7 @@ import { DELETED_CARDS_I18N } from "./locales/deleted-cards";
 import { CARD_ORDERS_I18N } from "./locales/card-orders";
 import { HERO_CREDITS_I18N } from "./locales/hero-credits";
 import { LIVE_CARDS_I18N } from "./locales/live-cards";
+import { GENERATION_QUEUE_I18N } from "./locales/generation-queue";
 import { LIVE_ANIMATION_I18N } from "./locales/live-animation";
 import { LIVE_LIBRARY_I18N } from "./locales/live-library";
 import { LIVE_EDITOR_I18N } from "./locales/live-editor";
@@ -77,6 +78,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.en,
     ...CARD_ORDERS_I18N.en,
     ...LIVE_CARDS_I18N.en,
+    ...GENERATION_QUEUE_I18N.en,
     ...LIVE_ANIMATION_I18N.en,
     ...LIVE_LIBRARY_I18N.en,
     ...LIVE_EDITOR_I18N.en,
@@ -122,6 +124,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.ru,
     ...CARD_ORDERS_I18N.ru,
     ...LIVE_CARDS_I18N.ru,
+    ...GENERATION_QUEUE_I18N.ru,
     ...LIVE_ANIMATION_I18N.ru,
     ...LIVE_LIBRARY_I18N.ru,
     ...LIVE_EDITOR_I18N.ru,
@@ -167,6 +170,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.de,
     ...CARD_ORDERS_I18N.de,
     ...LIVE_CARDS_I18N.de,
+    ...GENERATION_QUEUE_I18N.de,
     ...LIVE_ANIMATION_I18N.de,
     ...LIVE_LIBRARY_I18N.de,
     ...LIVE_EDITOR_I18N.de,
@@ -212,6 +216,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.uk,
     ...CARD_ORDERS_I18N.uk,
     ...LIVE_CARDS_I18N.uk,
+    ...GENERATION_QUEUE_I18N.uk,
     ...LIVE_ANIMATION_I18N.uk,
     ...LIVE_LIBRARY_I18N.uk,
     ...LIVE_EDITOR_I18N.uk,
@@ -257,6 +262,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.fr,
     ...CARD_ORDERS_I18N.fr,
     ...LIVE_CARDS_I18N.fr,
+    ...GENERATION_QUEUE_I18N.fr,
     ...LIVE_ANIMATION_I18N.fr,
     ...LIVE_LIBRARY_I18N.fr,
     ...LIVE_EDITOR_I18N.fr,
@@ -302,6 +308,7 @@ const DICTS: Record<Lang, Dict> = {
     ...DELETED_CARDS_I18N.pl,
     ...CARD_ORDERS_I18N.pl,
     ...LIVE_CARDS_I18N.pl,
+    ...GENERATION_QUEUE_I18N.pl,
     ...LIVE_ANIMATION_I18N.pl,
     ...LIVE_LIBRARY_I18N.pl,
     ...LIVE_EDITOR_I18N.pl,

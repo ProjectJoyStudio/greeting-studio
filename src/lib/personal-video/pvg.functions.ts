@@ -679,34 +679,15 @@ export const generatePvgScene = createServerFn({ method: "POST" })
     }
     const sceneRow = { id: claim.scene_id } as SceneRow;
 
-    try {
-      const referenceUrls = added
-        .map((p) => p.photoUrl)
-        .filter((url): url is string => Boolean(url));
-      const { startSceneRender } = await import("./generator/image-engine.server");
-      const started = await startSceneRender({ prompt, referenceUrls });
-      await srv
-        .from("pvg_scenes")
-        .update({
-          status: "processing",
-          prediction_id: started.predictionId,
-          generator_key: started.engineKey,
-          generator_model: started.model,
-        })
-        .eq("id", (sceneRow as SceneRow).id);
-    } catch (err) {
-      await srv
-        .from("pvg_scenes")
-        .update({
-          status: "failed",
-          error_code: "engine_error",
-          error_message:
-            err instanceof Error ? err.message.slice(0, 300) : "The engine refused the request.",
-        })
-        .eq("id", (sceneRow as SceneRow).id);
-      // A technical failure uses up neither an included nor a paid scene.
-      await syncGenerationsUsed(supabase, project.id, used);
-    }
+    const { submitScene } = await import("./scene-submission.server");
+    const outcome = await submitScene({
+      sceneId: (sceneRow as SceneRow).id,
+      prompt,
+      referenceUrls: added.map((p) => p.photoUrl).filter((url): url is string => Boolean(url)),
+    });
+    // A technical failure uses up neither an included nor a paid scene. A
+    // scene that waits for a free generator stays "pending" and is sent later.
+    if (outcome === "failed") await syncGenerationsUsed(supabase, project.id, used);
 
     const refreshed = await loadProject(supabase, project.id);
     return {

@@ -7,7 +7,6 @@ export interface QueuedJobStatus {
   jobId: string;
   status: "waiting" | "processing" | "completed" | "failed" | "needs_review" | "unavailable";
   code: string | null;
-  result: unknown;
 }
 
 /** Added by a server function to its usual answer when the job was queued instead of run. */
@@ -56,7 +55,7 @@ export async function watchGenerationJob(
  * when nothing was queued; otherwise waits for the stored job and lets
  * `finish` build the answer from its real outcome.
  */
-export async function settleQueued<T extends QueuedMarker>(
+export async function settleQueued<T>(
   first: T,
   read: ReadJob,
   options: {
@@ -65,9 +64,10 @@ export async function settleQueued<T extends QueuedMarker>(
     signal?: AbortSignal;
   },
 ): Promise<T> {
-  if (!first.queued) return first;
+  const queued = (first as QueuedMarker | null)?.queued;
+  if (!queued) return first;
   options.onWaiting?.();
-  const job = await watchGenerationJob(first.queued.jobId, read, options.signal ? { signal: options.signal } : {});
+  const job = await watchGenerationJob(queued.jobId, read, options.signal ? { signal: options.signal } : {});
   if (!job) return first;
   return options.finish(job);
 }

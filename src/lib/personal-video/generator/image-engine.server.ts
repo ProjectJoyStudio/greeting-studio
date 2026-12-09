@@ -159,10 +159,44 @@ export interface PvgStartResult {
 export async function startSceneRender(input: {
   prompt: string;
   referenceUrls: string[];
+  /** The scene's own record: its identity in the shared generator queue. */
+  job: {
+    sceneId: string;
+    /** How long this call itself waits for a free place. */
+    waitMs?: number;
+    /** How long the scene may keep its turn in the queue after this call ends. */
+    holdSeconds?: number;
+    /** Durable checkpoint, taken with a place in hand and before anything is sent. */
+    beforeSubmit: (engineKey: string) => Promise<void>;
+  };
 }): Promise<PvgStartResult> {
+  // The engine is chosen once per scene, so both branches below agree on it.
+  const runwareKey = await activeRunwareEngine();
+  const engineKey = runwareKey ?? (await activeEngine()).key;
+  // The scene takes a place of its generator like every other job: when all
+  // places are taken it waits its turn instead of being sent on top.
+  const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
+  return withGeneratorSlot(
+    engineKey,
+    async () => {
+      await input.job.beforeSubmit(engineKey);
+      return sendSceneRender(input, runwareKey);
+    },
+    {
+      functionId: "personal_video.start_scene",
+      jobKey: `personal_video.start_scene:${input.job.sceneId}`,
+      ...(input.job.waitMs !== undefined ? { waitMs: input.job.waitMs } : {}),
+      ...(input.job.holdSeconds !== undefined ? { holdSeconds: input.job.holdSeconds } : {}),
+    },
+  );
+}
+
+async function sendSceneRender(
+  input: { prompt: string; referenceUrls: string[] },
+  runwareKey: string | null,
+): Promise<PvgStartResult> {
   // Runware engines keep the identity of the reference photographs through
   // their own reference-image input.
-  const runwareKey = await activeRunwareEngine();
   if (runwareKey) {
     const { runwareStartImage, RunwareError } = await import("@/lib/runware/runware.server");
     const { RUNWARE_IMAGE_MODELS } = await import("@/lib/runware/catalog");

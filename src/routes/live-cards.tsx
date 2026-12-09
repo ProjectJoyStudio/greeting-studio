@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { useEffect, useRef, useState } from "react";
 import { imageRequestId, finishImageRequest, hasImageRequest } from "@/lib/image-request-identity";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -151,6 +152,7 @@ function LiveCardsPage() {
   const { t, lang } = useI18n();
   const { isAuthenticated } = useAuth();
   const generate = useServerFn(generateLiveCardImage);
+  const settleQueuedGeneration = useQueuedGeneration();
   const select = useServerFn(selectLiveCardImage);
   const discard = useServerFn(discardLiveCardImage);
   const readAttempts = useServerFn(getLiveCardAttempts);
@@ -288,6 +290,7 @@ function LiveCardsPage() {
 
   function generationError(code?: string): string {
     if (code === "generation_pending" || code === "generation_busy" || code === "generation_duplicate") return t("lc_gen_pending");
+    if (code === "generation_queued") return t("gq_waiting");
     if (code === "generation_uncertain" || code === "attempt_reservation_failed" || code === "request_conflict") return t("lc_gen_uncertain");
     if (code === "attempt_limit") return t("lc_attempts_done");
     return t("lc_failed");
@@ -302,9 +305,10 @@ function LiveCardsPage() {
     try {
       const requestId = imageRequestId("live_card", sessionId);
       setPendingImageRequest(true);
-      const result = await generate({
-        data: { prompt, requestId, aspectRatio: ratio, promptLang: lang, sessionId },
-      });
+      const request = { data: { prompt, requestId, aspectRatio: ratio, promptLang: lang, sessionId } };
+      // When every generator is busy the paid attempt waits in the queue; the
+      // same request id then returns the stored picture, never a second one.
+      const result = await settleQueuedGeneration(await generate(request), () => generate(request));
       finishImageRequest("live_card", sessionId, result.ok ? undefined : result.errorCode);
       setPendingImageRequest(hasImageRequest("live_card", sessionId));
       if (!result.ok) {

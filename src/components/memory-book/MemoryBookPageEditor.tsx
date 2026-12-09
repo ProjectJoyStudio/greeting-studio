@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { getMemoryBookPrices } from "@/lib/pricing/tariffs.functions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -218,6 +219,7 @@ export function MemoryBookPageEditor({
   const [videoPlaying, setVideoPlaying] = useState(false);
   /** Improve Page: how many different pages this book may still improve free. */
   const improve = useServerFn(improveMemoryBookPage);
+  const settleQueuedGeneration = useQueuedGeneration();
   const buyImprovePack = useServerFn(buyMemoryBookImprovePack);
   const readPrices = useServerFn(getMemoryBookPrices);
   const [packPrice, setPackPrice] = useState<number | null>(null);
@@ -418,14 +420,17 @@ export function MemoryBookPageEditor({
     setImproving(true);
     setImproveMessage(null);
     try {
-      const res = await improve({
+      const request = {
         data: {
           bookId,
           pageIndex: index,
           prompt: improvePrompt,
           claimKey: crypto.randomUUID(),
         },
-      });
+      };
+      // When every generator is busy the improvement waits in the queue; the
+      // same claim key then returns its stored outcome, never a second charge.
+      const res = await settleQueuedGeneration(await improve(request), () => improve(request));
       if (res.improve) {
         setImproveAllowance(res.improve.allowance);
         setImproveDistinctUsed(res.improve.distinctUsed);

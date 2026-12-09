@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { imageFailureOutcome, type ImagePredictionCheckpoint } from "./image-attempt-policy";
+import { isQueueSignal } from "@/lib/admin/generators/failover";
 
 type Failure = { ok: false; errorCode: string; errorMessage: string };
 type AttemptResult = { ok: true } | Failure;
@@ -110,6 +111,19 @@ export async function withImageAttempt<T extends AttemptResult>(input: {
     }
     return result;
   } catch (error) {
+    // Every permitted generator is busy (or this job is handled elsewhere):
+    // nothing was sent, so the attempt is neither returned nor marked
+    // uncertain. It stays reserved and the shared queue takes it up again.
+    if (isQueueSignal(error)) {
+      if ((error as { code?: unknown }).code === "generator_queued") {
+        const parked = await supabaseAdmin.rpc("park_image_attempt" as never, {
+          _user_id: input.userId, _id: reservation.id, _claim_token: reservation.claimToken,
+        } as never);
+        // A reservation that cannot be parked simply lapses on its own shortly.
+        if (parked.error) console.error("An image attempt could not be parked for the queue.", parked.error);
+      }
+      throw error;
+    }
     const code = error instanceof ImageAttemptError ? error.code : "generation_interrupted";
     try {
       const state = await attempt.fail(code);

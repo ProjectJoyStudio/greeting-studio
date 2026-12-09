@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -59,6 +60,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const saveSetup = useServerFn(savePvgVideoSetup);
   const compose = useServerFn(composePvgGreeting);
+  const settleQueuedGeneration = useQueuedGeneration();
   const claim = useServerFn(claimPvgEditSession);
   const ensureVoiceCarrier = useServerFn(ensurePvgVoiceCarrier);
 
@@ -195,7 +197,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
     if (!project || working) return;
     setWorking(task);
     try {
-      const res = await compose({
+      const request = {
         data: {
           task,
           text: task === "compose" ? "" : greeting,
@@ -204,8 +206,10 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
           occasion: project.occasion,
           durationSeconds: duration,
           language: LANG_NAMES[lang] ?? "English",
+          attemptId: crypto.randomUUID(),
         },
-      });
+      };
+      const res = await settleQueuedGeneration(await compose(request), () => compose(request));
       setGreeting(res.text);
       toast.success(t("pvs_saved"));
     } catch (e) {

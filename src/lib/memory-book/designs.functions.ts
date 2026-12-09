@@ -167,78 +167,122 @@ export const saveMemoryBookDescription = createServerFn({ method: "POST" })
  */
 export const generateMemoryBookDesign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { bookId: string; stage: string; prompt: string }) => ({
+  .inputValidator((input: { bookId: string; stage: string; prompt: string; attemptId?: string }) => ({
     bookId: String(input?.bookId ?? "").slice(0, 64),
     stage: toStage(input?.stage),
     prompt: String(input?.prompt ?? "").slice(0, 1000),
+    // One id per click; a network retry of the same click repeats it.
+    attemptId: /^[0-9a-f-]{36}$/i.test(String(input?.attemptId ?? "")) ? String(input.attemptId) : crypto.randomUUID(),
   }))
-  .handler(
-    async ({
-      data,
-      context,
-    }): Promise<{
-      ok: boolean;
-      error?: "not_found" | "empty_prompt" | "no_generations" | "failed";
-      state?: MemoryBookDesignState;
-    }> => {
-      const book = await ownedBook(context, data.bookId);
-      if (!book) return { ok: false, error: "not_found" };
-      if (!data.prompt.trim()) return { ok: false, error: "empty_prompt" };
-
-      const db = await admin();
-      await patchBook(data.bookId, { [`${data.stage}_prompt`]: data.prompt });
-
-      const { data: claim } = await db.rpc("claim_memory_book_generation", {
-        _user_id: context.userId,
-        _book_id: data.bookId,
-        _stage: data.stage,
+  .handler(async ({ data, context }): Promise<DesignGenerationResult> => {
+    const book = await ownedBook(context, data.bookId);
+    if (!book) return { ok: false, error: "not_found" };
+    if (!data.prompt.trim()) return { ok: false, error: "empty_prompt" };
+    const { attemptId, ...input } = data;
+    let stored: { ok?: unknown; error?: unknown } | null = null;
+    try {
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      const view = await runQueuedJob({
+        functionId: data.stage === "cover" ? "memory_book.cover" : "memory_book.leaf_design",
+        ownerId: context.userId,
+        product: "memory_book",
+        subject: data.bookId,
+        attemptId,
+        input: { kind: "design", ...input },
       });
-      if (!(claim as { ok?: boolean } | null)?.ok) {
-        return { ok: false, error: "no_generations" };
-      }
+      // Every generator is busy: the request is stored and keeps its turn.
+      if (view.status === "waiting" || view.status === "submitting") return { ok: false, queued: { jobId: view.jobId } };
+      stored = view.result as { ok?: unknown; error?: unknown } | null;
+    } catch {
+      stored = null;
+    }
+    const fresh = await ownedBook(context, data.bookId);
+    const state = fresh ? await buildState(fresh) : undefined;
+    if (stored?.ok === true) return { ok: true, ...(state ? { state } : {}) };
+    return {
+      ok: false,
+      error: stored?.error === "no_generations" || stored?.error === "not_found" || stored?.error === "empty_prompt" ? stored.error : "failed",
+      ...(state ? { state } : {}),
+    };
+  });
 
-      try {
-        const { renderMemoryBookDesign } = await import("./designs.server");
-        const rendered = await renderMemoryBookDesign(data.stage, data.prompt, `${data.bookId}:${data.stage}`);
-        const name = `${data.stage}-${crypto.randomUUID()}.${rendered.fileExtension}`;
-        const { storeMemoryBookFile } = await import("./generated-storage.server");
-        const stored = await storeMemoryBookFile({
-          userId: context.userId,
-          bookId: data.bookId,
-          parts: ["designs", name],
-          bytes: rendered.bytes,
-          contentType: rendered.contentType,
-          legacyBucket: MEMORY_BOOK_DESIGN_BUCKET,
-          legacyPath: `${context.userId}/${data.bookId}/${name}`,
-        });
+export interface DesignGenerationResult {
+  ok: boolean;
+  error?: "not_found" | "empty_prompt" | "no_generations" | "failed";
+  state?: MemoryBookDesignState;
+  /** Set when every generator was busy: the creation is stored and waits its turn. */
+  queued?: { jobId: string };
+}
 
-        await db.from("memory_book_designs").insert({
-          book_id: data.bookId,
-          user_id: context.userId,
-          stage: data.stage,
-          source: "generated",
-          bucket: stored.bucket,
-          path: stored.path,
-          prompt: data.prompt,
-        });
-      } catch {
-        await db.rpc("release_memory_book_generation", {
-          _user_id: context.userId,
-          _book_id: data.bookId,
-          _stage: data.stage,
-        });
-        const fresh = await ownedBook(context, data.bookId);
-        return {
-          ok: false,
-          error: "failed",
-          state: fresh ? await buildState(fresh) : undefined,
-        };
-      }
+/**
+ * One run of a queued design creation (the customer's own request or the
+ * background dispatcher). The included creation is claimed once per job; a
+ * job that merely waits for a generator keeps it and gives nothing back.
+ */
+export async function memoryBookDesignJob(run: {
+  jobId: string;
+  ownerId: string;
+  input: unknown;
+  state: Record<string, unknown>;
+  saveState: (patch: Record<string, unknown>) => Promise<void>;
+}): Promise<{ ok: boolean; error?: "not_found" | "empty_prompt" | "no_generations" | "failed" }> {
+  const data = run.input as { bookId: string; stage: MemoryBookStage; prompt: string };
+  const db = await admin();
+  // The owner is named explicitly in every query, so server rights never widen access.
+  const context = { supabase: db, userId: run.ownerId };
+  const book = await ownedBook(context, data.bookId);
+  if (!book) return { ok: false, error: "not_found" };
+  if (!data.prompt.trim()) return { ok: false, error: "empty_prompt" };
+  await patchBook(data.bookId, { [`${data.stage}_prompt`]: data.prompt });
 
-      const fresh = await ownedBook(context, data.bookId);
-      return { ok: true, state: fresh ? await buildState(fresh) : undefined };
-    },
-  );
+  if (run.state["claimed"] !== true) {
+    // Noted first: a repeated run can then never take a second creation.
+    await run.saveState({ claimed: true });
+    const { data: claim } = await db.rpc("claim_memory_book_generation", {
+      _user_id: run.ownerId,
+      _book_id: data.bookId,
+      _stage: data.stage,
+    });
+    if (!(claim as { ok?: boolean } | null)?.ok) return { ok: false, error: "no_generations" };
+  }
+
+  try {
+    const { renderMemoryBookDesign } = await import("./designs.server");
+    const rendered = await renderMemoryBookDesign(data.stage, data.prompt, run.jobId);
+    const name = `${data.stage}-${crypto.randomUUID()}.${rendered.fileExtension}`;
+    const { storeMemoryBookFile } = await import("./generated-storage.server");
+    const stored = await storeMemoryBookFile({
+      userId: run.ownerId,
+      bookId: data.bookId,
+      parts: ["designs", name],
+      bytes: rendered.bytes,
+      contentType: rendered.contentType,
+      legacyBucket: MEMORY_BOOK_DESIGN_BUCKET,
+      legacyPath: `${run.ownerId}/${data.bookId}/${name}`,
+    });
+
+    await db.from("memory_book_designs").insert({
+      book_id: data.bookId,
+      user_id: run.ownerId,
+      stage: data.stage,
+      source: "generated",
+      bucket: stored.bucket,
+      path: stored.path,
+      prompt: data.prompt,
+    });
+  } catch (err) {
+    // Waiting for a generator is not a failure: nothing was sent, the creation stays claimed.
+    const { isQueueSignal } = await import("@/lib/admin/generators/failover");
+    if (isQueueSignal(err)) throw err;
+    await db.rpc("release_memory_book_generation", {
+      _user_id: run.ownerId,
+      _book_id: data.bookId,
+      _stage: data.stage,
+    });
+    return { ok: false, error: "failed" };
+  }
+  return { ok: true };
+}
 
 /** Buys three more successful creations for one stage of THIS book. */
 export const purchaseMemoryBookGenerations = createServerFn({ method: "POST" })

@@ -14,6 +14,6 @@ export function imageRequestId(product: string, sessionKey: string): string {
 }
 
 export function finishImageRequest(product: string, sessionKey: string, errorCode?: string) {
-  if (errorCode && ["generation_pending", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(errorCode)) return;
+  if (errorCode && ["generation_pending", "generation_queued", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(errorCode)) return;
   window.sessionStorage.removeItem(`image-request:${product}:${sessionKey}`);
 }

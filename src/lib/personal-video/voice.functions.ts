@@ -153,12 +153,28 @@ export const synthesizePvgTrack = createServerFn({ method: "POST" })
 export const fitPvgGreetingToSpeech = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: { projectId: string; text: string; budgetSeconds: number; language: string }) => input,
+    (input: { projectId: string; text: string; budgetSeconds: number; language: string; attemptId?: string }) => input,
   )
-  .handler(async ({ data, context }): Promise<{ text: string }> => {
+  .handler(async ({ data, context }): Promise<{ text: string; queued?: { jobId: string } }> => {
     const { assertPvgOwner } = await import("./voice/voice-actions.server");
     await assertPvgOwner(context.supabase, data.projectId, context.userId);
     const { shortenToBudget } = await import("./voice/fit.server");
+    try {
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      const { textFromJob } = await import("./text-jobs.server");
+      const view = await runQueuedJob({
+        functionId: "personal_video.greeting_shorten",
+        ownerId: context.userId,
+        product: "pvg",
+        subject: data.projectId,
+        attemptId: /^[0-9a-f-]{36}$/i.test(data.attemptId ?? "") ? data.attemptId! : crypto.randomUUID(),
+        input: { text: data.text, budgetSeconds: data.budgetSeconds, language: data.language },
+      });
+      const answer = textFromJob(view);
+      if (answer) return answer;
+    } catch {
+      /* the queue could not store the request: shorten it directly, as before */
+    }
     return { text: await shortenToBudget(data.text, data.budgetSeconds, data.language) };
   });
 

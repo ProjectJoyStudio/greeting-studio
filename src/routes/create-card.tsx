@@ -1,3 +1,4 @@
+import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -135,6 +136,7 @@ function CreateCardPage() {
 
   const runGenerate = useServerFn(generateCardImage);
   const runCompose = useServerFn(composeGreetingFromKeywords);
+  const settleQueuedGeneration = useQueuedGeneration();
   const runSave = useServerFn(saveCardProject);
   const runSaveDraft = useServerFn(saveCardDetails);
   const runStoreFinal = useServerFn(storeFinalCardImage);
@@ -505,7 +507,7 @@ function CreateCardPage() {
     try {
       const requestId = imageRequestId("create_card", sessionKey);
       setPendingImageRequest(true);
-      const res = await runGenerate({
+      const request = {
         data: {
           prompt: prompt.trim(),
           requestId,
@@ -516,10 +518,13 @@ function CreateCardPage() {
           // The current card is replaced only after the new one succeeded.
           replaceCardId: card?.id ?? "",
         },
-      });
+      };
+      // When every generator is busy the paid attempt waits in the queue; the
+      // same request id then returns the stored picture, never a second one.
+      const res = await settleQueuedGeneration(await runGenerate(request), () => runGenerate(request));
       finishImageRequest("create_card", sessionKey, res.ok ? undefined : res.errorCode);
       setPendingImageRequest(hasImageRequest("create_card", sessionKey));
-      generationCanReleaseFree.current = !res.ok && !["generation_pending", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(res.errorCode);
+      generationCanReleaseFree.current = !res.ok && !["generation_pending", "generation_queued", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(res.errorCode);
       void runAttempts({ data: { sessionKey } }).then(setAttempts).catch(() => undefined);
       if (!res.ok) {
         if (res.errorCode === "attempt_limit") {
@@ -779,7 +784,8 @@ function CreateCardPage() {
     }
     setComposing(true);
     try {
-      const res = await runCompose({ data: { keywords: keywordList, language: lang } });
+      const request = { data: { keywords: keywordList, language: lang, attemptId: crypto.randomUUID() } };
+      const res = await settleQueuedGeneration(await runCompose(request), () => runCompose(request));
       if (!res.ok) {
         toast.error(t("gc_err_compose"));
         return;
