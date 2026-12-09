@@ -43,6 +43,9 @@ export async function submitRecordedAnimation(input: {
     .maybeSingle();
   if (!claimed) return { outcome: "not_owner" };
   let attempts: unknown[] = Array.isArray(claimed.submission_attempts) ? claimed.submission_attempts : [];
+  // The configured waiting limit of animations; the established six hours when it cannot be read.
+  const { waitSecondsFor } = await import("@/lib/generation-queue/wait-limits.server");
+  const hold = await waitSecondsFor("live_cards.animation", CAPACITY_QUEUE_SECONDS);
 
   try {
     const routed = await startVideoRequest(input.request, async (attempt) => {
@@ -65,7 +68,7 @@ export async function submitRecordedAnimation(input: {
       }
     }, {
       id: input.animationId,
-      holdSeconds: CAPACITY_QUEUE_SECONDS,
+      holdSeconds: hold,
       ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
     });
     const { data: saved } = await admin

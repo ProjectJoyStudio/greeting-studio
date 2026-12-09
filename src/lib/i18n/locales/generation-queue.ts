@@ -3,6 +3,7 @@ import type { Dict, Lang } from "../types";
 /** Strings for a generation request that waits for a free generator. */
 export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
   en: {
+    gq_expired: "No generator became free within the allowed waiting time, so this request was not started and nothing was sent. It will not restart by itself. Credits or an attempt returned for it appear in your account only once the return is confirmed.",
     gq_waiting: "All generators are busy right now. Your request is saved and waiting for a free one — you can leave this page, nothing will be charged twice.",
     gq_text_restored: "Your greeting text is ready and has been placed in the editor.",
     gq_text_ready: "Your generated greeting text is ready. Your current text was kept.",
@@ -21,6 +22,7 @@ export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
     gq_listen_dismiss: "Got it",
   },
   ru: {
+    gq_expired: "За отведённое время ожидания ни один генератор не освободился, поэтому запрос не был начат и никуда не отправлялся. Сам он заново не запустится. Возвращённые кредиты или попытка появятся в вашем аккаунте только после подтверждения возврата.",
     gq_waiting: "Все генераторы сейчас заняты. Ваш запрос сохранён и ждёт свободного — страницу можно закрыть, повторного списания не будет.",
     gq_text_restored: "Текст поздравления готов и вставлен в редактор.",
     gq_text_ready: "Сгенерированный текст поздравления готов. Ваш текущий текст сохранён.",
@@ -39,6 +41,7 @@ export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
     gq_listen_dismiss: "Понятно",
   },
   de: {
+    gq_expired: "Innerhalb der zulässigen Wartezeit wurde kein Generator frei. Die Anfrage wurde daher nicht gestartet und nichts wurde gesendet. Sie startet nicht von selbst neu. Zurückgegebene Credits oder ein Versuch erscheinen erst nach bestätigter Rückgabe in Ihrem Konto.",
     gq_waiting: "Alle Generatoren sind gerade belegt. Ihre Anfrage ist gespeichert und wartet auf einen freien – Sie können die Seite verlassen, es wird nichts doppelt berechnet.",
     gq_text_restored: "Ihr Grußtext ist fertig und wurde in den Editor eingefügt.",
     gq_text_ready: "Ihr generierter Grußtext ist fertig. Ihr aktueller Text wurde beibehalten.",
@@ -57,6 +60,7 @@ export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
     gq_listen_dismiss: "Verstanden",
   },
   uk: {
+    gq_expired: "За відведений час очікування жоден генератор не звільнився, тому запит не було розпочато й нікуди не надіслано. Сам він знову не запуститься. Повернені кредити або спроба з’являться у вашому акаунті лише після підтвердження повернення.",
     gq_waiting: "Усі генератори зараз зайняті. Ваш запит збережено, він чекає на вільний — сторінку можна закрити, повторного списання не буде.",
     gq_text_restored: "Текст привітання готовий і вставлений у редактор.",
     gq_text_ready: "Згенерований текст привітання готовий. Ваш поточний текст збережено.",
@@ -75,6 +79,7 @@ export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
     gq_listen_dismiss: "Зрозуміло",
   },
   fr: {
+    gq_expired: "Aucun générateur ne s’est libéré pendant le temps d’attente autorisé : la demande n’a pas commencé et rien n’a été envoyé. Elle ne redémarrera pas d’elle-même. Les crédits ou la tentative restitués n’apparaissent sur votre compte qu’une fois la restitution confirmée.",
     gq_waiting: "Tous les générateurs sont occupés. Votre demande est enregistrée et attend qu’un générateur se libère — vous pouvez quitter la page, rien ne sera facturé deux fois.",
     gq_text_restored: "Votre texte de vœux est prêt et a été placé dans l’éditeur.",
     gq_text_ready: "Votre texte de vœux généré est prêt. Votre texte actuel a été conservé.",
@@ -93,6 +98,7 @@ export const GENERATION_QUEUE_I18N: Record<Lang, Dict> = {
     gq_listen_dismiss: "Compris",
   },
   pl: {
+    gq_expired: "W dozwolonym czasie oczekiwania żaden generator się nie zwolnił, więc żądanie nie zostało rozpoczęte i nic nie wysłano. Nie uruchomi się ono ponownie samo. Zwrócone kredyty lub próba pojawią się na koncie dopiero po potwierdzeniu zwrotu.",
     gq_waiting: "Wszystkie generatory są teraz zajęte. Twoje zamówienie jest zapisane i czeka na wolny — możesz opuścić stronę, nic nie zostanie naliczone dwa razy.",
     gq_text_restored: "Tekst życzeń jest gotowy i został wstawiony do edytora.",
     gq_text_ready: "Wygenerowany tekst życzeń jest gotowy. Twój obecny tekst został zachowany.",

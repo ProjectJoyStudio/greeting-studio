@@ -19,7 +19,11 @@ export function useQueuedGeneration() {
     <T,>(first: T, again: () => Promise<T>): Promise<T> =>
       settleQueued(first, read, {
         onWaiting: () => toast.message(t("gq_waiting"), { duration: 12_000 }),
-        finish: again,
+        finish: (job) => {
+          // The request was closed unsent; the repeated call reports what the product recorded for it.
+          if (job.code === "queue_expired") toast.error(t("gq_expired"), { duration: 15_000 });
+          return again();
+        },
       }),
     [read, t],
   );

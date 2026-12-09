@@ -63,6 +63,16 @@ interface JobRow {
   result: unknown;
   error_code: string | null;
   wait_deadline: string;
+  contacted_at?: string | null;
+}
+
+/** How a claimed job stands against its waiting limit (decided in the database at claim time). */
+interface RunMode {
+  waitMs: number;
+  /** The limit passed and no generator had taken the job: it must not be sent any more. */
+  expired: boolean;
+  /** A generator took the job long ago and there is still no outcome: review, never expiry. */
+  overdue: boolean;
 }
 
 type Db = {
@@ -95,7 +105,7 @@ async function readJob(store: Db, id: string, ownerId?: string): Promise<JobRow 
 }
 
 /** Runs one claimed job with the product's own code and records how it ended. */
-async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: number; lastChance: boolean }): Promise<JobView> {
+async function execute(store: Db, job: JobRow, token: string, mode: RunMode): Promise<JobView> {
   const { handlerFor } = await import("./handlers.server");
   const finish = async (status: JobStatus, result: unknown, code: string | null) => {
     const { data, error } = await store.rpc("finish_generator_job", {
@@ -109,17 +119,26 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
     return viewOf({ id: job.id, status, error_code: status === "completed" ? null : code, result }, status !== "waiting");
   };
 
-  // "Still handled elsewhere" keeps the job waiting — but not past its waiting
-  // limit: then the outcome is unknown and a person decides, nothing is resent.
-  const unresolved = () => mode.lastChance
-    ? finish("needs_review", null, "unresolved_after_wait")
+  // "Still handled elsewhere" keeps the job waiting. Past its limits the
+  // outcome is unknown and a person decides; nothing is resent or refunded.
+  const final = mode.expired || mode.overdue;
+  const unresolved = () => final
+    ? finish("needs_review", null, mode.overdue ? "unresolved_after_processing" : "unresolved_after_wait")
     : finish("waiting", null, null);
+  // This run certainly sent nothing: the job waits for a generator again, so
+  // its waiting limit applies to it.
+  const backInLine = async () => {
+    await store.rpc("clear_generator_job_contact", { p_id: job.id, p_token: token }).then(undefined, () => undefined);
+    return finish("waiting", null, null);
+  };
 
   const handler = await handlerFor(job.function_id);
   if (!handler) return finish("unavailable", null, "no_handler");
 
   const remaining = Math.floor((Date.parse(job.wait_deadline) - Date.now()) / 1000);
   let contacted = false;
+  // Set when a generator place was refused because the waiting limit had passed.
+  let refusedByLimit = false;
   const renewal = setInterval(() => {
     void store.rpc("renew_generator_job", { p_id: job.id, p_token: token, p_lease_seconds: CLAIM_SECONDS })
       .then(undefined, () => { /* the next renewal tries again */ });
@@ -128,15 +147,21 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
     const outcome = await runAsJob({
       jobId: job.id,
       functionId: job.function_id,
-      waitMs: mode.lastChance ? 0 : mode.waitMs,
-      // On its last run the job no longer waits: a busy generator then ends it
-      // through the product's ordinary "nothing was sent" rule.
-      holdSeconds: mode.lastChance || remaining < 60 ? null : remaining,
+      waitMs: final ? 0 : mode.waitMs,
+      holdSeconds: final || remaining < 60 ? null : remaining,
+      // Past the waiting limit no generator place is given at all: the product
+      // code ends the attempt through its ordinary "nothing was sent" rule.
+      expired: mode.expired,
+      onExpiredRefusal: () => { refusedByLimit = true; },
       onContact: async (generatorKey) => {
         const { data, error } = await store.rpc("mark_generator_job_contacted", {
           p_id: job.id, p_token: token, p_generator: generatorKey, p_lease_seconds: CLAIM_SECONDS,
         });
-        if (error || data !== true) throw new Error("job_checkpoint_failed");
+        if (error || data !== true) {
+          // The database refuses the checkpoint once the limit has passed.
+          if (!error && !job.contacted_at && Date.parse(job.wait_deadline) < Date.now()) refusedByLimit = true;
+          throw new Error("job_checkpoint_failed");
+        }
         contacted = true;
       },
     }, () => handler({
@@ -153,17 +178,21 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
     }));
     if (outcome.status === "waiting") return await unresolved();
     if (outcome.status === "completed") return await finish("completed", outcome.result, null);
-    return await finish(outcome.status, outcome.result ?? null, outcome.code);
+    // The product closed the attempt because the limit refused it a generator.
+    const code = refusedByLimit && !contacted && outcome.status === "failed" ? "queue_expired" : outcome.code;
+    return await finish(outcome.status, outcome.result ?? null, code);
   } catch (err) {
     // Waiting for a generator, or already handled elsewhere: back in line, same turn.
     if (isQueueSignal(err)) {
       const queuedOnly = (err as { code?: unknown }).code === "generator_queued";
-      return queuedOnly ? await finish("waiting", null, null) : await unresolved();
+      return queuedOnly ? await backInLine() : await unresolved();
     }
     const code = String((err as { code?: unknown } | null)?.code ?? "generation_failed").slice(0, 80);
     const evidence = submissionEvidence(err);
     if (evidence === "not_sent") {
-      return mode.lastChance ? await finish("failed", null, "queue_expired") : await finish("waiting", null, null);
+      if (mode.expired) return await finish("failed", null, "queue_expired");
+      if (mode.overdue) return await unresolved();
+      return await backInLine();
     }
     if (evidence === "rejected") return await finish("failed", null, code);
     console.error(`Queued job ${job.id} (${job.function_id}) ended without a known outcome.`, err);
@@ -171,15 +200,23 @@ async function execute(store: Db, job: JobRow, token: string, mode: { waitMs: nu
     return contacted ? await finish("needs_review", null, "outcome_unknown") : await finish("failed", null, "handler_error");
   } finally {
     clearInterval(renewal);
+    if (mode.expired) {
+      // An expired job gives its turn in the generator line back.
+      try {
+        const { leaveGeneratorQueue } = await import("@/lib/admin/generators/runtime.server");
+        const { jobKeyOf } = await import("@/lib/admin/generators/failover");
+        await leaveGeneratorQueue(jobKeyOf(job.function_id, job.id));
+      } catch { /* the ticket lapses on its own */ }
+    }
   }
 }
 
 /** Tries to run one waiting job now. Does nothing when it is not this job's turn. */
 async function drive(store: Db, jobId: string, waitMs: number): Promise<JobView | null> {
   const { data, error } = await store.rpc("claim_generator_job", { p_id: jobId, p_lease_seconds: CLAIM_SECONDS });
-  const claim = (data ?? {}) as { claimed?: boolean; token?: string; job?: JobRow; expired?: boolean };
+  const claim = (data ?? {}) as { claimed?: boolean; token?: string; job?: JobRow; expired?: boolean; overdue?: boolean };
   if (error || !claim.claimed || !claim.token || !claim.job) return null;
-  return execute(store, claim.job, claim.token, { waitMs, lastChance: claim.expired === true });
+  return execute(store, claim.job, claim.token, { waitMs, expired: claim.expired === true, overdue: claim.overdue === true });
 }
 
 export interface JobSpec {
@@ -198,7 +235,7 @@ export interface JobSpec {
   input: unknown;
   /** True when the product's own record refuses a second provider request. */
   resumable?: boolean;
-  /** Product-specific waiting limit; otherwise the configured default applies. */
+  /** Overrides the function's configured waiting limit (wait-limits.ts); normally left out. */
   waitSeconds?: number;
 }
 
@@ -268,7 +305,7 @@ export async function processGenerationQueue(perFunction = 2, budgetMs = 45_000)
   const pass: QueuePass = { claimed: 0, completed: 0, waiting: 0, failed: 0, review: 0 };
   const { data, error } = await store.rpc("claim_generator_jobs", { p_per_function: perFunction, p_lease_seconds: CLAIM_SECONDS });
   if (error) throw new Error("generation_queue_unavailable");
-  const claims = (Array.isArray(data) ? data : []) as Array<{ token: string; job: JobRow; expired?: boolean }>;
+  const claims = (Array.isArray(data) ? data : []) as Array<{ token: string; job: JobRow; expired?: boolean; overdue?: boolean }>;
   pass.claimed = claims.length;
   const started = Date.now();
   const byFunction = new Map<string, typeof claims>();
@@ -287,7 +324,7 @@ export async function processGenerationQueue(perFunction = 2, budgetMs = 45_000)
       if (blocked || Date.now() - started > budgetMs) { await giveBack(claim); pass.waiting += 1; continue; }
       let view: JobView;
       try {
-        view = await execute(store, claim.job, claim.token, { waitMs: 0, lastChance: claim.expired === true });
+        view = await execute(store, claim.job, claim.token, { waitMs: 0, expired: claim.expired === true, overdue: claim.overdue === true });
       } catch (err) {
         console.error(`Queued job ${claim.job.id} could not be run in this pass.`, err);
         pass.waiting += 1;

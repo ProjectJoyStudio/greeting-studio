@@ -22,6 +22,7 @@ import {
 } from "@/lib/admin/generators/custom";
 import { GeneratorPoolRows, type GeneratorOccupancyView } from "./GeneratorPoolRows";
 import { GeneratorPermissionsSection } from "./GeneratorPermissionsSection";
+import { GeneratorWaitLimitsSection } from "./GeneratorWaitLimitsSection";
 import { NO_GENERATOR_RIGHTS, holds, type GeneratorRights } from "@/lib/admin/generators/permissions";
 import { GeneratorArchiveSection, type DiscontinuationMap } from "./GeneratorArchiveSection";
 import { gp } from "./generators-pool-i18n";
@@ -1214,6 +1215,7 @@ export function GeneratorsPanel() {
           onRemove={(key) => void removeDiscontinued(key)}
         />
       </div>
+      {rights.superAdmin && <GeneratorWaitLimitsSection lang={lang as Lang} label={t} />}
       {rights.superAdmin && <GeneratorPermissionsSection lang={lang as Lang} />}
       </fieldset>}
     </div>

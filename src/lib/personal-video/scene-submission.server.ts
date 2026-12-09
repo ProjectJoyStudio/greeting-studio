@@ -24,10 +24,10 @@ async function db(): Promise<Db> {
   return supabaseAdmin as unknown as Db;
 }
 
-async function waitSeconds(store: Db): Promise<number> {
-  const { data } = await store.from("generator_queue_config").select("default_wait_seconds").eq("id", true).maybeSingle();
-  const value = Number((data as { default_wait_seconds?: number } | null)?.default_wait_seconds);
-  return Number.isFinite(value) && value >= 300 ? value : DEFAULT_WAIT_SECONDS;
+/** The configured waiting limit of starting scenes (generation-queue/wait-limits.ts). */
+async function waitSeconds(): Promise<number> {
+  const { waitSecondsFor } = await import("@/lib/generation-queue/wait-limits.server");
+  return waitSecondsFor("personal_video.start_scene", DEFAULT_WAIT_SECONDS);
 }
 
 export async function submitScene(input: {
@@ -50,7 +50,7 @@ export async function submitScene(input: {
     .select("id, created_at")
     .maybeSingle();
   if (!held) return "not_owner";
-  const hold = await waitSeconds(store);
+  const hold = await waitSeconds();
   const left = Math.floor(hold - (Date.now() - Date.parse((held as { created_at: string }).created_at)) / 1000);
 
   try {
@@ -161,7 +161,7 @@ export async function dispatchQueuedScenes(limit = 10): Promise<{ sceneQueue: nu
     .select("id");
   closed += ((lost ?? []) as unknown[]).length;
 
-  const hold = await waitSeconds(store);
+  const hold = await waitSeconds();
   const { data } = await store
     .from("pvg_scenes")
     .select("id, project_id, prompt, created_at")

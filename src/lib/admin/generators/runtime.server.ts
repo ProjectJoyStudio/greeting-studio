@@ -410,6 +410,12 @@ export async function withGeneratorSlot<T>(
   // durably; its helper steps (a translation, say) wait within the run.
   const job = activeJob();
   const own = Boolean(job && job.functionId === options.functionId);
+  // A job whose waiting limit passed before any generator took it sends
+  // nothing any more — neither its own request nor a helper step.
+  if (job?.expired) {
+    job.onExpiredRefusal?.();
+    throw new GeneratorBusyError(key, "The waiting time of this job has ended; nothing was sent.");
+  }
   if (job) {
     options = {
       ...options,

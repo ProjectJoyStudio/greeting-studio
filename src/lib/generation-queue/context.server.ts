@@ -14,6 +14,10 @@ export interface ActiveJob {
   waitMs: number;
   /** Seconds the job may still wait in the queue; null on its last run. */
   holdSeconds: number | null;
+  /** The waiting limit passed before any generator took the job: no place is given any more. */
+  expired?: boolean;
+  /** Told when a place was refused for that reason. */
+  onExpiredRefusal?: () => void;
   /** Durable checkpoint taken right before a provider is contacted. */
   onContact: (generatorKey: string) => Promise<void>;
 }

@@ -278,6 +278,8 @@ export async function dispatchQueuedAnimations(limit = 10): Promise<{ waiting: n
     .limit(limit);
   const rows = (data ?? []) as unknown as QueuedRow[];
   const keyOf = (id: string) => `live_cards.animation:${id}`;
+  const { waitSecondsFor } = await import("@/lib/generation-queue/wait-limits.server");
+  const limitSeconds = await waitSecondsFor("live_cards.animation", CAPACITY_QUEUE_SECONDS);
   // Attended jobs keep their place in line ahead of newer requests.
   await runtime.touchQueuedJobs(rows.map((r) => keyOf(r.id))).catch(() => undefined);
 
@@ -289,7 +291,7 @@ export async function dispatchQueuedAnimations(limit = 10): Promise<{ waiting: n
     if (claimed !== true) continue;
     try {
       const queuedAt = row.capacity_queued_at ? Date.parse(row.capacity_queued_at) : NaN;
-      const tooOld = Number.isFinite(queuedAt) && Date.now() - queuedAt > CAPACITY_QUEUE_SECONDS * 1000;
+      const tooOld = Number.isFinite(queuedAt) && Date.now() - queuedAt > limitSeconds * 1000;
       if (tooOld || !row.submission_token || !row.source_path) {
         // Never sent to any provider: a confirmed refusal, refunded once.
         const code = tooOld ? "queue_expired" : "image_missing";

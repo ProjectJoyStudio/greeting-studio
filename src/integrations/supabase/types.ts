@@ -2636,6 +2636,7 @@ export type Database = {
           id: boolean
           secret: string | null
           updated_at: string
+          wait_seconds: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -2644,6 +2645,7 @@ export type Database = {
           id?: boolean
           secret?: string | null
           updated_at?: string
+          wait_seconds?: NonNullable<Json>
         }
         Update: {
           default_wait_seconds?: number
@@ -2651,6 +2653,7 @@ export type Database = {
           id?: boolean
           secret?: string | null
           updated_at?: string
+          wait_seconds?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -8778,6 +8781,10 @@ export type Database = {
         }
         Returns: number
       }
+      clear_generator_job_contact: {
+        Args: { p_id: string; p_token: string }
+        Returns: boolean
+      }
       complete_create_card_delivery: {
         Args: {
           _card_id: string
@@ -8925,6 +8932,8 @@ export type Database = {
           waiting: number
         }[]
       }
+      generator_wait_seconds: { Args: { p_function: string }; Returns: number }
+      generator_wait_seconds_valid: { Args: { p: Json }; Returns: boolean }
       get_first_free_greeting_status: {
         Args: { _user_id?: string }
         Returns: {
@@ -9289,6 +9298,10 @@ export type Database = {
           _user: string
         }
         Returns: undefined
+      }
+      set_generator_wait_seconds: {
+        Args: { p_actor: string; p_function: string; p_seconds: number }
+        Returns: Json
       }
       settle_image_attempt:
         | {

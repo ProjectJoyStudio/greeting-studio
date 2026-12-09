@@ -17,6 +17,7 @@ import {
   type GeneratorRights,
 } from "./permissions";
 import { safeGeneratorDiagnostic } from "./diagnostics";
+import { MAX_WAIT_SECONDS, MIN_WAIT_SECONDS, isWaitLimitFunction, type WaitLimitRow } from "@/lib/generation-queue/wait-limits";
 
 type AdminContext = {
   supabase: {
@@ -415,3 +416,38 @@ export const setGeneratorGrantState = createServerFn({ method: "POST" })
 export const loadMyGeneratorRights = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<GeneratorRights> => rightsOf(context as never));
+
+/** How long each generation function may wait for a free generator. Super Admin only. */
+export const loadQueueWaitLimits = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; rows: WaitLimitRow[] }> => {
+    if (!(await isSuperAdmin(context as never))) return { ok: false, rows: [] };
+    try {
+      const { readWaitLimits } = await import("@/lib/generation-queue/wait-limits.server");
+      return { ok: true, rows: await readWaitLimits() };
+    } catch (err) {
+      console.error("Queue waiting limits could not be read:", err);
+      return { ok: false, rows: [] };
+    }
+  });
+
+/**
+ * Changes the waiting limit of one function for requests accepted from now
+ * on; requests already waiting keep their deadline. Super Admin only, audited.
+ */
+export const saveQueueWaitLimit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({
+    functionId: z.string().refine(isWaitLimitFunction),
+    seconds: z.number().int().min(MIN_WAIT_SECONDS).max(MAX_WAIT_SECONDS),
+  }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: boolean; rows: WaitLimitRow[]; code?: string }> => {
+    if (!(await isSuperAdmin(context as never))) return { ok: false, rows: [], code: "forbidden" };
+    try {
+      const { saveWaitLimit } = await import("@/lib/generation-queue/wait-limits.server");
+      return { ok: true, rows: await saveWaitLimit(context.userId, data.functionId, data.seconds) };
+    } catch (err) {
+      console.error("Queue waiting limit change failed:", err);
+      return { ok: false, rows: [], code: "storage_unavailable" };
+    }
+  });
