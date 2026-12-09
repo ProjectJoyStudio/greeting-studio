@@ -35,7 +35,7 @@ export const saveAutoRenewal = createServerFn({ method:'POST' }).middleware([req
  });
 export const getAutoRenewalAdmin = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
  .inputValidator(bookSchema).handler(async ({data,context}) => {
-  const {data:allowed}=await context.supabase.rpc('is_admin',{_user_id:context.userId});
+  const {data:allowed}=await context.supabase.rpc('is_full_admin',{_user_id:context.userId});
   if(allowed!==true) throw new Error('forbidden');
   const [r,e]=await Promise.all([context.supabase.from('memory_book_auto_renewals').select('*').eq('book_id',data.bookId).maybeSingle(),context.supabase.from('memory_book_renewal_events').select('*').eq('book_id',data.bookId).order('created_at',{ascending:false}).limit(50)]);
   if(r.error || e.error) throw new Error('renewal_read_failed');

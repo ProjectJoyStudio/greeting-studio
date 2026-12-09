@@ -206,7 +206,8 @@ export async function createLiveCardImage(input: {
           // starts; a job refused there was never sent to the provider.
           const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
           const rendered = await withGeneratorSlot(key, () =>
-            input.attempt.provider(key, (checkpoint) => renderWithEngine(key, input, checkpoint)));
+            input.attempt.provider(key, (checkpoint) => renderWithEngine(key, input, checkpoint)),
+            { functionId: "live_cards.start_image", jobKey: `live_cards.start_image:${requestId}` });
           logInfo("request_completed", {
             ...base,
             engine: role,
@@ -226,6 +227,8 @@ export async function createLiveCardImage(input: {
           };
         } catch (err) {
           // Preserve the reservation's evidence; uncertain or accepted failures never fall through.
+          // The same picture is already being made elsewhere: no second engine.
+          if ((err as { code?: unknown } | null)?.code === "job_in_progress") throw err;
           if ((err as { notSent?: unknown } | null)?.notSent === true) {
             failure = { code: "queue_full", message: "The picture generator is busy right now." };
             logWarn("engine_busy", { ...base, engine: role, generator: key, handover: order[index + 1] ?? "none" });

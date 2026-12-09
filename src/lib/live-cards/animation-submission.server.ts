@@ -5,7 +5,10 @@
 
 import type { VideoRequest } from "./generators/contracts.server";
 
-export type SubmissionOutcome = "accepted" | "rejected" | "uncertain" | "not_owner";
+export type SubmissionOutcome = "accepted" | "rejected" | "uncertain" | "not_owner" | "queued";
+
+/** How long a charged animation may wait for a free generator before it is refused and refunded. */
+export const CAPACITY_QUEUE_SECONDS = 6 * 60 * 60;
 
 type Db = {
   from: (t: string) => any;
@@ -20,6 +23,8 @@ export async function submitRecordedAnimation(input: {
   animationId: string;
   token: string;
   request: Omit<VideoRequest, "submissionId">;
+  /** How long this call itself waits for a place; the background dispatcher waits briefly. */
+  waitMs?: number;
 }): Promise<{ outcome: SubmissionOutcome; errorCode?: string; errorMessage?: string; generatorKey?: string }> {
   const admin = await db();
   const { startVideoRequest } = await import("./generators/router.server");
@@ -58,12 +63,17 @@ export async function submitRecordedAnimation(input: {
         // Nothing has been sent to this engine yet.
         throw new GeneratorError("checkpoint_failed", "The submission could not be recorded.", attempt.generatorKey, true);
       }
+    }, {
+      id: input.animationId,
+      holdSeconds: CAPACITY_QUEUE_SECONDS,
+      ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
     });
     const { data: saved } = await admin
       .from("live_card_animations")
       .update({
         status: "queued",
         submission_state: "accepted",
+        capacity_queued_at: null,
         prediction_id: routed.jobId,
         generator_key: routed.generatorKey,
         generator_model: routed.generatorModel,
@@ -82,6 +92,31 @@ export async function submitRecordedAnimation(input: {
     const rejected = err instanceof GeneratorError && err.rejected;
     const errorCode = err instanceof GeneratorError ? err.code : "unknown";
     const errorMessage = (err instanceof Error ? err.message : "The animation could not be started.").slice(0, 500);
+    if (rejected && errorCode === "generator_queued") {
+      // Every permitted generator is busy and nothing was sent: the charged
+      // animation goes back to "pending" and keeps its turn in the shared
+      // queue. The scheduled Live Cards sweep sends it when a place frees up.
+      const { data: waiting } = await admin
+        .from("live_card_animations")
+        .update({ submission_state: "pending", error_code: "waiting_for_generator", error_message: null })
+        .eq("id", input.animationId)
+        .eq("submission_token", input.token)
+        .eq("submission_state", "submitting")
+        .select("id, capacity_queued_at")
+        .maybeSingle();
+      if (waiting) {
+        if (!waiting.capacity_queued_at) {
+          await admin
+            .from("live_card_animations")
+            .update({ capacity_queued_at: new Date().toISOString() })
+            .eq("id", input.animationId)
+            .is("capacity_queued_at", null);
+        }
+        return { outcome: "queued", errorCode: "waiting_for_generator" };
+      }
+      // The record changed underneath: leave it to recovery, never resend.
+      return { outcome: "not_owner" };
+    }
     if (!rejected) {
       await markUncertain(admin, input, errorCode, errorMessage);
       return { outcome: "uncertain", errorCode: "submission_uncertain", errorMessage };
@@ -91,6 +126,7 @@ export async function submitRecordedAnimation(input: {
       .update({
         status: "failed",
         submission_state: "rejected",
+        capacity_queued_at: null,
         error_code: errorCode,
         error_message: errorMessage,
         completed_at: new Date().toISOString(),
@@ -99,6 +135,9 @@ export async function submitRecordedAnimation(input: {
       .eq("submission_token", input.token)
       .select("id")
       .maybeSingle();
+    // A refused job no longer waits for a generator.
+    await (await import("@/lib/admin/generators/runtime.server"))
+      .leaveGeneratorQueue(`live_cards.animation:${input.animationId}`);
     if (failed) {
       // Confirmed not accepted: refund the recorded charge (once per charge).
       const { refundFailedAnimation } = await import("./charge.server");

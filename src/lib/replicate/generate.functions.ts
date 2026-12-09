@@ -56,6 +56,11 @@ export const generateTestImage = createServerFn({ method: "POST" })
       if (added.provider === "Replicate") MODEL_BY_KEY[added.key] = added.model;
       else if (added.provider === "Runware") ADDED_RUNWARE[added.key] = added.model;
     }
+    const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+    const slot = {
+      functionId: "greeting_cards.image",
+      jobKey: await contentJobKey("greeting_cards.image", `diagnostic:${context.userId}`, [data.prompt]),
+    };
     const order = await generatorOrder("greeting_cards.image", [
       ...Object.keys(MODEL_BY_KEY),
       ...RUNWARE_CARD_IMAGE_KEYS,
@@ -70,6 +75,7 @@ export const generateTestImage = createServerFn({ method: "POST" })
       try {
         const rendered = await withGeneratorSlot(runwareKey, () =>
           runwareRenderImage({ generatorKey: runwareKey, air: ADDED_RUNWARE[runwareKey], prompt: data.prompt }),
+          slot,
         );
         return {
           ok: true,
@@ -126,6 +132,7 @@ export const generateTestImage = createServerFn({ method: "POST" })
       try {
         const { imageUrl, diagnostics } = await withGeneratorSlot(key, () =>
           runModel(model, data.prompt),
+          slot,
         );
         attempts.push({ ...diagnostics, ok: true });
         return { ok: true, imageUrl, model, attempts };
@@ -151,6 +158,8 @@ export const generateTestImage = createServerFn({ method: "POST" })
             errorMessage: err instanceof Error ? err.message : "Unexpected error.",
           });
         }
+        // Another model follows only when this one certainly did not take the work.
+        if (!mayFailover(err)) break;
       }
     }
 

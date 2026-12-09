@@ -412,6 +412,7 @@ export const startPvgVideo = createServerFn({ method: "POST" })
           ? `${base.replace(/\/$/, "")}/api/public/pvg-provider-callback?op=${videoRow.id}`
           : null;
         const started = await startFinalVideo({
+          jobId: videoRow.id,
           prompt,
           imageUrl,
           audioUrl: renderAudioUrl,

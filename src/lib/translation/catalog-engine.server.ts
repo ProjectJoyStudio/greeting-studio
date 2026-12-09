@@ -19,6 +19,7 @@ import {
   resolveGenerator,
   withGeneratorSlot,
 } from "@/lib/admin/generators/runtime.server";
+import { contentJobKey, mayFailover } from "@/lib/admin/generators/failover";
 import type { Lang } from "@/lib/i18n";
 import { DEEPL_SOURCE, DEEPL_TARGET } from "./types";
 import { TranslationError } from "./deepl.server";
@@ -100,6 +101,7 @@ export async function translateCatalogTexts(
   }
 
   let lastError: unknown = null;
+  const jobKey = await contentJobKey("translation.catalog_text", null, [texts, source, target]);
   for (const key of order) {
     const generator = await resolveGenerator(key);
     if (!generator) continue;
@@ -109,10 +111,13 @@ export async function translateCatalogTexts(
         generator.provider === "Runware"
           ? viaRunware(key, texts, source, target, air)
           : viaDeepl(texts, source, target),
+        { functionId: "translation.catalog_text", jobKey },
       );
     } catch (err) {
       lastError = err;
       console.error(`Catalog translation engine "${key}" failed for ${target}:`, err);
+      // Another engine follows only when this one certainly did not take the work.
+      if (!mayFailover(err)) break;
     }
   }
 

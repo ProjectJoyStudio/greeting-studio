@@ -214,6 +214,12 @@ export async function reconcilePendingAnimations(limit = 40): Promise<{
   } catch {
     /* recovery must never block the normal sweep */
   }
+  // Charged animations waiting for a free generator: sent in the order they queued.
+  try {
+    await dispatchQueuedAnimations(10);
+  } catch (err) {
+    console.error("Queued Live Card animations could not be dispatched in this sweep.", err);
+  }
   const { data } = await supabaseAdmin
     .from("live_card_animations")
     .select("id")
@@ -230,4 +236,113 @@ export async function reconcilePendingAnimations(limit = 40): Promise<{
     if (outcome === "failed") failed += 1;
   }
   return { checked: ids.length, ready, failed };
+}
+
+type QueuedRow = PendingRow & {
+  submission_token: string | null;
+  capacity_queued_at: string | null;
+  prompt: string | null;
+  prompt_en: string | null;
+  aspect_ratio: string | null;
+  resolution: string | null;
+};
+
+/**
+ * The durable waiting queue of Live Card animations.
+ *
+ * A charged animation that found every permitted generator busy stays
+ * "preparing / pending" with capacity_queued_at set and keeps its turn in the
+ * shared generator queue. This step — run by the scheduled Live Cards sweep,
+ * with no customer page open — sends the oldest waiting animations as places
+ * free up. Each one is sent through the same token-fenced submission as a
+ * fresh start, so two sweeps can never send the same animation twice. An
+ * animation that waited longer than the allowed time was never sent: it is
+ * refused and its recorded charge is returned once.
+ */
+export async function dispatchQueuedAnimations(limit = 10): Promise<{ waiting: number; sent: number; expired: number }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const runtime = await import("@/lib/admin/generators/runtime.server");
+  const { submitRecordedAnimation, CAPACITY_QUEUE_SECONDS } = await import("./animation-submission.server");
+  try {
+    await runtime.reconcileGeneratorCapacity();
+  } catch {
+    /* stale reservations also lapse on their own */
+  }
+  const { data } = await supabaseAdmin
+    .from("live_card_animations")
+    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path, submission_token, capacity_queued_at, prompt, prompt_en, aspect_ratio, resolution" as never)
+    .eq("status", "preparing")
+    .eq("submission_state", "pending")
+    .not("capacity_queued_at" as never, "is", null)
+    .order("capacity_queued_at" as never, { ascending: true })
+    .limit(limit);
+  const rows = (data ?? []) as unknown as QueuedRow[];
+  const keyOf = (id: string) => `live_cards.animation:${id}`;
+  // Attended jobs keep their place in line ahead of newer requests.
+  await runtime.touchQueuedJobs(rows.map((r) => keyOf(r.id))).catch(() => undefined);
+
+  let sent = 0;
+  let expired = 0;
+  let waiting = 0;
+  for (const row of rows) {
+    const { data: claimed } = await supabaseAdmin.rpc("claim_live_card_reconcile" as never, { _id: row.id } as never);
+    if (claimed !== true) continue;
+    try {
+      const queuedAt = row.capacity_queued_at ? Date.parse(row.capacity_queued_at) : NaN;
+      const tooOld = Number.isFinite(queuedAt) && Date.now() - queuedAt > CAPACITY_QUEUE_SECONDS * 1000;
+      if (tooOld || !row.submission_token || !row.source_path) {
+        // Never sent to any provider: a confirmed refusal, refunded once.
+        const code = tooOld ? "queue_expired" : "image_missing";
+        const { data: done } = await supabaseAdmin
+          .from("live_card_animations")
+          .update({
+            status: "failed",
+            submission_state: "rejected",
+            capacity_queued_at: null,
+            error_code: code,
+            error_message: tooOld ? "No generator became free in time; nothing was sent." : "The source picture could not be read.",
+            completed_at: new Date().toISOString(),
+          } as never)
+          .eq("id", row.id)
+          .eq("status", "preparing")
+          .eq("submission_state", "pending")
+          .select("id")
+          .maybeSingle();
+        await runtime.leaveGeneratorQueue(keyOf(row.id));
+        if (done) {
+          await (await import("./charge.server")).refundFailedAnimation(row.id, code);
+          await notifyOwner(row, "live_card.failed");
+          expired += 1;
+        }
+        continue;
+      }
+      const { signLiveFile } = await import("./storage.server");
+      const { liveCardsVideoResolution } = await import("./env.server");
+      const imageUrl = await signLiveFile(row.source_bucket ?? null, row.source_path, 60 * 60 * 2);
+      if (!imageUrl) continue;
+      const result = await submitRecordedAnimation({
+        animationId: row.id,
+        token: row.submission_token,
+        request: {
+          imageUrl,
+          prompt: row.prompt_en ?? row.prompt ?? "",
+          durationSeconds: row.duration_seconds ?? 5,
+          aspectRatio: row.aspect_ratio ?? "1:1",
+          resolution: row.resolution ?? liveCardsVideoResolution(),
+        },
+        // The sweep never holds a place hostage: it looks, and moves on.
+        waitMs: 3_000,
+      });
+      if (result.outcome === "accepted") sent += 1;
+      else if (result.outcome === "rejected") await notifyOwner(row, "live_card.failed");
+      else if (result.outcome === "queued") {
+        waiting += 1;
+        // The oldest job found no place: the ones behind it wait their turn too.
+        break;
+      }
+    } finally {
+      await supabaseAdmin.from("live_card_animations").update({ reconcile_until: null } as never).eq("id", row.id);
+    }
+  }
+  return { waiting, sent, expired };
 }

@@ -652,6 +652,20 @@
       "when": 1796828259311,
       "tag": "0092_generator_settings_server_only_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796833209641,
+      "tag": "0093_editor_financial_access_lockdown",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796833328482,
+      "tag": "0094_generator_durable_queue",
+      "breakpoints": true
     }
   ]
 }

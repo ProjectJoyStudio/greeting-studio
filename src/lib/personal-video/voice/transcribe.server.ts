@@ -100,6 +100,8 @@ export async function transcribeSample(input: Sample): Promise<string | null> {
     ...CANDIDATES,
     ...added.map((r) => r.key),
   ]);
+  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const jobKey = await contentJobKey("personal_video.transcription", null, [input.mimeType, input.language ?? null, input.base64]);
   for (const key of order) {
     const generator = await resolveGenerator(key);
     if (!generator) continue;
@@ -111,9 +113,12 @@ export async function transcribeSample(input: Sample): Promise<string | null> {
           : generator.provider === "Replicate"
             ? viaReplicate(generator.model, input)
             : viaLovable(generator.model, input),
+        { functionId: "personal_video.transcription", jobKey },
       );
     } catch (err) {
       console.error(`Listening engine "${key}" failed:`, err);
+      // Another engine follows only when this one certainly did not take the work.
+      if (!mayFailover(err)) break;
     }
   }
   return null;

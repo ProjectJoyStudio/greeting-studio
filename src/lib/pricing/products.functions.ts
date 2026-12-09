@@ -27,7 +27,7 @@ export const getProductPrices = createServerFn({ method: "GET" }).handler(
 type Rpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
 
 async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const { data } = await (context.supabase as Rpc).rpc("is_admin", { _user_id: context.userId });
+  const { data } = await (context.supabase as Rpc).rpc("is_full_admin", { _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
 }
 

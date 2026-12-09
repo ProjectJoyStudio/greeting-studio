@@ -172,6 +172,8 @@ async function download(url: string): Promise<RenderedDesign> {
 export async function renderMemoryBookDesign(
   stage: MemoryBookStage,
   description: string,
+  /** What the picture is for (book and stage or page): part of the job identity. */
+  scope: string,
 ): Promise<RenderedDesign> {
   const { customGeneratorsFor, generatorOrder, withGeneratorSlot } = await import(
     "@/lib/admin/generators/runtime.server"
@@ -189,6 +191,8 @@ export async function renderMemoryBookDesign(
 
   const prompt = await buildPrompt(description, stage);
   let lastError: Error | null = null;
+  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  const jobKey = await contentJobKey(functionIdOf(stage), scope, [stage, description]);
 
   for (const key of order) {
     try {
@@ -201,10 +205,13 @@ export async function renderMemoryBookDesign(
           : RUNWARE_ENGINES[key]
             ? renderWithRunware(key, prompt, stage)
             : renderWithReplicate(key, prompt, stage),
+        { functionId: functionIdOf(stage), jobKey },
       );
       return await download(url);
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
+      // Another engine follows only when this one certainly did not take the work.
+      if (!mayFailover(err)) break;
     }
   }
   throw lastError ?? new Error("generation_failed");

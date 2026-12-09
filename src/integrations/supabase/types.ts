@@ -2549,6 +2549,8 @@ export type Database = {
       }
       generator_queue_tickets: {
         Row: {
+          attempts: number
+          durable_until: string | null
           enqueued_at: string
           function_id: string | null
           generator_key: string
@@ -2558,6 +2560,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          attempts?: number
+          durable_until?: string | null
           enqueued_at?: string
           function_id?: string | null
           generator_key: string
@@ -2566,6 +2570,8 @@ export type Database = {
           seen_at?: string
         }
         Update: {
+          attempts?: number
+          durable_until?: string | null
           enqueued_at?: string
           function_id?: string | null
           generator_key?: string
@@ -2723,6 +2729,7 @@ export type Database = {
         Row: {
           admin_resolution: Json | null
           aspect_ratio: string | null
+          capacity_queued_at: string | null
           charge_txn_id: string | null
           completed_at: string | null
           created_at: string
@@ -2789,6 +2796,7 @@ export type Database = {
         Insert: {
           admin_resolution?: Json | null
           aspect_ratio?: string | null
+          capacity_queued_at?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -2854,6 +2862,7 @@ export type Database = {
         Update: {
           admin_resolution?: Json | null
           aspect_ratio?: string | null
+          capacity_queued_at?: string | null
           charge_txn_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -8586,6 +8595,13 @@ export type Database = {
         Args: { _key: string }
         Returns: boolean
       }
+      generator_active_jobs: {
+        Args: { p_keys: string[] }
+        Returns: {
+          generator_key: string
+          job_key: string
+        }[]
+      }
       generator_async_jobs: {
         Args: { p_keys: string[] }
         Returns: {
@@ -8640,6 +8656,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      hold_generator_queue_ticket: {
+        Args: { p_seconds: number; p_ticket: string }
+        Returns: boolean
+      }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_client_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_editor_or_above: { Args: { _user_id: string }; Returns: boolean }
@@ -8647,8 +8667,13 @@ export type Database = {
         Args: { _product_type: string }
         Returns: boolean
       }
+      is_full_admin: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
       leave_generator_queue: { Args: { p_ticket: string }; Returns: undefined }
+      leave_generator_queue_job: {
+        Args: { p_job_key: string }
+        Returns: undefined
+      }
       list_due_card_order_media: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -8798,6 +8823,10 @@ export type Database = {
         Returns: number
       }
       read_memory_book_notice: { Args: { _id: string }; Returns: undefined }
+      reconcile_generator_capacity: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       record_memory_book_renewal_failure: {
         Args: { _book: string; _cycle: string; _version: string }
         Returns: undefined
@@ -8974,6 +9003,10 @@ export type Database = {
           bytes: number
           objects: number
         }[]
+      }
+      touch_generator_queue_jobs: {
+        Args: { p_job_keys: string[] }
+        Returns: number
       }
     }
     Enums: {

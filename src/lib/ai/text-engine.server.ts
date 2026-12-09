@@ -14,12 +14,17 @@ import {
   resolveGenerator,
   withGeneratorSlot,
 } from "@/lib/admin/generators/runtime.server";
+import { contentJobKey, jobKeyOf, mayFailover } from "@/lib/admin/generators/failover";
 
 export interface TextRequest {
   /** Registry function id, e.g. "greeting_cards.prompt_translation". */
   functionId: string;
   system: string;
   user: string;
+  /** The product record this text belongs to, when it has one. */
+  jobId?: string;
+  /** Who asks (user, order, book): part of the identity of a record-less request. */
+  scope?: string;
 }
 
 /** Why a writing engine could not answer; lets a screen show its own message. */
@@ -121,6 +126,10 @@ export async function completeText(
   const added = await customGeneratorsFor(req.functionId);
   const order = await generatorOrder(req.functionId, [...candidates, ...added.map((r) => r.key)]);
   let lastError: unknown = null;
+  // One logical request, one identity — the same for every engine and retry.
+  const jobKey = req.jobId
+    ? jobKeyOf(req.functionId, req.jobId)
+    : await contentJobKey(req.functionId, req.scope, [req.system, req.user]);
 
   for (const key of order) {
     const generator = await resolveGenerator(key);
@@ -133,11 +142,13 @@ export async function completeText(
         if (generator.provider === "Runware") return viaRunware(key, req, isAdded ? generator.model : undefined);
         if (generator.provider === "Replicate") return viaReplicate(generator.model, req);
         return viaLovable(generator.model, req);
-      });
+      }, { functionId: req.functionId, jobKey });
 
     } catch (err) {
       lastError = err;
       console.error(`Text engine "${key}" failed for ${req.functionId}:`, err);
+      // Another engine follows only when this one certainly did not take the work.
+      if (!mayFailover(err)) break;
     }
   }
   throw lastError instanceof Error

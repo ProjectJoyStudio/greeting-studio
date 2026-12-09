@@ -72,7 +72,7 @@ async function assertAdmin(context: { supabase: unknown; userId: string }) {
     context.supabase as unknown as {
       rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
     }
-  ).rpc("is_admin", { _user_id: context.userId });
+  ).rpc("is_full_admin", { _user_id: context.userId });
   if (ok !== true) throw new Error("forbidden");
 }
 

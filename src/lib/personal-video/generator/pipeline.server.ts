@@ -244,6 +244,8 @@ export async function startFinalVideo(
   input: FinalVideoInput & {
     audioSeconds: number;
     route?: FinalVideoRoute;
+    /** The film's own record id: the durable identity of this job. */
+    jobId: string;
     /** Signed provider callback address for this operation, when configured. */
     webhookUrl?: string | null;
     beforeSubmit?: (attempt: {
@@ -319,7 +321,7 @@ export async function startFinalVideo(
           }
         }
         return createPrediction(engine.model, engine.buildInput(input), input.webhookUrl ?? null);
-      });
+      }, { functionId: FINAL_VIDEO_FUNCTION_ID, jobKey: `${FINAL_VIDEO_FUNCTION_ID}:${input.jobId}` });
       return {
         predictionId,
         engineKey: engine.key,
@@ -328,6 +330,8 @@ export async function startFinalVideo(
       };
     } catch (err) {
       if (err instanceof PvgSubmissionUncertain) throw err;
+      // The same film already holds a generator elsewhere: never start a second one.
+      if ((err as { code?: unknown } | null)?.code === "job_in_progress") throw new PvgSubmissionUncertain();
       if (attempted && !(err instanceof PvgStageError)) throw new PvgSubmissionUncertain();
       lastError = err;
     }

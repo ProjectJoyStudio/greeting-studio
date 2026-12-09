@@ -90,6 +90,9 @@ export async function speak(args: {
   };
 
   let lastError: unknown = null;
+  const { contentJobKey, mayFailover } = await import("@/lib/admin/generators/failover");
+  // One greeting voice of one project: the same identity for every studio and retry.
+  const jobKey = await contentJobKey("personal_video.voice", args.projectId ?? args.userId ?? null, [args.request]);
   for (const key of order) {
     const addedModel = added.find((r) => r.key === key);
     const providerId = addedModel ? "elevenlabs" : engineIdFor(key);
@@ -118,7 +121,7 @@ export async function speak(args: {
           ...args.request,
           modelId: model.modelKey,
           reference: voiceReference,
-        }));
+        }), { functionId: "personal_video.voice", jobKey });
       if (!result.audio || result.audio.byteLength === 0) throw new Error("voice_empty_response");
       return {
         ...result,
@@ -147,6 +150,8 @@ export async function speak(args: {
           errorMessage: message.slice(0, 300),
         }).catch(() => undefined);
       }
+      // A studio that may already be speaking the greeting is never doubled by another one.
+      if (!mayFailover(error)) break;
     }
   }
 

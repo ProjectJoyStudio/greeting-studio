@@ -44,13 +44,27 @@ async function orderByAdmin<T extends { key: string }>(
   }
 }
 
-/** Honours the engine's parallel-job limit; "Auto" holds nothing back. */
-async function withSlot<T>(key: string, run: () => Promise<T>): Promise<T> {
-  // The generation itself is never retried here: only the limiter is optional.
-  const limiter = await import("@/lib/admin/generators/runtime.server")
-    .then((m) => m.withGeneratorSlot)
-    .catch(() => null);
-  return limiter ? limiter(key, run) : run();
+/** The durable identity of one job and how long it may wait for a generator. */
+export type JobSlot = {
+  functionId: string;
+  jobKey: string;
+  waitMs?: number;
+  holdSeconds?: number;
+};
+
+/**
+ * Runs the request inside a shared place of the engine. Nothing is sent
+ * without the place: if the limiter itself cannot be loaded, the job is
+ * refused before the provider is contacted.
+ */
+async function withSlot<T>(key: string, slot: JobSlot, run: () => Promise<T>): Promise<T> {
+  let limiter: typeof import("@/lib/admin/generators/runtime.server").withGeneratorSlot;
+  try {
+    limiter = (await import("@/lib/admin/generators/runtime.server")).withGeneratorSlot;
+  } catch {
+    throw new GeneratorError("capacity_unavailable", "Generator capacity could not be coordinated.", key, true);
+  }
+  return limiter(key, run, slot);
 }
 
 /** Registered image engines. Add, remove or replace entries here only. */
@@ -136,11 +150,22 @@ export type VideoSubmissionCheckpoint = (attempt: {
  * Hands the animation to the best available engine. The next engine is tried
  * only after a confirmed rejection; an uncertain outcome (timeout, lost
  * response, 5xx) stops immediately so paid work is never duplicated.
+ *
+ * `job` carries the animation's own record id. When every permitted engine is
+ * busy and the job may wait (holdSeconds), a GeneratorError "generator_queued"
+ * is raised: nothing was sent and the job keeps its turn in the shared queue.
  */
 export async function startVideoRequest(
   request: VideoRequest,
-  checkpoint?: VideoSubmissionCheckpoint,
+  checkpoint: VideoSubmissionCheckpoint | undefined,
+  job: { id: string; waitMs?: number; holdSeconds?: number },
 ): Promise<RoutedAnimation> {
+  const slot: JobSlot = {
+    functionId: "live_cards.animation",
+    jobKey: `live_cards.animation:${job.id}`,
+    ...(job.waitMs !== undefined ? { waitMs: job.waitMs } : {}),
+    ...(job.holdSeconds !== undefined ? { holdSeconds: job.holdSeconds } : {}),
+  };
   const engines = await orderByAdmin("live_cards.animation", await resolveVideoEngines());
   if (!engines.length) {
     throw new GeneratorError("no_generator", "No animation engine is available right now.", "-", true);
@@ -152,21 +177,26 @@ export async function startVideoRequest(
       await checkpoint({ generatorKey: engine.key, generatorModel: engine.model, submissionId });
     }
     try {
-      const job = await withSlot(engine.key, () => engine.start({ ...request, submissionId }));
-      return { jobId: job.jobId, generatorKey: engine.key, generatorModel: engine.model };
+      const accepted = await withSlot(engine.key, slot, () => engine.start({ ...request, submissionId }));
+      return { jobId: accepted.jobId, generatorKey: engine.key, generatorModel: engine.model };
     } catch (err) {
       const code = (err as { code?: string } | null)?.code;
+      const notSent = (err as { notSent?: boolean } | null)?.notSent === true;
       lastError =
         err instanceof GeneratorError
           ? err
           : new GeneratorError(
-              "unknown",
+              notSent && code ? code : "unknown",
               err instanceof Error ? err.message : "Unexpected error.",
               engine.key,
               // A job refused for lack of a place was never sent to the provider.
-              code === "queue_full" || code === "queue_timeout" ||
-                (err as { notSent?: boolean } | null)?.notSent === true,
+              // "job_in_progress" is different: the job is being handled elsewhere,
+              // so it is neither refused nor resent.
+              code !== "job_in_progress" &&
+                (code === "queue_full" || code === "queue_timeout" || notSent),
             );
+      // A queued job waits for whichever permitted engine frees up first.
+      if (lastError.code === "generator_queued" || lastError.code === "job_in_progress") break;
       if (!lastError.rejected || isTerminal(lastError.code)) break;
     }
   }
@@ -229,8 +259,13 @@ export type RoutedImage = {
   generatorModel: string;
 };
 
-/** Runs the request through the best available engine, with silent fallback. */
-export async function routeImageRequest(request: ImageRequest): Promise<RoutedImage> {
+/**
+ * Runs the request through the best available engine. Another engine follows
+ * only when the one before it certainly did not take the work.
+ */
+export async function routeImageRequest(request: ImageRequest, jobId: string): Promise<RoutedImage> {
+  const { mayFailover } = await import("@/lib/admin/generators/failover");
+  const slot: JobSlot = { functionId: "live_cards.start_image", jobKey: `live_cards.start_image:${jobId}` };
   const engines = await orderByAdmin("live_cards.start_image", resolveImageGenerators());
   if (!engines.length) {
     throw new GeneratorError("no_generator", "No image engine is available right now.", "-");
@@ -239,7 +274,7 @@ export async function routeImageRequest(request: ImageRequest): Promise<RoutedIm
   let lastError: GeneratorError | null = null;
   for (const engine of engines) {
     try {
-      const output = await withSlot(engine.key, () => engine.generate(request));
+      const output = await withSlot(engine.key, slot, () => engine.generate(request));
       return { ...output, generatorKey: engine.key, generatorModel: engine.model };
     } catch (err) {
       lastError =
@@ -250,7 +285,7 @@ export async function routeImageRequest(request: ImageRequest): Promise<RoutedIm
               err instanceof Error ? err.message : "Unexpected error.",
               engine.key,
             );
-      if (isTerminal(lastError.code)) break;
+      if (isTerminal(lastError.code) || !mayFailover(err)) break;
     }
   }
   throw (

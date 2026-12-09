@@ -16,6 +16,8 @@ import {
   type GeneratorControlSettings,
 } from "./settings";
 
+export { contentJobKey, jobKeyOf, mayFailover, submissionEvidence } from "./failover";
+
 type Snapshot = { settings: GeneratorControlSettings; custom: CustomGeneratorRecord[] };
 let cache: { at: number; value: Snapshot } | null = null;
 // Kept short so an administrator change reaches every server instance quickly.
@@ -98,11 +100,18 @@ async function serviceDb(): Promise<ServiceDb> {
   return supabaseAdmin as unknown as ServiceDb;
 }
 
+/**
+ * Places used for a generator whose limit the owner has not set. An unknown
+ * limit is not an unlimited one: until a real number is saved in Generators,
+ * at most this many jobs run on the model at once and the rest wait in line.
+ */
+export const UNSET_CAPACITY_LIMIT = 2;
+
 interface Limits {
   provider: string;
   providerKeys: string[];
   /** Usable places: maximum concurrent jobs minus the reserved spare slots. */
-  keyLimit: number | null;
+  keyLimit: number;
   providerLimit: number | null;
 }
 
@@ -114,17 +123,10 @@ function limitsOf(key: string, snap: Snapshot): Limits | null {
   return {
     provider: gen.provider,
     providerKeys: all.filter((g) => g.provider === gen.provider).map((g) => g.key),
-    keyLimit: usableCapacity(snap.settings.generators[key]),
+    // "Auto" means the real limit is unknown — never unlimited.
+    keyLimit: usableCapacity(snap.settings.generators[key]) ?? UNSET_CAPACITY_LIMIT,
     providerLimit: typeof providerParallel === "number" && providerParallel > 0 ? providerParallel : null,
   };
-}
-
-/** True when the generator shares some function's jobs with another generator. */
-function inSharedPool(key: string, snap: Snapshot): boolean {
-  return Object.values(snap.settings.functions).some((fn) => {
-    const pool = dispatchPool(fn, snap.settings.generators);
-    return pool.length > 1 && pool.includes(key);
-  });
 }
 
 export interface GeneratorLoad {
@@ -156,7 +158,7 @@ export function busyReason(
 ): BusyReason | null {
   if (load[key]?.pausedUntil) return "paused";
   if (!limits) return null;
-  if (limits.keyLimit !== null && (load[key]?.active ?? 0) >= limits.keyLimit) return "full";
+  if ((load[key]?.active ?? 0) >= limits.keyLimit) return "full";
   if (limits.providerLimit !== null) {
     const used = limits.providerKeys.reduce((sum, k) => sum + (load[k]?.active ?? 0), 0);
     if (used >= limits.providerLimit) return "provider_full";
@@ -288,7 +290,7 @@ export class GeneratorBusyError extends Error {
   readonly code: string = "generator_busy";
   /** Evidence for payment logic: the provider was never contacted. */
   readonly notSent = true;
-  readonly definitelyRejected = true;
+  readonly definitelyRejected: boolean = true;
   constructor(key: string, message?: string) {
     super(message ?? `Generator "${key}" had no free capacity for this job.`);
     this.name = "GeneratorBusyError";
@@ -307,9 +309,23 @@ export class GeneratorCapacityUnavailableError extends GeneratorBusyError {
 /** The same job already holds a place or is already waiting; nothing was sent. */
 export class GeneratorJobInProgressError extends GeneratorBusyError {
   override readonly code = "job_in_progress";
+  // Not sent by THIS call, but the job is being handled elsewhere: payment
+  // logic must hold the attempt instead of treating it as refused.
+  override readonly definitelyRejected = false;
+  readonly attemptOutcome = "uncertain";
   constructor(key: string) {
     super(key, "This job is already being handled by a generator.");
     this.name = "GeneratorJobInProgressError";
+  }
+}
+
+/** The job stays in the durable queue; nothing was sent. A dispatcher resumes it. */
+export class GeneratorQueuedError extends GeneratorBusyError {
+  override readonly code = "generator_queued";
+  readonly queued = true;
+  constructor(key: string) {
+    super(key, "All permitted generators are busy; the job is waiting in the queue.");
+    this.name = "GeneratorQueuedError";
   }
 }
 
@@ -317,7 +333,8 @@ const CLAIM_WAIT_MS = 60_000;
 const CLAIM_POLL_MS = 2_000;
 /** A place lives this long without a renewal — the bound for a crashed worker. */
 const LEASE_SECONDS = 180;
-const RENEW_MS = 60_000;
+/** Renewed often, so several renewals must fail in a row before a place lapses. */
+const RENEW_MS = 30_000;
 const PAUSE_SECONDS = 60;
 
 /** True for an answer in which the provider itself reports too many requests. */
@@ -338,105 +355,133 @@ function retryAfterSeconds(err: unknown): number {
 
 export interface SlotOptions {
   /** Function the job belongs to; recorded with the place. */
-  functionId?: string;
+  functionId: string;
   /**
-   * Durable identity of the customer job. While one place or one waiting
-   * ticket carries it, no second one is handed out for the same job.
+   * Durable identity of the customer job (jobKeyOf / contentJobKey). While one
+   * place or one waiting ticket carries it, no second one is handed out for
+   * the same job — so one job is never run by two generators at once.
    */
-  jobKey?: string;
+  jobKey: string;
+  /** How long this request itself waits for a place. Default: one minute. */
+  waitMs?: number;
+  /**
+   * Set by products whose job record survives the request: when no place frees
+   * up in time, the job keeps its turn in the queue for this many seconds and
+   * GeneratorQueuedError is raised so a background dispatcher can resume it.
+   */
+  holdSeconds?: number;
 }
 
 /**
  * Runs one provider request inside a place of the generator.
  *
- * A place is needed when the generator has a limit, its provider account has
- * one, the generator shares a function with others, or the job has a durable
- * identity. The job joins the first-come-first-served queue of the generator
- * and receives the place only when it is the oldest waiting job and capacity
- * is free. The place is renewed while the request runs and released when it
- * ends; if this server stops, it frees itself after a few minutes.
+ * Every request is coordinated: it joins the first-come-first-served queue of
+ * the generator and receives the place only when it is the oldest attended job
+ * and capacity is free. The place is renewed while the request runs and
+ * released when it ends; if this server stops, it frees itself after a few
+ * minutes — unless the product's own job record shows the job as submitted,
+ * which keeps the capacity occupied on its own.
  *
  * Nothing is ever sent without the place: if the shared records cannot be
- * reached, or no place frees up in time, the job is refused before the
- * provider is contacted.
+ * reached, or no place frees up in time, the job is refused (or left in the
+ * durable queue) before the provider is contacted.
  */
 export async function withGeneratorSlot<T>(
   key: string,
   run: () => Promise<T>,
-  options: SlotOptions = {},
+  options: SlotOptions,
 ): Promise<T> {
   const snap = await snapshot();
   const limits = limitsOf(key, snap);
-  const coordinated = Boolean(
-    limits &&
-      (limits.keyLimit !== null || limits.providerLimit !== null || inSharedPool(key, snap) || options.jobKey),
-  );
-  let db: ServiceDb | null = null;
+  // A generator the saved configuration does not know cannot be coordinated.
+  if (!limits || !options.jobKey) throw new GeneratorCapacityUnavailableError(key);
+  const waitMs = Math.max(0, options.waitMs ?? CLAIM_WAIT_MS);
+  let db: ServiceDb;
   let lease: string | null = null;
-  let renewal: ReturnType<typeof setInterval> | null = null;
-
-  if (limits && coordinated) {
-    let ticket: string | null = null;
-    try {
-      db = await serviceDb();
-      const started = Date.now();
-      for (;;) {
-        const { data, error } = await db.rpc("generator_queue_claim", {
-          p_key: key,
-          p_provider: limits.provider,
-          p_provider_keys: limits.providerKeys,
-          p_key_limit: limits.keyLimit,
-          p_provider_limit: limits.providerLimit,
-          p_function: options.functionId ?? null,
-          p_job_key: options.jobKey ?? null,
-          p_ticket: ticket,
-          p_ttl_seconds: LEASE_SECONDS,
-        });
-        if (error || !data || typeof data !== "object") throw new GeneratorCapacityUnavailableError(key);
-        const answer = data as { state?: string; lease?: string; ticket?: string };
-        if (answer.state === "granted" && typeof answer.lease === "string") { lease = answer.lease; ticket = null; break; }
-        if (answer.state === "duplicate") throw new GeneratorJobInProgressError(key);
-        if (answer.state !== "waiting" || typeof answer.ticket !== "string") throw new GeneratorCapacityUnavailableError(key);
-        ticket = answer.ticket;
-        if (Date.now() - started >= CLAIM_WAIT_MS) throw new GeneratorBusyError(key);
-        await new Promise((resolve) => setTimeout(resolve, CLAIM_POLL_MS));
+  let ticket: string | null = null;
+  let held = false;
+  try {
+    db = await serviceDb();
+    const started = Date.now();
+    for (;;) {
+      const { data, error } = await db.rpc("generator_queue_claim", {
+        p_key: key,
+        p_provider: limits.provider,
+        p_provider_keys: limits.providerKeys,
+        p_key_limit: limits.keyLimit,
+        p_provider_limit: limits.providerLimit,
+        p_function: options.functionId,
+        p_job_key: options.jobKey,
+        p_ticket: ticket,
+        p_ttl_seconds: LEASE_SECONDS,
+      });
+      if (error || !data || typeof data !== "object") throw new GeneratorCapacityUnavailableError(key);
+      const answer = data as { state?: string; lease?: string; ticket?: string };
+      if (answer.state === "granted" && typeof answer.lease === "string") { lease = answer.lease; ticket = null; break; }
+      if (answer.state === "duplicate") throw new GeneratorJobInProgressError(key);
+      if (answer.state !== "waiting" || typeof answer.ticket !== "string") throw new GeneratorCapacityUnavailableError(key);
+      ticket = answer.ticket;
+      if (Date.now() - started >= waitMs) {
+        if (options.holdSeconds) {
+          const kept = await db.rpc("hold_generator_queue_ticket", { p_ticket: ticket, p_seconds: options.holdSeconds });
+          if (!kept.error && kept.data === true) { held = true; throw new GeneratorQueuedError(key); }
+        }
+        throw new GeneratorBusyError(key);
       }
-    } catch (err) {
-      if (ticket && db) {
-        try { await db.rpc("leave_generator_queue", { p_ticket: ticket }); }
-        catch { /* an unseen ticket drops out of the queue on its own */ }
-      }
-      if (err instanceof GeneratorBusyError) throw err;
-      console.error(`Capacity of "${key}" could not be coordinated; the job was not sent.`, err);
-      throw new GeneratorCapacityUnavailableError(key);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(CLAIM_POLL_MS, Math.max(250, waitMs))));
     }
-    const held = lease;
-    const store = db;
-    renewal = setInterval(() => {
-      void store.rpc("renew_generator_capacity", { p_lease: held, p_ttl_seconds: LEASE_SECONDS })
-        .then(undefined, () => { /* the next renewal tries again */ });
-    }, RENEW_MS);
+  } catch (err) {
+    if (ticket && !held) {
+      try { await (await serviceDb()).rpc("leave_generator_queue", { p_ticket: ticket }); }
+      catch { /* an unseen ticket drops out of the queue on its own */ }
+    }
+    if (err instanceof GeneratorBusyError) throw err;
+    console.error(`Capacity of "${key}" could not be coordinated; the job was not sent.`, err);
+    throw new GeneratorCapacityUnavailableError(key);
   }
+  const heldLease = lease;
+  const store = db;
+  const renewal = setInterval(() => {
+    void store.rpc("renew_generator_capacity", { p_lease: heldLease, p_ttl_seconds: LEASE_SECONDS })
+      .then(undefined, () => { /* the next renewal tries again */ });
+  }, RENEW_MS);
 
   try {
     return await run();
   } catch (err) {
     if (isRateLimited(err)) {
       try {
-        await (db ?? (await serviceDb())).rpc("note_generator_cooldown", {
+        await store.rpc("note_generator_cooldown", {
           p_key: key, p_seconds: retryAfterSeconds(err), p_reason: "rate_limited",
         });
       } catch { /* the pause is advisory */ }
     }
     throw err;
   } finally {
-    if (renewal) clearInterval(renewal);
-    if (lease && db) {
-      // Releasing twice is harmless; a missed release ends with the lease.
-      try { await db.rpc("release_generator_capacity", { p_lease: lease }); }
-      catch { /* the lease expires on its own */ }
-    }
+    clearInterval(renewal);
+    // Releasing twice is harmless; a missed release ends with the lease.
+    try { await store.rpc("release_generator_capacity", { p_lease: heldLease }); }
+    catch { /* the lease expires on its own */ }
   }
+}
+
+/** Confirms that these queued jobs are still attended to, so they keep their turn. */
+export async function touchQueuedJobs(jobKeys: string[]): Promise<void> {
+  if (!jobKeys.length) return;
+  const { error } = await (await serviceDb()).rpc("touch_generator_queue_jobs", { p_job_keys: jobKeys });
+  if (error) throw new Error("The generator queue could not be refreshed.");
+}
+
+/** A job that stops waiting (finished, refused, expired) gives its turn back. */
+export async function leaveGeneratorQueue(jobKey: string): Promise<void> {
+  try { await (await serviceDb()).rpc("leave_generator_queue_job", { p_job_key: jobKey }); }
+  catch { /* the ticket lapses at its deadline */ }
+}
+
+/** Removes places and tickets that no longer belong to a live job. Safe to repeat. */
+export async function reconcileGeneratorCapacity(): Promise<void> {
+  const { error } = await (await serviceDb()).rpc("reconcile_generator_capacity", {});
+  if (error) throw new Error("Generator capacity could not be reconciled.");
 }
 
 /** True when the engine has room for one more job right now. */

@@ -199,7 +199,7 @@ export const generateMemoryBookDesign = createServerFn({ method: "POST" })
 
       try {
         const { renderMemoryBookDesign } = await import("./designs.server");
-        const rendered = await renderMemoryBookDesign(data.stage, data.prompt);
+        const rendered = await renderMemoryBookDesign(data.stage, data.prompt, `${data.bookId}:${data.stage}`);
         const name = `${data.stage}-${crypto.randomUUID()}.${rendered.fileExtension}`;
         const { storeMemoryBookFile } = await import("./generated-storage.server");
         const stored = await storeMemoryBookFile({

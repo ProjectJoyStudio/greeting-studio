@@ -101,8 +101,10 @@ async function sendRecorded(
       actorUserId: userId,
       ownerUserId: userId,
       animationId: id,
-      stage: sent.outcome === "accepted" ? "generation_started" : "failed",
-      ok: sent.outcome === "accepted" || sent.outcome === "not_owner",
+      // "queued": every permitted generator is busy; the charged animation
+      // waits its turn and is sent by the background sweep. Nothing failed.
+      stage: sent.outcome === "accepted" || sent.outcome === "queued" ? "generation_started" : "failed",
+      ok: sent.outcome === "accepted" || sent.outcome === "not_owner" || sent.outcome === "queued",
       detail: { ...log, outcome: sent.outcome, generator: sent.generatorKey ?? null, errorCode: sent.errorCode ?? null },
     });
     if (sent.outcome === "rejected") {

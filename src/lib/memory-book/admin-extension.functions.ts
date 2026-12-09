@@ -6,7 +6,7 @@ export const adminExtendMemoryBook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(adminExtensionInput)
   .handler(async ({ data, context }): Promise<AdminExtensionResult> => {
-    const { data: authorized } = await context.supabase.rpc("is_admin", { _user_id: context.userId });
+    const { data: authorized } = await context.supabase.rpc("is_full_admin", { _user_id: context.userId });
     if (authorized !== true) return { ok: false, error: "forbidden" };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: book } = await db.from("memory_book_projects").select("user_id,status,expires_at,retention_expires_at").eq("id", data.bookId).maybeSingle();

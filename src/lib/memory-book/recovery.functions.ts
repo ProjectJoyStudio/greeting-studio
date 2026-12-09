@@ -19,7 +19,7 @@ export const restoreMemoryBook=createServerFn({method:'POST'}).middleware([requi
  const {data:finished,error:finishError}=await db.rpc('finish_memory_book_restoration',{_operation:p.operation_id,_verified:verified});
  if(finishError)throw new Error('restoration_failed');return finished as {ok:boolean;error?:string};
 });
-async function assertAdmin(context:{supabase:{rpc:Function};userId:string}){const {data}=await context.supabase.rpc('is_admin',{_user_id:context.userId});if(data!==true)throw new Error('forbidden');}
+async function assertAdmin(context:{supabase:{rpc:Function};userId:string}){const {data}=await context.supabase.rpc('is_full_admin',{_user_id:context.userId});if(data!==true)throw new Error('forbidden');}
 export const getRecoveryAdmin=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  await assertAdmin(context);
  const {supabaseAdmin:db}=await import('@/integrations/supabase/client.server');

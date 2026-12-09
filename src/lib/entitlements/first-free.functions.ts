@@ -88,7 +88,7 @@ export const adminLookupFirstFree = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { email: string }) => input)
   .handler(async ({ data, context }) => {
-    const { data: isAdmin } = await context.supabase.rpc("is_admin", { _user_id: context.userId });
+    const { data: isAdmin } = await context.supabase.rpc("is_full_admin", { _user_id: context.userId });
     if (!isAdmin) throw new Error("forbidden");
 
     const email = data.email.trim().toLowerCase();

@@ -151,6 +151,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
           const rendered = await withGeneratorSlot(key, () =>
             attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
+            { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
@@ -190,6 +191,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
           const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
           const rendered = await withGeneratorSlot(key, () =>
             attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint })),
+            { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
           imageBytes = rendered.bytes;
           imageContentType = rendered.contentType;
@@ -224,7 +226,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
       const model = MODEL_BY_KEY[key];
       if (!model) continue;
       try {
-        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)));
+        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
         imageSource = imageUrl;
         winningAttempt = providerAttempt;
         await genLog.updateGenerationLog(requestId, providerAttempt, {

@@ -191,7 +191,7 @@ export const improveMemoryBookPage = createServerFn({ method: "POST" })
 
     try {
       const { renderMemoryBookDesign } = await import("./designs.server");
-      const rendered = await renderMemoryBookDesign("leaf", data.prompt);
+      const rendered = await renderMemoryBookDesign("leaf", data.prompt, `${data.bookId}:page:${data.pageIndex}`);
       const name = `page-${data.pageIndex}-${crypto.randomUUID()}.${rendered.fileExtension}`;
       const { storeMemoryBookFile } = await import("./generated-storage.server");
       const stored = await storeMemoryBookFile({

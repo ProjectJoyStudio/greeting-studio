@@ -27,7 +27,7 @@ async function assertAdmin(context: { supabase: unknown; userId: string }) {
   const sb = context.supabase as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
   };
-  const { data } = await sb.rpc("is_admin", { _user_id: context.userId });
+  const { data } = await sb.rpc("is_full_admin", { _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
 }
 
