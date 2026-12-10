@@ -12,12 +12,14 @@ import {
   pvgCopyState,
   pvgFileKind,
   pvgPrimaryState,
+  pvgRecoveryOf,
   pvgRestoreRefusal,
   type PvgFile,
   type PvgGrantRow,
   type PvgPermission,
   type PvgProjectDetails,
   type PvgProjectRow,
+  type PvgRecovery,
   type PvgRights,
   type PvgSearchField,
   type PvgStage,
@@ -72,6 +74,24 @@ export async function setPvgGrant(actor: string, userId: string, permission: Pvg
   await setStaffGrant(actor, userId, permission, grant, "pvg");
 }
 
+/**
+ * The server's recovery decision for each project, from the one database rule
+ * (pvg_recovery_state) every staff screen and the restore itself use.
+ */
+export async function pvgRecoveryStates(projectIds: string[]): Promise<Map<string, PvgRecovery>> {
+  const out = new Map<string, PvgRecovery>();
+  if (projectIds.length === 0) return out;
+  const db = await service();
+  const { data, error } = await db.rpc("pvg_recovery_states" as never, { _projects: projectIds } as never);
+  if (error) {
+    console.error("Video greeting recovery state could not be read:", error.message);
+    throw new Error("unavailable");
+  }
+  const body = (data ?? {}) as Json;
+  for (const id of projectIds) out.set(id, pvgRecoveryOf(body[id]));
+  return out;
+}
+
 export interface PvgSearch {
   field: PvgSearchField | null;
   value: string;
@@ -99,6 +119,7 @@ export async function searchPvgProjects(search: PvgSearch): Promise<{ rows: PvgP
     throw new Error("unavailable");
   }
   const body = (data ?? {}) as { total?: unknown; rows?: unknown };
+  const recovery = await pvgRecoveryStates(list(body.rows).map((r) => String(r["id"])));
   return {
     total: count(body.total),
     rows: list(body.rows).map((r) => ({
@@ -113,7 +134,8 @@ export async function searchPvgProjects(search: PvgSearch): Promise<{ rows: PvgP
       accessExpiresAt: text(r["access_expires_at"]),
       deletedAt: text(r["deleted_at"]),
       purgeAfter: text(r["purge_after"]),
-      recoverable: r["recoverable"] === true,
+      recoverable: recovery.get(String(r["id"]))?.eligible === true,
+      recovery: recovery.get(String(r["id"])) ?? pvgRecoveryOf(null),
       routing: routing(r["storage_routing"]),
       scenes: count(r["scenes"]),
       scenesReady: count(r["scenes_ready"]),
@@ -172,6 +194,7 @@ async function readDetails(projectId: string): Promise<{ details: Omit<PvgProjec
   const p = (body["project"] ?? null) as Json | null;
   if (!p) return null;
   const cleanup = (body["cleanup"] ?? null) as Json | null;
+  const recovery = (await pvgRecoveryStates([projectId])).get(projectId) ?? pvgRecoveryOf(null);
   const selectedScene = text(p["selected_scene_id"]);
   const deliveredFilm = text(p["delivered_video_id"]);
   return {
@@ -199,6 +222,7 @@ async function readDetails(projectId: string): Promise<{ details: Omit<PvgProjec
       deferredRemovals: count(body["deferred_removals"]),
       cleanupStatus: text(cleanup?.["status"]),
       cleanupError: text(cleanup?.["last_error"]),
+      recovery,
       people: list(body["people"]).map((e) => ({
         id: String(e["id"]),
         name: text(e["name"]),
@@ -312,34 +336,36 @@ export async function pvgProjectDetails(projectId: string, withMedia: boolean): 
 }
 
 /**
- * Restores a deleted project for its original owner through the existing
- * order restore: same project ID, records, files and storage routing; no
- * generation, no charge, no customer message. Refuses outside the recovery
- * deadline, once permanent removal started, or when every recorded file is
- * gone, and records a refusal in the audit log (a success is recorded by the
- * restore itself).
+ * The one staff restore, used by both administration pages. Gives a project
+ * back to its original owner through the existing order restore: same project
+ * ID, records, files and storage routing; no generation, no charge, no
+ * customer message, and the retention anchor is left as recorded. The
+ * deadline is decided by the database inside the restore itself, so no screen
+ * and no role can restore past it. Refuses as well when every recorded file is
+ * gone, and records each refusal in the audit log (a success is recorded by
+ * the restore).
  */
-export async function restorePvgProject(actor: string, projectId: string): Promise<{ unconfirmedFiles: number }> {
+export async function restorePvgProject(actor: string, projectId: string): Promise<{ unconfirmedFiles: number; kind: "deleted" | "downloaded" }> {
   const before = await readDetails(projectId);
   if (!before) throw new Error("not_found");
   const { details, files } = before;
-  const refusal = pvgRestoreRefusal({ ...details, files });
   const { recordAdminAction } = await import("@/lib/admin/deleted-cards.server");
   const refuse = async (reason: string): Promise<never> => {
     try {
       await recordAdminAction({
         actorUserId: actor, action: "pvg_project.restore_refused", entityType: "pvg_project",
-        entityId: projectId, affectedUserId: details.userId, next: { reason },
+        entityId: projectId, affectedUserId: details.userId,
+        next: { reason, kind: details.recovery.kind, deadline: details.recovery.deadline },
       });
     } catch (err) {
       console.error("Video greeting admin audit entry was not written:", err);
     }
     throw new Error(reason);
   };
+  const refusal = pvgRestoreRefusal(details.recovery, files);
   if (refusal) return refuse(refusal);
   const { restoreDeletedPvgProject } = await import("@/lib/personal-video/order.server");
   const outcome = await restoreDeletedPvgProject(actor, projectId);
-  if (outcome === "already_purged") return refuse("already_removed");
-  if (outcome !== "restored") return refuse(outcome);
-  return { unconfirmedFiles: files.filter((f) => !f.removed && f.primary !== "recorded").length };
+  if (!outcome.ok) return refuse(outcome.reason);
+  return { unconfirmedFiles: files.filter((f) => !f.removed && f.primary !== "recorded").length, kind: outcome.kind };
 }

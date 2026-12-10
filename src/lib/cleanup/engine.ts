@@ -120,6 +120,8 @@ export interface CleanupDeps {
     listObjects(opId: string): Promise<ObjectRow[]>;
     updateObject(obj: ObjectRow, opId: string, update: ObjectUpdate): Promise<void>;
   };
+  /** PVG only: whether the owner's new-cleanup switch is exactly on. Absent = off. */
+  pvgR2CleanupEnabled?(): Promise<boolean>;
   newToken(): string;
 }
 export interface OperationPatch {
@@ -138,8 +140,11 @@ export function isEligible(e: EntityState | null, now: Date): boolean {
 
 /** Only the item's own owner folder inside its product's buckets may be cleaned. */
 export function inScope(type: EntityType, owner: string | null, bucket: string, key: string, entityId?: string, projectIds?: string[]): boolean {
-  if (!owner || !ALLOWED_BUCKETS[type].includes(bucket)) return false;
   if (key.includes("..") || key.startsWith("/")) return false;
+  // PVG on R2 (with its B2 copy): only this project's own folder. Reached only
+  // while the owner's new-cleanup switch is on (see processObject).
+  if (bucket === "r2" && type === "pvg_project") return !!owner && !!entityId && key.startsWith(`users/${owner}/personal-video-greeting/${entityId}/`);
+  if (!owner || !ALLOWED_BUCKETS[type].includes(bucket)) return false;
   // R2 (with its B2 copy): only this card's own folder in the owner's standard-card namespace.
   if (bucket === "r2" && type === "live_order") return (projectIds ?? []).some(p => key.startsWith(`users/${owner}/live-card/${p}/`));
   if (bucket === "r2" && type === "live_order_music") return !!entityId && key.startsWith(`users/${owner}/live-card/${entityId}/source/music-`);
@@ -188,9 +193,24 @@ export async function processObject(
     return { status, attempt, apiResult, verification, error, nextAttemptAt: new Date(now.getTime() + backoffMs(attempt)).toISOString() };
   };
 
-  if (!ALLOWED_BUCKETS[type].includes(obj.bucket)) {
+  // PVG files on R2 join cleanup only while the owner's switch is on; unreadable = off.
+  const pvgR2 = type === "pvg_project" && obj.bucket === "r2";
+  let pvgR2On = false;
+  if (pvgR2) {
+    try {
+      pvgR2On = (await deps.pvgR2CleanupEnabled?.()) === true;
+    } catch {
+      pvgR2On = false;
+    }
+  }
+  if (!ALLOWED_BUCKETS[type].includes(obj.bucket) && !pvgR2On) {
     // Libraries, templates and other products' buckets are never touched.
-    return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "bucket_not_owned_by_product", error: null, nextAttemptAt: null };
+    return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: pvgR2 ? "pvg_r2_cleanup_switched_off" : "bucket_not_owned_by_product", error: null, nextAttemptAt: null };
+  }
+  if (pvgR2 && !inScope(type, entity.ownerUserId, obj.bucket, obj.key, entity.id)) {
+    // An R2 file outside the project's own folder (a personal voice, a shared
+    // library file) belongs to the customer's account, not to this project.
+    return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "outside_project_folder_retained", error: null, nextAttemptAt: null };
   }
   // Legacy draft files become eligible only through a completed order's own
   // deadline. Explicitly retired legacy drafts retain their existing protection.
@@ -215,6 +235,22 @@ export async function processObject(
   if (before === "unknown") return retry("NOT_VERIFIED", "not_called", "presence_unknown_before", null);
   if (before === "absent") {
     return { status: "ALREADY_ABSENT_VERIFIED", attempt, apiResult: "not_called", verification: "absent_before_delete", error: null, nextAttemptAt: null };
+  }
+
+  if (pvgR2) {
+    // Last look before an irreversible R2/B2 removal: the project is still the
+    // same expired, unrestored one, nothing active depends on it, and no other
+    // record uses the file.
+    try {
+      const fresh = await deps.loadEntity(type, entity.id);
+      const still = !!fresh && !fresh.permanentlyDeleted && !!fresh.deletedAt && sameInstant(fresh.deletedAt, entity.deletedAt)
+        && (await deps.pvgR2CleanupEnabled?.()) === true
+        && !(await rightsBlock(deps, type, entity.id))
+        && (await deps.referenceCount(obj.bucket, obj.key, type, entity.id)) === 0;
+      if (!still) return retry("RETRY_REQUIRED", "not_called", "eligibility_lost_before_delete", null);
+    } catch (e) {
+      return retry("RETRY_REQUIRED", "not_called", "eligibility_check_failed", sanitize((e as Error).message));
+    }
   }
 
   let res: RemoveResult;

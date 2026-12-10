@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mayPvg, pvgCopyState, pvgRestoreRefusal, type PvgRights } from "./model";
+import { mayPvg, pvgCopyState, pvgRecoveryOf, pvgRestoreRefusal, pvgTimeLeft, type PvgRights } from "./model";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const file = (primary: "recorded" | "no_record", removed = false) => ({ primary, removed });
-const deleted = { deletedAt: "2026-12-09T12:00:00Z", purgeAfter: "2026-12-12T12:00:00Z", removed: false, cleanupStatus: null, files: [file("recorded")] };
 
 describe("PVG staff permissions", () => {
   it("gives an Admin or Editor nothing from the role alone", () => {
@@ -15,18 +14,36 @@ describe("PVG staff permissions", () => {
   });
 });
 
-describe("restoring a deleted video greeting", () => {
-  it("allows a deleted project inside its deadline with recorded files", () => {
-    expect(pvgRestoreRefusal(deleted, NOW)).toBeNull();
+describe("restoring a video greeting", () => {
+  const allowed = { eligible: true, reason: null };
+  it("allows what the server allows when recorded files are left", () => {
+    expect(pvgRestoreRefusal(allowed, [file("recorded")])).toBeNull();
+    expect(pvgRestoreRefusal(allowed, [])).toBeNull();
   });
-  it("refuses a project that is not deleted, expired or already removed", () => {
-    expect(pvgRestoreRefusal({ ...deleted, deletedAt: null }, NOW)).toBe("not_deleted");
-    expect(pvgRestoreRefusal({ ...deleted, purgeAfter: "2026-12-10T11:59:00Z" }, NOW)).toBe("recovery_expired");
-    expect(pvgRestoreRefusal({ ...deleted, removed: true }, NOW)).toBe("already_removed");
+  it("never overrides a server refusal", () => {
+    expect(pvgRestoreRefusal({ eligible: false, reason: "recovery_expired" }, [file("recorded")])).toBe("recovery_expired");
+    expect(pvgRestoreRefusal({ eligible: false, reason: "needs_review" }, [file("recorded")])).toBe("needs_review");
+    expect(pvgRestoreRefusal({ eligible: false, reason: null }, [file("recorded")])).toBe("unavailable");
   });
-  it("refuses once permanent removal started or every recorded file is gone", () => {
-    expect(pvgRestoreRefusal({ ...deleted, cleanupStatus: "FAILED" }, NOW)).toBe("purge_in_progress");
-    expect(pvgRestoreRefusal({ ...deleted, files: [file("no_record"), file("recorded", true)] }, NOW)).toBe("files_gone");
+  it("refuses when every recorded file is gone", () => {
+    expect(pvgRestoreRefusal(allowed, [file("no_record"), file("recorded", true)])).toBe("files_gone");
+  });
+});
+
+describe("the server's recovery decision", () => {
+  it("treats a project without a recorded deadline as needing review, never as restorable", () => {
+    const state = pvgRecoveryOf({ kind: "deleted", eligible: false, reason: "needs_review", deadline: null });
+    expect(state.eligible).toBe(false);
+    expect(state.reason).toBe("needs_review");
+    expect(pvgTimeLeft(state.deadline, NOW)).toBeNull();
+  });
+  it("is not eligible when the answer is unreadable or carries a reason", () => {
+    expect(pvgRecoveryOf(null).eligible).toBe(false);
+    expect(pvgRecoveryOf({ kind: "deleted", eligible: true, reason: "recovery_expired" }).eligible).toBe(false);
+  });
+  it("reports an expired deadline and the time left before it", () => {
+    expect(pvgTimeLeft("2026-12-10T11:59:00Z", NOW)).toEqual({ days: 0, hours: 0, expired: true });
+    expect(pvgTimeLeft("2026-12-12T16:00:00Z", NOW)).toEqual({ days: 2, hours: 4, expired: false });
   });
 });
 

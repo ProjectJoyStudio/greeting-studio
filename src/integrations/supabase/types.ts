@@ -6501,6 +6501,8 @@ export type Database = {
       pvg_projects: {
         Row: {
           access_expires_at: string | null
+          access_restored_at: string | null
+          access_restored_by: string | null
           action_description: string | null
           chorus_voice_ids: NonNullable<Json>
           created_at: string
@@ -6527,6 +6529,8 @@ export type Database = {
           recipient_name: string | null
           restored_at: string | null
           restored_by: string | null
+          retention_days_applied: number | null
+          retention_deadline: string | null
           scene_description: string | null
           scene_packs: number
           scene_paid_attempts: number
@@ -6536,6 +6540,7 @@ export type Database = {
           single_speaker_person_id: string | null
           speech_mode: string
           status: string
+          status_before_delete: string | null
           storage_routing: string | null
           sync_mode: string
           updated_at: string
@@ -6549,6 +6554,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           access_expires_at?: string | null
+          access_restored_at?: string | null
+          access_restored_by?: string | null
           action_description?: string | null
           chorus_voice_ids?: NonNullable<Json>
           created_at?: string
@@ -6575,6 +6582,8 @@ export type Database = {
           recipient_name?: string | null
           restored_at?: string | null
           restored_by?: string | null
+          retention_days_applied?: number | null
+          retention_deadline?: string | null
           scene_description?: string | null
           scene_packs?: number
           scene_paid_attempts?: number
@@ -6584,6 +6593,7 @@ export type Database = {
           single_speaker_person_id?: string | null
           speech_mode?: string
           status?: string
+          status_before_delete?: string | null
           storage_routing?: string | null
           sync_mode?: string
           updated_at?: string
@@ -6596,6 +6606,8 @@ export type Database = {
         }
         Update: {
           access_expires_at?: string | null
+          access_restored_at?: string | null
+          access_restored_by?: string | null
           action_description?: string | null
           chorus_voice_ids?: NonNullable<Json>
           created_at?: string
@@ -6622,6 +6634,8 @@ export type Database = {
           recipient_name?: string | null
           restored_at?: string | null
           restored_by?: string | null
+          retention_days_applied?: number | null
+          retention_deadline?: string | null
           scene_description?: string | null
           scene_packs?: number
           scene_paid_attempts?: number
@@ -6631,6 +6645,7 @@ export type Database = {
           single_speaker_person_id?: string | null
           speech_mode?: string
           status?: string
+          status_before_delete?: string | null
           storage_routing?: string | null
           sync_mode?: string
           updated_at?: string
@@ -8723,6 +8738,10 @@ export type Database = {
         Args: { _reason: string; _user_id: string }
         Returns: boolean
       }
+      admin_restore_pvg_project: {
+        Args: { _actor: string; _project: string }
+        Returns: Json
+      }
       admin_resume_music_provider: {
         Args: { _provider: string }
         Returns: undefined
@@ -9530,6 +9549,10 @@ export type Database = {
         }
         Returns: Json
       }
+      pvg_deleted_retention_days: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       pvg_final_price: {
         Args: { _another: boolean; _seconds: number }
         Returns: number
@@ -9543,6 +9566,11 @@ export type Database = {
           path: string
         }[]
       }
+      pvg_recovery_state: {
+        Args: { _now?: string; _project: string }
+        Returns: Json
+      }
+      pvg_recovery_states: { Args: { _projects: string[] }; Returns: Json }
       read_memory_book_notice: { Args: { _id: string }; Returns: undefined }
       reconcile_generator_capacity: {
         Args: Record<PropertyKey, never>

@@ -6,7 +6,10 @@ import { toast } from "sonner";
 import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cleanup/ManualPurgeDialog";
 
 import { useI18n } from "@/lib/i18n";
-import { countdown, PVG_RETENTION_OPTIONS, PVG_STATUS_KEY, normalizeStatus } from "@/lib/personal-video/order";
+import { pvgErrorCode } from "@/lib/admin/pvg-projects/model";
+import { pvgAdminText } from "@/components/admin/user-video-greetings/i18n";
+import { RecoveryInfo } from "@/components/admin/user-video-greetings/RecoveryInfo";
+import { PVG_RETENTION_OPTIONS, PVG_STATUS_KEY, normalizeStatus } from "@/lib/personal-video/order";
 import {
   getPvgRetention,
   listDeletedPvgDrafts,
@@ -23,6 +26,8 @@ const DAY_KEY: Record<number, string> = { 1: "pvo_days_one", 2: "pvo_days_two", 
 /** Recycle bin of the Personal Video Greeting orders. */
 export function DeletedVideoDraftsPage() {
   const { t, lang } = useI18n();
+  // Shared wording of the retention and recovery facts on both PVG staff pages.
+  const rt = pvgAdminText(lang);
   const queryClient = useQueryClient();
   const fetchRows = useServerFn(listDeletedPvgDrafts);
   const fetchRetention = useServerFn(getPvgRetention);
@@ -53,13 +58,20 @@ export function DeletedVideoDraftsPage() {
   const fmt = (value: string | null) => (value ? new Date(value).toLocaleString(lang) : "—");
 
   const restoreM = useMutation({
-    mutationFn: (projectId: string) => restore({ data: { projectId } }),
+    // Success is reported only from the server's confirmed answer.
+    mutationFn: async (projectId: string) => {
+      const result = await restore({ data: { projectId } });
+      if (!result.ok) throw new Error(result.code);
+    },
     onSuccess: () => {
       toast.success(t("pvo_restored_toast"));
       setDetail(null);
       invalidate();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Error"),
+    onError: (e) => {
+      toast.error(rt(`e_${pvgErrorCode(e instanceof Error ? e.message : "")}`));
+      invalidate();
+    },
   });
 
   const mp = useManualPurgeMessages();
@@ -113,6 +125,7 @@ export function DeletedVideoDraftsPage() {
           </button>
         ))}
         {retentionM.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+        <p className="basis-full text-xs text-muted-foreground">{rt("bin_period_note")}</p>
       </div>
 
       {rows.isLoading ? (
@@ -124,7 +137,6 @@ export function DeletedVideoDraftsPage() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {rows.data!.map((row) => {
-            const left = countdown(row.purgeAfter);
             return (
               <div key={row.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card/70 shadow-warm">
                 <div className="aspect-video w-full bg-muted/40">
@@ -148,11 +160,9 @@ export function DeletedVideoDraftsPage() {
                   <p>
                     {t("pvo_spent")}: {row.creditsCharged}
                   </p>
-                  <p className={left.expired ? "text-destructive" : "text-foreground"}>
-                    {left.expired
-                      ? t("pvo_expired")
-                      : `${t("pvo_countdown")} ${left.days} ${t("pvo_days")} ${left.hours} ${t("pvo_hours")}`}
-                  </p>
+                  <div className="mt-2 rounded-xl border border-border/60 p-2">
+                    <RecoveryInfo projectId={row.id} userId={row.userId} recovery={row.recovery} t={rt} date={fmt} />
+                  </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -161,13 +171,16 @@ export function DeletedVideoDraftsPage() {
                     >
                       <Eye className="h-3.5 w-3.5" /> {t("pvo_preview")}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => restoreM.mutate(row.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 font-medium transition hover:border-primary/50"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" /> {t("pvo_restore")}
-                    </button>
+                    {row.recovery.eligible && (
+                      <button
+                        type="button"
+                        disabled={restoreM.isPending}
+                        onClick={() => restoreM.mutate(row.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 font-medium transition hover:border-primary/50 disabled:opacity-60"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> {t("pvo_restore")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmPurge(row)}
@@ -200,6 +213,10 @@ export function DeletedVideoDraftsPage() {
               <button type="button" onClick={() => setDetail(null)} className="rounded-full p-2 hover:bg-secondary">
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            <div className="rounded-xl border border-border/60 p-3">
+              <RecoveryInfo projectId={detail.id} userId={detail.userId} recovery={detail.recovery} t={rt} date={fmt} />
             </div>
 
             <div className="grid gap-4 text-sm sm:grid-cols-2">
@@ -288,15 +305,17 @@ export function DeletedVideoDraftsPage() {
               >
                 {t("pvo_close")}
               </button>
-              <button
-                type="button"
-                onClick={() => restoreM.mutate(detail.id)}
-                disabled={restoreM.isPending}
-                className="inline-flex items-center gap-2 rounded-full bg-gold-gradient px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-              >
-                {restoreM.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("pvo_restore")}
-              </button>
+              {detail.recovery.eligible && (
+                <button
+                  type="button"
+                  onClick={() => restoreM.mutate(detail.id)}
+                  disabled={restoreM.isPending}
+                  className="inline-flex items-center gap-2 rounded-full bg-gold-gradient px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+                >
+                  {restoreM.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {t("pvo_restore")}
+                </button>
+              )}
             </div>
           </div>
         </div>

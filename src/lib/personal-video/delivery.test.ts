@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pvgAccessExpiry, pvgAccessOpen, pvgDaysLeft, pvgDeliveryStatus, pvgDownloadName } from "./delivery";
+import { pvgAccessEnd, pvgAccessExpiry, pvgAccessOpen, pvgDaysLeft, pvgDeliveryStatus, pvgDownloadName } from "./delivery";
 
 const first = "2026-11-30T19:20:57.751Z";
 
@@ -30,5 +30,18 @@ describe("PVG 7-day access window", () => {
     expect(pvgDownloadName("Анна")).toBe("project-joy-Анна.mp4");
     expect(pvgDownloadName(null)).toBe("project-joy-greeting.mp4");
     expect(pvgDownloadName("a".repeat(200)).endsWith(".mp4")).toBe(true);
+  });
+});
+
+describe("access after an administrator gave the film back", () => {
+  const end = "2026-12-08T10:00:00.000Z";
+  it("stays the 7-day window when nothing was restored or no retention deadline is recorded", () => {
+    expect(pvgAccessEnd(end, null, "2026-12-31T10:00:00.000Z")).toBe(end);
+    expect(pvgAccessEnd(end, "2026-12-09T10:00:00.000Z", null)).toBe(end);
+    expect(pvgAccessEnd(null, "2026-12-09T10:00:00.000Z", "2026-12-31T10:00:00.000Z")).toBeNull();
+  });
+  it("lasts until the recorded retention deadline, never beyond it", () => {
+    expect(pvgAccessEnd(end, "2026-12-09T10:00:00.000Z", "2026-12-31T10:00:00.000Z")).toBe("2026-12-31T10:00:00.000Z");
+    expect(pvgAccessEnd(end, "2026-12-09T10:00:00.000Z", "2026-12-05T10:00:00.000Z")).toBe(end);
   });
 });

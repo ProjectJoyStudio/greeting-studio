@@ -1,7 +1,7 @@
 // Server-only: the finished-film access window (7 days after first download).
 // The database function pvg_begin_download is the single authority for the
 // window; this module only checks the file and hands out short-lived links.
-import { pvgAccessOpen, pvgDownloadName } from "./delivery";
+import { pvgAccessEnd, pvgAccessOpen, pvgDownloadName } from "./delivery";
 
 const LINK_SECONDS = 60 * 30;
 
@@ -60,18 +60,20 @@ export async function beginDownload(userId: string, projectId: string, videoId: 
   const db = await admin();
   const { data: proj } = await db
     .from("pvg_projects")
-    .select("id, user_id, recipient_name, delivered_video_id, first_download_at, access_expires_at, deleted_at")
+    .select("id, user_id, recipient_name, delivered_video_id, first_download_at, access_expires_at, access_restored_at, retention_deadline, deleted_at")
     .eq("id", projectId)
     .eq("user_id", userId)
     .maybeSingle();
   const project = proj as {
     recipient_name: string | null; delivered_video_id: string | null;
     first_download_at: string | null; access_expires_at: string | null; deleted_at: string | null;
+    access_restored_at: string | null; retention_deadline: string | null;
   } | null;
   if (!project || project.deleted_at) return { ok: false, error: "pvd_not_found" };
-  if (project.first_download_at && !pvgAccessOpen(project.access_expires_at)) {
-    return project.access_expires_at
-      ? { ok: false, error: "pvd_expired", accessExpiresAt: project.access_expires_at }
+  const accessEnd = pvgAccessEnd(project.access_expires_at, project.access_restored_at, project.retention_deadline);
+  if (project.first_download_at && !pvgAccessOpen(accessEnd)) {
+    return accessEnd
+      ? { ok: false, error: "pvd_expired", accessExpiresAt: accessEnd }
       : { ok: false, error: "pvd_expired" };
   }
   // After the first download only the delivered film is offered.
@@ -114,7 +116,7 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
   const db = await admin();
   const { data } = await db
     .from("pvg_projects")
-    .select("id, recipient_name, occasion, delivered_video_id, first_download_at, access_expires_at")
+    .select("id, recipient_name, occasion, delivered_video_id, first_download_at, access_expires_at, access_restored_at, retention_deadline")
     .eq("user_id", userId)
     .is("deleted_at", null)
     .not("first_download_at", "is", null)
@@ -123,14 +125,16 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
   const rows = (data ?? []) as Array<{
     id: string; recipient_name: string | null; occasion: string | null;
     delivered_video_id: string | null; first_download_at: string; access_expires_at: string;
+    access_restored_at: string | null; retention_deadline: string | null;
   }>;
   return Promise.all(
     rows
       .filter((r) => r.delivered_video_id)
       .map(async (r) => {
-        const open = pvgAccessOpen(r.access_expires_at);
+        const accessEnd = pvgAccessEnd(r.access_expires_at, r.access_restored_at, r.retention_deadline) ?? r.access_expires_at;
+        const open = pvgAccessOpen(accessEnd);
         const film = await readFilm(userId, r.delivered_video_id!);
-        const remaining = Math.floor((new Date(r.access_expires_at).getTime() - Date.now()) / 1000);
+        const remaining = Math.floor((new Date(accessEnd).getTime() - Date.now()) / 1000);
         const videoUrl = open && film && film.status === "ready" ? await filmLink(film, Math.max(60, Math.min(LINK_SECONDS, remaining))) : null;
         return {
           projectId: r.id,
@@ -139,7 +143,7 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
           occasion: r.occasion,
           durationSeconds: film?.duration_seconds ?? null,
           firstDownloadAt: r.first_download_at,
-          accessExpiresAt: r.access_expires_at,
+          accessExpiresAt: accessEnd,
           open,
           videoUrl,
           fileName: pvgDownloadName(r.recipient_name),

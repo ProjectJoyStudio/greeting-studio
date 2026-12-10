@@ -72,8 +72,16 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     return "unknown";
   };
 
+  // The owner's switch for the new PVG cleanup (R2/B2 removal, expired
+  // downloaded films). Read fresh each time; unreadable = off.
+  const pvgNew = async (): Promise<boolean> => {
+    const { pvgNewCleanupEnabled } = await import("@/lib/personal-video/cleanup-switch.server");
+    return pvgNewCleanupEnabled();
+  };
+
   const deps: CleanupDeps = {
     now: () => new Date(),
+    pvgR2CleanupEnabled: pvgNew,
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
       if (type === "live_order") {
@@ -106,7 +114,19 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if (opts.onlyIds) q = q.in("id", opts.onlyIds);
       const { data, error } = await q.order("purge_after", { ascending: true }).limit(LIMITS[type]);
       if (error) throw new Error(`candidates ${type}: ${error.message}`);
-      return ((data ?? []) as { id: string }[]).map((r) => r.id);
+      const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
+      if (type === "pvg_project" && (await pvgNew())) {
+        // Finished films past the retention deadline recorded at their first
+        // download. Only while the owner's switch is on; a project without a
+        // recorded deadline is never listed.
+        let d = db.from(TABLE[type]).select("id").is("deleted_at", null).eq("permanently_deleted", false)
+          .not("first_download_at", "is", null).lte("retention_deadline", now);
+        if (opts.onlyIds) d = d.in("id", opts.onlyIds);
+        const due = await d.order("retention_deadline", { ascending: true }).limit(LIMITS[type]);
+        if (due.error) throw new Error(`candidates ${type}: ${due.error.message}`);
+        for (const r of (due.data ?? []) as { id: string }[]) if (!ids.includes(r.id)) ids.push(r.id);
+      }
+      return ids;
     },
     async loadEntity(type, id): Promise<EntityState | null> {
       if (type === "live_order") {
@@ -129,10 +149,15 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         if (state.error) throw new Error(state.error.message);
         return { id, ownerUserId: result.data.user_id, deletedAt: state.data.startedAt, purgeAfter: state.data.deadline, permanentlyDeleted: Boolean(result.data.music_files_deleted_at), retentionKind: "order_completed" };
       }
-      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id, order_retention_started_at, order_purge_after, permanently_deleted_at" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at, permanently_deleted_at" : "id, user_id, deleted_at, purge_after";
+      const cols = type === "pvg_project" ? "id, user_id, deleted_at, purge_after, permanently_deleted, first_download_at, retention_deadline" : type === "card_draft" ? "id, user_id, deleted_at, purge_after, source_card_id, order_retention_started_at, order_purge_after, permanently_deleted_at" : type === "card" ? "id, user_id, deleted_at, purge_after, retention_started_at, permanently_deleted_at" : "id, user_id, deleted_at, purge_after";
       const { data, error } = await db.from(TABLE[type]).select(cols).eq("id", id).maybeSingle();
       if (error) throw new Error(`load ${type}: ${error.message}`);
       if (!data) return null;
+      if (type === "pvg_project" && !data.deleted_at && data.first_download_at && data.retention_deadline && (await pvgNew())) {
+        // A finished, downloaded film: the first download anchors the
+        // operation and the recorded retention deadline is its due date.
+        return { id: data.id, ownerUserId: data.user_id ?? null, deletedAt: data.first_download_at, purgeAfter: data.retention_deadline, permanentlyDeleted: data.permanently_deleted === true, retentionKind: "order_completed" };
+      }
       return {
         id: data.id,
         ownerUserId: data.user_id ?? null,
@@ -226,6 +251,26 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       } else {
         const { collectProjectFiles } = await import("@/lib/personal-video/pvg.server");
         for (const f of await collectProjectFiles(id)) add(f.bucket, f.path, f.role);
+        if (await pvgNew()) {
+          // R2 primary + B2 backup: every recorded placement of this project's
+          // own folder and, as the authority, what each provider really lists
+          // there (customer music, interrupted uploads, superseded files).
+          const project = await db.from(TABLE.pvg_project).select("user_id, storage_routing").eq("id", id).maybeSingle();
+          if (project.error) throw new Error(project.error.message);
+          if (project.data?.user_id) {
+            const prefix = `users/${project.data.user_id}/personal-video-greeting/${id}/`;
+            const placed = await db.from("storage_placements").select("object_key").like("object_key", `${prefix}%`);
+            if (placed.error) throw new Error(placed.error.message);
+            for (const file of placed.data ?? []) add("r2", file.object_key, "project_owned_recorded");
+            if (project.data.storage_routing === "r2" || out.some((o) => o.bucket === "r2")) {
+              const { providerById } = await import("@/lib/storage/registry.server");
+              for (const provider of [providerById("r2"), providerById("b2")]) {
+                if (!provider?.isReady() || !provider.listKeys) throw new Error("pvg_media_inventory_unknown");
+                for (const key of await provider.listKeys(prefix)) add("r2", key, "project_owned_physical");
+              }
+            }
+          }
+        }
       }
       const seen = new Set<string>();
       return out.filter((o) => (seen.has(`${o.bucket}/${o.key}`) ? false : (seen.add(`${o.bucket}/${o.key}`), true)));
@@ -287,6 +332,17 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       } else if (type === "live_animation") {
         await must(db.from(TABLE.live_animation).delete().eq("id", id));
       } else {
+        if (await pvgNew()) {
+          // Never call a project removed while a file of its own folder is
+          // still in R2, B2 or the earlier storage.
+          const { inScope } = await import("./engine");
+          const owner = await db.from(TABLE.pvg_project).select("user_id").eq("id", id).maybeSingle();
+          if (owner.error || !owner.data?.user_id) throw new Error("pvg_owner_unknown");
+          for (const f of await deps.planObjects(type, id)) {
+            if (!inScope(type, owner.data.user_id, f.bucket, f.key, id)) continue;
+            if (await deps.referenceCount(f.bucket, f.key, type, id) === 0 && await present(f.bucket, f.key) !== "absent") throw new Error("pvg_media_still_present");
+          }
+        }
         const { finalizePvgProjectRecord } = await import("@/lib/personal-video/order.server");
         await finalizePvgProjectRecord(id);
       }
@@ -493,8 +549,10 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
       }
       return { routing, buckets: [a.storage_bucket, a.music_storage_bucket, a.final_bucket, a.source_bucket], isShared: !!a.is_shared, scheduledSendAt: a.scheduled_send_at, delivered: a.delivery_status === "sent", jobStatuses: [a.status] };
     }
-    const p = await q(db.from("pvg_projects").select("storage_routing, delivered_at, access_expires_at").eq("id", id).maybeSingle());
+    const p = await q(db.from("pvg_projects").select("storage_routing, delivered_at, access_expires_at, access_restored_at, retention_deadline").eq("id", id).maybeSingle());
     if (!p) return null;
+    const { pvgAccessEnd } = await import("@/lib/personal-video/delivery");
+    const { pvgNewCleanupEnabled } = await import("@/lib/personal-video/cleanup-switch.server");
     const vids = (await q(db.from("pvg_videos").select("status, needs_review, storage_bucket, silent_bucket, delivered_at").eq("project_id", id))) as Record<string, any>[];
     const scenes = (await q(db.from("pvg_scenes").select("status, storage_bucket").eq("project_id", id))) as Record<string, any>[];
     // Source files held by a film that waits, is being made or awaits a decision.
@@ -506,7 +564,9 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
       reviewPending: vids.some((v) => v.needs_review === true),
       jobStatuses: [...vids.map((v) => v.status), ...scenes.map((s) => s.status)],
       deliveredAt: p.delivered_at ?? vids.find((v) => v.status === "ready" && v.delivered_at)?.delivered_at ?? null,
-      accessExpiresAt: p.access_expires_at,
+      // A film an administrator gave back stays protected until its retention deadline.
+      accessExpiresAt: pvgAccessEnd(p.access_expires_at, p.access_restored_at, p.retention_deadline),
+      pvgR2Cleanup: await pvgNewCleanupEnabled(),
     };
   } catch {
     return { incomplete: true };

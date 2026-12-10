@@ -240,7 +240,7 @@ function ProductPanel({ product, state }: { product: PricedProduct; state: Prici
                 value={ret[k]}
                 onChange={(e) => setRet((r) => ({ ...r, [k]: e.target.value }))}
               />
-              <span className="text-xs text-muted-foreground">{t(RETENTION_HINT[k])}</span>
+              <span className="text-xs text-muted-foreground">{t(product === "pvg" && k === "delivered_days" ? "pp_r_delivered_hint_pvg" : RETENTION_HINT[k])}</span>
             </label>
           ))}
         </div>

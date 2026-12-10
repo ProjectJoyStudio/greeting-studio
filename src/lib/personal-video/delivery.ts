@@ -15,6 +15,24 @@ export function pvgAccessOpen(accessExpiresAt: string | null, now: Date = new Da
   return accessExpiresAt !== null && now.getTime() < new Date(accessExpiresAt).getTime();
 }
 
+/**
+ * When the owner's access to a finished film really ends: the 7-day window,
+ * or — only after an administrator gave the film back — the retention
+ * deadline recorded at the first download, when that is later. Neither date
+ * is moved by a restore.
+ */
+export function pvgAccessEnd(
+  accessExpiresAt: string | null,
+  accessRestoredAt: string | null,
+  retentionDeadline: string | null,
+): string | null {
+  if (!accessExpiresAt) return null;
+  if (accessRestoredAt && retentionDeadline && new Date(retentionDeadline).getTime() > new Date(accessExpiresAt).getTime()) {
+    return retentionDeadline;
+  }
+  return accessExpiresAt;
+}
+
 /** Whole days left, rounded up ("5 more days"); 0 once expired. */
 export function pvgDaysLeft(accessExpiresAt: string, now: Date = new Date()): number {
   const ms = new Date(accessExpiresAt).getTime() - now.getTime();

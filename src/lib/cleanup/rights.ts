@@ -21,6 +21,12 @@ export interface RightsFacts {
   /** PVG delivery access. */
   deliveredAt?: string | null;
   accessExpiresAt?: string | null;
+  /**
+   * PVG only: the owner's switch for the new PVG cleanup is on, which is the
+   * only thing that lets an R2-pinned project (R2 primary + B2 backup) into
+   * verified removal. Absent or false = blocked, as before.
+   */
+  pvgR2Cleanup?: boolean;
 }
 
 const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selected", "saved", "preview", "delivered", "cancelled", "canceled", "completed", "succeeded", "error"]);
@@ -28,7 +34,7 @@ const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selec
 export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
   if (!f || f.incomplete) return "rights_unknown";
   // R2/B2 cleanup is supported for Create Card only.
-  if (type !== "card" && type !== "card_draft" && type !== "card_order_media" && type !== "live_order_music" && type !== "live_order" && (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2"))) return "r2_cleanup_not_supported";
+  if (type !== "card" && type !== "card_draft" && type !== "card_order_media" && type !== "live_order_music" && type !== "live_order" && !(type === "pvg_project" && f.pvgR2Cleanup === true) && (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2"))) return "r2_cleanup_not_supported";
   if (f.isShared) return "shared_link_active";
   if (f.scheduledSendAt && !f.delivered && Date.parse(f.scheduledSendAt) > now.getTime()) return "scheduled_delivery_pending";
   if (f.reviewPending) return "video_job_unresolved";

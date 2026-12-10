@@ -1,3 +1,4 @@
+import { RecoveryInfo, recoveryTimeLeft, recoveryVerdict } from "./RecoveryInfo";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -209,7 +210,12 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
                         <td className="p-3 text-muted-foreground">{deliveryText(row, t, date)}</td>
                         <td className="p-3 text-muted-foreground">{deadlineText(row, t, date)}</td>
                         <td className="p-3 text-muted-foreground">
-                          {row.deletedAt ? <span className="text-foreground">{row.recoverable ? t("yes") : t("no")}</span> : "—"}
+                          {row.recovery.kind === "active" ? "—" : (
+                            <>
+                              <p className={row.recovery.eligible ? "text-foreground" : "text-destructive"}>{recoveryVerdict(row.recovery, t)}</p>
+                              <p>{recoveryTimeLeft(row.recovery, t)}</p>
+                            </>
+                          )}
                         </td>
                         <td className="p-3 text-muted-foreground">
                           <p className="text-foreground">{t(row.routing === "r2" ? "st_r2" : "st_legacy")}</p>
@@ -237,7 +243,7 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
   );
 }
 
-type Dated = Pick<PvgProjectRow, "deliveredAt" | "firstDownloadAt" | "accessExpiresAt" | "deletedAt" | "purgeAfter">;
+type Dated = Pick<PvgProjectRow, "deliveredAt" | "firstDownloadAt" | "accessExpiresAt" | "deletedAt" | "purgeAfter" | "recovery">;
 
 /** A download is stated only when one is recorded. */
 function deliveryText(row: Dated, t: T, date: (v: string | null) => string): string {
@@ -247,6 +253,10 @@ function deliveryText(row: Dated, t: T, date: (v: string | null) => string): str
 }
 
 function deadlineText(row: Dated, t: T, date: (v: string | null) => string): string {
+  // A finished film: the retention deadline recorded at its first download.
+  if (!row.deletedAt && row.recovery.kind === "downloaded") {
+    return row.recovery.deadline ? `${t("rc_deadline")}: ${date(row.recovery.deadline)}` : `${t("rc_deadline")}: ${t("rc_no_deadline")}`;
+  }
   if (row.deletedAt && row.purgeAfter) return t("dl_purge", { d: date(row.purgeAfter) });
   if (!row.deletedAt && row.accessExpiresAt) return t("dl_access", { d: date(row.accessExpiresAt) });
   return t("no_deadline");
@@ -308,7 +318,9 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
   const date = (v: string | null) => (v ? new Date(v).toLocaleString(lang) : "—");
   const stage = project ? (project.removed ? "removed" : project.deletedAt ? "deleted" : row.stage) : row.stage;
   const deleted = project ? Boolean(project.deletedAt) && !project.removed : row.stage === "deleted";
-  const canRestore = mayPvg(rights, "pvg_recover") && deleted && row.recoverable;
+  // The button follows the server's rule; the server checks it again on restore.
+  const recovery = project?.recovery ?? row.recovery;
+  const canRestore = mayPvg(rights, "pvg_recover") && recovery.eligible;
   // Resolving an unresolved film can refund credits, so it stays with full administrators.
   const mayResolve = rights.superAdmin || rights.role === "admin";
 
@@ -341,7 +353,7 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
         )}
         {ask && (
           <div role="alertdialog" className="mb-4 rounded-xl border border-border/60 bg-background p-4 text-sm">
-            <p className="text-foreground">{t("a_restore_q")}</p>
+            <p className="text-foreground">{t(recovery.kind === "downloaded" ? "a_restore_q_downloaded" : "a_restore_q")}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -419,11 +431,13 @@ function Details({ project, t, date, filmActions }: {
         <Item label={t("c_storage")} value={t(project.routing === "r2" ? "st_r2" : "st_legacy")} />
         <Item label={t("d_status_raw")} value={project.status || "—"} />
         {project.deletedAt && <Item label={t("d_deleted")} value={date(project.deletedAt)} />}
-        {project.deletedAt && <Item label={t("d_recovery_deadline")} value={date(project.purgeAfter)} />}
         {project.restoredAt && <Item label={t("d_restored")} value={date(project.restoredAt)} />}
         {project.cleanupStatus && <Item label={t("d_removal")} value={`${project.cleanupStatus}${project.cleanupError ? ` · ${project.cleanupError}` : ""}`} />}
       </dl>
-      {project.holds > 0 && <p className="text-foreground">{t("holds", { n: project.holds })}</p>}
+      <div className="rounded-xl border border-border/60 p-3">
+        <p className="mb-2 font-medium text-foreground">{t("rc_title")}</p>
+        <RecoveryInfo projectId={project.id} userId={project.userId} recovery={project.recovery} t={t} date={date} />
+      </div>
       {project.deferredRemovals > 0 && <p className="text-muted-foreground">{t("d_deferred", { n: project.deferredRemovals })}</p>}
       {project.sceneDescription && <Text label={t("d_scene_text")} value={project.sceneDescription} />}
       {project.greetingText && <Text label={t("d_greeting")} value={project.greetingText} />}

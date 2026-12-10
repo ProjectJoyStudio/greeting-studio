@@ -323,6 +323,10 @@ describe("active rights in automatic and manual cleanup", () => {
     expect(rightsBlockFromFacts("card", null, NOW)).toBe("rights_unknown");
     expect(rightsBlockFromFacts("card", { incomplete: true }, NOW)).toBe("rights_unknown");
     expect(rightsBlockFromFacts("pvg_project", { routing: "r2" }, NOW)).toBe("r2_cleanup_not_supported");
+    // An R2-pinned video greeting enters removal only while the owner's switch is on.
+    expect(rightsBlockFromFacts("pvg_project", { routing: "r2", pvgR2Cleanup: false }, NOW)).toBe("r2_cleanup_not_supported");
+    expect(rightsBlockFromFacts("pvg_project", { routing: "r2", pvgR2Cleanup: true }, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("live_card", { routing: "r2", pvgR2Cleanup: true }, NOW)).toBe("r2_cleanup_not_supported");
     expect(rightsBlockFromFacts("live_card", { buckets: ["live-greeting-cards", "r2"] }, NOW)).toBe("r2_cleanup_not_supported");
     expect(rightsBlockFromFacts("card", { routing: "r2", buckets: ["r2"] }, NOW)).toBeNull();
     expect(rightsBlockFromFacts("card", { routing: "r2", jobStatuses: ["generating"] }, NOW)).toBe("job_unfinished");

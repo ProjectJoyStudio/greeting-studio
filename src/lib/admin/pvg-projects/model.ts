@@ -35,6 +35,95 @@ export const PVG_STAGES = [
 export type PvgStage = (typeof PVG_STAGES)[number];
 export type PvgStageFilter = PvgStage | "unfinished";
 
+/**
+ * The server's recovery decision for one project (database function
+ * pvg_recovery_state). "deleted" = in the owner's recycle bin, governed by the
+ * recycle-bin deadline; "downloaded" = a finished film after its first
+ * confirmed download, governed by the retention deadline recorded then.
+ */
+export type PvgRecoveryKind = "deleted" | "downloaded" | "active" | "none";
+export interface PvgCleanupRecord {
+  status: string;
+  total: number;
+  verified: number;
+  absent: number;
+  protected: number;
+  unresolved: number;
+  finalizedAt: string | null;
+  lastError: string | null;
+}
+export interface PvgRecovery {
+  kind: PvgRecoveryKind;
+  eligible: boolean;
+  /** Why restoring is refused; null when it is allowed. */
+  reason: PvgErrorCode | null;
+  /** The event that started the countdown: deletion, or the first confirmed download. */
+  startedAt: string | null;
+  /** null = no deadline was ever recorded. */
+  deadline: string | null;
+  status: string;
+  removed: boolean;
+  routing: "r2" | "legacy";
+  firstDownloadAt: string | null;
+  accessExpiresAt: string | null;
+  retentionDeadline: string | null;
+  retentionDays: number | null;
+  accessRestoredAt: string | null;
+  restoredAt: string | null;
+  holds: number;
+  /** Latest permanent-removal record of the project, as persisted. */
+  cleanup: PvgCleanupRecord | null;
+}
+
+export const NO_PVG_RECOVERY: PvgRecovery = {
+  kind: "none", eligible: false, reason: "unavailable", startedAt: null, deadline: null, status: "", removed: false,
+  routing: "legacy", firstDownloadAt: null, accessExpiresAt: null, retentionDeadline: null, retentionDays: null,
+  accessRestoredAt: null, restoredAt: null, holds: 0, cleanup: null,
+};
+
+/** Reads the database answer; anything unreadable is "not eligible". */
+export function pvgRecoveryOf(raw: unknown): PvgRecovery {
+  if (!raw || typeof raw !== "object") return NO_PVG_RECOVERY;
+  const r = raw as Record<string, unknown>;
+  const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const kind = r["kind"];
+  const c = r["cleanup"] && typeof r["cleanup"] === "object" ? (r["cleanup"] as Record<string, unknown>) : null;
+  const reason = text(r["reason"]);
+  const eligible = r["eligible"] === true && reason === null;
+  return {
+    kind: kind === "deleted" || kind === "downloaded" || kind === "active" ? kind : "none",
+    eligible,
+    reason: eligible ? null : pvgErrorCode(reason ?? "unavailable"),
+    startedAt: text(r["started_at"]),
+    deadline: text(r["deadline"]),
+    status: text(r["status"]) ?? "",
+    removed: r["removed"] === true,
+    routing: r["storage_routing"] === "r2" ? "r2" : "legacy",
+    firstDownloadAt: text(r["first_download_at"]),
+    accessExpiresAt: text(r["access_expires_at"]),
+    retentionDeadline: text(r["retention_deadline"]),
+    retentionDays: typeof r["retention_days"] === "number" ? r["retention_days"] : null,
+    accessRestoredAt: text(r["access_restored_at"]),
+    restoredAt: text(r["restored_at"]),
+    holds: n(r["holds"]),
+    cleanup: c && text(c["status"]) ? {
+      status: String(c["status"]), total: n(c["total"]), verified: n(c["verified"]), absent: n(c["absent"]),
+      protected: n(c["protected"]), unresolved: n(c["unresolved"]),
+      finalizedAt: text(c["finalized_at"]), lastError: text(c["last_error"]),
+    } : null,
+  };
+}
+
+/** Whole days and hours left until a deadline; null when none is recorded. */
+export function pvgTimeLeft(deadline: string | null, now: number = Date.now()): { days: number; hours: number; expired: boolean } | null {
+  if (!deadline) return null;
+  const ms = new Date(deadline).getTime() - now;
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return { days: 0, hours: 0, expired: true };
+  return { days: Math.floor(ms / 86_400_000), hours: Math.floor((ms % 86_400_000) / 3_600_000), expired: false };
+}
+
 export const PVG_SEARCH_FIELDS = ["user", "email", "project"] as const;
 export type PvgSearchField = (typeof PVG_SEARCH_FIELDS)[number];
 
@@ -55,7 +144,9 @@ export interface PvgProjectRow {
   accessExpiresAt: string | null;
   deletedAt: string | null;
   purgeAfter: string | null;
+  /** Same as recovery.eligible: the server's one recovery rule. */
   recoverable: boolean;
+  recovery: PvgRecovery;
   routing: "r2" | "legacy";
   scenes: number;
   scenesReady: number;
@@ -246,6 +337,7 @@ export interface PvgProjectDetails {
   deferredRemovals: number;
   cleanupStatus: string | null;
   cleanupError: string | null;
+  recovery: PvgRecovery;
   people: PvgPerson[];
   scenes: PvgScene[];
   films: PvgFilm[];
@@ -259,7 +351,7 @@ export interface PvgProjectDetails {
 
 export const PVG_ERROR_CODES = [
   "forbidden", "invalid_search", "not_found", "not_deleted", "recovery_expired", "purge_in_progress",
-  "files_gone", "already_removed", "unavailable",
+  "files_gone", "already_removed", "needs_review", "access_open", "unavailable",
 ] as const;
 export type PvgErrorCode = (typeof PVG_ERROR_CODES)[number];
 
@@ -269,24 +361,16 @@ export function pvgErrorCode(message: string): PvgErrorCode {
 }
 
 /**
- * Why a deleted project may not be restored, or null when it may. Restoring
- * needs: still in the recycle bin, inside its recovery deadline, no permanent
- * removal started, and at least one recorded file left when it had any.
+ * Why a project may not be restored, or null when it may. The deadline, the
+ * recycle-bin state and a started removal are decided by the server
+ * (PvgRecovery); on top of that at least one recorded file must be left when
+ * the project had any, so a restore never returns an empty project.
  */
 export function pvgRestoreRefusal(
-  project: {
-    deletedAt: string | null;
-    purgeAfter: string | null;
-    removed: boolean;
-    cleanupStatus: string | null;
-    files: Array<Pick<PvgFile, "primary" | "removed">>;
-  },
-  now: number = Date.now(),
+  recovery: Pick<PvgRecovery, "eligible" | "reason">,
+  files: Array<Pick<PvgFile, "primary" | "removed">>,
 ): PvgErrorCode | null {
-  if (project.removed) return "already_removed";
-  if (!project.deletedAt) return "not_deleted";
-  if (project.cleanupStatus && project.cleanupStatus !== "CANCELLED") return "purge_in_progress";
-  if (project.purgeAfter && new Date(project.purgeAfter).getTime() <= now) return "recovery_expired";
-  if (project.files.length > 0 && !project.files.some((f) => !f.removed && f.primary === "recorded")) return "files_gone";
+  if (!recovery.eligible) return recovery.reason ?? "unavailable";
+  if (files.length > 0 && !files.some((f) => !f.removed && f.primary === "recorded")) return "files_gone";
   return null;
 }

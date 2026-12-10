@@ -3,7 +3,7 @@ import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-i
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-import { mayPvg } from "@/lib/admin/pvg-projects/model";
+import { mayPvg, pvgErrorCode, type PvgRecovery } from "@/lib/admin/pvg-projects/model";
 
 import { clampRetentionDays, normalizeStep, type PvgCreditEntry } from "./order";
 
@@ -22,6 +22,8 @@ export interface DeletedPvgDraftRow {
   purgeAfter: string | null;
   creditsCharged: number;
   previewUrl: string | null;
+  /** The server's recovery decision — the same rule the restore applies. */
+  recovery: PvgRecovery;
 }
 
 export interface DeletedPvgDraftDetail extends DeletedPvgDraftRow {
@@ -173,6 +175,9 @@ export const listDeletedPvgDrafts = createServerFn({ method: "GET" })
       .limit(200);
     if (error) throw new Error(error.message);
 
+    const { pvgRecoveryStates } = await import("@/lib/admin/pvg-projects/projects.server");
+    const recovery = await pvgRecoveryStates((data ?? []).map((row) => row.id));
+    const { pvgRecoveryOf } = await import("@/lib/admin/pvg-projects/model");
     const emails = new Map<string, string | null>();
     const rows: DeletedPvgDraftRow[] = [];
     for (const row of data ?? []) {
@@ -206,6 +211,7 @@ export const listDeletedPvgDrafts = createServerFn({ method: "GET" })
         purgeAfter: row.purge_after,
         creditsCharged: row.credits_charged ?? 0,
         previewUrl,
+        recovery: recovery.get(row.id) ?? pvgRecoveryOf(null),
       });
     }
     return rows;
@@ -282,6 +288,8 @@ export const previewDeletedPvgDraft = createServerFn({ method: "POST" })
       purgeAfter: p["purge_after"],
       creditsCharged: p["credits_charged"] ?? 0,
       previewUrl: scenesOut.find((s) => s.approved)?.imageUrl ?? scenesOut[0]?.imageUrl ?? null,
+      recovery: (await (await import("@/lib/admin/pvg-projects/projects.server")).pvgRecoveryStates([p["id"]])).get(p["id"])
+        ?? (await import("@/lib/admin/pvg-projects/model")).pvgRecoveryOf(null),
       sceneDescription: p["scene_description"] ?? "",
       greetingText: p["greeting_text"] ?? "",
       greetingKeywords: p["greeting_keywords"] ?? "",
@@ -305,11 +313,14 @@ export const restorePvgDraft = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
     await requirePvg(context.userId, "pvg_recover");
-    const { restoreDeletedPvgProject } = await import("./order.server");
-    const outcome = await restoreDeletedPvgProject(context.userId, data.projectId);
-    if (outcome === "not_found") throw new Error("project_not_found");
-    if (outcome === "already_purged") throw new Error("already_purged");
-    return { ok: true as const };
+    // The same restore and the same refusals as the User Video Greetings page.
+    const { restorePvgProject } = await import("@/lib/admin/pvg-projects/projects.server");
+    try {
+      await restorePvgProject(context.userId, data.projectId);
+      return { ok: true as const };
+    } catch (err) {
+      return { ok: false as const, code: pvgErrorCode(err instanceof Error ? err.message : "") };
+    }
   });
 
 /** Irreversible removal of every file of the order. History is kept. */
