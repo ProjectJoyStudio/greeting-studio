@@ -67,6 +67,7 @@ import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminStudioPromosRouteImport } from './routes/admin.studio-promos'
 import { Route as AdminUserDraftsRouteImport } from './routes/admin.user-drafts'
 import { Route as AdminUserLiveCardsRouteImport } from './routes/admin.user-live-cards'
+import { Route as AdminUserVideoGreetingsRouteImport } from './routes/admin.user-video-greetings'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AdminYourCreditsRouteImport } from './routes/admin.your-credits'
 import { Route as CSlugRouteImport } from './routes/c.$slug'
@@ -411,6 +412,11 @@ const AdminUserLiveCardsRoute = AdminUserLiveCardsRouteImport.update({
   path: '/user-live-cards',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminUserVideoGreetingsRoute = AdminUserVideoGreetingsRouteImport.update({
+  id: '/user-video-greetings',
+  path: '/user-video-greetings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -751,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
+  '/admin/user-video-greetings': typeof AdminUserVideoGreetingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
@@ -860,6 +867,7 @@ export interface FileRoutesByTo {
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
+  '/admin/user-video-greetings': typeof AdminUserVideoGreetingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
@@ -972,6 +980,7 @@ export interface FileRoutesById {
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
+  '/admin/user-video-greetings': typeof AdminUserVideoGreetingsRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
@@ -1086,6 +1095,7 @@ export interface FileRouteTypes {
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
+    | '/admin/user-video-greetings'
     | '/admin/users'
     | '/admin/your-credits'
     | '/c/$slug'
@@ -1195,6 +1205,7 @@ export interface FileRouteTypes {
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
+    | '/admin/user-video-greetings'
     | '/admin/users'
     | '/admin/your-credits'
     | '/c/$slug'
@@ -1306,6 +1317,7 @@ export interface FileRouteTypes {
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
+    | '/admin/user-video-greetings'
     | '/admin/users'
     | '/admin/your-credits'
     | '/c/$slug'
@@ -1821,6 +1833,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUserLiveCardsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/user-video-greetings': {
+      id: '/admin/user-video-greetings'
+      path: '/user-video-greetings'
+      fullPath: '/admin/user-video-greetings'
+      preLoaderRoute: typeof AdminUserVideoGreetingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/users': {
       id: '/admin/users'
       path: '/users'
@@ -2263,6 +2282,7 @@ interface AdminRouteChildren {
   AdminStudioPromosRoute: typeof AdminStudioPromosRoute
   AdminUserDraftsRoute: typeof AdminUserDraftsRoute
   AdminUserLiveCardsRoute: typeof AdminUserLiveCardsRoute
+  AdminUserVideoGreetingsRoute: typeof AdminUserVideoGreetingsRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -2298,6 +2318,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminStudioPromosRoute: AdminStudioPromosRoute,
   AdminUserDraftsRoute: AdminUserDraftsRoute,
   AdminUserLiveCardsRoute: AdminUserLiveCardsRoute,
+  AdminUserVideoGreetingsRoute: AdminUserVideoGreetingsRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,

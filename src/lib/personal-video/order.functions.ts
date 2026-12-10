@@ -3,6 +3,8 @@ import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-i
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+import { mayPvg } from "@/lib/admin/pvg-projects/model";
+
 import { clampRetentionDays, normalizeStep, type PvgCreditEntry } from "./order";
 
 // --- shared shapes ---------------------------------------------------------
@@ -154,7 +156,9 @@ export const setPvgRetention = createServerFn({ method: "POST" })
 export const listDeletedPvgDrafts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<DeletedPvgDraftRow[]> => {
-    await assertAdmin(context as never);
+    const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
+    // Customers' pictures only for staff allowed to see private files.
+    const withMedia = mayPvg(await requirePvg(context.userId, "pvg_view"), "pvg_media");
     const { getAdmin } = await import("./order.server");
     const supabaseAdmin = await getAdmin();
 
@@ -185,9 +189,9 @@ export const listDeletedPvgDrafts = createServerFn({ method: "GET" })
         .limit(1)
         .maybeSingle();
       let previewUrl: string | null = null;
-      if (scene?.storage_bucket && scene.storage_path) {
+      if (withMedia && scene?.storage_bucket && scene.storage_path) {
         const { pvgSignedUrl } = await import("./storage.server");
-        previewUrl = await pvgSignedUrl(scene.storage_bucket, scene.storage_path, 3600);
+        previewUrl = await pvgSignedUrl(scene.storage_bucket, scene.storage_path, 600);
       }
       rows.push({
         id: row.id,
@@ -212,7 +216,8 @@ export const previewDeletedPvgDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { projectId: string }) => input)
   .handler(async ({ data, context }): Promise<DeletedPvgDraftDetail> => {
-    await assertAdmin(context as never);
+    const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
+    const withMedia = mayPvg(await requirePvg(context.userId, "pvg_view"), "pvg_media");
     const { getAdmin } = await import("./order.server");
     const supabaseAdmin = await getAdmin();
 
@@ -238,8 +243,9 @@ export const previewDeletedPvgDraft = createServerFn({ method: "POST" })
     const sign = async (bucket: string | null, path: string | null) => {
       if (!bucket || !path) return null;
       files.push({ bucket, path });
+      if (!withMedia) return null;
       const { pvgSignedUrl } = await import("./storage.server");
-      return pvgSignedUrl(bucket, path, 3600);
+      return pvgSignedUrl(bucket, path, 600);
     };
 
     const peopleOut = [];
@@ -297,42 +303,12 @@ export const restorePvgDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { projectId: string }) => input)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
-    const { getAdmin } = await import("./order.server");
-    const { recordAdminAction } = await import("@/lib/admin/deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: project } = await supabaseAdmin
-      .from("pvg_projects")
-      .select("id, user_id, status, deleted_at, purge_after, permanently_deleted")
-      .eq("id", data.projectId)
-      .maybeSingle();
-    if (!project) throw new Error("project_not_found");
-    if (project.permanently_deleted) throw new Error("already_purged");
-    if (!project.deleted_at) return { ok: true as const };
-
-    const { error } = await supabaseAdmin
-      .from("pvg_projects")
-      .update({
-        deleted_at: null,
-        purge_after: null,
-        status: "restored_by_admin",
-        restored_at: new Date().toISOString(),
-        restored_by: context.userId,
-      })
-      .eq("id", project.id)
-      .not("deleted_at", "is", null);
-    if (error) throw new Error(error.message);
-
-    await recordAdminAction({
-      actorUserId: context.userId,
-      action: "pvg_draft.restored",
-      entityType: "pvg_project",
-      entityId: project.id,
-      affectedUserId: project.user_id,
-      previous: { deleted_at: project.deleted_at, purge_after: project.purge_after },
-      next: { status: "restored_by_admin" },
-    });
+    const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
+    await requirePvg(context.userId, "pvg_recover");
+    const { restoreDeletedPvgProject } = await import("./order.server");
+    const outcome = await restoreDeletedPvgProject(context.userId, data.projectId);
+    if (outcome === "not_found") throw new Error("project_not_found");
+    if (outcome === "already_purged") throw new Error("already_purged");
     return { ok: true as const };
   });
 
@@ -344,7 +320,8 @@ export const purgePvgDraft = createServerFn({ method: "POST" })
     return { projectId: input.projectId, ...parseManualInputSync(input) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
+    await requirePvg(context.userId, "pvg_delete");
     const { getAdmin } = await import("./order.server");
     const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
     const supabaseAdmin = await getAdmin();

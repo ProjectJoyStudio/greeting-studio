@@ -135,3 +135,52 @@ export async function appendCreditHistory(
     .update({ credit_history: [...history, { at: new Date().toISOString(), ...entry }] as never })
     .eq("id", projectId);
 }
+
+/**
+ * Gives a deleted order back to its owner: same order ID, same records and
+ * files, nothing generated or charged. The one restore used by every staff
+ * screen; the caller checks the permission first. Returns what happened so no
+ * screen reports a restore the database did not make.
+ */
+export async function restoreDeletedPvgProject(
+  actorUserId: string,
+  projectId: string,
+): Promise<"restored" | "not_deleted" | "not_found" | "already_purged"> {
+  const { recordAdminAction } = await import("@/lib/admin/deleted-cards.server");
+  const supabaseAdmin = await getAdmin();
+  const { data: project } = await supabaseAdmin
+    .from("pvg_projects")
+    .select("id, user_id, status, deleted_at, purge_after, permanently_deleted")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!project) return "not_found";
+  if (project.permanently_deleted) return "already_purged";
+  if (!project.deleted_at) return "not_deleted";
+
+  const { data: changed, error } = await supabaseAdmin
+    .from("pvg_projects")
+    .update({
+      deleted_at: null,
+      purge_after: null,
+      status: "restored_by_admin",
+      restored_at: new Date().toISOString(),
+      restored_by: actorUserId,
+    })
+    .eq("id", project.id)
+    .eq("permanently_deleted", false)
+    .not("deleted_at", "is", null)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!changed?.length) return "not_deleted";
+
+  await recordAdminAction({
+    actorUserId,
+    action: "pvg_draft.restored",
+    entityType: "pvg_project",
+    entityId: project.id,
+    affectedUserId: project.user_id,
+    previous: { deleted_at: project.deleted_at, purge_after: project.purge_after },
+    next: { status: "restored_by_admin" },
+  });
+  return "restored";
+}

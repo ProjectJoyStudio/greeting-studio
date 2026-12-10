@@ -60,6 +60,7 @@ const NAV: NavItem[] = [
   { to: "/admin/memory-book-decorations", key: "mbdec_admin_nav", icon: Sparkles },
   { to: "/admin/user-drafts", key: "ud_title", icon: ImageOff },
   { to: "/admin/user-live-cards", key: "admin_nav_user_live_cards", icon: Film },
+  { to: "/admin/user-video-greetings", key: "admin_nav_user_video_greetings", icon: Clapperboard },
   { to: "/admin/deleted-cards", key: "dc_title", icon: Trash2 },
   { to: "/admin/deleted-live-cards", key: "dlc_title", icon: Trash2 },
   { to: "/admin/deleted-video-drafts", key: "pvo_admin_title", icon: Trash2 },

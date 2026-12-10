@@ -8702,6 +8702,18 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_pvg_project_details: { Args: { _project: string }; Returns: Json }
+      admin_pvg_projects: {
+        Args: {
+          _email: string
+          _id: string
+          _limit: number
+          _offset: number
+          _stage: string
+          _user: string
+        }
+        Returns: Json
+      }
       admin_reset_test_credits: { Args: { _user_id: string }; Returns: number }
       admin_resolve_pvg_video: {
         Args: { _action: string; _note?: string; _video_id: string }
