@@ -48,7 +48,7 @@ async function registeredGenerators(): Promise<Array<{ key: string; provider: st
 }
 
 const restrictionOf = (r: {
-  id: string; scope: string; target: string; source: string; reason: string | null; restricted_at: string; expires_at: string | null;
+  id: string; scope: string; target: string; source: string; reason: string | null; restricted_at: string;
 }): RestrictionRow => ({
   id: r.id,
   scope: r.scope === "provider" ? "provider" : "model",
@@ -56,7 +56,6 @@ const restrictionOf = (r: {
   source: r.source === "staff" ? "staff" : "auto",
   reason: r.reason,
   restrictedAt: r.restricted_at,
-  expiresAt: r.expires_at,
 });
 
 /**
@@ -78,7 +77,7 @@ export async function readIncidentBoard(rights: IncidentRights): Promise<Inciden
       .select("id, kind, generator_key, provider, function_id, state, detected_at, last_response, last_response_at, resolved_at")
       .order("detected_at", { ascending: false }).limit(200),
     db.from("generator_restrictions")
-      .select("id, scope, target, source, reason, restricted_at, expires_at")
+      .select("id, scope, target, source, reason, restricted_at")
       .is("lifted_at", null).order("restricted_at", { ascending: false }),
     db.from("generator_queue_config").select("auto_restriction_enabled, review_seconds, incidents_checked_at").eq("id", true).maybeSingle(),
     registeredGenerators(),
@@ -91,9 +90,8 @@ export async function readIncidentBoard(rights: IncidentRights): Promise<Inciden
   if (jobs.error) throw new Error("incidents_unavailable");
   const count = (incidentId: string, state: string) =>
     (jobs.data ?? []).filter((j) => j.incident_id === incidentId && j.state === state).length;
-  const active = (restrictions.data ?? [])
-    .filter((r) => !r.expires_at || Date.parse(r.expires_at) > Date.now())
-    .map(restrictionOf);
+  // Every restriction that was not lifted by a staff member is still in force.
+  const active = (restrictions.data ?? []).map(restrictionOf);
   const byKey = new Map(generators.map((g) => [g.key, g]));
   const rows: IncidentRow[] = (incidents.data ?? []).map((i) => {
     const generator = i.generator_key ? byKey.get(i.generator_key) : undefined;

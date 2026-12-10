@@ -193,7 +193,7 @@ export function GeneratorIncidentsPage() {
   );
 
   const restrictionText = (r: RestrictionRow) =>
-    `${t(r.source === "staff" ? "h_staff" : "h_auto")} · ${r.expiresAt ? `${t("h_until")} ${when(r.expiresAt)}` : t("h_manual")}`;
+    `${t(r.source === "staff" ? "h_staff" : "h_auto")} · ${t("h_manual")}`;
 
   if (board && !mayViewIncidents(board.rights)) {
     return <p role="alert" className="p-6 text-sm text-muted-foreground">{t("forbidden")}</p>;

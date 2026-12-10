@@ -40,8 +40,6 @@ export interface RestrictionRow {
   source: "auto" | "staff";
   reason: string | null;
   restrictedAt: string;
-  /** null = until a staff member restores the generator. */
-  expiresAt: string | null;
 }
 
 export interface IncidentRow {

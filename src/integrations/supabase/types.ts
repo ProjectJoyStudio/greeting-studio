@@ -2547,6 +2547,28 @@ export type Database = {
         }
         Relationships: []
       }
+      generator_health_counted: {
+        Row: {
+          counted_at: string
+          job_key: string
+          kind: string
+          signal_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          counted_at?: string
+          job_key: string
+          kind: string
+          signal_key: string
+        }
+        Update: {
+          counted_at?: string
+          job_key?: string
+          kind?: string
+          signal_key?: string
+        }
+        Relationships: []
+      }
       generator_health_signals: {
         Row: {
           failures: number

@@ -35,9 +35,10 @@ async function readHealth(previous: Health): Promise<Health> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
-      .from("generator_restrictions").select("scope, target, expires_at").is("lifted_at", null);
+      .from("generator_restrictions").select("scope, target").is("lifted_at", null);
     if (error) return previous;
-    const live = (data ?? []).filter((r) => !r.expires_at || Date.parse(r.expires_at) > Date.now());
+    // A restriction never ends by time: only a staff restoration lifts it.
+    const live = data ?? [];
     return {
       models: live.filter((r) => r.scope === "model").map((r) => r.target),
       providers: live.filter((r) => r.scope === "provider").map((r) => r.target),
