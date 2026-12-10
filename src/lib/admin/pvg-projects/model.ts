@@ -408,6 +408,37 @@ export interface PvgDeletePlan {
   early: boolean;
   /** Status of an earlier removal run of this project, if any. */
   operation: string | null;
+  /** Customer periods this manual removal would cut short; null when none. */
+  override: PvgDeleteOverride | null;
+}
+
+/**
+ * Which customer periods an authorized manual removal overrides. The owner
+ * allowed staff to remove a project in the recycle bin before these end;
+ * they are shown before confirmation and written to the audit log. The
+ * automatic cleanup keeps waiting for them.
+ */
+export interface PvgDeleteOverride {
+  /** A finished film exists and no download is recorded. */
+  notDownloaded: boolean;
+  /** The customer's access to the downloaded film has not ended. */
+  accessOpen: boolean;
+  /** The retention deadline recorded at the first download is in the future. */
+  retentionOpen: boolean;
+}
+
+export function pvgDeleteOverrideOf(
+  f: { filmReady: boolean; firstDownloadAt: string | null; accessEnd: string | null; retentionDeadline: string | null },
+  now: number = Date.now(),
+): PvgDeleteOverride | null {
+  const future = (v: string | null): boolean => {
+    const t = v ? new Date(v).getTime() : NaN;
+    return Number.isFinite(t) && t > now;
+  };
+  const notDownloaded = f.filmReady && !f.firstDownloadAt;
+  const accessOpen = f.filmReady && !!f.firstDownloadAt && (!f.accessEnd || future(f.accessEnd));
+  const retentionOpen = future(f.retentionDeadline);
+  return notDownloaded || accessOpen || retentionOpen ? { notDownloaded, accessOpen, retentionOpen } : null;
 }
 
 /** Translates the shared cleanup rights refusal into a reason staff can read. */
@@ -428,7 +459,7 @@ export function pvgRightsRefusal(block: string | null): PvgErrorCode | null {
 export function pvgDeletePlanOf(
   projectId: string,
   raw: unknown,
-  checks: { legacyRefs: number | null; rights: string | null | undefined; providersReady: boolean },
+  checks: { legacyRefs: number | null; rights: string | null | undefined; providersReady: boolean; override?: PvgDeleteOverride | null },
   now: number = Date.now(),
 ): PvgDeletePlan {
   const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
@@ -464,6 +495,7 @@ export function pvgDeletePlanOf(
     purgeAfter,
     early: !Number.isFinite(until) || until > now,
     operation: text(r?.["operation"]),
+    override: checks.override ?? null,
   };
 }
 

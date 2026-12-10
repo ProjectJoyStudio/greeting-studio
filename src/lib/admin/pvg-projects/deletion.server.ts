@@ -9,10 +9,12 @@
 
 import type { RunResult } from "@/lib/cleanup/engine";
 import {
+  pvgDeleteOverrideOf,
   pvgDeletePlanOf,
   pvgDeleteStateOf,
   pvgErrorCode,
   type PvgDeleteCounts,
+  type PvgDeleteOverride,
   type PvgDeletePlan,
   type PvgDeleteResult,
 } from "./model";
@@ -72,6 +74,25 @@ export async function trashPvgProject(actor: string, projectId: string): Promise
 }
 
 /**
+ * Which customer periods a manual removal of this project would cut short:
+ * a finished film nobody downloaded, access still open, a retention deadline
+ * in the future. Read-only; it never refuses, it is shown and audited.
+ */
+async function deleteOverride(db: Loose, projectId: string): Promise<PvgDeleteOverride | null> {
+  const { data: p } = await db.from("pvg_projects")
+    .select("delivered_at, first_download_at, access_expires_at, access_restored_at, retention_deadline").eq("id", projectId).maybeSingle();
+  if (!p) return null;
+  const { data: ready } = await db.from("pvg_videos").select("id").eq("project_id", projectId).eq("status", "ready").limit(1);
+  const { pvgAccessEnd } = await import("@/lib/personal-video/delivery");
+  return pvgDeleteOverrideOf({
+    filmReady: !!p.delivered_at || (ready ?? []).length > 0,
+    firstDownloadAt: p.first_download_at ?? null,
+    accessEnd: pvgAccessEnd(p.access_expires_at ?? null, p.access_restored_at ?? null, p.retention_deadline ?? null),
+    retentionDeadline: p.retention_deadline ?? null,
+  });
+}
+
+/**
  * Everything the server can establish about a permanent removal of one
  * project, without touching a file: the database check of every recorded
  * file reference and placement, a second look at the project's own file
@@ -115,7 +136,13 @@ export async function pvgDeletePlan(projectId: string): Promise<PvgDeletePlan> {
   } catch (err) {
     console.error("Storage readiness could not be read:", err);
   }
-  return pvgDeletePlanOf(projectId, raw, { legacyRefs, rights, providersReady });
+  let override: PvgDeleteOverride | null = null;
+  try {
+    override = await deleteOverride(db, projectId);
+  } catch (err) {
+    console.error("Video greeting customer periods could not be read:", err);
+  }
+  return pvgDeletePlanOf(projectId, raw, { legacyRefs, rights, providersReady, override });
 }
 
 async function operationCounts(db: Loose, projectId: string): Promise<{ id: string | null; counts: PvgDeleteCounts | null; lastError: string | null }> {
@@ -160,6 +187,12 @@ export async function permanentlyDeletePvgProject(actor: string, projectId: stri
     files: plan.files, legacy_files: plan.legacyFiles, kept_outside_folder: plan.keptOutside, kept_shared: plan.keptShared,
     b2_recorded: plan.b2Recorded, b2_other: plan.b2Other, b2_no_record: plan.b2NoRecord,
     purge_after: plan.purgeAfter, before_recycle_deadline: plan.early, earlier_operation: plan.operation,
+    // Explicit staff removal: customer access and retention periods do not hold it back.
+    force_delete: true,
+    customer_period_override: plan.override !== null,
+    film_not_downloaded: plan.override?.notDownloaded ?? false,
+    customer_access_open: plan.override?.accessOpen ?? false,
+    retention_deadline_open: plan.override?.retentionOpen ?? false,
   };
   if (!plan.eligible) {
     await audit(actor, "pvg_project.permanent_delete_refused", projectId, plan.userId,
@@ -185,6 +218,6 @@ export async function permanentlyDeletePvgProject(actor: string, projectId: stri
   await audit(actor,
     state === "deleted" ? "pvg_project.permanently_deleted" : state === "pending" ? "pvg_project.permanent_delete_pending" : "pvg_project.permanent_delete_failed",
     projectId, plan.userId,
-    { authorized: true, state, outcome, cleanup_operation_id: op.id, counts: op.counts, providers, legacy_storage_excluded: true, last_error: op.lastError ?? fault });
+    { authorized: true, force_delete: true, customer_period_override: plan.override !== null, state, outcome, cleanup_operation_id: op.id, counts: op.counts, providers, legacy_storage_excluded: true, last_error: op.lastError ?? fault });
   return { projectId, state, code, counts: op.counts, outcome };
 }

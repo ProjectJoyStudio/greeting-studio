@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayPvg, pvgDeletePlanOf, pvgDeleteStateOf, pvgRightsRefusal, pvgCopyState, pvgRecoveryOf, pvgRestoreRefusal, pvgTimeLeft, type PvgRights } from "./model";
+import { mayPvg, pvgDeleteOverrideOf, pvgDeletePlanOf, pvgDeleteStateOf, pvgRightsRefusal, pvgCopyState, pvgRecoveryOf, pvgRestoreRefusal, pvgTimeLeft, type PvgRights } from "./model";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const file = (primary: "recorded" | "no_record", removed = false) => ({ primary, removed });
@@ -83,6 +83,18 @@ describe("permanent removal of a video greeting", () => {
     expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "job_unfinished" }, NOW).reason).toBe("generation_active");
     expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "video_job_unresolved" }, NOW).reason).toBe("generation_active");
     expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "pvg_access_not_expired" }, NOW).reason).toBe("access_not_expired");
+  });
+  it("names the customer periods a manual removal cuts short without refusing it", () => {
+    const later = new Date(NOW + 86_400_000).toISOString();
+    const earlier = new Date(NOW - 86_400_000).toISOString();
+    expect(pvgDeleteOverrideOf({ filmReady: true, firstDownloadAt: null, accessEnd: null, retentionDeadline: null }, NOW))
+      .toEqual({ notDownloaded: true, accessOpen: false, retentionOpen: false });
+    expect(pvgDeleteOverrideOf({ filmReady: true, firstDownloadAt: earlier, accessEnd: later, retentionDeadline: later }, NOW))
+      .toEqual({ notDownloaded: false, accessOpen: true, retentionOpen: true });
+    expect(pvgDeleteOverrideOf({ filmReady: true, firstDownloadAt: earlier, accessEnd: earlier, retentionDeadline: earlier }, NOW)).toBeNull();
+    expect(pvgDeleteOverrideOf({ filmReady: false, firstDownloadAt: null, accessEnd: null, retentionDeadline: null }, NOW)).toBeNull();
+    const override = { notDownloaded: true, accessOpen: false, retentionOpen: false };
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, override }, NOW)).toMatchObject({ eligible: true, override });
   });
   it("reports a deletion only when the engine completed it", () => {
     expect(pvgDeleteStateOf("COMPLETED")).toEqual({ state: "deleted", code: null });

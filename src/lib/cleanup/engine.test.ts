@@ -343,5 +343,13 @@ describe("active rights in automatic and manual cleanup", () => {
     expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: fut }, NOW)).toBe("pvg_access_not_expired");
     expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: null }, NOW)).toBe("pvg_access_not_expired");
     expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: past }, NOW)).toBeNull();
+    // An authorized staff member's confirmed removal does not wait for customer access; every other block stays.
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: fut, pvgStaffForce: true }, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: null, pvgStaffForce: true }, NOW)).toBeNull();
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, pvgStaffForce: true, jobStatuses: ["processing"] }, NOW)).toBe("job_unfinished");
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, pvgStaffForce: true, reviewPending: true }, NOW)).toBe("video_job_unresolved");
+    expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, pvgStaffForce: true, activeDependents: 1 }, NOW)).toBe("dependent_item_active");
+    expect(rightsBlockFromFacts("pvg_project", { routing: "legacy", pvgStaffForce: true, pvgLegacyReserved: true }, NOW)).toBe("pvg_legacy_storage_reserved");
+    expect(rightsBlockFromFacts("pvg_project", { routing: "r2", pvgStaffForce: true }, NOW)).toBe("r2_cleanup_not_supported");
   });
 });

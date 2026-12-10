@@ -33,6 +33,13 @@ export interface RightsFacts {
    * would be caused by staff (manual run, or a staff-made recycle-bin entry).
    */
   pvgLegacyReserved?: boolean;
+  /**
+   * PVG only: an authorized staff member's explicitly confirmed permanent
+   * removal of ONE project in the recycle bin (owner's order 2026-12-10). It
+   * lifts the customer-access wait below and nothing else; automatic cleanup
+   * never sets it.
+   */
+  pvgStaffForce?: boolean;
 }
 
 const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selected", "saved", "preview", "delivered", "cancelled", "canceled", "completed", "succeeded", "error"]);
@@ -51,7 +58,7 @@ export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, no
   if (f.reviewPending) return "video_job_unresolved";
   if ((f.jobStatuses ?? []).some((s) => !s || !FINISHED.has(s))) return "job_unfinished";
   if ((f.activeDependents ?? 0) > 0) return "dependent_item_active";
-  if (type === "pvg_project" && f.deliveredAt) {
+  if (type === "pvg_project" && f.deliveredAt && f.pvgStaffForce !== true) {
     // Guaranteed 7-day download access: blocked until access has started and expired.
     if (!f.accessExpiresAt) return "pvg_access_not_expired";
     const t = Date.parse(f.accessExpiresAt);

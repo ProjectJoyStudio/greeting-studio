@@ -588,6 +588,8 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
       // A film an administrator gave back stays protected until its retention deadline.
       accessExpiresAt: pvgAccessEnd(p.access_expires_at, p.access_restored_at, p.retention_deadline),
       pvgR2Cleanup: pvgManualR2 || (await pvgNewCleanupEnabled()),
+      // Only the staff member's own confirmed removal may precede the end of customer access.
+      pvgStaffForce: pvgManualR2,
     };
   } catch {
     return { incomplete: true };

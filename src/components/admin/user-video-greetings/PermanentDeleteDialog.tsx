@@ -99,6 +99,9 @@ export function PermanentDeleteDialog({ projectIds, t, date, onClose, onChanged 
                         <p>{t("pd_b2", { a: plan.b2Recorded, b: plan.b2Other, c: plan.b2NoRecord })}</p>
                         {plan.keptOutside + plan.keptShared > 0 && <p>{t("pd_kept", { n: plan.keptOutside + plan.keptShared })}</p>}
                         {plan.early && <p className="text-foreground">{t("pd_early", { d: plan.purgeAfter ? date(plan.purgeAfter) : "—" })}</p>}
+                        {plan.override?.notDownloaded && <p className="text-destructive">{t("pd_force_undownloaded")}</p>}
+                        {plan.override?.accessOpen && <p className="text-destructive">{t("pd_force_access")}</p>}
+                        {plan.override?.retentionOpen && <p className="text-destructive">{t("pd_force_retention")}</p>}
                         {plan.operation && plan.operation !== "CANCELLED" && <p>{t("pd_resume", { s: plan.operation })}</p>}
                       </div>
                     ) : (
