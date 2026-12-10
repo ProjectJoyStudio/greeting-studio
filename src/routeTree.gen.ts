@@ -65,6 +65,7 @@ import { Route as AdminPlatformSettingsRouteImport } from './routes/admin.platfo
 import { Route as AdminPricingRouteImport } from './routes/admin.pricing'
 import { Route as AdminPromotionsRouteImport } from './routes/admin.promotions'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
+import { Route as AdminSiteDesignRouteImport } from './routes/admin.site-design'
 import { Route as AdminStudioPromosRouteImport } from './routes/admin.studio-promos'
 import { Route as AdminUserDraftsRouteImport } from './routes/admin.user-drafts'
 import { Route as AdminUserLiveCardsRouteImport } from './routes/admin.user-live-cards'
@@ -401,6 +402,11 @@ const AdminPromotionsRoute = AdminPromotionsRouteImport.update({
 const AdminReportsRoute = AdminReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSiteDesignRoute = AdminSiteDesignRouteImport.update({
+  id: '/site-design',
+  path: '/site-design',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminStudioPromosRoute = AdminStudioPromosRouteImport.update({
@@ -761,6 +767,7 @@ export interface FileRoutesByFullPath {
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
@@ -872,6 +879,7 @@ export interface FileRoutesByTo {
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
@@ -986,6 +994,7 @@ export interface FileRoutesById {
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
   '/admin/reports': typeof AdminReportsRoute
+  '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
   '/admin/user-drafts': typeof AdminUserDraftsRoute
   '/admin/user-live-cards': typeof AdminUserLiveCardsRoute
@@ -1102,6 +1111,7 @@ export interface FileRouteTypes {
     | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
+    | '/admin/site-design'
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
@@ -1213,6 +1223,7 @@ export interface FileRouteTypes {
     | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
+    | '/admin/site-design'
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
@@ -1326,6 +1337,7 @@ export interface FileRouteTypes {
     | '/admin/pricing'
     | '/admin/promotions'
     | '/admin/reports'
+    | '/admin/site-design'
     | '/admin/studio-promos'
     | '/admin/user-drafts'
     | '/admin/user-live-cards'
@@ -1831,6 +1843,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminReportsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/site-design': {
+      id: '/admin/site-design'
+      path: '/site-design'
+      fullPath: '/admin/site-design'
+      preLoaderRoute: typeof AdminSiteDesignRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/studio-promos': {
       id: '/admin/studio-promos'
       path: '/studio-promos'
@@ -2299,6 +2318,7 @@ interface AdminRouteChildren {
   AdminPricingRoute: typeof AdminPricingRoute
   AdminPromotionsRoute: typeof AdminPromotionsRoute
   AdminReportsRoute: typeof AdminReportsRoute
+  AdminSiteDesignRoute: typeof AdminSiteDesignRoute
   AdminStudioPromosRoute: typeof AdminStudioPromosRoute
   AdminUserDraftsRoute: typeof AdminUserDraftsRoute
   AdminUserLiveCardsRoute: typeof AdminUserLiveCardsRoute
@@ -2336,6 +2356,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPricingRoute: AdminPricingRoute,
   AdminPromotionsRoute: AdminPromotionsRoute,
   AdminReportsRoute: AdminReportsRoute,
+  AdminSiteDesignRoute: AdminSiteDesignRoute,
   AdminStudioPromosRoute: AdminStudioPromosRoute,
   AdminUserDraftsRoute: AdminUserDraftsRoute,
   AdminUserLiveCardsRoute: AdminUserLiveCardsRoute,

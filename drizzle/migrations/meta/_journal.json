@@ -764,6 +764,13 @@
       "when": 1796926726547,
       "tag": "0108_announcement_ticker_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796937536949,
+      "tag": "0109_site_design_studio",
+      "breakpoints": true
     }
   ]
 }

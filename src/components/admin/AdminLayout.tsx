@@ -38,6 +38,8 @@ import { gp } from "@/components/admin/platform-settings/generators-pool-i18n";
 import { gi } from "@/components/admin/generator-incidents/i18n";
 import { at } from "@/components/admin/announcement-ticker/i18n";
 import { loadMyTickerRights } from "@/lib/announcement-ticker/ticker.functions";
+import { sd } from "@/components/admin/site-design/i18n";
+import { loadMySiteDesignRights } from "@/lib/site-design/site-design.functions";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -60,7 +62,6 @@ const NAV: NavItem[] = [
   { to: "/admin/users", key: "admin_nav_users", icon: Users },
   { to: "/admin/catalog", key: "admin_nav_catalog", icon: BookOpen },
   { to: "/admin/memory-book", key: "mb_admin_title", icon: BookOpen },
-  { to: "/admin/memory-book-decorations", key: "mbdec_admin_nav", icon: Sparkles },
   { to: "/admin/user-drafts", key: "ud_title", icon: ImageOff },
   { to: "/admin/user-live-cards", key: "admin_nav_user_live_cards", icon: Film },
   { to: "/admin/user-video-greetings", key: "admin_nav_user_video_greetings", icon: Clapperboard },
@@ -159,6 +160,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setTickerEntry(false); });
     return () => { active = false; };
   }, [role, myTickerRights]);
+  // The same rule for the Website Design Studio and its one permission.
+  const mySiteDesignRights = useServerFn(loadMySiteDesignRights);
+  const [siteDesignEntry, setSiteDesignEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setSiteDesignEntry(false); return; }
+    let active = true;
+    void mySiteDesignRights()
+      .then((rights) => { if (active) setSiteDesignEntry(rights.allowed); })
+      .catch(() => { if (active) setSiteDesignEntry(false); });
+    return () => { active = false; };
+  }, [role, mySiteDesignRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -226,6 +238,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <MessageSquareText className="h-4 w-4" />
               <span>{at(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {siteDesignEntry && (
+            <Link
+              to="/admin/site-design"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/site-design")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{sd(lang as Lang, "title")}</span>
             </Link>
           )}
           {generatorEntry && (

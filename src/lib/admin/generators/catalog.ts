@@ -49,6 +49,7 @@ export const FUNCTION_CAPABILITY: Record<string, CustomCapability> = {
   "live_cards.start_image": "image",
   "memory_book.cover": "image",
   "memory_book.leaf_design": "image",
+  "site_design.image": "image",
   "greeting_cards.prompt_translation": "text",
   "greeting_cards.greeting_text": "text",
   "personal_video.greeting_text": "text",

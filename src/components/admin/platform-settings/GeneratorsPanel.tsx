@@ -327,6 +327,22 @@ const T: Dict = {
     fr: "Livre de souvenirs",
     pl: "Księga wspomnień",
   },
+  gc_feature_site_design: {
+    en: "Website design",
+    ru: "Оформление сайта",
+    de: "Website-Gestaltung",
+    uk: "Оформлення сайту",
+    fr: "Habillage du site",
+    pl: "Wygląd strony",
+  },
+  gc_fn_site_design_image: {
+    en: "Website backgrounds and decorations",
+    ru: "Фоны и украшения сайта",
+    de: "Website-Hintergründe und Dekorationen",
+    uk: "Фони та прикраси сайту",
+    fr: "Fonds et décorations du site",
+    pl: "Tła i ozdoby strony",
+  },
   gc_fn_mb_cover: {
     en: "Memory Book cover",
     ru: "Обложка книги",

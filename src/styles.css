@@ -265,3 +265,30 @@
     animation: none;
   }
 }
+
+/* Website design ornaments: gentle optional motion. `translate`, `rotate` and
+   `scale` are animated as their own properties, so the placement transform of
+   the ornament is never overwritten. */
+@keyframes pj-sd-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6%; }
+}
+@keyframes pj-sd-sway {
+  0%, 100% { rotate: -4deg; }
+  50% { rotate: 4deg; }
+}
+@keyframes pj-sd-twinkle {
+  0%, 100% { opacity: 1; scale: 1; }
+  50% { opacity: 0.55; scale: 0.94; }
+}
+.pj-sd-float { animation: pj-sd-float 7s ease-in-out infinite; }
+.pj-sd-sway { animation: pj-sd-sway 6s ease-in-out infinite; transform-origin: 50% 0; }
+.pj-sd-twinkle { animation: pj-sd-twinkle 3.5s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pj-sd-float,
+  .pj-sd-sway,
+  .pj-sd-twinkle {
+    animation: none;
+  }
+}

@@ -214,10 +214,28 @@ export const saveMemoryBookPage = createServerFn({ method: "POST" })
         const ids = [...new Set(page.decorations.map((d) => d.decorationId))];
         const { data: allowedRows } = await db
           .from("memory_book_decorations")
-          .select("id")
+          .select("id, deleted_at, superseded_at")
           .eq("enabled", true)
           .in("id", ids);
-        const allowed = ((allowedRows ?? []) as unknown as Row[]).map((r) => String(r.id));
+        const found = (allowedRows ?? []) as unknown as Row[];
+        // A decoration removed from the library, or replaced by a newer
+        // version, can no longer be newly placed — but one this page already
+        // holds stays, so library changes never alter a customer's page.
+        let kept: string[] = [];
+        if (found.some((r) => r.deleted_at || r.superseded_at)) {
+          const { data: stored } = await db
+            .from("memory_book_pages")
+            .select("decorations")
+            .eq("book_id", data.bookId)
+            .eq("page_index", index)
+            .maybeSingle();
+          kept = readPlacedDecorations((stored as unknown as Row | null)?.decorations).map(
+            (d) => d.decorationId,
+          );
+        }
+        const allowed = found
+          .filter((r) => (!r.deleted_at && !r.superseded_at) || kept.includes(String(r.id)))
+          .map((r) => String(r.id));
         page.decorations = page.decorations.filter((d) => allowed.includes(d.decorationId));
       }
 

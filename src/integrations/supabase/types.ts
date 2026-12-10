@@ -3905,43 +3905,82 @@ export type Database = {
       memory_book_decorations: {
         Row: {
           bucket: string
+          byte_size: number | null
           category: string
           created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
           enabled: boolean
           file_type: string
+          has_alpha: boolean | null
+          height: number | null
           id: string
+          lineage_id: string | null
           name: string
+          origin: string
           path: string
           recolorable: boolean
           sort_order: number
+          superseded_at: string | null
+          tags: string[]
           updated_at: string
+          updated_by: string | null
+          version: number
+          width: number | null
         }
         ComputedFields: never
         Insert: {
           bucket?: string
+          byte_size?: number | null
           category: string
           created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           enabled?: boolean
           file_type: string
+          has_alpha?: boolean | null
+          height?: number | null
           id?: string
+          lineage_id?: string | null
           name?: string
+          origin?: string
           path: string
           recolorable?: boolean
           sort_order?: number
+          superseded_at?: string | null
+          tags?: string[]
           updated_at?: string
+          updated_by?: string | null
+          version?: number
+          width?: number | null
         }
         Update: {
           bucket?: string
+          byte_size?: number | null
           category?: string
           created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           enabled?: boolean
           file_type?: string
+          has_alpha?: boolean | null
+          height?: number | null
           id?: string
+          lineage_id?: string | null
           name?: string
+          origin?: string
           path?: string
           recolorable?: boolean
           sort_order?: number
+          superseded_at?: string | null
+          tags?: string[]
           updated_at?: string
+          updated_by?: string | null
+          version?: number
+          width?: number | null
         }
         Relationships: []
       }
@@ -7440,6 +7479,176 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      site_design_assets: {
+        Row: {
+          bucket: string
+          byte_size: number | null
+          created_at: string
+          created_by: string | null
+          generation: Json | null
+          has_alpha: boolean | null
+          height: number | null
+          id: string
+          kind: string
+          mime_type: string
+          name: string
+          origin: string
+          path: string
+          provider_cost_usd: number | null
+          status: string
+          updated_at: string
+          width: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string
+          byte_size?: number | null
+          created_at?: string
+          created_by?: string | null
+          generation?: Json | null
+          has_alpha?: boolean | null
+          height?: number | null
+          id?: string
+          kind: string
+          mime_type: string
+          name?: string
+          origin?: string
+          path: string
+          provider_cost_usd?: number | null
+          status?: string
+          updated_at?: string
+          width?: number | null
+        }
+        Update: {
+          bucket?: string
+          byte_size?: number | null
+          created_at?: string
+          created_by?: string | null
+          generation?: Json | null
+          has_alpha?: boolean | null
+          height?: number | null
+          id?: string
+          kind?: string
+          mime_type?: string
+          name?: string
+          origin?: string
+          path?: string
+          provider_cost_usd?: number | null
+          status?: string
+          updated_at?: string
+          width?: number | null
+        }
+        Relationships: []
+      }
+      site_design_settings: {
+        Row: {
+          animations: boolean
+          enabled: boolean
+          id: boolean
+          manual_theme_id: string | null
+          show_cabinet: boolean
+          show_home: boolean
+          show_info: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          animations?: boolean
+          enabled?: boolean
+          id?: boolean
+          manual_theme_id?: string | null
+          show_cabinet?: boolean
+          show_home?: boolean
+          show_info?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          animations?: boolean
+          enabled?: boolean
+          id?: boolean
+          manual_theme_id?: string | null
+          show_cabinet?: boolean
+          show_home?: boolean
+          show_info?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_design_settings_manual_theme_id_fkey"
+            columns: ["manual_theme_id"]
+            isOneToOne: false
+            referencedRelation: "site_design_themes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      site_design_themes: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          draft: NonNullable<Json>
+          ends_at: string | null
+          id: string
+          name: string
+          priority: number
+          published: Json | null
+          published_at: string | null
+          published_by: string | null
+          recurrence: string
+          schedule_enabled: boolean
+          schedule_timezone: string | null
+          starts_at: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          draft?: NonNullable<Json>
+          ends_at?: string | null
+          id?: string
+          name: string
+          priority?: number
+          published?: Json | null
+          published_at?: string | null
+          published_by?: string | null
+          recurrence?: string
+          schedule_enabled?: boolean
+          schedule_timezone?: string | null
+          starts_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          draft?: NonNullable<Json>
+          ends_at?: string | null
+          id?: string
+          name?: string
+          priority?: number
+          published?: Json | null
+          published_at?: string | null
+          published_by?: string | null
+          recurrence?: string
+          schedule_enabled?: boolean
+          schedule_timezone?: string | null
+          starts_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       storage_admin_operations: {
         Row: {

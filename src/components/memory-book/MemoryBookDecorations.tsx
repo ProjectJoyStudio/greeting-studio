@@ -49,7 +49,8 @@ export function MemoryBookDecorations({
     setLoading(true);
     load({ data: undefined })
       .then((res) => {
-        if (alive) setDecorations(res.decorations);
+        // Earlier versions kept only for already placed decorations are not offered.
+        if (alive) setDecorations(res.decorations.filter((d) => !d.retired));
       })
       .catch(() => undefined)
       .finally(() => {

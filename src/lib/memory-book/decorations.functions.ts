@@ -8,6 +8,10 @@ import {
   type MemoryBookDecoration,
 } from "./decorations";
 
+// The shared library is managed only from Admin → Website design
+// (src/lib/site-design/library.server.ts). This file only reads it for the
+// Memory Book editor.
+
 type Row = Record<string, unknown>;
 
 function text(value: unknown): string {
@@ -19,14 +23,8 @@ async function admin() {
   return supabaseAdmin;
 }
 
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const { data: isAdmin } = await (
-    context.supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-    }
-  ).rpc("is_admin", { _user_id: context.userId });
-  if (isAdmin !== true) throw new Error("forbidden");
-}
+const COLUMNS =
+  "id, name, category, bucket, path, file_type, recolorable, enabled, sort_order, created_at, deleted_at, superseded_at";
 
 /** SVG files stay scalable: the stored file itself is served, never a raster copy. */
 async function toDecoration(row: Row): Promise<MemoryBookDecoration> {
@@ -43,144 +41,62 @@ async function toDecoration(row: Row): Promise<MemoryBookDecoration> {
     name: text(row.name),
     category: toCategory(row.category),
     url,
-    fileType: row.file_type === "svg" ? "svg" : "png",
+    fileType: row.file_type === "svg" ? "svg" : row.file_type === "webp" ? "webp" : "png",
     recolorable: row.recolorable === true,
     enabled: row.enabled === true,
     sortOrder: Number(row.sort_order ?? 0),
     path: text(row.path),
     createdAt: text(row.created_at),
+    // Removed from the library or replaced by a newer version: still drawn
+    // where it is already placed, never offered for a new placement.
+    ...(row.deleted_at || row.superseded_at ? { retired: true } : {}),
   };
 }
 
-async function listAll(onlyEnabled: boolean): Promise<MemoryBookDecoration[]> {
-  const db = await admin();
-  let query = db
-    .from("memory_book_decorations")
-    .select("id, name, category, bucket, path, file_type, recolorable, enabled, sort_order, created_at")
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-  if (onlyEnabled) query = query.eq("enabled", true);
-  const { data } = await query;
-  const rows = (data ?? []) as unknown as Row[];
-  const out: MemoryBookDecoration[] = [];
-  for (const row of rows) out.push(await toDecoration(row));
-  return out;
-}
-
-/** Decorations a customer may browse: only the ones Admin switched on. */
+/**
+ * Decorations for the Memory Book editor: the ones a customer may choose now,
+ * plus the earlier versions this customer's own pages already use (marked
+ * `retired`), so a library edit or deletion never changes a placed decoration.
+ */
 export const listMemoryBookDecorations = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async (): Promise<{ decorations: MemoryBookDecoration[] }> => {
-    return { decorations: await listAll(true) };
-  });
-
-/** Everything in the library, including switched-off decorations. */
-export const adminListMemoryBookDecorations = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ decorations: MemoryBookDecoration[] }> => {
-    await assertAdmin(context);
-    return { decorations: await listAll(false) };
+    const db = await admin();
+    const { data } = await db
+      .from("memory_book_decorations")
+      .select(COLUMNS)
+      .eq("enabled", true)
+      .is("deleted_at", null)
+      .is("superseded_at", null)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    const rows = (data ?? []) as unknown as Row[];
+
+    const shown = new Set(rows.map((r) => String(r.id)));
+    const used = new Set<string>();
+    const { data: pages } = await db
+      .from("memory_book_pages")
+      .select("decorations")
+      .eq("user_id", context.userId)
+      .limit(3000);
+    for (const page of (pages ?? []) as unknown as Row[]) {
+      for (const item of Array.isArray(page.decorations) ? page.decorations : []) {
+        const id = (item as { decorationId?: unknown } | null)?.decorationId;
+        if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) && !shown.has(id)) used.add(id);
+      }
+    }
+    if (used.size) {
+      const { data: earlier } = await db
+        .from("memory_book_decorations")
+        .select(COLUMNS)
+        .eq("enabled", true)
+        .in("id", [...used].slice(0, 300));
+      for (const row of (earlier ?? []) as unknown as Row[]) {
+        if (row.deleted_at || row.superseded_at) rows.push(row);
+      }
+    }
+
+    const out: MemoryBookDecoration[] = [];
+    for (const row of rows) out.push(await toDecoration(row));
+    return { decorations: out };
   });
-
-/** Registers one already uploaded decoration file in the library. */
-export const adminAddMemoryBookDecoration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (input: { name?: string; category?: string; path?: string; fileType?: string }) => ({
-      name: String(input?.name ?? "").slice(0, 120),
-      category: toCategory(input?.category),
-      path: String(input?.path ?? "").slice(0, 400),
-      fileType: input?.fileType === "svg" ? ("svg" as const) : ("png" as const),
-    }),
-  )
-  .handler(
-    async ({ data, context }): Promise<{ ok: boolean; decorations: MemoryBookDecoration[] }> => {
-      await assertAdmin(context);
-      if (!data.path) return { ok: false, decorations: await listAll(false) };
-      const db = await admin();
-      const { error } = await db.from("memory_book_decorations").insert({
-        name: data.name || data.path.split("/").pop() || "",
-        category: data.category,
-        bucket: MEMORY_BOOK_DECORATIONS_BUCKET,
-        path: data.path,
-        file_type: data.fileType,
-        // SVG decorations can later be recoloured by the customer.
-        recolorable: data.fileType === "svg",
-        enabled: true,
-      });
-      return { ok: !error, decorations: await listAll(false) };
-    },
-  );
-
-/** Renames a decoration, moves it to another category or switches it on/off. */
-export const adminUpdateMemoryBookDecoration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (input: {
-      id?: string;
-      name?: string;
-      category?: string;
-      enabled?: boolean;
-      path?: string;
-      fileType?: string;
-    }) => ({
-      id: String(input?.id ?? "").slice(0, 64),
-      name: input?.name == null ? null : String(input.name).slice(0, 120),
-      category: input?.category == null ? null : toCategory(input.category),
-      enabled: typeof input?.enabled === "boolean" ? input.enabled : null,
-      path: input?.path == null ? null : String(input.path).slice(0, 400),
-      fileType:
-        input?.fileType == null ? null : input.fileType === "svg" ? ("svg" as const) : ("png" as const),
-    }),
-  )
-  .handler(
-    async ({ data, context }): Promise<{ ok: boolean; decorations: MemoryBookDecoration[] }> => {
-      await assertAdmin(context);
-      const patch: Record<string, unknown> = {};
-      if (data.name != null) patch.name = data.name;
-      if (data.category != null) patch.category = data.category;
-      if (data.enabled != null) patch.enabled = data.enabled;
-      // Replacing the file keeps the same library entry.
-      if (data.path) {
-        patch.path = data.path;
-        patch.bucket = MEMORY_BOOK_DECORATIONS_BUCKET;
-        if (data.fileType) {
-          patch.file_type = data.fileType;
-          patch.recolorable = data.fileType === "svg";
-        }
-      }
-      if (Object.keys(patch).length === 0) return { ok: true, decorations: await listAll(false) };
-
-      const db = await admin();
-      const { error } = await db
-        .from("memory_book_decorations")
-        .update(patch as never)
-        .eq("id", data.id);
-      return { ok: !error, decorations: await listAll(false) };
-    },
-  );
-
-/** Removes one decoration and its stored file. */
-export const adminRemoveMemoryBookDecoration = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id?: string }) => ({ id: String(input?.id ?? "").slice(0, 64) }))
-  .handler(
-    async ({ data, context }): Promise<{ ok: boolean; decorations: MemoryBookDecoration[] }> => {
-      await assertAdmin(context);
-      const db = await admin();
-      const { data: row } = await db
-        .from("memory_book_decorations")
-        .select("id, bucket, path")
-        .eq("id", data.id)
-        .maybeSingle();
-      if (row) {
-        const record = row as unknown as Row;
-        // Removes exactly the one stored file, wherever it lives. The reserve
-        // copy in the other area keeps its own independent life.
-        const { memoryBookFileRemove } = await import("./storage.server");
-        await memoryBookFileRemove(text(record.bucket), text(record.path));
-        await db.from("memory_book_decorations").delete().eq("id", data.id);
-      }
-      return { ok: true, decorations: await listAll(false) };
-    },
-  );

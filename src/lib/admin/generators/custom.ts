@@ -51,6 +51,7 @@ const IMAGE_FUNCTIONS = [
   "live_cards.start_image",
   "memory_book.cover",
   "memory_book.leaf_design",
+  "site_design.image",
 ];
 const TEXT_FUNCTIONS = [
   "greeting_cards.prompt_translation",

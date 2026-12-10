@@ -408,6 +408,24 @@ export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
   },
 
   {
+    // Administrative website decoration: its routing is separate from every
+    // product's, so choosing a model here never changes theirs.
+    id: "site_design",
+    titleKey: "gc_feature_site_design",
+    functions: [
+      {
+        id: "site_design.image",
+        titleKey: "gc_fn_site_design_image",
+        candidates: MEMORY_BOOK_IMAGES,
+        // Nothing runs until the administrator selects an engine.
+        defaultPrimary: null,
+        defaultBackup: null,
+        defaultAutoFailover: false,
+      },
+    ],
+  },
+
+  {
     id: "future",
     titleKey: "gc_feature_future",
     functions: [

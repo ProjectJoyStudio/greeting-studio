@@ -1,0 +1,166 @@
+// Website Design Studio files: validation of picture bytes and the one way a
+// studio file is written, read and signed. New files live only under system/
+// in the working area (R2); recordPrimary persists the automatic B2 backup job.
+import type { StorageState } from "./model";
+
+export interface ImageInfo { type: "png" | "webp" | "jpeg"; mime: string; width: number; height: number; hasAlpha: boolean }
+
+const u32 = (b: Uint8Array, at: number): number => (((b[at] ?? 0) << 24) | ((b[at + 1] ?? 0) << 16) | ((b[at + 2] ?? 0) << 8) | (b[at + 3] ?? 0)) >>> 0;
+const tag = (b: Uint8Array, at: number): string => String.fromCharCode(b[at] ?? 0, b[at + 1] ?? 0, b[at + 2] ?? 0, b[at + 3] ?? 0);
+
+/** Reads the real format from the file's own bytes; a file name or declared type is never trusted. */
+export function inspectImage(b: Uint8Array): ImageInfo | null {
+  const dims = (type: ImageInfo["type"], mime: string, width: number, height: number, hasAlpha: boolean): ImageInfo | null =>
+    width > 0 && height > 0 && width <= 12_000 && height <= 12_000 ? { type, mime, width, height, hasAlpha } : null;
+  // PNG
+  if (b.length > 33 && u32(b, 0) === 0x89504e47 && u32(b, 4) === 0x0d0a1a0a && tag(b, 12) === "IHDR") {
+    const colorType = b[25] ?? 0;
+    let alpha = colorType === 4 || colorType === 6;
+    // A palette or greyscale picture is transparent only with a tRNS chunk before the pixels.
+    for (let at = 8; !alpha && at + 12 <= b.length;) {
+      const name = tag(b, at + 4);
+      if (name === "tRNS") alpha = true;
+      if (name === "IDAT" || name === "IEND") break;
+      at += 12 + u32(b, at);
+    }
+    return dims("png", "image/png", u32(b, 16), u32(b, 20), alpha);
+  }
+  // WebP
+  if (b.length > 30 && tag(b, 0) === "RIFF" && tag(b, 8) === "WEBP") {
+    const chunk = tag(b, 12);
+    if (chunk === "VP8X") {
+      const w = 1 + ((b[24] ?? 0) | ((b[25] ?? 0) << 8) | ((b[26] ?? 0) << 16));
+      const h = 1 + ((b[27] ?? 0) | ((b[28] ?? 0) << 8) | ((b[29] ?? 0) << 16));
+      return dims("webp", "image/webp", w, h, ((b[20] ?? 0) & 0x10) !== 0);
+    }
+    if (chunk === "VP8L" && b[20] === 0x2f) {
+      const v = ((b[21] ?? 0) | ((b[22] ?? 0) << 8) | ((b[23] ?? 0) << 16) | ((b[24] ?? 0) << 24)) >>> 0;
+      return dims("webp", "image/webp", (v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1, ((v >>> 28) & 1) === 1);
+    }
+    if (chunk === "VP8 " && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) {
+      return dims("webp", "image/webp", ((b[26] ?? 0) | ((b[27] ?? 0) << 8)) & 0x3fff, ((b[28] ?? 0) | ((b[29] ?? 0) << 8)) & 0x3fff, false);
+    }
+    return null;
+  }
+  // JPEG (backgrounds only): the size sits in the first start-of-frame segment.
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    for (let at = 2; at + 9 < b.length;) {
+      if (b[at] !== 0xff) return null;
+      const marker = b[at + 1] ?? 0;
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return dims("jpeg", "image/jpeg", ((b[at + 7] ?? 0) << 8) | (b[at + 8] ?? 0), ((b[at + 5] ?? 0) << 8) | (b[at + 6] ?? 0), false);
+      }
+      at += 2 + (((b[at + 2] ?? 0) << 8) | (b[at + 3] ?? 0));
+    }
+  }
+  return null;
+}
+
+export function bytesOfBase64(value: string, maxBytes: number): Uint8Array {
+  if (!value || value.length > Math.ceil(maxBytes / 3) * 4 + 8) throw new Error("too_large");
+  let binary: string;
+  try { binary = atob(value); } catch { throw new Error("bad_image"); }
+  if (binary.length > maxBytes) throw new Error("too_large");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function base64OfBytes(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return btoa(binary);
+}
+
+/**
+ * Writes ONE new system file, proves it is in the working area and records it
+ * (which persists the B2 backup job). An existing address is never overwritten.
+ */
+export async function storeSystemFile(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  if (!/^system\/(decorations|site-design)\/[A-Za-z0-9/_.-]+$/.test(key) || key.includes("..")) throw new Error("bad_request");
+  const { storageFor } = await import("@/lib/storage/registry.server");
+  const primary = storageFor("primary");
+  if (!primary) throw new Error("storage_unavailable");
+  let written = false;
+  try {
+    if (await primary.head(key)) throw new Error("conflict");
+    written = await primary.put(key, bytes as unknown as BodyInit, contentType);
+  } catch (err) {
+    if (err instanceof Error && err.message === "conflict") throw err;
+    throw new Error("storage_unavailable");
+  }
+  if (!written) throw new Error("storage_unavailable");
+  const { recordPrimary } = await import("@/lib/storage/backup.server");
+  let recorded = false;
+  try { recorded = await recordPrimary(key); } catch { recorded = false; }
+  if (!recorded) throw new Error("storage_unverified");
+  // Wake the existing durable queue; the scheduler owns the B2 copy and its retries.
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await (supabaseAdmin as unknown as { rpc: (fn: string) => Promise<unknown> }).rpc("dispatch_memory_book_backups");
+  } catch { /* the scheduler still drains the queue */ }
+}
+
+export async function readStoredFile(bucket: string, path: string): Promise<Uint8Array | null> {
+  if (!bucket || !path) return null;
+  if (bucket === "r2") {
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    return (await storageFor("primary")?.getBytes(path)) ?? null;
+  }
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.storage.from(bucket).download(path);
+  return data ? new Uint8Array(await data.arrayBuffer()) : null;
+}
+
+/** True only when the working area answers that the file is there (older storage is not checked). */
+export async function storedFilePresent(bucket: string, path: string): Promise<boolean> {
+  if (bucket !== "r2") return true;
+  try {
+    const { storageFor } = await import("@/lib/storage/registry.server");
+    return Boolean(await storageFor("primary")?.head(path));
+  } catch {
+    return false;
+  }
+}
+
+/** Short-lived read addresses for many files; the storage mode is read once. */
+export async function signFiles(files: Array<{ bucket: string; path: string }>, seconds: number): Promise<(string | null)[]> {
+  if (!files.length) return [];
+  const { readPlatformState } = await import("@/lib/storage/platform-state.server");
+  const normal = (await readPlatformState()).mode === "normal";
+  const { storageFor } = await import("@/lib/storage/registry.server");
+  const primary = storageFor("primary");
+  const { memoryBookFileUrl } = await import("@/lib/memory-book/storage.server");
+  return Promise.all(files.map(async (f) => {
+    try {
+      if (f.bucket === "r2" && normal && f.path.startsWith("system/")) return (await primary?.signedReadUrl(f.path, seconds)) ?? null;
+      return await memoryBookFileUrl(f.bucket, f.path, seconds);
+    } catch {
+      return null;
+    }
+  }));
+}
+
+/** What the placement records say about each file. Nothing is checked at the providers here. */
+export async function storageStates(files: Array<{ bucket: string; path: string }>): Promise<StorageState[]> {
+  const keys = files.filter((f) => f.bucket === "r2").map((f) => f.path);
+  const rows: Array<{ object_key: string; role: string; status: string; checksum: string | null }> = [];
+  if (keys.length) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin.from("storage_placements").select("object_key, role, status, checksum").in("object_key", keys);
+    rows.push(...((data ?? []) as typeof rows));
+  }
+  const { systemChecksumsMatch } = await import("@/lib/storage/system-backup.server");
+  return files.map((f) => {
+    if (f.bucket !== "r2") return { primary: "legacy", backup: "legacy" };
+    const mine = rows.filter((r) => r.object_key === f.path);
+    const primary = mine.find((r) => r.role === "primary");
+    const backup = mine.find((r) => r.role === "backup");
+    return {
+      primary: !primary ? "unknown" : primary.status === "present" ? "present" : "failed",
+      backup: !backup ? "none"
+        : backup.status === "present" && systemChecksumsMatch(primary?.checksum, backup.checksum) ? "verified"
+        : backup.status === "failed" ? "failed" : "pending",
+    };
+  });
+}

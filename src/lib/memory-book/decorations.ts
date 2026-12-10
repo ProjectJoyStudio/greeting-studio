@@ -1,5 +1,6 @@
 // Client-safe types and constants of the Project Joy Decorations Library.
-// Stage 1: browsing and administration only — no placement on the page yet.
+// ONE library serves the Memory Book editor and Admin → Website design; it is
+// managed only from the Website Design Studio (src/lib/site-design).
 
 /** Private storage holding every decoration file uploaded by an administrator. */
 export const MEMORY_BOOK_DECORATIONS_BUCKET = "memory-book-decorations";
@@ -13,13 +14,17 @@ export const MEMORY_BOOK_DECORATION_CATEGORIES = [
   "children",
   "christmas",
   "nature",
+  "birthday",
+  "easter",
+  "frames",
+  "other",
 ] as const;
 
 export type MemoryBookDecorationCategory =
   (typeof MEMORY_BOOK_DECORATION_CATEGORIES)[number];
 
-/** Only scalable SVG and transparent PNG decorations are supported. */
-export type MemoryBookDecorationFileType = "svg" | "png";
+/** Scalable SVG and transparent PNG / WebP decorations are supported. */
+export type MemoryBookDecorationFileType = "svg" | "png" | "webp";
 
 export interface MemoryBookDecoration {
   id: string;
@@ -34,6 +39,11 @@ export interface MemoryBookDecoration {
   sortOrder: number;
   path: string;
   createdAt: string;
+  /**
+   * Removed from the library or replaced by a newer version. It is still drawn
+   * where it is already placed and is never offered for a new placement.
+   */
+  retired?: boolean;
 }
 
 export function toCategory(value: unknown): MemoryBookDecorationCategory {
@@ -48,6 +58,7 @@ export function fileTypeOf(fileName: string): MemoryBookDecorationFileType | nul
   const lower = fileName.toLowerCase();
   if (lower.endsWith(".svg")) return "svg";
   if (lower.endsWith(".png")) return "png";
+  if (lower.endsWith(".webp")) return "webp";
   return null;
 }
 
