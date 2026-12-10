@@ -1,36 +1,10 @@
-// Administration view of every finished Live Greeting Card on the platform.
+// Administration actions on single Live Greeting Card animations. The list and
+// search live in ./live-orders; every action here needs its own live_* permission.
 
 import { createServerFn } from "@tanstack/react-start";
 import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-input";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-
-export type AdminLiveGreetingRow = {
-  id: string;
-  user_id: string;
-  user_email: string | null;
-  status: string;
-  title: string | null;
-  image_prompt: string | null;
-  motion_prompt: string;
-  motion_prompt_en: string | null;
-  duration_seconds: number;
-  aspect_ratio: string | null;
-  generator_key: string | null;
-  image_url: string | null;
-  video_url: string | null;
-  greeting_text: string;
-  created_at: string;
-  finalized_at: string | null;
-  delivered: boolean;
-  deleted_at: string | null;
-  purge_after: string | null;
-  deleted_by_admin: boolean;
-  order_id: string | null;
-  delivered_at: string | null;
-  storage_files: AdminLiveStorageFile[];
-  lifecycle: Awaited<ReturnType<typeof import("@/lib/live-cards/retention.server")["liveLifecycleSummary"]>>;
-};
 
 /** One recorded Live Cards file with its R2 primary / B2 backup placement state. */
 export type AdminLiveStorageFile = {
@@ -45,123 +19,10 @@ export type AdminLiveStorageFile = {
   b2_error: string | null;
 };
 
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const db = context.supabase as {rpc:(fn:string,args:Record<string,unknown>)=>Promise<{data:unknown}>};
-  const [a,b]=await Promise.all([db.rpc("has_role",{_user_id:context.userId,_role:"admin"}),db.rpc("has_role",{_user_id:context.userId,_role:"super_admin"})]);
-  if(a.data!==true && b.data!==true) throw new Error("forbidden");
+/** Live Cards staff permission of the signed-in caller; the role alone gives none. */
+async function assertLive(userId: string, permission: import("./live-orders/model").LivePermission) {
+  await (await import("./live-orders/orders.server")).requireLive(userId, permission);
 }
-
-/** Every generated live greeting card with owner, prompts, media and dates. */
-export const listUserLiveGreetings = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<AdminLiveGreetingRow[]> => {
-    await assertAdmin(context as never);
-    const { getAdmin } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data, error } = await supabaseAdmin
-      .from("live_card_animations")
-      .select(
-        "id, user_id, status, title, source_card_id, source_bucket, source_path, prompt, prompt_en, duration_seconds, aspect_ratio, generator_key, storage_bucket, storage_path, greeting_text, created_at, finalized_at, final_path, deleted_at, purge_after, deleted_by, session_id, delivered_at, final_bucket, music_storage_bucket, music_storage_path, permanently_deleted_at",
-      )
-      .order("created_at", { ascending: false })
-      .limit(300);
-    if (error) throw new Error(error.message);
-
-    const rows = data ?? [];
-    const cardIds = [...new Set(rows.map((r) => r.source_card_id).filter(Boolean))] as string[];
-    const prompts = new Map<string, string>();
-    if (cardIds.length) {
-      const { data: cards } = await supabaseAdmin
-        .from("live_greeting_cards")
-        .select("id, prompt")
-        .in("id", cardIds);
-      for (const card of cards ?? []) prompts.set(card.id, card.prompt ?? "");
-    }
-
-    const sign = async (bucket: string | null, path: string | null) => {
-      if (!bucket || !path) return null;
-      return (await import("@/lib/live-cards/storage.server")).signLiveFile(bucket, path, 3600);
-    };
-
-    // Placement records (R2 primary + B2 backup) for every recorded R2 key.
-    const fileRefs = (row: (typeof rows)[number]) =>
-      ([
-        ["source", row.source_bucket, row.source_path],
-        ["animation", row.storage_bucket, row.storage_path],
-        ["final", row.final_bucket, row.final_path],
-        ["music", row.music_storage_bucket, row.music_storage_path],
-      ] as const).filter(([, b, p]) => b && p) as Array<[AdminLiveStorageFile["role"], string, string]>;
-    const r2Keys = [...new Set(rows.flatMap((r) => fileRefs(r).filter(([, b]) => b === "r2").map(([, , p]) => p)))];
-    const placements = new Map<string, Array<Record<string, unknown>>>();
-    for (let i = 0; i < r2Keys.length; i += 200) {
-      const { data: pl } = await supabaseAdmin
-        .from("storage_placements")
-        .select("object_key, provider, status, size_bytes, checksum, verified_at, last_error")
-        .in("object_key", r2Keys.slice(i, i + 200));
-      for (const p of (pl ?? []) as Array<Record<string, unknown>>) {
-        const k = String(p.object_key);
-        placements.set(k, [...(placements.get(k) ?? []), p]);
-      }
-    }
-    const storageOf = (row: (typeof rows)[number]): AdminLiveStorageFile[] =>
-      fileRefs(row).map(([role, bucket, key]) => {
-        if (bucket !== "r2") {
-          return { role, provider: "legacy", object_key: key, r2_status: null, b2_status: null, size_bytes: null, checksum_match: null, b2_verified_at: null, b2_error: null };
-        }
-        const list = placements.get(key) ?? [];
-        const r2 = list.find((p) => p.provider === "r2");
-        const b2 = list.find((p) => p.provider === "b2");
-        const sum = (p?: Record<string, unknown>) => (typeof p?.checksum === "string" ? p.checksum : null);
-        return {
-          role,
-          provider: "r2",
-          object_key: key,
-          r2_status: (r2?.status as string) ?? "missing_record",
-          b2_status: (b2?.status as string) ?? "not_started",
-          size_bytes: typeof r2?.size_bytes === "number" ? r2.size_bytes : null,
-          checksum_match: sum(r2) && sum(b2) ? sum(r2) === sum(b2) : null,
-          b2_verified_at: (b2?.verified_at as string) ?? null,
-          b2_error: (b2?.last_error as string) ?? null,
-        };
-      });
-
-    const emails = new Map<string, string | null>();
-    const out: AdminLiveGreetingRow[] = [];
-    for (const row of rows) {
-      if (!emails.has(row.user_id)) {
-        const { data: u } = await supabaseAdmin.auth.admin.getUserById(row.user_id);
-        emails.set(row.user_id, u?.user?.email ?? null);
-      }
-      out.push({
-        id: row.id,
-        user_id: row.user_id,
-        user_email: emails.get(row.user_id) ?? null,
-        status: row.status,
-        title: row.title ?? null,
-        image_prompt: row.source_card_id ? prompts.get(row.source_card_id) ?? null : null,
-        motion_prompt: row.prompt ?? "",
-        motion_prompt_en: row.prompt_en ?? null,
-        duration_seconds: row.duration_seconds ?? 5,
-        aspect_ratio: row.aspect_ratio ?? null,
-        generator_key: row.generator_key ?? null,
-        image_url: row.permanently_deleted_at ? null : await sign(row.source_bucket, row.source_path),
-        video_url: row.permanently_deleted_at ? null : await sign(row.final_bucket ?? row.storage_bucket, row.final_path ?? row.storage_path),
-        greeting_text: row.greeting_text ?? "",
-        created_at: row.created_at,
-        finalized_at: row.finalized_at ?? null,
-        delivered: Boolean(row.delivered_at),
-        deleted_at: row.deleted_at ?? null,
-        purge_after: row.purge_after ?? null,
-        deleted_by_admin: Boolean(row.deleted_by),
-        order_id: row.session_id ?? null,
-        delivered_at: row.delivered_at ?? null,
-        storage_files: storageOf(row),
-        lifecycle: await (await import("@/lib/live-cards/retention.server")).liveLifecycleSummary(row.user_id,row.session_id),
-      });
-    }
-    return out;
-  });
 
 /**
  * Administration deletion follows exactly the greeting-card rules: the record
@@ -175,7 +36,7 @@ export const adminDeleteLiveGreeting = createServerFn({ method: "POST" })
     return { animationId: input.animationId };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_delete");
     const {changeAnimationTrash}=await import("@/lib/live-cards/retention.server");
     await changeAnimationTrash(data.animationId,context.userId,false);
     return {ok:true};
@@ -189,7 +50,7 @@ export const adminRestoreLiveGreeting = createServerFn({ method: "POST" })
     return { animationId: input.animationId };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_recover");
     const {changeAnimationTrash}=await import("@/lib/live-cards/retention.server");
     return changeAnimationTrash(data.animationId,context.userId,true);
   });
@@ -202,7 +63,7 @@ export const adminPurgeLiveGreeting = createServerFn({ method: "POST" })
     return { animationId: input.animationId, ...parseManualInputSync(input) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_delete");
     const { getAdmin } = await import("./deleted-cards.server");
     const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
     const supabaseAdmin = await getAdmin();
@@ -243,7 +104,7 @@ export const adminDeliverLiveGreeting = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_recover");
     const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
     const { deliverLiveGreeting } = await import("@/lib/live-cards/lifecycle.server");
     const supabaseAdmin = await getAdmin();
@@ -293,7 +154,7 @@ export const adminReturnLiveGreetingToUser = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_recover");
     const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
     const { logLiveCardEvent } = await import("@/lib/live-cards/lifecycle.server");
     const supabaseAdmin = await getAdmin();

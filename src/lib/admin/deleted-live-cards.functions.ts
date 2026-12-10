@@ -20,17 +20,17 @@ export type DeletedLiveCardRow = {
   storage_files: import("./user-live-cards.functions").AdminLiveStorageFile[];
 };
 
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const db = context.supabase as {rpc:(fn:string,args:Record<string,unknown>)=>Promise<{data:unknown}>};
-  const [a,b]=await Promise.all([db.rpc("has_role",{_user_id:context.userId,_role:"admin"}),db.rpc("has_role",{_user_id:context.userId,_role:"super_admin"})]);
-  if(a.data!==true && b.data!==true) throw new Error("forbidden");
+/** Live Cards staff permission of the signed-in caller; the role alone gives none. */
+async function assertLive(userId: string, permission: import("./live-orders/model").LivePermission) {
+  return (await import("./live-orders/orders.server")).requireLive(userId, permission);
 }
 
 /** Every deleted live-card source image with owner, dates and a preview link. */
 export const listDeletedLiveCards = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<DeletedLiveCardRow[]> => {
-    await assertAdmin(context as never);
+    const rights = await assertLive(context.userId, "live_view");
+    const showMedia = rights.superAdmin || rights.permissions.includes("live_media");
     const { getAdmin } = await import("./deleted-cards.server");
     const supabaseAdmin = await getAdmin();
 
@@ -48,8 +48,8 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
     const rows: DeletedLiveCardRow[] = [];
     for (const row of data ?? []) {
       let imageUrl: string | null = null;
-      if (!row.permanently_deleted_at && row.storage_bucket && row.storage_path) {
-        imageUrl = await (await import("@/lib/live-cards/storage.server")).signLiveFile(row.storage_bucket, row.storage_path, 3600);
+      if (showMedia && !row.permanently_deleted_at && row.storage_bucket && row.storage_path) {
+        imageUrl = await (await import("@/lib/live-cards/storage.server")).signLiveFile(row.storage_bucket, row.storage_path, 600);
       }
       if (!emails.has(row.user_id)) {
         const { data: u } = await supabaseAdmin.auth.admin.getUserById(row.user_id);
@@ -82,7 +82,7 @@ export const restoreDeletedLiveCard = createServerFn({ method: "POST" })
     return { cardId: input.cardId };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_recover");
     const {getAdmin}=await import("./deleted-cards.server");
     const db=await getAdmin();
     const r=await db.from("live_greeting_cards").select("user_id,session_id").eq("id",data.cardId).single();
@@ -98,7 +98,7 @@ export const purgeDeletedLiveCard = createServerFn({ method: "POST" })
     return { cardId: input.cardId, ...parseManualInputSync(input) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertLive(context.userId, "live_delete");
     const { getAdmin } = await import("./deleted-cards.server");
     const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
     const supabaseAdmin = await getAdmin();

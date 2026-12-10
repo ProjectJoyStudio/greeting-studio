@@ -715,6 +715,13 @@
       "when": 1796890688371,
       "tag": "0101_generator_consecutive_failures_manual_restore",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796898091766,
+      "tag": "0102_live_cards_admin_workspace",
+      "breakpoints": true
     }
   ]
 }

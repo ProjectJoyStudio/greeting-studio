@@ -1,5 +1,6 @@
 import {useI18n} from '@/lib/i18n';
-import type {AdminLiveGreetingRow,AdminLiveStorageFile} from '@/lib/admin/user-live-cards.functions';
+import type {AdminLiveStorageFile} from '@/lib/admin/user-live-cards.functions';
+import type {DeletedLiveCardRow} from '@/lib/admin/deleted-live-cards.functions';
 const LABELS = {
  en:['Order / session','Order status','First file delivery','Retention deadline','Deleted','Recovery deadline','Recovery protection','Physical deletion','Legacy dates not converted'],
  ru:['Заказ / сессия','Состояние заказа','Первая выдача файла','Срок хранения','Удалено','Срок восстановления','Защита после восстановления','Физическое удаление','Исторические даты не пересчитаны'],
@@ -8,7 +9,7 @@ const LABELS = {
  fr:['Commande / session','État de la commande','Première remise du fichier','Fin de conservation','Supprimé','Fin de récupération','Protection après récupération','Suppression physique','Anciennes dates non converties'],
  pl:['Zamówienie / sesja','Stan zamówienia','Pierwsze przekazanie pliku','Termin przechowywania','Usunięto','Termin odzyskania','Ochrona po odzyskaniu','Fizyczne usunięcie','Daty historyczne bez zmian'],
 };
-export function LiveLifecycleDetails({value}:{value:AdminLiveGreetingRow['lifecycle']}) {
+export function LiveLifecycleDetails({value}:{value:DeletedLiveCardRow['lifecycle']}) {
  const {lang}=useI18n();const l=LABELS[lang];
  if(!value)return <p className="text-xs text-muted-foreground">{l[8]}</p>;
  const date=(s:string|null)=>s?new Date(s).toLocaleString(lang):'—';

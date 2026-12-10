@@ -8660,6 +8660,21 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_live_order_details: {
+        Args: { _key: string; _user: string }
+        Returns: Json
+      }
+      admin_live_orders: {
+        Args: {
+          _email: string
+          _id: string
+          _limit: number
+          _offset: number
+          _stage: string
+          _user: string
+        }
+        Returns: Json
+      }
       admin_protect_memory_book: {
         Args: {
           _approved: boolean
@@ -9345,6 +9360,10 @@ export type Database = {
         Returns: string
       }
       live_retention_hours: { Args: { _kind: string }; Returns: number }
+      live_staff_may: {
+        Args: { _permission: string; _user: string }
+        Returns: boolean
+      }
       mark_generator_job_contacted: {
         Args: {
           p_generator: string

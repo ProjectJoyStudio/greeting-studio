@@ -86,7 +86,7 @@ export async function listGeneratorGrants(): Promise<GeneratorGrantRow[]> {
  * changed here.
  */
 export async function setStaffGrant(
-  actor: string, userId: string, permission: string, grant: boolean, family: "generator" | "incident",
+  actor: string, userId: string, permission: string, grant: boolean, family: "generator" | "incident" | "live_card",
 ): Promise<void> {
   const db = await service();
   if (grant) {
