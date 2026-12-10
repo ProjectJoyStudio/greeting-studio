@@ -142,6 +142,116 @@ export type Database = {
         }
         Relationships: []
       }
+      announcement_ticker_messages: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          ends_at: string | null
+          id: string
+          link_path: string | null
+          publication: string
+          schedule_timezone: string | null
+          search_text: string | null
+          starts_at: string | null
+          texts: NonNullable<Json>
+          title: string
+          updated_at: string
+          updated_by: string | null
+          was_published: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          link_path?: string | null
+          publication?: string
+          schedule_timezone?: string | null
+          search_text?: never
+          starts_at?: string | null
+          texts?: NonNullable<Json>
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          was_published?: boolean
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          link_path?: string | null
+          publication?: string
+          schedule_timezone?: string | null
+          search_text?: never
+          starts_at?: string | null
+          texts?: NonNullable<Json>
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          was_published?: boolean
+        }
+        Relationships: []
+      }
+      announcement_ticker_settings: {
+        Row: {
+          allow_dismiss: boolean
+          background_color: string
+          enabled: boolean
+          fallback_language: string
+          height: string
+          icon: string
+          id: boolean
+          show_cabinet: boolean
+          show_public: boolean
+          show_results: boolean
+          spacing: string
+          speed: string
+          text_color: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allow_dismiss?: boolean
+          background_color?: string
+          enabled?: boolean
+          fallback_language?: string
+          height?: string
+          icon?: string
+          id?: boolean
+          show_cabinet?: boolean
+          show_public?: boolean
+          show_results?: boolean
+          spacing?: string
+          speed?: string
+          text_color?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allow_dismiss?: boolean
+          background_color?: string
+          enabled?: boolean
+          fallback_language?: string
+          height?: string
+          icon?: string
+          id?: boolean
+          show_cabinet?: boolean
+          show_public?: boolean
+          show_results?: boolean
+          spacing?: string
+          speed?: string
+          text_color?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           created_at: string

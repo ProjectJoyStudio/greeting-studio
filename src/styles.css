@@ -237,3 +237,28 @@
   background-color: var(--card);
   overflow: hidden;
 }
+
+/* Announcement ticker: one seamless loop of two identical lists. */
+@keyframes pj-ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.pj-ticker-track {
+  animation: pj-ticker-scroll linear infinite;
+}
+
+.pj-ticker:hover .pj-ticker-track,
+.pj-ticker:focus-within .pj-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pj-ticker-track {
+    animation: none;
+  }
+}

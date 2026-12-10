@@ -30,11 +30,14 @@ import {
   X,
   Cpu,
   Activity,
+  MessageSquareText,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
 import { gp } from "@/components/admin/platform-settings/generators-pool-i18n";
 import { gi } from "@/components/admin/generator-incidents/i18n";
+import { at } from "@/components/admin/announcement-ticker/i18n";
+import { loadMyTickerRights } from "@/lib/announcement-ticker/ticker.functions";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -144,6 +147,18 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setGeneratorEntry(false); });
     return () => { active = false; };
   }, [role, myGeneratorRights]);
+  // The ticker entry is shown only to those the server lets in (Super Admin
+  // or the one ticker permission); the page and its actions check again.
+  const myTickerRights = useServerFn(loadMyTickerRights);
+  const [tickerEntry, setTickerEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setTickerEntry(false); return; }
+    let active = true;
+    void myTickerRights()
+      .then((rights) => { if (active) setTickerEntry(rights.allowed); })
+      .catch(() => { if (active) setTickerEntry(false); });
+    return () => { active = false; };
+  }, [role, myTickerRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -200,6 +215,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             <Activity className="h-4 w-4" />
             <span>{gi(lang as Lang, "title")}</span>
           </Link>
+          {tickerEntry && (
+            <Link
+              to="/admin/announcement-ticker"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/announcement-ticker")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <MessageSquareText className="h-4 w-4" />
+              <span>{at(lang as Lang, "title")}</span>
+            </Link>
+          )}
           {generatorEntry && (
             <Link
               to="/admin/generators"

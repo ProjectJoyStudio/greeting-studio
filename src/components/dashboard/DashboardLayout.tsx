@@ -17,6 +17,7 @@ import {
 
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
+import { AnnouncementTicker } from "@/components/site/AnnouncementTicker";
 import { useI18n } from "@/lib/i18n";
 
 const items = [
@@ -42,6 +43,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <Header compactNavigation={memoryBooksSection || videoGreetingsSection} />
+      <AnnouncementTicker />
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-8 lg:flex-row lg:px-8">
         <aside className="w-full shrink-0 lg:w-60">
           <nav className="rounded-2xl border border-border/60 bg-card/70 p-2 backdrop-blur">

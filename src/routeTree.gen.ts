@@ -42,6 +42,7 @@ import { Route as VideoGreetingRouteImport } from './routes/video-greeting'
 import { Route as VideoGreetingSetupRouteImport } from './routes/video-greeting-setup'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminActivityLogRouteImport } from './routes/admin.activity-log'
+import { Route as AdminAnnouncementTickerRouteImport } from './routes/admin.announcement-ticker'
 import { Route as AdminAuditLogRouteImport } from './routes/admin.audit-log'
 import { Route as AdminCalendarSettingsRouteImport } from './routes/admin.calendar-settings'
 import { Route as AdminCatalogRouteImport } from './routes/admin.catalog'
@@ -284,6 +285,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminActivityLogRoute = AdminActivityLogRouteImport.update({
   id: '/activity-log',
   path: '/activity-log',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAnnouncementTickerRoute = AdminAnnouncementTickerRouteImport.update({
+  id: '/announcement-ticker',
+  path: '/announcement-ticker',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAuditLogRoute = AdminAuditLogRouteImport.update({
@@ -732,6 +738,7 @@ export interface FileRoutesByFullPath {
   '/video-greeting': typeof VideoGreetingRoute
   '/video-greeting-setup': typeof VideoGreetingSetupRoute
   '/admin/activity-log': typeof AdminActivityLogRoute
+  '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
@@ -843,6 +850,7 @@ export interface FileRoutesByTo {
   '/video-greeting': typeof VideoGreetingRoute
   '/video-greeting-setup': typeof VideoGreetingSetupRoute
   '/admin/activity-log': typeof AdminActivityLogRoute
+  '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/credit-packages': typeof AdminCreditPackagesRoute
@@ -955,6 +963,7 @@ export interface FileRoutesById {
   '/video-greeting': typeof VideoGreetingRoute
   '/video-greeting-setup': typeof VideoGreetingSetupRoute
   '/admin/activity-log': typeof AdminActivityLogRoute
+  '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
@@ -1070,6 +1079,7 @@ export interface FileRouteTypes {
     | '/video-greeting'
     | '/video-greeting-setup'
     | '/admin/activity-log'
+    | '/admin/announcement-ticker'
     | '/admin/audit-log'
     | '/admin/calendar-settings'
     | '/admin/catalog'
@@ -1181,6 +1191,7 @@ export interface FileRouteTypes {
     | '/video-greeting'
     | '/video-greeting-setup'
     | '/admin/activity-log'
+    | '/admin/announcement-ticker'
     | '/admin/audit-log'
     | '/admin/calendar-settings'
     | '/admin/credit-packages'
@@ -1292,6 +1303,7 @@ export interface FileRouteTypes {
     | '/video-greeting'
     | '/video-greeting-setup'
     | '/admin/activity-log'
+    | '/admin/announcement-ticker'
     | '/admin/audit-log'
     | '/admin/calendar-settings'
     | '/admin/catalog'
@@ -1656,6 +1668,13 @@ declare module '@tanstack/react-router' {
       path: '/activity-log'
       fullPath: '/admin/activity-log'
       preLoaderRoute: typeof AdminActivityLogRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/announcement-ticker': {
+      id: '/admin/announcement-ticker'
+      path: '/announcement-ticker'
+      fullPath: '/admin/announcement-ticker'
+      preLoaderRoute: typeof AdminAnnouncementTickerRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/audit-log': {
@@ -2257,6 +2276,7 @@ const AdminCatalogRouteWithChildren = AdminCatalogRoute._addFileChildren(
 
 interface AdminRouteChildren {
   AdminActivityLogRoute: typeof AdminActivityLogRoute
+  AdminAnnouncementTickerRoute: typeof AdminAnnouncementTickerRoute
   AdminAuditLogRoute: typeof AdminAuditLogRoute
   AdminCalendarSettingsRoute: typeof AdminCalendarSettingsRoute
   AdminCatalogRoute: typeof AdminCatalogRouteWithChildren
@@ -2293,6 +2313,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminActivityLogRoute: AdminActivityLogRoute,
+  AdminAnnouncementTickerRoute: AdminAnnouncementTickerRoute,
   AdminAuditLogRoute: AdminAuditLogRoute,
   AdminCalendarSettingsRoute: AdminCalendarSettingsRoute,
   AdminCatalogRoute: AdminCatalogRouteWithChildren,
