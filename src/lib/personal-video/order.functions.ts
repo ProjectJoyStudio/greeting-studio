@@ -1,5 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-input";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -323,31 +322,3 @@ export const restorePvgDraft = createServerFn({ method: "POST" })
     }
   });
 
-/**
- * Permanent removal from this page goes through the one staff removal of the
- * User Video Greetings page: R2 and B2 only, after the server has checked
- * every recorded file. A project with files in the earlier storage is
- * refused and nothing of it is deleted.
- */
-export const purgePvgDraft = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { projectId: string; confirm: string; allowBeforeRetention?: boolean }) => {
-    if (!input?.projectId) throw new Error("projectId is required");
-    return { projectId: input.projectId, ...parseManualInputSync(input) };
-  })
-  .handler(async ({ data, context }) => {
-    const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
-    const deletion = await import("@/lib/admin/pvg-projects/deletion.server");
-    try {
-      try {
-        await requirePvg(context.userId, "pvg_delete");
-      } catch (err) {
-        await deletion.auditPvgDenied(context.userId, "permanent_delete", data.projectId);
-        throw err;
-      }
-      const { outcome, counts } = await deletion.permanentlyDeletePvgProject(context.userId, data.projectId);
-      return { ok: true as const, outcome, counts };
-    } catch (err) {
-      return { ok: false as const, code: pvgErrorCode(err instanceof Error ? err.message : "") };
-    }
-  });

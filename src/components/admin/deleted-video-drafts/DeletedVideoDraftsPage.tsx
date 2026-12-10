@@ -3,18 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, Loader2, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cleanup/ManualPurgeDialog";
 
 import { useI18n } from "@/lib/i18n";
 import { pvgErrorCode } from "@/lib/admin/pvg-projects/model";
 import { pvgAdminText } from "@/components/admin/user-video-greetings/i18n";
 import { RecoveryInfo } from "@/components/admin/user-video-greetings/RecoveryInfo";
+import { PermanentDeleteDialog } from "@/components/admin/user-video-greetings/PermanentDeleteDialog";
 import { PVG_RETENTION_OPTIONS, PVG_STATUS_KEY, normalizeStatus } from "@/lib/personal-video/order";
 import {
   getPvgRetention,
   listDeletedPvgDrafts,
   previewDeletedPvgDraft,
-  purgePvgDraft,
   restorePvgDraft,
   setPvgRetention,
   type DeletedPvgDraftDetail,
@@ -34,7 +33,6 @@ export function DeletedVideoDraftsPage() {
   const saveRetention = useServerFn(setPvgRetention);
   const openPreview = useServerFn(previewDeletedPvgDraft);
   const restore = useServerFn(restorePvgDraft);
-  const purge = useServerFn(purgePvgDraft);
 
   const [days, setDays] = useState(3);
   const [detail, setDetail] = useState<DeletedPvgDraftDetail | null>(null);
@@ -72,21 +70,6 @@ export function DeletedVideoDraftsPage() {
       toast.error(rt(`e_${pvgErrorCode(e instanceof Error ? e.message : "")}`));
       invalidate();
     },
-  });
-
-  const mp = useManualPurgeMessages();
-  const purgeM = useMutation({
-    mutationFn: (v: { id: string; confirm: string; allowBeforeRetention: boolean }) =>
-      purge({ data: { projectId: v.id, confirm: v.confirm, allowBeforeRetention: v.allowBeforeRetention } }),
-    onSuccess: (r) => {
-      // A refusal (earlier storage, running work, unknown file place…) deletes nothing.
-      if (!r.ok) toast.error(rt(`e_${r.code}`));
-      else if (r.outcome === "ERROR") toast.error(rt("e_delete_failed"));
-      else if (mp.report({ outcome: r.outcome, counts: r.counts })) setDetail(null);
-      setConfirmPurge(null);
-      invalidate();
-    },
-    onError: (e) => mp.error(e),
   });
 
   const retentionM = useMutation({
@@ -325,12 +308,17 @@ export function DeletedVideoDraftsPage() {
       )}
 
       {confirmPurge && (
-        <ManualPurgeDialog
-          purgeAfter={confirmPurge.purgeAfter}
-          allowEarly={true}
-          pending={purgeM.isPending}
-          onCancel={() => setConfirmPurge(null)}
-          onConfirm={(input) => purgeM.mutate({ id: confirmPurge.id, ...input })}
+        // The same confirmation, warnings and server answers as on the
+        // video greetings page; nothing is reported before the server replies.
+        <PermanentDeleteDialog
+          projectIds={[confirmPurge.id]}
+          t={rt}
+          date={fmt}
+          onChanged={() => {
+            setDetail(null);
+            invalidate();
+          }}
+          onClose={() => setConfirmPurge(null)}
         />
       )}
     </div>
