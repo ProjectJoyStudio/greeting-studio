@@ -34,3 +34,17 @@ export async function verifySchedulerRequest(request: Request, table: ConfigTabl
   if (!cfg?.enabled || !cfg.secret) return false;
   return constantTimeEqual(cfg.secret, supplied);
 }
+
+/**
+ * A call from the platform's managed schedule: it carries the platform's own
+ * scheduler credential instead of the table's secret. The table's switch still
+ * decides — while it is off, the call is refused before any credential check.
+ */
+export async function verifyManagedSchedulerRequest(request: Request, table: ConfigTable): Promise<boolean> {
+  if (!bearerOf(request)) return false;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.from(table).select("enabled").eq("id", true).maybeSingle();
+  if ((data as { enabled: boolean } | null)?.enabled !== true) return false;
+  const { authenticateCronRequest } = await import("@/integrations/supabase/cron-auth");
+  return (await authenticateCronRequest(request)) === null;
+}
