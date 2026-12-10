@@ -122,6 +122,12 @@ export interface CleanupDeps {
   };
   /** PVG only: whether the owner's new-cleanup switch is exactly on. Absent = off. */
   pvgR2CleanupEnabled?(): Promise<boolean>;
+  /**
+   * True for a run that may touch R2 and B2 only (a staff member's manual
+   * removal of a video greeting): a file recorded anywhere else is never
+   * requested for deletion and stops the item for review.
+   */
+  legacyExcluded?(type: EntityType): boolean;
   newToken(): string;
 }
 export interface OperationPatch {
@@ -193,6 +199,9 @@ export async function processObject(
     return { status, attempt, apiResult, verification, error, nextAttemptAt: new Date(now.getTime() + backoffMs(attempt)).toISOString() };
   };
 
+  if (deps.legacyExcluded?.(type) === true && obj.bucket !== "r2") {
+    return { status: "NEEDS_REVIEW", attempt, apiResult: "not_called", verification: "legacy_storage_excluded", error: null, nextAttemptAt: null };
+  }
   // PVG files on R2 join cleanup only while the owner's switch is on; unreadable = off.
   const pvgR2 = type === "pvg_project" && obj.bucket === "r2";
   let pvgR2On = false;

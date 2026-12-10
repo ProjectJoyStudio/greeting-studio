@@ -4,7 +4,11 @@
 // A Super Admin holds every permission. An Admin or Editor holds only the
 // ones a Super Admin granted in admin_permissions; the role alone gives none.
 
-export const PVG_PERMISSIONS = ["pvg_view", "pvg_media", "pvg_recover", "pvg_delete"] as const;
+/**
+ * pvg_trash moves a project to the recycle bin; pvg_delete is the separate
+ * permission for permanent removal from R2 and B2.
+ */
+export const PVG_PERMISSIONS = ["pvg_view", "pvg_media", "pvg_trash", "pvg_recover", "pvg_delete"] as const;
 export type PvgPermission = (typeof PVG_PERMISSIONS)[number];
 export type PvgStaffRole = "super_admin" | "admin" | "editor";
 
@@ -351,7 +355,10 @@ export interface PvgProjectDetails {
 
 export const PVG_ERROR_CODES = [
   "forbidden", "invalid_search", "not_found", "not_deleted", "recovery_expired", "purge_in_progress",
-  "files_gone", "already_removed", "needs_review", "access_open", "unavailable",
+  "files_gone", "already_removed", "needs_review", "access_open",
+  "already_deleted", "generation_active", "not_in_trash", "legacy_storage", "mixed_storage", "unknown_location",
+  "backup_in_flight", "access_not_expired", "storage_not_ready", "confirmation_required", "delete_pending",
+  "delete_failed", "busy", "unavailable",
 ] as const;
 export type PvgErrorCode = (typeof PVG_ERROR_CODES)[number];
 
@@ -373,4 +380,112 @@ export function pvgRestoreRefusal(
   if (!recovery.eligible) return recovery.reason ?? "unavailable";
   if (files.length > 0 && !files.some((f) => !f.removed && f.primary === "recorded")) return "files_gone";
   return null;
+}
+
+// --- manual permanent removal (R2 + B2 only) --------------------------------
+
+/** What the server established about one project before a permanent removal. */
+export interface PvgDeletePlan {
+  projectId: string;
+  userId: string | null;
+  email: string | null;
+  eligible: boolean;
+  /** Why the removal is refused; null when it is allowed. */
+  reason: PvgErrorCode | null;
+  /** Recorded files in the project's own R2 folder (each with its B2 copy). */
+  files: number;
+  /** R2 files recorded outside the project folder (the account's voices): kept. */
+  keptOutside: number;
+  /** Project files another record still uses: kept. */
+  keptShared: number;
+  /** Files recorded in the earlier storage; any makes the project ineligible. */
+  legacyFiles: number;
+  b2Recorded: number;
+  b2Other: number;
+  b2NoRecord: number;
+  purgeAfter: string | null;
+  /** The recycle-bin period has not ended yet. */
+  early: boolean;
+  /** Status of an earlier removal run of this project, if any. */
+  operation: string | null;
+}
+
+/** Translates the shared cleanup rights refusal into a reason staff can read. */
+export function pvgRightsRefusal(block: string | null): PvgErrorCode | null {
+  if (block === null) return null;
+  if (block === "pvg_legacy_storage_reserved") return "legacy_storage";
+  if (block === "pvg_access_not_expired") return "access_not_expired";
+  if (block === "job_unfinished" || block === "video_job_unresolved" || block === "dependent_item_active") return "generation_active";
+  return "unavailable";
+}
+
+/**
+ * The plan staff see and the server enforces. The database answer decides
+ * first; then the second look at the project's own file columns (any file
+ * outside R2 = mixed storage), the shared rights check and the providers.
+ * Anything unreadable or unknown is a refusal.
+ */
+export function pvgDeletePlanOf(
+  projectId: string,
+  raw: unknown,
+  checks: { legacyRefs: number | null; rights: string | null | undefined; providersReady: boolean },
+  now: number = Date.now(),
+): PvgDeletePlan {
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  const purgeAfter = text(r?.["purge_after"]);
+  const dbReason = text(r?.["reason"]);
+  let reason: PvgErrorCode | null;
+  if (!r) reason = "unavailable";
+  else if (dbReason) reason = pvgErrorCode(dbReason);
+  else if (r["eligible"] !== true) reason = "unavailable";
+  else if (r["storage_routing"] !== "r2") reason = "legacy_storage";
+  else if (checks.legacyRefs === null) reason = "unknown_location";
+  else if (checks.legacyRefs > 0 || n(r["legacy_files"]) > 0) reason = "mixed_storage";
+  else if (checks.rights === undefined) reason = "unavailable";
+  else if (checks.rights !== null) reason = pvgRightsRefusal(checks.rights);
+  else if (!checks.providersReady) reason = "storage_not_ready";
+  else reason = null;
+  const until = purgeAfter ? new Date(purgeAfter).getTime() : NaN;
+  return {
+    projectId,
+    userId: text(r?.["user_id"]),
+    email: text(r?.["email"]),
+    eligible: reason === null,
+    reason,
+    files: n(r?.["files"]),
+    keptOutside: n(r?.["kept_outside_folder"]),
+    keptShared: n(r?.["kept_shared"]),
+    legacyFiles: n(r?.["legacy_files"]) + (checks.legacyRefs ?? 0),
+    b2Recorded: n(r?.["b2_recorded"]),
+    b2Other: n(r?.["b2_other"]),
+    b2NoRecord: n(r?.["b2_no_record"]),
+    purgeAfter,
+    early: !Number.isFinite(until) || until > now,
+    operation: text(r?.["operation"]),
+  };
+}
+
+export type PvgDeleteState = "deleted" | "pending" | "failed";
+export interface PvgDeleteCounts { total: number; verified: number; absent: number; protected: number; unresolved: number }
+export interface PvgDeleteResult {
+  projectId: string;
+  state: PvgDeleteState;
+  code: PvgErrorCode | null;
+  counts: PvgDeleteCounts | null;
+}
+
+/**
+ * "deleted" only for a run the engine completed, i.e. every file verified
+ * absent in R2 and B2 and the record closed. Everything else is pending
+ * (may be repeated) or failed; never a success.
+ */
+export function pvgDeleteStateOf(outcome: string): { state: PvgDeleteState; code: PvgErrorCode | null } {
+  if (outcome === "COMPLETED") return { state: "deleted", code: null };
+  if (outcome === "RETRY_REQUIRED" || outcome === "IN_PROGRESS" || outcome === "PENDING") return { state: "pending", code: "delete_pending" };
+  if (outcome === "BUSY") return { state: "pending", code: "busy" };
+  if (outcome === "REFUSED_NOT_IN_TRASH") return { state: "failed", code: "not_in_trash" };
+  if (outcome === "SKIPPED") return { state: "failed", code: "already_removed" };
+  return { state: "failed", code: "delete_failed" };
 }

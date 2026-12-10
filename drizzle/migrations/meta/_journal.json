@@ -743,6 +743,13 @@
       "when": 1796906666995,
       "tag": "0105_pvg_retention_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796911448191,
+      "tag": "0106_pvg_admin_deletion",
+      "breakpoints": true
     }
   ]
 }

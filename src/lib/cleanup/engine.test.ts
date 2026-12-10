@@ -336,6 +336,9 @@ describe("active rights in automatic and manual cleanup", () => {
     expect(rightsBlockFromFacts("pvg_project", { jobStatuses: ["ready", "processing"] }, NOW)).toBe("job_unfinished");
     expect(rightsBlockFromFacts("pvg_project", { jobStatuses: [null] }, NOW)).toBe("job_unfinished");
     expect(rightsBlockFromFacts("pvg_project", { reviewPending: true }, NOW)).toBe("video_job_unresolved");
+    // Staff never cause a removal from the earlier storage; a customer's own deletion is cleaned as before.
+    expect(rightsBlockFromFacts("pvg_project", { routing: "legacy", pvgLegacyReserved: true }, NOW)).toBe("pvg_legacy_storage_reserved");
+    expect(rightsBlockFromFacts("pvg_project", { routing: "legacy" }, NOW)).toBeNull();
     expect(rightsBlockFromFacts("live_card", { activeDependents: 1 }, NOW)).toBe("dependent_item_active");
     expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: fut }, NOW)).toBe("pvg_access_not_expired");
     expect(rightsBlockFromFacts("pvg_project", { deliveredAt: past, accessExpiresAt: null }, NOW)).toBe("pvg_access_not_expired");

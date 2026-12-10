@@ -8,6 +8,7 @@ export type PvgOrderStatus =
   | "video_generation"
   | "completed"
   | "deleted_by_user"
+  | "deleted_by_admin"
   | "restored_by_admin"
   | "permanently_deleted";
 
@@ -18,6 +19,7 @@ export const PVG_STATUS_KEY: Record<PvgOrderStatus, string> = {
   video_generation: "pvo_status_video_generation",
   completed: "pvo_status_completed",
   deleted_by_user: "pvo_status_deleted_by_user",
+  deleted_by_admin: "pvo_status_deleted_by_admin",
   restored_by_admin: "pvo_status_restored_by_admin",
   permanently_deleted: "pvo_status_permanently_deleted",
 };

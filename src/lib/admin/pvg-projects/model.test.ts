@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayPvg, pvgCopyState, pvgRecoveryOf, pvgRestoreRefusal, pvgTimeLeft, type PvgRights } from "./model";
+import { mayPvg, pvgDeletePlanOf, pvgDeleteStateOf, pvgRightsRefusal, pvgCopyState, pvgRecoveryOf, pvgRestoreRefusal, pvgTimeLeft, type PvgRights } from "./model";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const file = (primary: "recorded" | "no_record", removed = false) => ({ primary, removed });
@@ -53,5 +53,45 @@ describe("backup state", () => {
     expect(pvgCopyState("r2", "size_only")).toBe("unverified");
     expect(pvgCopyState("r2", "pending")).toBe("pending");
     expect(pvgCopyState("legacy", "not_configured")).toBe("none");
+  });
+});
+
+describe("permanent removal of a video greeting", () => {
+  const ok = { legacyRefs: 0, rights: null, providersReady: true };
+  const r2 = { eligible: true, reason: null, storage_routing: "r2", user_id: "u1", files: 16, purge_after: "2026-12-12T12:00:00Z" };
+  it("allows an R2 project in the recycle bin with every check passed", () => {
+    const plan = pvgDeletePlanOf("p1", r2, ok, NOW);
+    expect(plan.eligible).toBe(true);
+    expect(plan.files).toBe(16);
+    expect(plan.early).toBe(true);
+  });
+  it("never allows a project with files in the earlier storage", () => {
+    expect(pvgDeletePlanOf("p1", { ...r2, eligible: false, reason: "legacy_storage" }, ok, NOW).reason).toBe("legacy_storage");
+    expect(pvgDeletePlanOf("p1", { ...r2, storage_routing: "legacy" }, ok, NOW).reason).toBe("legacy_storage");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, legacyRefs: 1 }, NOW).reason).toBe("mixed_storage");
+    expect(pvgDeletePlanOf("p1", { ...r2, legacy_files: 2 }, ok, NOW).eligible).toBe(false);
+    expect(pvgRightsRefusal("pvg_legacy_storage_reserved")).toBe("legacy_storage");
+  });
+  it("refuses whatever cannot be established", () => {
+    expect(pvgDeletePlanOf("p1", null, ok, NOW).reason).toBe("unavailable");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, legacyRefs: null }, NOW).reason).toBe("unknown_location");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: undefined }, NOW).reason).toBe("unavailable");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "rights_unknown" }, NOW).reason).toBe("unavailable");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, providersReady: false }, NOW).reason).toBe("storage_not_ready");
+  });
+  it("refuses a project with running work or open customer access", () => {
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "job_unfinished" }, NOW).reason).toBe("generation_active");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "video_job_unresolved" }, NOW).reason).toBe("generation_active");
+    expect(pvgDeletePlanOf("p1", r2, { ...ok, rights: "pvg_access_not_expired" }, NOW).reason).toBe("access_not_expired");
+  });
+  it("reports a deletion only when the engine completed it", () => {
+    expect(pvgDeleteStateOf("COMPLETED")).toEqual({ state: "deleted", code: null });
+    for (const o of ["RETRY_REQUIRED", "BUSY"]) expect(pvgDeleteStateOf(o).state).toBe("pending");
+    for (const o of ["FAILED", "NOT_VERIFIED", "CANCELLED", "REFUSED_ACTIVE", "REFUSED_NOT_IN_TRASH", "ERROR", "SKIPPED"]) expect(pvgDeleteStateOf(o).state).toBe("failed");
+  });
+  it("keeps moving to the recycle bin and permanent deletion as separate permissions", () => {
+    const staff: PvgRights = { superAdmin: false, role: "admin", permissions: ["pvg_trash", "pvg_recover"] };
+    expect(mayPvg(staff, "pvg_trash")).toBe(true);
+    expect(mayPvg(staff, "pvg_delete")).toBe(false);
   });
 });

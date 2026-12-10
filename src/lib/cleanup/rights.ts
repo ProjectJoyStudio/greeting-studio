@@ -24,15 +24,26 @@ export interface RightsFacts {
   /**
    * PVG only: the owner's switch for the new PVG cleanup is on, which is the
    * only thing that lets an R2-pinned project (R2 primary + B2 backup) into
-   * verified removal. Absent or false = blocked, as before.
+   * verified removal. Absent or false = blocked, as before. An authorized
+   * staff member's manual removal of one project sets it as well.
    */
   pvgR2Cleanup?: boolean;
+  /**
+   * PVG only: the project has files in the earlier storage and the removal
+   * would be caused by staff (manual run, or a staff-made recycle-bin entry).
+   */
+  pvgLegacyReserved?: boolean;
 }
 
 const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selected", "saved", "preview", "delivered", "cancelled", "canceled", "completed", "succeeded", "error"]);
 
 export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
   if (!f || f.incomplete) return "rights_unknown";
+  // Staff never cause a removal from the earlier storage (Lovable Cloud): a
+  // manual removal, or a project a staff member put in the recycle bin, stops
+  // here when any of its files is kept there. A project its own customer
+  // deleted follows the ordinary automatic cleanup, as before.
+  if (type === "pvg_project" && f.pvgLegacyReserved === true) return "pvg_legacy_storage_reserved";
   // R2/B2 cleanup is supported for Create Card only.
   if (type !== "card" && type !== "card_draft" && type !== "card_order_media" && type !== "live_order_music" && type !== "live_order" && !(type === "pvg_project" && f.pvgR2Cleanup === true) && (f.routing === "r2" || (f.buckets ?? []).some((b) => b === "r2"))) return "r2_cleanup_not_supported";
   if (f.isShared) return "shared_link_active";

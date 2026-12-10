@@ -8859,6 +8859,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_trash_pvg_project: {
+        Args: { _actor: string; _project: string }
+        Returns: Json
+      }
       admin_voice_model_stats: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -9557,6 +9561,7 @@ export type Database = {
         Args: { _another: boolean; _seconds: number }
         Returns: number
       }
+      pvg_generation_busy: { Args: { _project: string }; Returns: string }
       pvg_orphan_listening_files: {
         Args: { p_limit?: number }
         Returns: {
@@ -9566,6 +9571,7 @@ export type Database = {
           path: string
         }[]
       }
+      pvg_permanent_delete_check: { Args: { _project: string }; Returns: Json }
       pvg_recovery_state: {
         Args: { _now?: string; _project: string }
         Returns: Json

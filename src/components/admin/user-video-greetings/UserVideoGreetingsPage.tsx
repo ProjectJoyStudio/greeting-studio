@@ -1,9 +1,8 @@
 import { RecoveryInfo, recoveryTimeLeft, recoveryVerdict } from "./RecoveryInfo";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, RefreshCw, RotateCcw, Search, ShieldCheck, X } from "lucide-react";
+import { Loader2, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { resolvePvgOperation } from "@/lib/admin/pvg-operations.functions";
@@ -14,6 +13,7 @@ import {
   restoreUserPvgProject,
   searchUserPvgProjects,
   setPvgGrantState,
+  trashUserPvgProject,
 } from "@/lib/admin/pvg-projects/projects.functions";
 import {
   PVG_PAGE_SIZE,
@@ -34,6 +34,7 @@ import {
   type PvgStageFilter,
 } from "@/lib/admin/pvg-projects/model";
 import { hasPvgAdminText, pvgAdminText } from "./i18n";
+import { PermanentDeleteDialog } from "./PermanentDeleteDialog";
 
 type T = ReturnType<typeof pvgAdminText>;
 type StageChoice = PvgStageFilter | "";
@@ -78,6 +79,13 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
   const [value, setValue] = useState("");
   const [applied, setApplied] = useState<Applied>({ field: "email", value: "", stage: "", page: 0 });
   const [open, setOpen] = useState<PvgProjectRow | null>(null);
+  // Projects ticked for permanent removal; the server decides about each one again.
+  const [selected, setSelected] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<string[] | null>(null);
+  const qc = useQueryClient();
+  const mayDelete = mayPvg(rights, "pvg_delete");
+  // Only a project in the recycle bin whose files are kept in R2 with a B2 copy can be ticked.
+  const selectable = (row: PvgProjectRow) => Boolean(row.deletedAt) && row.stage !== "removed" && row.routing === "r2";
 
   const query = useQuery({
     queryKey: ["admin-pvg-projects", applied],
@@ -174,6 +182,15 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
               </div>
             )}
           </div>
+          {mayDelete && selected.length > 0 && (
+            <div className={`${card} mt-3 flex flex-wrap items-center gap-3 text-xs`}>
+              <p className="font-medium text-foreground" data-testid="pvg-selected-count">{t("sel_count", { n: selected.length })}</p>
+              <button type="button" className={`${pill} border-destructive/40 text-destructive`} onClick={() => setRemoving(selected)}>
+                <Trash2 className="h-3.5 w-3.5" /> {t("a_purge")}
+              </button>
+              <button type="button" className={pill} onClick={() => setSelected([])}>{t("sel_clear")}</button>
+            </div>
+          )}
           {query.data.rows.length === 0 ? (
             <p className={`${card} mt-3 text-center text-sm text-muted-foreground`}>{searching ? t("empty_search") : t("empty")}</p>
           ) : (
@@ -181,6 +198,7 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
               <table className="w-full min-w-[1100px] text-left text-xs">
                 <thead className="border-b border-border/60 text-muted-foreground">
                   <tr>
+                    {mayDelete && <th className="p-3 font-medium">{t("c_select")}</th>}
                     {["c_user", "c_project", "c_dates", "c_stage", "c_delivery", "c_deadline", "c_recovery", "c_storage"].map((k) => (
                       <th key={k} className="p-3 font-medium">{t(k)}</th>
                     ))}
@@ -192,6 +210,18 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
                     const backup = pvgBackupState(row);
                     return (
                       <tr key={row.id} className="border-b border-border/40 align-top last:border-0">
+                        {mayDelete && (
+                          <td className="p-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`${t("c_select")}: ${row.id}`}
+                              title={selectable(row) ? t("sel_eligible") : t("sel_ineligible")}
+                              disabled={!selectable(row) || (!selected.includes(row.id) && selected.length >= PVG_PAGE_SIZE)}
+                              checked={selected.includes(row.id)}
+                              onChange={(e) => setSelected((s) => (e.target.checked ? [...s, row.id] : s.filter((id) => id !== row.id)))}
+                            />
+                          </td>
+                        )}
                         <td className="max-w-[200px] p-3">
                           <p className="truncate text-foreground">{row.email ?? "—"}</p>
                           <p className="break-all text-muted-foreground">{row.userId}</p>
@@ -239,6 +269,18 @@ function Projects({ rights, t }: { rights: PvgRights; t: T }) {
         </>
       )}
       {open && <ProjectDialog row={open} rights={rights} t={t} onClose={() => setOpen(null)} />}
+      {removing && (
+        <PermanentDeleteDialog
+          projectIds={removing}
+          t={t}
+          date={date}
+          onChanged={() => void qc.invalidateQueries({ queryKey: ["admin-pvg-projects"] })}
+          onClose={() => {
+            setRemoving(null);
+            setSelected([]);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -268,7 +310,10 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
   const load = useServerFn(getUserPvgProject);
   const restoreFn = useServerFn(restoreUserPvgProject);
   const resolveFn = useServerFn(resolvePvgOperation);
+  const trashFn = useServerFn(trashUserPvgProject);
   const [ask, setAsk] = useState(false);
+  const [askTrash, setAskTrash] = useState(false);
+  const [purging, setPurging] = useState(false);
   const detailKey = ["admin-pvg-project", row.id];
 
   const query = useQuery({
@@ -283,6 +328,7 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
 
   const refresh = () => {
     setAsk(false);
+    setAskTrash(false);
     void qc.invalidateQueries({ queryKey: ["admin-pvg-projects"] });
     void qc.invalidateQueries({ queryKey: detailKey });
   };
@@ -299,6 +345,18 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
       if (r.unconfirmedFiles > 0) toast.warning(t("t_unconfirmed", { n: r.unconfirmedFiles }));
       refresh();
     },
+    onError: (e) => {
+      toast.error(t(`e_${pvgErrorCode(e instanceof Error ? e.message : "")}`));
+      refresh();
+    },
+  });
+  const trash = useMutation({
+    mutationFn: async () => {
+      const result = await trashFn({ data: { projectId: row.id } });
+      if (!result.ok) throw new Error(result.code);
+      return result;
+    },
+    onSuccess: () => { toast.success(t("t_trashed")); refresh(); },
     onError: (e) => {
       toast.error(t(`e_${pvgErrorCode(e instanceof Error ? e.message : "")}`));
       refresh();
@@ -321,6 +379,12 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
   // The button follows the server's rule; the server checks it again on restore.
   const recovery = project?.recovery ?? row.recovery;
   const canRestore = mayPvg(rights, "pvg_recover") && recovery.eligible;
+  const removed = project ? project.removed : row.stage === "removed";
+  // The server refuses a project that is busy; the buttons only mirror what it will accept.
+  const canTrash = mayPvg(rights, "pvg_trash") && !deleted && !removed && Boolean(project);
+  const mayPurge = mayPvg(rights, "pvg_delete") && deleted;
+  // Permanent removal exists for R2 + B2 only; files in the earlier storage are never deleted.
+  const canPurge = mayPurge && (project?.routing ?? row.routing) === "r2";
   // Resolving an unresolved film can refund credits, so it stays with full administrators.
   const mayResolve = rights.superAdmin || rights.role === "admin";
 
@@ -337,19 +401,45 @@ function ProjectDialog({ row, rights, t, onClose }: { row: PvgProjectRow; rights
           </button>
         </div>
 
-        {(canRestore || (deleted && mayPvg(rights, "pvg_delete"))) && (
+        {(canRestore || canTrash || mayPurge) && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
+            {canTrash && (
+              <button type="button" className={`${pill} border-destructive/40 text-destructive`} onClick={() => { setAsk(false); setAskTrash(true); }}>
+                <Trash2 className="h-3.5 w-3.5" /> {t("a_trash")}
+              </button>
+            )}
             {canRestore && (
-              <button type="button" className={`${pill} border-primary/50 text-primary`} onClick={() => setAsk(true)}>
+              <button type="button" className={`${pill} border-primary/50 text-primary`} onClick={() => { setAskTrash(false); setAsk(true); }}>
                 <RotateCcw className="h-3.5 w-3.5" /> {t("a_restore")}
               </button>
             )}
-            {deleted && mayPvg(rights, "pvg_delete") && (
-              <Link to="/admin/deleted-video-drafts" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
-                {t("a_purge_link")}
-              </Link>
+            {canPurge && (
+              <button type="button" className={`${pill} border-destructive/40 text-destructive`} onClick={() => setPurging(true)}>
+                <Trash2 className="h-3.5 w-3.5" /> {t("a_purge")}
+              </button>
             )}
+            {mayPurge && !canPurge && <p className="text-xs text-muted-foreground">{t("a_purge_legacy_note")}</p>}
           </div>
+        )}
+        {askTrash && (
+          <div role="alertdialog" className="mb-4 rounded-xl border border-destructive/40 bg-background p-4 text-sm">
+            <p className="text-foreground">{t("a_trash_q")}</p>
+            <p className="mt-1 break-all text-xs text-muted-foreground">{row.id} · {row.email ?? row.userId}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={trash.isPending}
+                onClick={() => trash.mutate()}
+                className="inline-flex items-center gap-2 rounded-full bg-destructive px-4 py-1.5 text-xs font-medium text-destructive-foreground disabled:opacity-50"
+              >
+                {trash.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {t("a_trash")}
+              </button>
+              <button type="button" onClick={() => setAskTrash(false)} className={pill}>{t("cancel")}</button>
+            </div>
+          </div>
+        )}
+        {purging && (
+          <PermanentDeleteDialog projectIds={[row.id]} t={t} date={date} onChanged={refresh} onClose={() => setPurging(false)} />
         )}
         {ask && (
           <div role="alertdialog" className="mb-4 rounded-xl border border-border/60 bg-background p-4 text-sm">

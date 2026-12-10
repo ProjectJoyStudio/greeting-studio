@@ -79,7 +79,10 @@ export function DeletedVideoDraftsPage() {
     mutationFn: (v: { id: string; confirm: string; allowBeforeRetention: boolean }) =>
       purge({ data: { projectId: v.id, confirm: v.confirm, allowBeforeRetention: v.allowBeforeRetention } }),
     onSuccess: (r) => {
-      if (mp.report(r)) setDetail(null);
+      // A refusal (earlier storage, running work, unknown file place…) deletes nothing.
+      if (!r.ok) toast.error(rt(`e_${r.code}`));
+      else if (r.outcome === "ERROR") toast.error(rt("e_delete_failed"));
+      else if (mp.report({ outcome: r.outcome, counts: r.counts })) setDetail(null);
       setConfirmPurge(null);
       invalidate();
     },

@@ -39,6 +39,13 @@ export interface ServerDepsOptions {
   onlyIds?: string[];
   /** Overrides for simulated provider behaviour in isolated tests. */
   override?: Partial<Pick<CleanupDeps, "remove" | "present">>;
+  /**
+   * A staff member's explicitly confirmed removal of ONE R2-pinned video
+   * greeting. It does not depend on the owner's switch for automatic PVG
+   * cleanup, handles R2 and B2 only, never sends a deletion to Lovable Cloud
+   * storage and never cancels a generation.
+   */
+  pvgManualR2?: boolean;
 }
 
 export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupDeps> {
@@ -78,10 +85,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     const { pvgNewCleanupEnabled } = await import("@/lib/personal-video/cleanup-switch.server");
     return pvgNewCleanupEnabled();
   };
+  const manualR2 = opts.pvgManualR2 === true;
+  // R2/B2 handling of a project's own folder: the owner's switch, or this one manual run.
+  const pvgR2 = async (): Promise<boolean> => manualR2 || pvgNew();
 
   const deps: CleanupDeps = {
     now: () => new Date(),
-    pvgR2CleanupEnabled: pvgNew,
+    pvgR2CleanupEnabled: pvgR2,
+    legacyExcluded: (type) => manualR2 && type === "pvg_project",
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
       if (type === "live_order") {
@@ -251,7 +262,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       } else {
         const { collectProjectFiles } = await import("@/lib/personal-video/pvg.server");
         for (const f of await collectProjectFiles(id)) add(f.bucket, f.path, f.role);
-        if (await pvgNew()) {
+        if (await pvgR2()) {
           // R2 primary + B2 backup: every recorded placement of this project's
           // own folder and, as the authority, what each provider really lists
           // there (customer music, interrupted uploads, superseded files).
@@ -277,7 +288,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     },
     async activeRightsBlock(type, id) {
       const { rightsBlockFromFacts } = await import("./rights");
-      const blocked = rightsBlockFromFacts(type, await loadRightsFacts(db, type, id), new Date());
+      const blocked = rightsBlockFromFacts(type, await loadRightsFacts(db, type, id, manualR2), new Date());
       if (blocked || type !== "card_draft") return blocked;
       for (const o of await deps.planObjects(type, id)) {
         if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return "draft_still_referenced";
@@ -290,7 +301,8 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if(r.error || r.data!==true) throw new Error("live_order_purge_blocked");
     },
     async beforeDelete(type, id) {
-      if (type === "pvg_project") {
+      // A manual staff removal never cancels provider work; running work blocks it earlier.
+      if (type === "pvg_project" && !manualR2) {
         const { cancelRunningScenes } = await import("@/lib/personal-video/pvg.server");
         await cancelRunningScenes(id);
       }
@@ -332,7 +344,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       } else if (type === "live_animation") {
         await must(db.from(TABLE.live_animation).delete().eq("id", id));
       } else {
-        if (await pvgNew()) {
+        if (await pvgR2()) {
           // Never call a project removed while a file of its own folder is
           // still in R2, B2 or the earlier storage.
           const { inScope } = await import("./engine");
@@ -351,6 +363,12 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     remove:
       opts.override?.remove ??
       (async (bucket, key, guard) => {
+        if (manualR2) {
+          // R2 and B2 only: nothing is ever asked of Lovable Cloud storage here.
+          if (bucket !== "r2") return { ok: false, listed: false, status: 403, message: "legacy_storage_excluded" };
+          const { readPlatformState, primaryWritesBlocked } = await import("@/lib/storage/platform-state.server");
+          if (primaryWritesBlocked((await readPlatformState("global", true)).mode)) return { ok: false, listed: false, status: 503, message: "storage_mode_blocks_delete" };
+        }
         if (bucket === "r2") return removeR2B2(db, key, guard);
         const { data, error } = await supabaseAdmin.storage.from(bucket).remove([key]);
         if (error) {
@@ -467,7 +485,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
 
 type Res = { data: any; error: { message: string } | null };
 /** Loads every fact the rights decision needs; any read error marks the facts incomplete. */
-async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise<RightsFacts | null> {
+async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManualR2 = false): Promise<RightsFacts | null> {
   const q = async (p: PromiseLike<Res>) => {
     const r = await p;
     if (r.error) throw new Error(r.error.message);
@@ -549,7 +567,7 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
       }
       return { routing, buckets: [a.storage_bucket, a.music_storage_bucket, a.final_bucket, a.source_bucket], isShared: !!a.is_shared, scheduledSendAt: a.scheduled_send_at, delivered: a.delivery_status === "sent", jobStatuses: [a.status] };
     }
-    const p = await q(db.from("pvg_projects").select("storage_routing, delivered_at, access_expires_at, access_restored_at, retention_deadline").eq("id", id).maybeSingle());
+    const p = await q(db.from("pvg_projects").select("status, storage_routing, delivered_at, access_expires_at, access_restored_at, retention_deadline").eq("id", id).maybeSingle());
     if (!p) return null;
     const { pvgAccessEnd } = await import("@/lib/personal-video/delivery");
     const { pvgNewCleanupEnabled } = await import("@/lib/personal-video/cleanup-switch.server");
@@ -557,16 +575,19 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string): Promise
     const scenes = (await q(db.from("pvg_scenes").select("status, storage_bucket").eq("project_id", id))) as Record<string, any>[];
     // Source files held by a film that waits, is being made or awaits a decision.
     const holds = (await q(db.from("pvg_media_dependencies").select("id").eq("project_id", id).is("released_at", null).limit(1))) as unknown[];
+    const buckets = [...vids.flatMap((v) => [v.storage_bucket, v.silent_bucket]), ...scenes.map((s) => s.storage_bucket)];
+    const legacy = p.storage_routing !== "r2" || buckets.some((b) => !!b && b !== "r2");
     return {
       activeDependents: (holds ?? []).length,
       routing: p.storage_routing,
-      buckets: [...vids.flatMap((v) => [v.storage_bucket, v.silent_bucket]), ...scenes.map((s) => s.storage_bucket)],
+      buckets,
+      pvgLegacyReserved: legacy && (pvgManualR2 || p.status === "deleted_by_admin"),
       reviewPending: vids.some((v) => v.needs_review === true),
       jobStatuses: [...vids.map((v) => v.status), ...scenes.map((s) => s.status)],
       deliveredAt: p.delivered_at ?? vids.find((v) => v.status === "ready" && v.delivered_at)?.delivered_at ?? null,
       // A film an administrator gave back stays protected until its retention deadline.
       accessExpiresAt: pvgAccessEnd(p.access_expires_at, p.access_restored_at, p.retention_deadline),
-      pvgR2Cleanup: await pvgNewCleanupEnabled(),
+      pvgR2Cleanup: pvgManualR2 || (await pvgNewCleanupEnabled()),
     };
   } catch {
     return { incomplete: true };

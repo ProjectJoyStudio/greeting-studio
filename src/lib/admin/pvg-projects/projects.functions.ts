@@ -4,13 +4,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { MANUAL_CONFIRM_WORD } from "@/lib/cleanup/manual-input";
 import {
   NO_PVG_RIGHTS,
+  PVG_PAGE_SIZE,
   PVG_PERMISSIONS,
   PVG_SEARCH_FIELDS,
   PVG_STAGES,
   mayPvg,
   pvgErrorCode,
+  type PvgDeletePlan,
+  type PvgDeleteResult,
   type PvgErrorCode,
   type PvgGrantRow,
   type PvgProjectDetails,
@@ -79,6 +83,73 @@ export const restoreUserPvgProject = createServerFn({ method: "POST" })
       const api = await import("./projects.server");
       await api.requirePvg(context.userId, "pvg_recover");
       return { ok: true, ...(await api.restorePvgProject(context.userId, data.projectId)) };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+/** Moves a project to the recycle bin. Needs the "move to recycle bin" permission. */
+export const trashUserPvgProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => projectInput.parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; purgeAfter: string | null } | Failure> => {
+    try {
+      const api = await import("./projects.server");
+      const deletion = await import("./deletion.server");
+      try {
+        await api.requirePvg(context.userId, "pvg_trash");
+      } catch (err) {
+        await deletion.auditPvgDenied(context.userId, "trash", data.projectId);
+        throw err;
+      }
+      return { ok: true, ...(await deletion.trashPvgProject(context.userId, data.projectId)) };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+/**
+ * What a permanent removal of each chosen project would do, checked on the
+ * server and without touching a file. Needs the "permanent deletion" permission.
+ */
+export const previewUserPvgDeletion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ projectIds: z.array(z.string().uuid()).min(1).max(PVG_PAGE_SIZE) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; plans: PvgDeletePlan[] } | Failure> => {
+    try {
+      const api = await import("./projects.server");
+      await api.requirePvg(context.userId, "pvg_delete");
+      const { pvgDeletePlan } = await import("./deletion.server");
+      const plans: PvgDeletePlan[] = [];
+      for (const id of [...new Set(data.projectIds)]) plans.push(await pvgDeletePlan(id));
+      return { ok: true, plans };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+/**
+ * Permanently removes ONE project's files from R2 and B2 after the typed
+ * confirmation. Authorization and eligibility are established again for
+ * every call; a batch on the page is a sequence of these calls. A refusal is
+ * returned as a failed result and nothing is changed.
+ */
+export const permanentlyDeleteUserPvgProject = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ projectId: z.string().uuid(), confirm: z.string() }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; result: PvgDeleteResult } | Failure> => {
+    try {
+      if (data.confirm !== MANUAL_CONFIRM_WORD) throw new Error("confirmation_required");
+      const api = await import("./projects.server");
+      const deletion = await import("./deletion.server");
+      try {
+        await api.requirePvg(context.userId, "pvg_delete");
+      } catch (err) {
+        await deletion.auditPvgDenied(context.userId, "permanent_delete", data.projectId);
+        throw err;
+      }
+      const { projectId, state, code, counts } = await deletion.permanentlyDeletePvgProject(context.userId, data.projectId);
+      return { ok: true, result: { projectId, state, code, counts } };
     } catch (err) {
       return failure(err);
     }

@@ -323,7 +323,12 @@ export const restorePvgDraft = createServerFn({ method: "POST" })
     }
   });
 
-/** Irreversible removal of every file of the order. History is kept. */
+/**
+ * Permanent removal from this page goes through the one staff removal of the
+ * User Video Greetings page: R2 and B2 only, after the server has checked
+ * every recorded file. A project with files in the earlier storage is
+ * refused and nothing of it is deleted.
+ */
 export const purgePvgDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { projectId: string; confirm: string; allowBeforeRetention?: boolean }) => {
@@ -332,26 +337,17 @@ export const purgePvgDraft = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const { requirePvg } = await import("@/lib/admin/pvg-projects/projects.server");
-    await requirePvg(context.userId, "pvg_delete");
-    const { getAdmin } = await import("./order.server");
-    const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data: project } = await supabaseAdmin
-      .from("pvg_projects")
-      .select("id, user_id, credits_charged, deleted_at")
-      .eq("id", data.projectId)
-      .maybeSingle();
-    if (!project) throw new Error("project_not_found");
-    if (!project.deleted_at) throw new Error("not_deleted");
-
-    return adminManualPurge({
-      type: "pvg_project",
-      id: project.id,
-      actorUserId: context.userId,
-      affectedUserId: project.user_id,
-      allowBeforeRetention: data.allowBeforeRetention === true,
-      auditAction: "pvg_draft.purged",
-      auditEntityType: "pvg_project",
-    });
+    const deletion = await import("@/lib/admin/pvg-projects/deletion.server");
+    try {
+      try {
+        await requirePvg(context.userId, "pvg_delete");
+      } catch (err) {
+        await deletion.auditPvgDenied(context.userId, "permanent_delete", data.projectId);
+        throw err;
+      }
+      const { outcome, counts } = await deletion.permanentlyDeletePvgProject(context.userId, data.projectId);
+      return { ok: true as const, outcome, counts };
+    } catch (err) {
+      return { ok: false as const, code: pvgErrorCode(err instanceof Error ? err.message : "") };
+    }
   });

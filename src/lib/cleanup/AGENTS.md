@@ -6,3 +6,5 @@
 - Create Card admin restore/purge decisions use the physical inventory in src/lib/admin/card-storage(.server).ts (live R2/B2 HEAD + recorded SHA-256, legacy exists), never row fields alone; restore repairs the missing copy first, and permanent delete is Admin/Super Admin only (Editors never, even via is_admin).
 
 - Live Cards uses live_order for managed sessions, joining media by session_key and private music by session-row id. Intent/restore/write/backup fences precede exact R2/B2 deletion; provider absence and final inventory are verified before tombstoning. Historical component sweeps stay protected, and live_order_music remains only the compatibility path for unconverted music.
+- PVG: serverDeps({ pvgManualR2 }) is the only way staff remove an R2-pinned video greeting (R2 + every B2 version, project folder only, legacy buckets refused in the engine and in remove). Rights fact pvgLegacyReserved blocks any staff-caused removal of files in the earlier storage (manual run, or status deleted_by_admin); a customer's own deletion keeps the ordinary automatic cleanup — owner's decision 2026-12-10.
+
