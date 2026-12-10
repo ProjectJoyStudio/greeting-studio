@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LANGS, type Lang } from "@/lib/i18n/types";
@@ -129,13 +129,43 @@ export function MessageEditor({ t, lang, message, settings, onClose, onChanged }
     setTexts((prev) => ({ ...prev, [tab]: value.slice(0, TICKER_TEXT_MAX) }));
     setReport(null);
   };
+  // The caret to put back once React has written the new text into the field
+  // (writing a value moves the browser's caret to the end).
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const position = pendingCaret.current;
+    if (position === null) return;
+    pendingCaret.current = null;
+    area.current?.setSelectionRange(position, position);
+  }, [text]);
+  // Emoji are ordinary characters of the message: each one goes where the
+  // caret is (or replaces the selection, as typing would), any number of times.
   const insertEmoji = (emoji: string) => {
-    const at = caret.current ?? { start: text.length, end: text.length };
-    const next = (text.slice(0, at.start) + emoji + text.slice(at.end)).slice(0, TICKER_TEXT_MAX);
-    setText(next);
-    const position = Math.min(at.start + emoji.length, next.length);
+    const el = area.current;
+    const live = el?.value ?? text;
+    const focused = el && document.activeElement === el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+    const at = focused ?? caret.current ?? { start: live.length, end: live.length };
+    const start = Math.min(at.start, live.length);
+    const end = Math.min(Math.max(at.end, start), live.length);
+    const next = live.slice(0, start) + emoji + live.slice(end);
+    // Never cut: half an emoji is a broken character.
+    if (next.length > TICKER_TEXT_MAX) {
+      setError(t("emoji_no_room"));
+      return;
+    }
+    setError(null);
+    const position = start + emoji.length;
     caret.current = { start: position, end: position };
-    requestAnimationFrame(() => area.current?.setSelectionRange(position, position));
+    pendingCaret.current = position;
+    setText(next);
+  };
+  // Closing the picker returns to the text at the caret, ready for typing.
+  const backToText = () => {
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    const at = caret.current;
+    if (at) el.setSelectionRange(at.start, at.end);
   };
 
   const apply = (next: TickerMessage) => {
@@ -264,9 +294,9 @@ export function MessageEditor({ t, lang, message, settings, onClose, onChanged }
               onClick={remember}
               onBlur={remember}
             />
-            <EmojiButton label={t("f_emoji")} searchLabel={t("emoji_search")} onPick={insertEmoji} />
+            <EmojiButton label={t("f_emoji")} searchLabel={t("emoji_search")} onPick={insertEmoji} onClosed={backToText} />
           </div>
-          <p className="mt-1 text-right text-[11px] text-muted-foreground">{text.length} / {TICKER_TEXT_MAX}</p>
+          <p className="mt-1 flex justify-between gap-3 text-[11px] text-muted-foreground"><span>{t("f_emoji_hint")}</span><span className="shrink-0">{text.length} / {TICKER_TEXT_MAX}</span></p>
           {tabState === "source" && <p className="text-xs text-muted-foreground">{t("tr_lang_source")}</p>}
           {tabState === "ready" && hasSource && origin && <p className="text-xs text-muted-foreground">{t(origin === "auto" ? "tr_lang_auto" : "tr_lang_manual")}</p>}
           {tabState === "outdated" && (

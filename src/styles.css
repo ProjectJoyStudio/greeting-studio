@@ -252,9 +252,12 @@
   animation: pj-ticker-scroll linear infinite;
 }
 
-.pj-ticker:hover .pj-ticker-track,
-.pj-ticker:focus-within .pj-ticker-track {
-  animation-play-state: paused;
+/* Pause and Resume are the visitor's buttons (inline play state). No rule here
+   may freeze the track from the bar's hover or focus: the buttons sit inside
+   the bar, so such a rule kept it frozen after Resume was pressed. The only
+   automatic hold is while a link in the text has keyboard focus. */
+.pj-ticker-track:has(a:focus-visible) {
+  animation-play-state: paused !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

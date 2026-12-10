@@ -170,6 +170,7 @@ function SettingsCard({ t, lang, stored, messages, picked, onPick, onSaved }: {
             <EmojiButton label={t("f_emoji")} searchLabel={t("emoji_search")} onPick={(emoji) => set("icon", emoji)} />
             {draft.icon && <button type="button" className={button} onClick={() => set("icon", "")}>{t("icon_clear")}</button>}
           </div>
+          <p className="mt-1 font-normal text-muted-foreground">{t("icon_hint")}</p>
         </div>
         <label className="min-w-0 text-xs font-medium text-foreground sm:col-span-2">
           {t("fallback")}
