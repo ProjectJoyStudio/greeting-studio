@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Copy, Eye, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -18,13 +18,14 @@ import {
 } from "@/lib/announcement-ticker/ticker.functions";
 import {
   TICKER_CATEGORIES, TICKER_HEIGHTS, TICKER_LANGS, TICKER_MIN_CONTRAST, TICKER_PAGE_SIZE, TICKER_SPACINGS,
-  TICKER_SPEEDS, TICKER_STATES, missingTickerLangs, tickerContrast, tickerStateOf,
+  TICKER_SOURCE_LANG, TICKER_SPEEDS, TICKER_STATES, missingTickerLangs, tickerContrast, tickerCurrentTexts,
+  tickerPendingChanges, tickerSourceMark, tickerStateOf, tickerTranslationStateOf,
   type TickerCategory, type TickerMessage, type TickerRights, type TickerSettings, type TickerState,
 } from "@/lib/announcement-ticker/model";
 import { at } from "./i18n";
 import { EmojiButton } from "./EmojiButton";
 import { MessageEditor } from "./MessageEditor";
-import { StateBadge } from "./StateBadge";
+import { StateBadge, TranslationBadge } from "./StateBadge";
 
 type T = (key: string) => string;
 
@@ -43,6 +44,13 @@ export function AnnouncementTickerPage() {
     | { kind: "loading" } | { kind: "forbidden" } | { kind: "failed" }
     | { kind: "ready"; settings: TickerSettings; rights: TickerRights }
   >({ kind: "loading" });
+  // The settings preview shows a real library message: the one chosen here, else a published one.
+  const [messages, setMessages] = useState<TickerMessage[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const showInPreview = useCallback((id: string, scroll: boolean) => {
+    setPicked(id);
+    if (scroll) document.getElementById("ticker-settings-preview")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -71,8 +79,8 @@ export function AnnouncementTickerPage() {
       )}
       {view.kind === "ready" && (
         <>
-          <SettingsCard t={t} lang={lang} stored={view.settings} onSaved={(settings) => setView({ kind: "ready", settings, rights: view.rights })} />
-          <Library t={t} lang={lang} settings={view.settings} />
+          <SettingsCard t={t} lang={lang} stored={view.settings} messages={messages} picked={picked} onPick={setPicked} onSaved={(settings) => setView({ kind: "ready", settings, rights: view.rights })} />
+          <Library t={t} lang={lang} settings={view.settings} onRows={setMessages} onPreview={showInPreview} />
           {view.rights.superAdmin && <Permissions t={t} />}
         </>
       )}
@@ -81,7 +89,10 @@ export function AnnouncementTickerPage() {
 }
 
 /** Global switch, appearance and locations. Nothing applies until "Save settings" succeeds on the server. */
-function SettingsCard({ t, lang, stored, onSaved }: { t: T; lang: Lang; stored: TickerSettings; onSaved: (s: TickerSettings) => void }) {
+function SettingsCard({ t, lang, stored, messages, picked, onPick, onSaved }: {
+  t: T; lang: Lang; stored: TickerSettings; messages: TickerMessage[]; picked: string | null;
+  onPick: (id: string) => void; onSaved: (s: TickerSettings) => void;
+}) {
   const save = useServerFn(saveTickerSettingsFn);
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(stored);
@@ -90,6 +101,12 @@ function SettingsCard({ t, lang, stored, onSaved }: { t: T; lang: Lang; stored: 
   const set = <K extends keyof TickerSettings>(key: K, value: TickerSettings[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(stored);
   const readable = tickerContrast(draft.backgroundColor, draft.textColor) >= TICKER_MIN_CONTRAST;
+  const [previewLang, setPreviewLang] = useState<Lang>(TICKER_SOURCE_LANG);
+  const now = Date.now();
+  const chosen = messages.find((m) => m.id === picked) ?? messages.find((m) => tickerStateOf(m, now) === "published") ?? messages[0] ?? null;
+  // Only a text that belongs to the message's current Russian text is shown; nothing is borrowed from another language.
+  const chosenText = chosen ? (tickerCurrentTexts(chosen.texts, chosen.translation)[previewLang] ?? "") : "";
+  const chosenHasSource = chosen ? tickerSourceMark(chosen.texts[TICKER_SOURCE_LANG] ?? "") !== "" : false;
 
   async function submit() {
     setBusy(true);
@@ -173,14 +190,61 @@ function SettingsCard({ t, lang, stored, onSaved }: { t: T; lang: Lang; stored: 
       </fieldset>
       <div className="mt-3">{tick("allowDismiss", t("dismiss"))}</div>
 
-      <p className="mb-1 mt-4 text-xs font-medium text-foreground">{t("preview")}</p>
-      <div className="overflow-hidden rounded-md border border-border/60">
-        <TickerBar
-          settings={draft}
-          lang={lang}
-          lines={[{ id: "a", text: t("preview_sample"), link: null }, { id: "b", text: t("preview_sample"), link: null }]}
-          {...(draft.allowDismiss ? { onDismiss: () => undefined } : {})}
-        />
+      <div id="ticker-settings-preview" className="mt-4">
+        <p className="text-xs font-medium text-foreground">{t("preview")}</p>
+        {chosen ? (
+          <>
+            <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <label className="min-w-0 text-xs text-foreground">
+                {t("preview_pick")}
+                <select className={`${field} mt-1`} value={chosen.id} onChange={(e) => onPick(e.target.value)}>
+                  {messages.map((m) => <option key={m.id} value={m.id}>{m.title} — {t(`state_${tickerStateOf(m, now)}`)}</option>)}
+                </select>
+              </label>
+              <div role="group" aria-label={t("preview_lang")} className="flex flex-wrap gap-1">
+                {TICKER_LANGS.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={previewLang === code}
+                    title={langName(code)}
+                    onClick={() => setPreviewLang(code)}
+                    className={`rounded-md border px-2 py-1.5 text-[11px] font-medium uppercase transition ${previewLang === code ? "border-primary bg-primary/10 text-primary" : "border-border/60 bg-background text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {code}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {chosenText ? (
+              <div className="mt-2 overflow-hidden rounded-md border border-border/60">
+                <TickerBar
+                  settings={draft}
+                  lang={previewLang}
+                  lines={[{ id: chosen.id, text: chosenText, link: null }]}
+                  {...(draft.allowDismiss ? { onDismiss: () => undefined } : {})}
+                />
+              </div>
+            ) : (
+              <p role="status" className="mt-2 rounded-md border border-dashed border-border/60 px-3 py-2 text-xs text-muted-foreground">
+                {t(chosenHasSource ? "preview_not_ready" : "missing")} — {langName(previewLang)}
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">{t("preview_saved")}</p>
+          </>
+        ) : (
+          <>
+            <p className="mb-1 mt-2 text-[11px] text-muted-foreground">{t("preview_design")}</p>
+            <div className="overflow-hidden rounded-md border border-dashed border-border/60 opacity-80">
+              <TickerBar
+                settings={draft}
+                lang={lang}
+                lines={[{ id: "sample", text: t("preview_sample"), link: null }]}
+                {...(draft.allowDismiss ? { onDismiss: () => undefined } : {})}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -193,7 +257,10 @@ function SettingsCard({ t, lang, stored, onSaved }: { t: T; lang: Lang; stored: 
 }
 
 /** The reusable library: search, filters, pages and the actions on each message. */
-function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSettings }) {
+function Library({ t, lang, settings, onRows, onPreview }: {
+  t: T; lang: Lang; settings: TickerSettings;
+  onRows: (rows: TickerMessage[]) => void; onPreview: (id: string, scroll: boolean) => void;
+}) {
   const list = useServerFn(listTickerMessagesFn);
   const publication = useServerFn(setTickerPublicationFn);
   const duplicate = useServerFn(duplicateTickerMessageFn);
@@ -212,6 +279,7 @@ function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSett
       const result = await list({ data: query });
       if (result.ok) {
         setData({ rows: result.rows, total: result.total, at: Date.now() });
+        onRows(result.rows);
         setFailed(false);
       } else {
         setFailed(true);
@@ -219,7 +287,7 @@ function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSett
     } catch {
       setFailed(true);
     }
-  }, [list, query]);
+  }, [list, query, onRows]);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -292,7 +360,10 @@ function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSett
               <li key={m.id} className="rounded-xl border border-border/50 bg-background p-3">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                   <p className="min-w-0 truncate text-sm font-medium text-foreground">{m.title}</p>
-                  <StateBadge t={t} state={state} />
+                  <span className="flex flex-wrap justify-end gap-1">
+                    <TranslationBadge t={t} state={tickerTranslationStateOf(m)} />
+                    <StateBadge t={t} state={state} />
+                  </span>
                 </div>
                 <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{shown || "—"}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -303,9 +374,11 @@ function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSett
                     {t("period")}: {date(m.startsAt, m.timezone)} — {m.endsAt ? date(m.endsAt, m.timezone) : t("no_end")}{m.timezone ? ` (${m.timezone})` : ""}
                   </p>
                 )}
+                {(state === "published" || state === "scheduled") && tickerPendingChanges(m) && <p className="mt-1 text-xs text-amber-800">{t("pending_badge")}</p>}
                 {missing.length > 0 && <p className="mt-1 text-xs text-amber-800">{t("missing")}: {missing.map(langName).join(", ")}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={button} disabled={busy} onClick={() => setEditing({ message: m })}><Pencil className="h-3.5 w-3.5" /> {t("edit")}</button>
+                  <button type="button" className={button} onClick={() => onPreview(m.id, true)}><Eye className="h-3.5 w-3.5" /> {t("preview_show")}</button>
                   {m.publication === "none" || state === "finished" ? (
                     <button type="button" className={button} disabled={busy} onClick={() => void act(() => publication({ data: { id: m.id, mode: "publish" } }))}>{t("publish")}</button>
                   ) : (
@@ -336,7 +409,11 @@ function Library({ t, lang, settings }: { t: T; lang: Lang; settings: TickerSett
           message={editing.message}
           settings={settings}
           onClose={() => setEditing(null)}
-          onChanged={() => void changed()}
+          onChanged={(message) => {
+            // The settings preview follows the message that was just saved or translated.
+            if (message) onPreview(message.id, false);
+            void changed();
+          }}
         />
       )}
 

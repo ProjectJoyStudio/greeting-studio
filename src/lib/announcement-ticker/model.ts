@@ -21,6 +21,15 @@ export const TICKER_LINK_MAX = 300;
 export const TICKER_LIVE_LIMIT = 30;
 
 export type TickerTexts = Partial<Record<Lang, string>>;
+
+/** Announcements are written once, in Russian; the other five languages are translated from it. */
+export const TICKER_SOURCE_LANG: Lang = "ru";
+export const TICKER_TARGET_LANGS: readonly Lang[] = ["en", "uk", "pl", "de", "fr"];
+/** `source` is the mark of the Russian text a translation was made or approved for ("" = not tied to one). */
+export type TickerLangMeta = { source: string; origin: "auto" | "manual" };
+export type TickerTranslationFailure = { source: string; langs: Lang[]; code: string };
+export type TickerTranslationMeta = { langs: Partial<Record<Lang, TickerLangMeta>>; failure: TickerTranslationFailure | null };
+export const NO_TICKER_TRANSLATION: TickerTranslationMeta = { langs: {}, failure: null };
 export type TickerPublication = "none" | "manual" | "scheduled";
 
 export type TickerMessage = {
@@ -34,6 +43,15 @@ export type TickerMessage = {
   endsAt: string | null;
   timezone: string | null;
   wasPublished: boolean;
+  /** Which source text each translation belongs to, and the last failed attempt. */
+  translation: TickerTranslationMeta;
+  /** A translation request for this message is running right now. */
+  translating: boolean;
+  /** Grows with every change of the texts; a translation is saved only for the revision it was made for. */
+  revision: number;
+  /** What visitors see while the message is on air; null = the stored texts themselves (messages published before snapshots existed). */
+  publishedTexts: TickerTexts | null;
+  publishedLink: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -78,6 +96,7 @@ export const NO_TICKER_RIGHTS: TickerRights = { allowed: false, superAdmin: fals
 export const TICKER_ERRORS = [
   "forbidden", "not_found", "invalid", "empty_text", "bad_link", "bad_schedule",
   "bad_timezone", "low_contrast", "fallback_missing", "unavailable",
+  "no_source", "translation_busy", "translation_stale", "translation_outdated",
 ] as const;
 export type TickerErrorCode = (typeof TICKER_ERRORS)[number];
 export const tickerErrorCode = (message: string): TickerErrorCode =>
@@ -217,4 +236,118 @@ export function isoToZonedLocal(iso: string, zone: string): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms) || !isTickerTimezone(zone)) return "";
   return new Date(wallClock(ms, zone)).toISOString().slice(0, 16);
+}
+
+// ---- Translations -----------------------------------------------------------
+// The Russian text is the source. Each translation remembers the mark of the
+// Russian text it was made for, so a translation of an earlier wording is
+// recognised as outdated and is never shown next to the new Russian text.
+
+/** A short stable mark of a source text (not a secret, only an equality check). */
+export function tickerSourceMark(text: string): string {
+  const value = cleanTickerText(text);
+  if (!value) return "";
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(36)}-${(h1 >>> 0).toString(36)}-${value.length}`;
+}
+
+export type TickerLangState = "source" | "none" | "ready" | "outdated";
+
+/** State of one language of a message. Without a Russian text nothing is tracked: every filled language is its own text. */
+export function tickerLangStateOf(texts: TickerTexts, meta: TickerTranslationMeta, lang: Lang): TickerLangState {
+  const mark = tickerSourceMark(texts[TICKER_SOURCE_LANG] ?? "");
+  if (mark && lang === TICKER_SOURCE_LANG) return "source";
+  if (!(texts[lang] ?? "").trim()) return "none";
+  if (!mark) return "ready";
+  const own = meta.langs[lang];
+  return !own || own.source === "" || own.source === mark ? "ready" : "outdated";
+}
+
+export type TickerTranslationState = "not_needed" | "not_translated" | "in_progress" | "ready" | "failed" | "outdated";
+
+/** State of the whole language set of a message. */
+export function tickerTranslationStateOf(m: Pick<TickerMessage, "texts" | "translation" | "translating">): TickerTranslationState {
+  const mark = tickerSourceMark(m.texts[TICKER_SOURCE_LANG] ?? "");
+  if (!mark) return "not_needed";
+  if (m.translating) return "in_progress";
+  const states = TICKER_TARGET_LANGS.map((lang) => tickerLangStateOf(m.texts, m.translation, lang));
+  const complete = states.every((s) => s === "ready");
+  if (!complete && m.translation.failure?.source === mark) return "failed";
+  if (states.includes("outdated")) return "outdated";
+  return complete ? "ready" : "not_translated";
+}
+
+/** The texts that belong to the current Russian text: outdated translations are left out. */
+export function tickerCurrentTexts(texts: TickerTexts, meta: TickerTranslationMeta): TickerTexts {
+  const out: TickerTexts = {};
+  for (const lang of TICKER_LANGS) {
+    const text = (texts[lang] ?? "").trim();
+    if (text && tickerLangStateOf(texts, meta, lang) !== "outdated") out[lang] = text;
+  }
+  return out;
+}
+
+/**
+ * The translation record after a save. A translation the administrator typed
+ * or explicitly kept belongs to the new Russian text; an untouched one keeps
+ * the mark of the text it was made for, so it turns outdated when Russian changed.
+ */
+export function nextTickerTranslation(
+  before: Pick<TickerMessage, "texts" | "translation"> | null,
+  texts: TickerTexts,
+  kept: readonly Lang[],
+): TickerTranslationMeta {
+  const mark = tickerSourceMark(texts[TICKER_SOURCE_LANG] ?? "");
+  const earlier = tickerSourceMark(before?.texts[TICKER_SOURCE_LANG] ?? "");
+  const langs: TickerTranslationMeta["langs"] = {};
+  for (const lang of TICKER_TARGET_LANGS) {
+    const text = cleanTickerText(texts[lang] ?? "");
+    if (!text) continue;
+    const previous = before?.translation.langs[lang];
+    const typed = text !== cleanTickerText(before?.texts[lang] ?? "");
+    if (typed) langs[lang] = { source: mark, origin: "manual" };
+    else if (kept.includes(lang)) langs[lang] = { source: mark, origin: previous?.origin ?? "manual" };
+    else langs[lang] = previous ?? { source: earlier, origin: "manual" };
+  }
+  const failure = before?.translation.failure ?? null;
+  return { langs, failure: failure && failure.source === mark ? failure : null };
+}
+
+/**
+ * Languages a translation request fills. An ordinary request fills what is
+ * missing and refreshes outdated automatic translations; a translation the
+ * administrator corrected by hand is replaced only when `replace` is asked for.
+ */
+export function tickerTranslationTargets(
+  texts: TickerTexts, meta: TickerTranslationMeta, langs: readonly Lang[] | null, replace: boolean,
+): Lang[] {
+  if (!tickerSourceMark(texts[TICKER_SOURCE_LANG] ?? "")) return [];
+  return TICKER_TARGET_LANGS.filter((lang) => {
+    if (langs && !langs.includes(lang)) return false;
+    if (replace) return true;
+    const state = tickerLangStateOf(texts, meta, lang);
+    return state === "none" || (state === "outdated" && meta.langs[lang]?.origin === "auto");
+  });
+}
+
+const digits = (text: string): string => (text.match(/\d+/g) ?? []).sort().join(" ");
+const pictographs = (text: string): string => (text.match(/\p{Extended_Pictographic}/gu) ?? []).sort().join("");
+/** True when a translation does not carry the same numbers and emoji as its source: it needs a human look. */
+export const tickerFidelityDoubt = (source: string, translated: string): boolean =>
+  digits(source) !== digits(translated) || pictographs(source) !== pictographs(translated);
+
+/** A message on air whose saved texts or link differ from what visitors see: the edit waits for an explicit publication. */
+export function tickerPendingChanges(m: Pick<TickerMessage, "texts" | "translation" | "linkPath" | "publishedTexts" | "publishedLink">): boolean {
+  if (!m.publishedTexts) return false;
+  const current = tickerCurrentTexts(m.texts, m.translation);
+  if ((m.linkPath ?? "") !== (m.publishedLink ?? "")) return true;
+  return TICKER_LANGS.some((lang) => (current[lang] ?? "") !== (m.publishedTexts?.[lang] ?? "").trim());
 }

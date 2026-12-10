@@ -9,8 +9,10 @@
 //   texts[] in source language  ->  texts[] in target language, same order.
 // Downstream catalog code never learns which provider answered.
 //
-// The instructions below belong to catalog translation only. No other Project
-// Joy function shares this prompt or this execution path.
+// The instructions below belong to catalog translation. The only other caller
+// is the announcement ticker (administrator-requested translation of a saved
+// Russian message), which deliberately reuses this engine order and its limits
+// instead of adding a second translation service.
 // ---------------------------------------------------------------------------
 
 import {

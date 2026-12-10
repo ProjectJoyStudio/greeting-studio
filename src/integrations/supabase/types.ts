@@ -145,17 +145,22 @@ export type Database = {
       announcement_ticker_messages: {
         Row: {
           category: string
+          content_revision: number
           created_at: string
           created_by: string | null
           ends_at: string | null
           id: string
           link_path: string | null
           publication: string
+          published_link_path: string | null
+          published_texts: Json | null
           schedule_timezone: string | null
           search_text: string | null
           starts_at: string | null
           texts: NonNullable<Json>
           title: string
+          translation_meta: NonNullable<Json>
+          translation_started_at: string | null
           updated_at: string
           updated_by: string | null
           was_published: boolean
@@ -163,34 +168,44 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          content_revision?: number
           created_at?: string
           created_by?: string | null
           ends_at?: string | null
           id?: string
           link_path?: string | null
           publication?: string
+          published_link_path?: string | null
+          published_texts?: Json | null
           schedule_timezone?: string | null
           search_text?: never
           starts_at?: string | null
           texts?: NonNullable<Json>
           title: string
+          translation_meta?: NonNullable<Json>
+          translation_started_at?: string | null
           updated_at?: string
           updated_by?: string | null
           was_published?: boolean
         }
         Update: {
           category?: string
+          content_revision?: number
           created_at?: string
           created_by?: string | null
           ends_at?: string | null
           id?: string
           link_path?: string | null
           publication?: string
+          published_link_path?: string | null
+          published_texts?: Json | null
           schedule_timezone?: string | null
           search_text?: never
           starts_at?: string | null
           texts?: NonNullable<Json>
           title?: string
+          translation_meta?: NonNullable<Json>
+          translation_started_at?: string | null
           updated_at?: string
           updated_by?: string | null
           was_published?: boolean

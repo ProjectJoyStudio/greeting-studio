@@ -4,6 +4,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Lang } from "@/lib/i18n/types";
 import {
   NO_TICKER_RIGHTS,
   TICKER_CATEGORIES,
@@ -114,6 +115,7 @@ const contentInput = z.object({
   category: z.enum(TICKER_CATEGORIES),
   texts: z.object({ en: text, ru: text, uk: text, pl: text, de: text, fr: text }).partial(),
   linkPath: z.string().max(600).nullable(),
+  kept: z.array(z.enum(["en", "uk", "pl", "de", "fr"])).max(5).optional(),
 });
 
 /** Saves a draft or an edit; never publishes. */
@@ -126,8 +128,36 @@ export const saveTickerMessageFn = createServerFn({ method: "POST" })
       await api.requireTicker(context.userId, data.id ? "edit_message" : "create_message");
       const texts: TickerMessage["texts"] = {};
       for (const [key, value] of Object.entries(data.texts)) if (typeof value === "string") texts[key as keyof typeof texts] = value;
-      const message = await api.saveTickerMessage(context.userId, data.id, { title: data.title, category: data.category, texts, linkPath: data.linkPath });
+      const message = await api.saveTickerMessage(context.userId, data.id, { title: data.title, category: data.category, texts, linkPath: data.linkPath, kept: data.kept ?? [] });
       return { ok: true, message };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+const translateInput = z.object({
+  id: z.string().uuid(),
+  /** null = every language that needs it; a list = only these. */
+  langs: z.array(z.enum(["en", "uk", "pl", "de", "fr"])).min(1).max(5).nullable(),
+  /** true = also replace a translation that was corrected by hand. */
+  replace: z.boolean(),
+});
+
+/**
+ * Prepares the translations of a saved message from its Russian text. Only
+ * an explicit administrator action reaches the translation engine; nothing
+ * is published here.
+ */
+export const translateTickerMessageFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => translateInput.parse(input))
+  .handler(async ({ data, context }): Promise<
+    { ok: true; message: TickerMessage; done: Lang[]; failed: { lang: Lang; code: string }[]; doubtful: Lang[] } | Failure
+  > => {
+    try {
+      const api = await import("./ticker.server");
+      await api.requireTicker(context.userId, "translate_message");
+      return { ok: true, ...(await api.translateTickerMessage(context.userId, data.id, { langs: data.langs, replace: data.replace })) };
     } catch (err) {
       return failure(err);
     }
@@ -137,6 +167,7 @@ const local = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 const publicationInput = z.discriminatedUnion("mode", [
   z.object({ id: z.string().uuid(), mode: z.literal("publish") }),
   z.object({ id: z.string().uuid(), mode: z.literal("unpublish") }),
+  z.object({ id: z.string().uuid(), mode: z.literal("apply_changes") }),
   z.object({ id: z.string().uuid(), mode: z.literal("schedule"), startLocal: local, endLocal: local.nullable(), timezone: z.string().min(1).max(64) }),
 ]);
 
