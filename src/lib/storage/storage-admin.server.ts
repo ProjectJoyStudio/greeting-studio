@@ -436,7 +436,7 @@ export async function searchCustomerFiles(filter: { query: string; product?: str
 /** PVG films: delivery state read from the persisted access window (pvg_projects) — never guessed. */
 async function enrichPvgDelivery(client: any, files: Row[]): Promise<Row[]> {
   const { pvgDeliveryStatus } = await import("@/lib/personal-video/delivery");
-  const films = files.filter((f) => f.product === "pvg" && f.source_table === "pvg_videos" && f.file_id);
+  const films = files.filter((f) => f.product === "pvg" && f.source_table === "pvg_videos" && f.category !== "film_sound" && f.file_id);
   if (!films.length) return files;
   const ids = [...new Set(films.map((f) => f.file_id as string))];
   const pids = [...new Set(films.map((f) => f.project_id as string).filter(Boolean))];
@@ -447,7 +447,7 @@ async function enrichPvgDelivery(client: any, files: Row[]): Promise<Row[]> {
   const v = new Map<string, Row>((vids ?? []).map((r: Row) => [r.id, r]));
   const p = new Map<string, Row>((projs ?? []).map((r: Row) => [r.id, r]));
   return files.map((f) => {
-    if (!(f.product === "pvg" && f.source_table === "pvg_videos")) return f;
+    if (!(f.product === "pvg" && f.source_table === "pvg_videos" && f.category !== "film_sound")) return f;
     const vr = v.get(f.file_id); const pr = p.get(f.project_id);
     if (!vr) return f;
     return {

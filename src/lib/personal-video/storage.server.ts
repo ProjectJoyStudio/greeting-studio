@@ -10,6 +10,7 @@ import {
   resolveNewProjectRouting,
   requireR2,
   storeCustomerFileInR2,
+  customerKey,
   signedCustomerUrl,
   readCustomerFile,
   isOwnedCustomerKey,
@@ -61,10 +62,25 @@ export async function storePvgFile(args: {
   const routing = args.routing ?? (await pvgProjectRouting(args.projectId));
   if (routing === "r2") {
     requireR2();
-    return storeCustomerFileInR2({
-      userId: args.userId, product: "pvg", projectId: args.projectId, stage: args.stage,
-      fileName: args.fileName, bytes: args.bytes, contentType: args.contentType,
-    });
+    // One key for every try: a repeated write lands on the same object, so a
+    // passing storage fault never discards a result that was already paid for
+    // and never leaves a second copy behind.
+    const exactKey = customerKey(args.userId, "pvg", args.projectId, args.stage, args.fileName);
+    let failure: unknown = new Error("r2_write_failed");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await storeCustomerFileInR2({
+          userId: args.userId, product: "pvg", projectId: args.projectId, stage: args.stage,
+          fileName: args.fileName, bytes: args.bytes, contentType: args.contentType, exactKey,
+        });
+      } catch (err) {
+        failure = err;
+        const code = err instanceof Error ? err.message : "";
+        if (code === "r2_not_configured" || code === "invalid_storage_owner") break;
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+    throw failure;
   }
   const up = await (await admin()).storage.from(args.legacyBucket).upload(args.legacyPath, args.bytes, { contentType: args.contentType, upsert: args.upsert ?? false });
   if (up.error) throw new Error(up.error.message);
