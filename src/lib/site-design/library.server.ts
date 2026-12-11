@@ -4,13 +4,13 @@
 // changes, so decorations already placed in books and themes keep their look.
 import { MEMORY_BOOK_DECORATION_CATEGORIES } from "@/lib/memory-book/decorations";
 import { audit, service } from "./access.server";
-import { inspectImage, readStoredFile, signFiles, storageStates, storeSystemFile } from "./files.server";
+import { inspectImage, inspectSvg, readStoredFile, signFiles, storageStates, storeSystemFile } from "./files.server";
 import { DECORATION_MAX_BYTES, cleanTags, type DecorationOrigin, type LibraryDecoration } from "./model";
 
-const COLUMNS = "id, name, category, bucket, path, file_type, enabled, sort_order, created_at, lineage_id, version, tags, origin, width, height, byte_size, has_alpha";
+const COLUMNS = "id, name, category, bucket, path, file_type, recolorable, enabled, sort_order, created_at, lineage_id, version, tags, origin, width, height, byte_size, has_alpha";
 
 type Row = {
-  id: string; name: string; category: string; bucket: string; path: string; file_type: string; enabled: boolean;
+  id: string; name: string; category: string; bucket: string; path: string; file_type: string; recolorable: boolean | null; enabled: boolean;
   sort_order: number; created_at: string; lineage_id: string | null; version: number; tags: string[] | null; origin: string;
   width: number | null; height: number | null; byte_size: number | null; has_alpha: boolean | null;
 };
@@ -37,6 +37,7 @@ export async function listLibrary(): Promise<LibraryDecoration[]> {
     category: r.category,
     tags: r.tags ?? [],
     fileType: r.file_type === "svg" ? "svg" : r.file_type === "webp" ? "webp" : "png",
+    recolorable: r.recolorable === true,
     enabled: r.enabled,
     origin: (r.origin === "ai" || r.origin === "edit" ? r.origin : "upload") as DecorationOrigin,
     width: r.width, height: r.height, bytes: r.byte_size, hasAlpha: r.has_alpha,
@@ -60,11 +61,23 @@ interface NewDecoration {
   lineageId?: string; version?: number; sortOrder?: number; enabled?: boolean;
 }
 
-/** Stores one new PNG/WebP file and registers it as a library row. Returns the new row id. */
+/** What kind of decoration file these bytes really are. A vector file stays a vector file. */
+function describeFile(bytes: Uint8Array): { type: "svg" | "png" | "webp"; mime: string; width: number | null; height: number | null; hasAlpha: boolean } {
+  const picture = inspectImage(bytes);
+  if (picture) {
+    if (picture.type === "jpeg") throw new Error("bad_image");
+    return { type: picture.type, mime: picture.mime, width: picture.width, height: picture.height, hasAlpha: picture.hasAlpha };
+  }
+  const vector = inspectSvg(bytes);
+  if (vector) return { type: "svg", mime: "image/svg+xml", width: vector.width, height: vector.height, hasAlpha: true };
+  // "<" first = it was meant to be a vector file but is not an acceptable one.
+  throw new Error(bytes[0] === 0x3c || bytes[0] === 0xef ? "bad_svg" : "bad_image");
+}
+
+/** Stores one new SVG/PNG/WebP file and registers it as a library row. Returns the new row id. */
 async function insertDecoration(input: NewDecoration): Promise<string> {
   if (input.bytes.byteLength > DECORATION_MAX_BYTES) throw new Error("too_large");
-  const info = inspectImage(input.bytes);
-  if (!info || info.type === "jpeg") throw new Error("bad_image");
+  const info = describeFile(input.bytes);
   const id = crypto.randomUUID();
   const version = input.version ?? 1;
   const lineage = input.lineageId ?? id;
@@ -74,7 +87,8 @@ async function insertDecoration(input: NewDecoration): Promise<string> {
   const db = await service();
   const { error } = await db.from("memory_book_decorations").insert({
     id, name: nameOf(input.name) || "Decoration", category: categoryOf(input.category), bucket: "r2", path: key,
-    file_type: info.type, recolorable: false, enabled: input.enabled ?? true, sort_order: input.sortOrder ?? 0,
+    // Customers can recolour vector decorations in the book; a flat picture cannot be recoloured.
+    file_type: info.type, recolorable: info.type === "svg", enabled: input.enabled ?? true, sort_order: input.sortOrder ?? 0,
     lineage_id: lineage, version, tags: cleanTags(input.tags), origin: input.origin,
     width: info.width, height: info.height, byte_size: input.bytes.byteLength, has_alpha: info.hasAlpha,
     created_by: input.actor, updated_by: input.actor,
@@ -116,6 +130,9 @@ export async function updateDecorationInfo(actor: string, id: string, patch: { n
  */
 export async function saveEditedDecoration(actor: string, id: string, bytes: Uint8Array, mode: "replace" | "new", name: string): Promise<string> {
   const row = await activeRow(id);
+  // A decoration customers can recolour is never replaced by a flat picture:
+  // that would silently take recolouring away from its next version.
+  if (mode === "replace" && (row.recolorable === true || row.file_type === "svg") && inspectSvg(bytes) === null) throw new Error("recolor_protected");
   if (mode === "new") {
     const created = await insertDecoration({ actor, name: nameOf(name) || row.name, category: row.category, tags: row.tags ?? [], bytes, origin: "edit" });
     await audit(actor, "decoration.saved_as_new", "site_design_decoration", created, { from: row.id }, { name: nameOf(name) || row.name });

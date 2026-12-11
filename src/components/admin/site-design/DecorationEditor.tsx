@@ -8,7 +8,7 @@ import { MEMORY_BOOK_DECORATION_CATEGORIES, categoryLabelKey } from "@/lib/memor
 import { useI18n } from "@/lib/i18n";
 import { DECORATION_MAX_BYTES, type DesignAsset, type LibraryDecoration } from "@/lib/site-design/model";
 import { loadEditorImageFn, saveEditedDecorationFn, settleGeneratedFn } from "@/lib/site-design/site-design.functions";
-import { NO_EDIT, blobUrlOfBase64, canvasOfImage, hasTransparency, loadImage, pngOf, removePlainBackground, renderEdit, type EditState } from "./image-tools";
+import { NO_EDIT, blobUrlOfBase64, canvasOfImage, editedSvg, hasTransparency, loadImage, pngOf, removePlainBackground, renderEdit, textOfBase64, type EditState } from "./image-tools";
 import { button, card, checkered, errorText, field, fileToBase64, hint, label, primary, tagsOf, type T } from "./shared";
 
 export type EditorSource =
@@ -27,6 +27,8 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
   const settle = useServerFn(settleGeneratedFn);
   const [stored, setStored] = useState<HTMLCanvasElement | null>(null);
   const [working, setWorking] = useState<HTMLCanvasElement | null>(null);
+  /** The stored drawing itself, when the original is a vector file. */
+  const [svgText, setSvgText] = useState<string | null>(null);
   const [edit, setEdit] = useState<EditState>(NO_EDIT);
   const [tolerance, setTolerance] = useState(28);
   const [name, setName] = useState(source.name);
@@ -44,8 +46,10 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
         const result = await load({ data: { source: source.kind, id: source.id } });
         if (!result.ok) throw new Error(result.code);
         url = blobUrlOfBase64(result.dataBase64, result.mime);
-        const canvas = canvasOfImage(await loadImage(url));
+        const vectorFile = result.mime === "image/svg+xml";
+        const canvas = canvasOfImage(await loadImage(url), vectorFile ? 1024 : 0);
         if (!alive) return;
+        setSvgText(vectorFile ? textOfBase64(result.dataBase64) : null);
         setStored(canvas);
         setWorking(canvas);
         setState("ready");
@@ -74,6 +78,12 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
   }, [result]);
 
   const changed = working !== stored || JSON.stringify(edit) !== JSON.stringify(NO_EDIT);
+  // Cutting margins and removing a background need pixels. While neither is
+  // used, a vector original is saved as a vector file and stays recolourable.
+  const needsPixels = working !== stored || edit.trim;
+  const vector = useMemo(() => (svgText && !needsPixels ? editedSvg(svgText, edit) : null), [svgText, needsPixels, edit]);
+  /** A recolourable original whose edit could only be saved as a flat picture. */
+  const wouldFlatten = svgText !== null && vector === null;
   const set = (patch: Partial<EditState>) => setEdit((current) => ({ ...current, ...patch }));
 
   async function save(mode: "replace" | "new") {
@@ -81,7 +91,8 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
     setState("saving");
     setError(null);
     try {
-      const blob = await pngOf(result);
+      if (mode === "replace" && wouldFlatten) throw new Error("recolor_protected");
+      const blob = vector ? new Blob([vector], { type: "image/svg+xml" }) : await pngOf(result);
       if (blob.size > DECORATION_MAX_BYTES) throw new Error("too_large");
       const dataBase64 = await fileToBase64(blob);
       if (source.kind === "decoration") {
@@ -108,7 +119,8 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
         <div>
           <h3 className="text-sm font-semibold text-foreground">{t("ed_title")}: {source.name}</h3>
           <p className={`${hint} mt-1`}>{t(source.kind === "decoration" ? "ed_hint" : "ed_hint_generated")}</p>
-          {source.kind === "decoration" && source.fileType === "svg" && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t("ed_svg_note")}</p>}
+          {svgText !== null && !wouldFlatten && <p className="mt-1 text-xs text-foreground">{t("ed_vector_kept")}</p>}
+          {wouldFlatten && <p role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t("ed_vector_flat")}</p>}
         </div>
         <button type="button" className={button} onClick={onClose} disabled={busy}><X className="h-3.5 w-3.5" /> {t("close")}</button>
       </div>
@@ -123,7 +135,7 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
               <canvas ref={preview} className="max-h-[26rem] max-w-full object-contain" />
             </div>
             <p className={`${hint} mt-2`}>
-              {result.width} × {result.height} px · {t(transparent ? "ed_transparent_yes" : "ed_transparent_no")}
+              {vector ? t("ed_result_vector") : `PNG · ${result.width} × ${result.height} px`} · {t(transparent ? "ed_transparent_yes" : "ed_transparent_no")}
             </p>
           </div>
 
@@ -176,16 +188,16 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
               )}
               {source.kind === "decoration" && (
                 <>
-                  <button type="button" className={`${primary} w-full justify-center`} disabled={!changed || busy} onClick={() => void save("replace")}>
+                  <button type="button" className={`${primary} w-full justify-center`} disabled={!changed || busy || wouldFlatten} onClick={() => void save("replace")}>
                     <Save className="h-3.5 w-3.5" /> {t("ed_save")}
                   </button>
-                  <p className={hint}>{t("ed_save_hint")}</p>
+                  <p className={hint}>{t(wouldFlatten ? "ed_save_blocked" : "ed_save_hint")}</p>
                 </>
               )}
               <button type="button" className={`${source.kind === "generated" ? primary : button} w-full justify-center`} disabled={busy || !name.trim()} onClick={() => void save("new")}>
                 {t("ed_save_new")}
               </button>
-              <p className={hint}>{t("ed_save_new_hint")}</p>
+              <p className={hint}>{t(wouldFlatten ? "ed_save_new_flat_hint" : "ed_save_new_hint")}</p>
               {busy && <p className={hint}>{t("saving")}</p>}
             </div>
           </div>

@@ -4,10 +4,83 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ShieldCheck } from "lucide-react";
-import type { SiteDesignRights, SiteDesignSettings } from "@/lib/site-design/model";
-import { loadSiteDesignGrants, saveSiteDesignSettingsFn, setSiteDesignGrantFn, type SiteDesignGrantRow } from "@/lib/site-design/site-design.functions";
+import type { AssetLifecycleReport, SiteDesignRights, SiteDesignSettings } from "@/lib/site-design/model";
+import { loadAssetLifecycleFn, loadSiteDesignGrants, saveSiteDesignSettingsFn, setSiteDesignGrantFn, type SiteDesignGrantRow } from "@/lib/site-design/site-design.functions";
 import type { StudioPatch } from "./SiteDesignPage";
-import { button, card, errorText, hint, primary, type T } from "./shared";
+import { StorageBadges, badge, button, card, errorText, fileSize, fill, hint, primary, type T } from "./shared";
+
+/** Read-only: which stored studio files are temporary and unused. There is no delete action here or anywhere. */
+function TemporaryFiles({ t }: { t: T }) {
+  const load = useServerFn(loadAssetLifecycleFn);
+  const [report, setReport] = useState<AssetLifecycleReport | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+
+  async function check() {
+    setState("loading");
+    try {
+      const result = await load();
+      if (!result.ok) { setState("failed"); return; }
+      setReport(result.report);
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  const row = (name: string, value: number) => (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/40 py-1 text-xs">
+      <dt className="text-foreground">{name}</dt><dd className="shrink-0 font-medium text-foreground">{value}</dd>
+    </div>
+  );
+  return (
+    <section className={card}>
+      <h2 className="text-sm font-semibold text-foreground">{t("life_title")}</h2>
+      <p className={`${hint} mt-1`}>{t("life_hint")}</p>
+      <p className="mt-2"><span className={badge}>{t("life_cleanup_off")}</span></p>
+      <button type="button" className={`${button} mt-3`} disabled={state === "loading"} onClick={() => void check()}>{t(state === "loading" ? "loading" : "life_check")}</button>
+      {state === "failed" && <p role="alert" className="mt-2 text-xs text-destructive">{t("life_failed")}</p>}
+      {report && (
+        <div className="mt-4 grid gap-5 lg:grid-cols-2">
+          <div>
+            <h3 className="text-xs font-semibold text-foreground">{t("life_temp_title")}</h3>
+            <dl className="mt-1">
+              {row(t("life_awaiting"), report.temporary.awaitingDecision)}
+              {row(fill(t("life_waiting"), { n: report.graceDays }), report.temporary.waiting)}
+              {row(t("life_referenced"), report.temporary.referenced)}
+              {row(`${t("life_candidates")} (${fileSize(report.temporary.candidateBytes)})`, report.temporary.candidates)}
+            </dl>
+          </div>
+          <div>
+            <h3 className="text-xs font-semibold text-foreground">{t("life_protected_title")}</h3>
+            <dl className="mt-1">
+              {row(t("life_p_backgrounds"), report.protectedFiles.backgrounds)}
+              {row(t("life_p_decorations"), report.protectedFiles.decorationsActive)}
+              {row(t("life_p_versions"), report.protectedFiles.decorationVersions)}
+              {row(t("life_p_removed"), report.protectedFiles.decorationsRemoved)}
+              {row(t("life_unregistered"), report.unregistered)}
+            </dl>
+            <p className={`${hint} mt-2`}>{t("life_protected_hint")}</p>
+          </div>
+          {report.candidates.length > 0 && (
+            <div className="lg:col-span-2">
+              <h3 className="text-xs font-semibold text-foreground">{t("life_list_title")}</h3>
+              <ul className="mt-2 space-y-2">
+                {report.candidates.map((c) => (
+                  <li key={c.id} className="rounded-lg border border-border/50 bg-background px-3 py-2">
+                    <p className="truncate text-xs font-medium text-foreground">{c.name || c.id}</p>
+                    <p className={`${hint} mt-0.5`}>{t(c.kind === "background" ? "life_kind_background" : c.status === "saved" ? "life_kind_copied" : "life_kind_rejected")} · {fileSize(c.bytes)} · {c.settledAt.slice(0, 10)}</p>
+                    <div className="mt-1"><StorageBadges t={t} storage={c.storage} /></div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {report.truncated && <p className={`${hint} lg:col-span-2`}>{t("life_truncated")}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Permissions({ t }: { t: T }) {
   const load = useServerFn(loadSiteDesignGrants);
@@ -109,8 +182,10 @@ export function SettingsTab({ t, settings, rights, onPatch }: { t: T; settings: 
       <section className={card}>
         <h2 className="text-sm font-semibold text-foreground">{t("set_generator_title")}</h2>
         <p className={`${hint} mt-1`}>{t("set_generator_hint")}</p>
-        <Link to="/admin/generators" className={`${button} mt-3`}>{t("gen_open_generators")}</Link>
+        <Link to="/admin/site-design" search={{ tab: "generator" }} className={`${button} mt-3`}>{t("set_generator_open")}</Link>
       </section>
+
+      <TemporaryFiles t={t} />
 
       {rights.superAdmin && <Permissions t={t} />}
     </div>

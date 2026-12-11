@@ -1,6 +1,7 @@
 // Website Design Studio ("Оформление сайта"): client-safe shapes and the rules
 // shared by the public layer, the admin studio and the server.
 import { isTickerTimezone, isoToZonedLocal, tickerLocationOf, zonedLocalToIso } from "@/lib/announcement-ticker/model";
+import type { ModelCapabilities } from "./capabilities";
 
 /** The single staff permission that opens the whole studio. */
 export const SITE_DESIGN_PERMISSION = "manage_site_design" as const;
@@ -232,6 +233,8 @@ export interface LibraryDecoration {
   category: string;
   tags: string[];
   fileType: "svg" | "png" | "webp";
+  /** Customers can change this decoration's colour in the Memory Book (vector originals only). */
+  recolorable: boolean;
   enabled: boolean;
   origin: DecorationOrigin;
   width: number | null;
@@ -256,7 +259,12 @@ export interface DesignAsset {
   origin: "upload" | "ai";
   url: string | null;
   storage: StorageState;
-  generation: { type: string; prompt: string; generator: string; aspect: string; setId: string | null } | null;
+  generation: {
+    type: string; prompt: string; generator: string; aspect: string; setId: string | null;
+    /** The file format that was asked for; null = the model's own format. The stored file's real format is `mimeType`. */
+    format: string | null;
+    resolution: string | null;
+  } | null;
   costUsd: number | null;
   createdAt: string;
 }
@@ -267,11 +275,24 @@ export const GENERATION_ASPECTS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "
 export type GenerationAspect = (typeof GENERATION_ASPECTS)[number];
 
 export interface GeneratorChoice { key: string; label: string; costUsd: number | null }
+/** One registered image model that can be assigned to website design. */
+export interface GeneratorCandidate extends GeneratorChoice {
+  provider: string;
+  /** Switched on, not archived, not removed — only such a model can be selected. */
+  inService: boolean;
+  capabilities: ModelCapabilities;
+}
 export interface GeneratorInfo {
   /** Null = nothing is selected for website design in Generators. */
   primary: GeneratorChoice | null;
   reserves: GeneratorChoice[];
   backup: GeneratorChoice | null;
+  /** Every registered compatible image model, as the central generator configuration lists it. */
+  candidates: GeneratorCandidate[];
+  /** Why no picture can be created now; null = a model in service is assigned. */
+  unavailable: "not_selected" | "model_off" | null;
+  /** The caller holds the central permission that changes a function's main and failure-reserve model. */
+  canAssign: boolean;
 }
 
 /** What visitors receive: only the theme on air, with ready-to-use addresses. */
@@ -290,6 +311,7 @@ export const SITE_DESIGN_ERRORS = [
   "forbidden", "unavailable", "not_found", "bad_request", "name_required", "schedule_invalid", "timezone_invalid",
   "assets_missing", "not_published", "theme_live", "bad_image", "too_large", "storage_unavailable", "storage_unverified",
   "conflict", "no_generator", "generator_busy", "generation_failed", "self_grant", "not_staff",
+  "bad_svg", "recolor_protected", "generator_forbidden", "generator_not_in_service", "unsupported_request", "unverified_request",
 ] as const;
 export type SiteDesignErrorCode = (typeof SITE_DESIGN_ERRORS)[number];
 export const siteDesignErrorCode = (message: string): SiteDesignErrorCode =>
@@ -298,3 +320,53 @@ export const siteDesignErrorCode = (message: string): SiteDesignErrorCode =>
 export const cleanTags = (value: unknown): string[] => [...new Set(
   (Array.isArray(value) ? value : []).map((t) => String(t).trim().toLowerCase().slice(0, 40)).filter(Boolean),
 )].slice(0, DECORATION_TAGS_MAX);
+
+// ---- Temporary studio files ---------------------------------------------------
+// Nothing deletes studio files. These rules only say which files COULD be
+// removed by a future, separately approved cleanup — and which never can.
+
+/** Days a rejected or already copied file is kept before it may be listed for a future cleanup. */
+export const TEMP_ASSET_GRACE_DAYS = 30;
+
+export type AssetLifecycleClass =
+  /** A generator result nobody has decided on yet. */
+  | "awaiting_decision"
+  /** A background offered in the studio's list. */
+  | "listed"
+  /** No longer listed, but a theme (draft, published or removed) or a library decoration still points at it. */
+  | "referenced"
+  /** Temporary and unreferenced, still inside the waiting period. */
+  | "waiting"
+  /** Temporary, unreferenced and past the waiting period. */
+  | "candidate";
+
+/**
+ * Only a rejected generator result, a generator result whose picture was
+ * already copied into the library or the backgrounds, or a background taken
+ * out of the list can ever be temporary — and only while nothing refers to it.
+ * Anything unrecognised is treated as protected.
+ */
+export function classifyDesignAsset(
+  asset: { kind: string; status: string; settledAt: string; referenced: boolean }, nowMs: number,
+): AssetLifecycleClass {
+  if (asset.kind === "generated" && asset.status === "pending") return "awaiting_decision";
+  const temporary = asset.status === "discarded" || (asset.kind === "generated" && asset.status === "saved");
+  if (!temporary) return "listed";
+  if (asset.referenced) return "referenced";
+  const age = nowMs - Date.parse(asset.settledAt);
+  return Number.isFinite(age) && age >= TEMP_ASSET_GRACE_DAYS * 86_400_000 ? "candidate" : "waiting";
+}
+
+export interface AssetLifecycleReport {
+  /** Always false: no cleanup job, schedule or delete action exists for studio files. */
+  cleanupEnabled: false;
+  graceDays: number;
+  temporary: { awaitingDecision: number; waiting: number; referenced: number; candidates: number; candidateBytes: number };
+  /** Files no cleanup may ever touch. */
+  protectedFiles: { backgrounds: number; decorationsActive: number; decorationVersions: number; decorationsRemoved: number };
+  /** Files recorded in storage under the studio folders without a studio record; kept until someone reviews them. */
+  unregistered: number;
+  /** The first candidates, oldest first. */
+  candidates: Array<{ id: string; name: string; kind: "background" | "generated"; status: string; bytes: number | null; settledAt: string; storage: StorageState }>;
+  truncated: boolean;
+}

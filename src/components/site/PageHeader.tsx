@@ -12,7 +12,7 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden border-b border-border/60 bg-warm-gradient">
+    <section className="pj-theme-section relative overflow-hidden border-b border-border/60 bg-warm-gradient">
       <div className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
         {eyebrow && (
           <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/60 px-3 py-1 text-xs font-medium uppercase tracking-widest text-muted-foreground backdrop-blur">

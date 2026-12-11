@@ -56,6 +56,41 @@ export function inspectImage(b: Uint8Array): ImageInfo | null {
   return null;
 }
 
+export const SVG_MAX_BYTES = 512 * 1024;
+
+/**
+ * Accepts a vector decoration only when it is a self-contained drawing: no
+ * scripts, event handlers, embedded documents or references to other files.
+ * Decorations are shown as pictures and colour masks, which run nothing, and
+ * this check keeps the stored file harmless when opened on its own too.
+ * Returns the drawing's own size when it states one.
+ */
+export function inspectSvg(bytes: Uint8Array): { width: number | null; height: number | null } | null {
+  if (bytes.byteLength < 20 || bytes.byteLength > SVG_MAX_BYTES) return null;
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
+  const body = text.replace(/^\uFEFF/, "").replace(/<\?xml[\s\S]*?\?>/i, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<!DOCTYPE[^>[]*>/i, "").trim();
+  const open = /^<svg\b[^>]*>/i.exec(body);
+  if (!open || !/<\/svg>$/i.test(body)) return null;
+  if (/<!ENTITY|<!DOCTYPE|<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|<link\b|<meta\b|<audio\b|<video\b|@import|\son[a-z]+\s*=|javascript:/i.test(body)) return null;
+  for (const m of body.matchAll(/(?:href|src)\s*=\s*(["'])([\s\S]*?)\1/gi)) {
+    const target = (m[2] ?? "").trim();
+    if (target && !target.startsWith("#") && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(target)) return null;
+  }
+  for (const m of body.matchAll(/url\(\s*["']?\s*([^"')\s]*)/gi)) {
+    if (!(m[1] ?? "").startsWith("#")) return null;
+  }
+  const tag = open[0];
+  const px = (name: string): number | null => {
+    const found = new RegExp(`\\s${name}\\s*=\\s*["']\\s*([0-9.]+)\\s*(?:px)?\\s*["']`, "i").exec(tag);
+    const n = found ? Number(found[1]) : Number.NaN;
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const box = (/\sviewBox\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? "").trim().split(/[\s,]+/).map(Number);
+  const boxed = box.length === 4 && box.every(Number.isFinite) && (box[2] ?? 0) > 0 && (box[3] ?? 0) > 0;
+  return { width: px("width") ?? (boxed ? Math.round(box[2] ?? 0) : null), height: px("height") ?? (boxed ? Math.round(box[3] ?? 0) : null) };
+}
+
 export function bytesOfBase64(value: string, maxBytes: number): Uint8Array {
   if (!value || value.length > Math.ceil(maxBytes / 3) * 4 + 8) throw new Error("too_large");
   let binary: string;

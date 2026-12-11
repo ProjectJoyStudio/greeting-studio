@@ -70,7 +70,7 @@ function Hero() {
   const { t } = useI18n();
   const title = t("hero_title");
   return (
-    <section className="relative isolate overflow-hidden bg-warm-gradient">
+    <section className="pj-theme-section relative isolate overflow-hidden bg-warm-gradient">
       <div className="pointer-events-none absolute inset-0 -z-10 opacity-70">
         <div className="absolute -left-24 top-16 h-72 w-72 rounded-full blur-3xl" style={{ backgroundColor: "var(--gold)", opacity: 0.35 }} />
         <div className="absolute -right-16 top-48 h-80 w-80 rounded-full blur-3xl" style={{ backgroundColor: "var(--rose)", opacity: 0.3 }} />

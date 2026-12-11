@@ -1,7 +1,7 @@
 // The website's decorative theme: a background and noninteractive ornaments.
 // It is purely decorative — hidden from screen readers, never receives clicks
 // or touches, and reserves no space, so it cannot move or block the page.
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -85,7 +85,21 @@ export function SiteDesignLayer() {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  if (!data || !place) return null;
-  if (!(place === "home" ? data.showHome : place === "info" ? data.showInfo : data.showCabinet)) return null;
+  const shown = Boolean(data && place && (place === "home" ? data.showHome : place === "info" ? data.showInfo : data.showCabinet));
+  // While a theme background is on this page, the page's own full-width
+  // section backgrounds (marked pj-theme-section) turn into a light veil so
+  // the background shows through. The mark is removed with the layer, so
+  // editors, payment, viewers, admin pages and the standard look never get it.
+  const design = shown ? data?.design : undefined;
+  const veil = design && (design.backgroundColor || data?.backgroundUrl)
+    ? [design.backgroundDesktop ? "desktop" : "", design.backgroundMobile ? "mobile" : ""].filter(Boolean).join(" ")
+    : "";
+  useEffect(() => {
+    if (!veil) return;
+    const root = document.documentElement;
+    root.setAttribute("data-site-theme", veil);
+    return () => root.removeAttribute("data-site-theme");
+  }, [veil]);
+  if (!data || !shown) return null;
   return <DesignLayers design={data.design} urls={data.urls} backgroundUrl={data.backgroundUrl} animations={data.animations} />;
 }

@@ -7,9 +7,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   BACKGROUND_MAX_BYTES, DECORATION_MAX_BYTES, GENERATION_ASPECTS, GENERATION_PROMPT_MAX, GENERATION_TYPES, NO_SITE_DESIGN_RIGHTS,
   THEME_CATEGORIES, THEME_NAME_MAX, readThemeDesign, siteDesignErrorCode,
-  type DesignAsset, type GeneratorInfo, type LibraryDecoration, type SiteDesignErrorCode, type SiteDesignPublic, type SiteDesignRights,
+  type AssetLifecycleReport, type DesignAsset, type GeneratorInfo, type LibraryDecoration, type SiteDesignErrorCode, type SiteDesignPublic, type SiteDesignRights,
   type SiteDesignSettings, type SiteTheme,
 } from "./model";
+import { GENERATION_FORMATS } from "./capabilities";
 
 type Failure = { ok: false; code: SiteDesignErrorCode };
 const failure = (err: unknown): Failure => ({ ok: false, code: siteDesignErrorCode(err instanceof Error ? err.message : "") });
@@ -266,7 +267,8 @@ export const loadGeneratorFn = createServerFn({ method: "POST" })
     try {
       await (await access()).requireSiteDesign(context.userId, "generator_view");
       const api = await import("./assets.server");
-      return { ok: true, info: await api.generatorInfo(), generated: await api.listAssets("generated") };
+      const info = await (await import("./generator-config.server")).generatorInfo(context.userId);
+      return { ok: true, info, generated: await api.listAssets("generated") };
     } catch (err) {
       return failure(err);
     }
@@ -291,6 +293,7 @@ export const generateDesignImageFn = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({
     type: z.enum(GENERATION_TYPES), prompt: z.string().trim().min(3).max(GENERATION_PROMPT_MAX), aspect: z.enum(GENERATION_ASPECTS),
     setId: id.nullable(), setIndex: z.number().int().min(1).max(4), setTotal: z.number().int().min(1).max(4), attemptId: id,
+    format: z.enum([...GENERATION_FORMATS, "native"]), resolution: z.string().min(1).max(40).nullable(), confirmUnverified: z.boolean(),
   }).parse(input))
   .handler(async ({ data, context }): Promise<AssetsResult> => assets(context.userId, "generate", (api) => api.generateDesignImage(context.userId, data)));
 
@@ -309,3 +312,34 @@ export const settleGeneratedFn = createServerFn({ method: "POST" })
       edited: data.editedBase64 ? bytesOfBase64(data.editedBase64, DECORATION_MAX_BYTES) : null,
     });
   }, true));
+
+/**
+ * Changes which registered model serves website design, in the central
+ * generator configuration. Needs studio access AND the central permission for
+ * replacing a function's main generator; other products' routing is untouched.
+ */
+export const assignSiteDesignGeneratorFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ primary: z.string().min(1).max(80).nullable(), backup: z.string().min(1).max(80).nullable() }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; info: GeneratorInfo } | Failure> => {
+    try {
+      await (await access()).requireSiteDesign(context.userId, "generator_assign");
+      const api = await import("./generator-config.server");
+      await api.assignSiteDesignGenerator(context.userId, data);
+      return { ok: true, info: await api.generatorInfo(context.userId) };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+/** Which stored studio files are temporary and unused, and which are protected. Read-only; nothing is deleted. */
+export const loadAssetLifecycleFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: true; report: AssetLifecycleReport } | Failure> => {
+    try {
+      await (await access()).requireSiteDesign(context.userId, "lifecycle_view");
+      return { ok: true, report: await (await import("./lifecycle.server")).assetLifecycleReport() };
+    } catch (err) {
+      return failure(err);
+    }
+  });

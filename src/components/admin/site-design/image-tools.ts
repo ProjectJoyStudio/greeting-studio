@@ -31,10 +31,14 @@ export function blobUrlOfBase64(dataBase64: string, mime: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: mime }));
 }
 
-/** The picture as a canvas at its stored size (an SVG without its own size gets 1024 px). */
-export function canvasOfImage(image: HTMLImageElement): HTMLCanvasElement {
-  const width = image.naturalWidth || 1024;
-  const height = image.naturalHeight || 1024;
+/**
+ * The picture as a canvas at its stored size (an SVG without its own size gets
+ * 1024 px). `minSide` enlarges a small vector drawing, which loses nothing.
+ */
+export function canvasOfImage(image: HTMLImageElement, minSide = 0): HTMLCanvasElement {
+  const grow = Math.max(1, minSide / Math.max(image.naturalWidth || 1024, image.naturalHeight || 1024));
+  const width = Math.round((image.naturalWidth || 1024) * grow);
+  const height = Math.round((image.naturalHeight || 1024) * grow);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -152,4 +156,57 @@ export function hasTransparency(canvas: HTMLCanvasElement): boolean {
 
 export function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("bad_image"))), "image/png"));
+}
+
+export function textOfBase64(dataBase64: string): string {
+  const binary = atob(dataBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+const round = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * The same size, rotation, opacity and square-canvas edit applied to a vector
+ * drawing WITHOUT turning it into pixels: the original drawing is placed,
+ * unchanged, inside a new vector file. The result is still a vector file, so
+ * customers can still recolour it in the Memory Book. Null when the drawing
+ * states no usable size (then only a flat copy can be made).
+ */
+export function editedSvg(text: string, edit: EditState): string | null {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const root = doc.documentElement;
+  if (!root || root.localName !== "svg" || doc.getElementsByTagName("parsererror").length) return null;
+  const px = (value: string | null): number | null => {
+    const found = value ? /^\s*([0-9.]+)\s*(?:px)?\s*$/.exec(value) : null;
+    const n = found ? Number(found[1]) : Number.NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const box = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+  const boxed = box.length === 4 && box.every(Number.isFinite) && (box[2] ?? 0) > 0 && (box[3] ?? 0) > 0;
+  const width = px(root.getAttribute("width")) ?? (boxed ? box[2] ?? null : null);
+  const height = px(root.getAttribute("height")) ?? (boxed ? box[3] ?? null : null);
+  if (!width || !height) return null;
+  if (!boxed) root.setAttribute("viewBox", `0 0 ${round(width)} ${round(height)}`);
+
+  const angle = (edit.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+  let factor = edit.scale / 100;
+  const outer = (f: number) => ({ w: width * f * cos + height * f * sin, h: width * f * sin + height * f * cos });
+  const largest = Math.max(outer(factor).w, outer(factor).h);
+  if (largest > MAX_SIDE) factor *= MAX_SIDE / largest;
+  const innerW = width * factor, innerH = height * factor;
+  let { w, h } = outer(factor);
+  if (edit.square) w = h = Math.max(w, h);
+
+  root.setAttribute("width", round(innerW));
+  root.setAttribute("height", round(innerH));
+  root.removeAttribute("x");
+  root.removeAttribute("y");
+  const opacity = Math.min(1, Math.max(0.05, edit.opacity / 100));
+  const inner = new XMLSerializer().serializeToString(root);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${round(w)}" height="${round(h)}" viewBox="0 0 ${round(w)} ${round(h)}">`
+    + `<g transform="translate(${round(w / 2)} ${round(h / 2)}) rotate(${Math.round(edit.rotation)}) translate(${round(-innerW / 2)} ${round(-innerH / 2)})"${opacity < 1 ? ` opacity="${opacity}"` : ""}>`
+    + `${inner}</g></svg>`;
 }

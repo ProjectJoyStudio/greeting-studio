@@ -70,7 +70,7 @@ export function LibraryTab({ t, library, onLibrary }: { t: T; library: LibraryDe
         <p className={`${hint} mt-1`}>{t("lib_upload_hint")}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className={label}>{t("lib_file")}
-            <input ref={fileRef} type="file" accept="image/png,image/webp" className={`${field} mt-1`} />
+            <input ref={fileRef} type="file" accept="image/png,image/webp,image/svg+xml,.svg" className={`${field} mt-1`} />
           </label>
           <label className={label}>{t("lib_name")}
             <input className={`${field} mt-1`} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
@@ -123,6 +123,7 @@ export function LibraryTab({ t, library, onLibrary }: { t: T; library: LibraryDe
                   <p className={hint}>{site(categoryLabelKey(toCategory(d.category)))} · {t("lib_version")} {d.version}</p>
                   <p className={hint}>{d.fileType.toUpperCase()} · {d.width && d.height ? `${d.width} × ${d.height}` : "—"} · {fileSize(d.bytes)}</p>
                   <p className={hint}>{t(`lib_origin_${d.origin}`)} · {t(d.hasAlpha === null ? "lib_alpha_unknown" : d.hasAlpha ? "lib_alpha_yes" : "lib_alpha_no")}</p>
+                  {d.recolorable && <span className={badge}>{t("lib_recolorable")}</span>}
                   {!d.enabled && <span className={badge}>{t("lib_hidden")}</span>}
                 </div>
               </div>

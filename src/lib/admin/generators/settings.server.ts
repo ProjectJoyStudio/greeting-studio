@@ -2,9 +2,11 @@
 
 import {
   GENERATOR_SETTINGS_KEY,
+  generatorChanges,
   mergeGeneratorSettings,
   type GeneratorControlSettings,
 } from "./settings";
+import { holds, type GeneratorRights } from "./permissions";
 import { type CheckKind } from "./registry";
 import { generatorsWith } from "./custom";
 import { readCustomGenerators } from "./custom.server";
@@ -294,4 +296,69 @@ export async function checkGeneratorConnection(
       detail: `${generator.check === "runware" ? "Model metadata check: " : ""}${safeGeneratorDiagnostic(err, [process.env["REPLICATE_API_TOKEN"] ?? "", process.env["RUNWARE_API_KEY"] ?? ""])}`,
     };
   }
+}
+
+
+// --- the one checked save of the generator configuration --------------------
+
+/**
+ * Stores a configuration on behalf of one staff member: archive and removal
+ * flags are kept as stored, every change must be covered by a permission the
+ * caller holds, and each change is written to the audit log. Every page that
+ * changes generator routing saves through here, so the rules cannot differ.
+ */
+export async function saveGeneratorSettingsAs(
+  input: unknown,
+  actorUserId: string,
+  rights: GeneratorRights,
+): Promise<GeneratorControlSettings> {
+  const { invalidateGeneratorSettings } = await import("./runtime.server");
+  // Read and written with the server's own access: the browser session can
+  // no longer write this record, so the checks below cannot be bypassed.
+  const before = await readGeneratorSettings();
+  const wanted = mergeGeneratorSettings(input, await readCustomGenerators());
+  // Archive and removal have their own confirmed actions; an ordinary save
+  // can neither set nor clear them.
+  for (const [key, entry] of Object.entries(wanted.generators)) {
+    const kept = before.generators[key];
+    entry.archived = kept?.archived === true;
+    entry.removed = kept?.removed === true;
+    if (kept?.removedNote) entry.removedNote = kept.removedNote; else delete entry.removedNote;
+  }
+  for (const fn of Object.values(wanted.functions)) {
+    for (const key of [fn.primary, fn.backup, ...fn.additional]) {
+      if (key && (wanted.generators[key]?.archived || wanted.generators[key]?.removed)) {
+        throw new Error("An archived or removed model cannot be assigned. Restore it from the archive first.");
+      }
+    }
+  }
+  const needed = [...new Set(generatorChanges(before, wanted).map((c) => c.permission))];
+  if (needed.length) {
+    const missing = needed.filter((permission) => !holds(rights, permission));
+    if (missing.length) {
+      throw new Error(`Missing generator permission: ${missing.join(", ")}. A Super Admin can grant it.`);
+    }
+  }
+  const saved = await writeGeneratorSettings(wanted, actorUserId);
+  invalidateGeneratorSettings();
+  const changes = generatorChanges(before, saved);
+  if (changes.length) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error } = await supabaseAdmin.from("admin_audit_log").insert(
+        changes.map((c) => ({
+          actor_user_id: actorUserId,
+          action: `generator.pool_${c.action}`,
+          entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" || c.action === "song_languages" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
+          entity_id: c.target,
+          previous_data: (c.previous ?? null) as never,
+          new_data: (c.next ?? null) as never,
+        })),
+      );
+      if (error) console.error("Generator audit entries were not written:", error);
+    } catch (err) {
+      console.error("Generator audit entries were not written:", err);
+    }
+  }
+  return saved;
 }

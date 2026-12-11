@@ -54,59 +54,8 @@ export const saveGeneratorSettings = createServerFn({ method: "POST" })
   .inputValidator((input: { settings: unknown }) => input)
   .handler(async ({ data, context }): Promise<GeneratorControlSettings> => {
     await assertAdmin(context as never);
-    const { readGeneratorSettings, writeGeneratorSettings } = await import("./settings.server");
-    const { readCustomGenerators } = await import("./custom.server");
-    const { generatorChanges, mergeGeneratorSettings } = await import("./settings");
-    const { invalidateGeneratorSettings } = await import("./runtime.server");
-    // Read and written with the server's own access: the browser session can
-    // no longer write this record, so the checks below cannot be bypassed.
-    const before = await readGeneratorSettings();
-    const wanted = mergeGeneratorSettings(data.settings, await readCustomGenerators());
-    // Archive and removal have their own confirmed actions; an ordinary save
-    // can neither set nor clear them.
-    for (const [key, entry] of Object.entries(wanted.generators)) {
-      const kept = before.generators[key];
-      entry.archived = kept?.archived === true;
-      entry.removed = kept?.removed === true;
-      if (kept?.removedNote) entry.removedNote = kept.removedNote; else delete entry.removedNote;
-    }
-    for (const fn of Object.values(wanted.functions)) {
-      for (const key of [fn.primary, fn.backup, ...fn.additional]) {
-        if (key && (wanted.generators[key]?.archived || wanted.generators[key]?.removed)) {
-          throw new Error("An archived or removed model cannot be assigned. Restore it from the archive first.");
-        }
-      }
-    }
-    const needed = [...new Set(generatorChanges(before, wanted).map((c) => c.permission))];
-    if (needed.length) {
-      const rights = await rightsOf(context as never);
-      const missing = needed.filter((permission) => !holds(rights, permission));
-      if (missing.length) {
-        throw new Error(`Missing generator permission: ${missing.join(", ")}. A Super Admin can grant it.`);
-      }
-    }
-    const saved = await writeGeneratorSettings(wanted, context.userId);
-    invalidateGeneratorSettings();
-    const changes = generatorChanges(before, saved);
-    if (changes.length) {
-      try {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { error } = await supabaseAdmin.from("admin_audit_log").insert(
-          changes.map((c) => ({
-            actor_user_id: context.userId,
-            action: `generator.pool_${c.action}`,
-            entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" || c.action === "song_languages" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
-            entity_id: c.target,
-            previous_data: (c.previous ?? null) as never,
-            new_data: (c.next ?? null) as never,
-          })),
-        );
-        if (error) console.error("Generator audit entries were not written:", error);
-      } catch (err) {
-        console.error("Generator audit entries were not written:", err);
-      }
-    }
-    return saved;
+    const { saveGeneratorSettingsAs } = await import("./settings.server");
+    return saveGeneratorSettingsAs(data.settings, context.userId, await rightsOf(context as never));
   });
 
 /** Occupancy status of the generators, from the shared capacity records only. */

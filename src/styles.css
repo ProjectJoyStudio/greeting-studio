@@ -281,6 +281,27 @@
   0%, 100% { opacity: 1; scale: 1; }
   50% { opacity: 0.55; scale: 0.94; }
 }
+/*
+ * Website design: theme-aware page sections. Only while a published theme
+ * background is shown on the page (SiteDesignLayer sets data-site-theme on
+ * <html>), a full-width section marked pj-theme-section swaps its own opaque
+ * background for a light veil of the page colour, so the theme shows through
+ * and the text on it stays readable. Cards, buttons, the header and the footer
+ * keep their own backgrounds. Without the attribute nothing here applies.
+ */
+@media (width >= 48rem) {
+  html[data-site-theme~="desktop"] .pj-theme-section {
+    background-image: none;
+    background-color: color-mix(in oklab, var(--background) 62%, transparent);
+  }
+}
+@media (width < 48rem) {
+  html[data-site-theme~="mobile"] .pj-theme-section {
+    background-image: none;
+    background-color: color-mix(in oklab, var(--background) 62%, transparent);
+  }
+}
+
 .pj-sd-float { animation: pj-sd-float 7s ease-in-out infinite; }
 .pj-sd-sway { animation: pj-sd-sway 6s ease-in-out infinite; transform-origin: 50% 0; }
 .pj-sd-twinkle { animation: pj-sd-twinkle 3.5s ease-in-out infinite; }

@@ -5,9 +5,10 @@
 import { audit, service } from "./access.server";
 import { inspectImage, readStoredFile, signFiles, storageStates, storeSystemFile } from "./files.server";
 import { addDecoration } from "./library.server";
+import { requestSupport, type ModelCapabilities, type RequestedFormat } from "./capabilities";
 import {
   BACKGROUND_MAX_BYTES, GENERATION_ASPECTS, GENERATION_PROMPT_MAX, GENERATION_TYPES, SITE_DESIGN_FUNCTION,
-  type DesignAsset, type GenerationAspect, type GenerationType, type GeneratorChoice, type GeneratorInfo,
+  type DesignAsset, type GenerationAspect, type GenerationType,
 } from "./model";
 
 type Row = {
@@ -35,6 +36,8 @@ export async function listAssets(kind: "background" | "generated"): Promise<Desi
       generation: g ? {
         type: String(g["type"] ?? ""), prompt: String(g["prompt"] ?? ""), generator: String(g["generator"] ?? ""),
         aspect: String(g["aspect"] ?? ""), setId: typeof g["setId"] === "string" ? g["setId"] : null,
+        format: typeof g["format"] === "string" ? g["format"] : null,
+        resolution: typeof g["resolution"] === "string" ? g["resolution"] : null,
       } : null,
       costUsd: cost !== null && Number.isFinite(cost) ? cost : null,
       createdAt: r.created_at,
@@ -134,23 +137,6 @@ export async function discardGenerated(actor: string, id: string): Promise<void>
 // "site_design.image" in Generators decides which model runs; it is separate
 // from every product's routing, and nothing runs while it is not selected.
 
-async function choice(key: string | null | undefined): Promise<GeneratorChoice | null> {
-  if (!key) return null;
-  const { resolveGenerator, customGenerator } = await import("@/lib/admin/generators/runtime.server");
-  const [def, custom] = await Promise.all([resolveGenerator(key), customGenerator(key)]);
-  if (!def) return null;
-  return { key, label: custom?.displayName || `${def.provider} · ${def.model}`, costUsd: custom?.costUsd ?? null };
-}
-
-/** What Generators currently has selected for website design. Read-only here. */
-export async function generatorInfo(): Promise<GeneratorInfo> {
-  const { generatorSettings } = await import("@/lib/admin/generators/runtime.server");
-  const fn = (await generatorSettings()).functions[SITE_DESIGN_FUNCTION];
-  const reserves = (await Promise.all((fn?.additional ?? []).filter((k) => fn?.participating?.includes(k)).map(choice)))
-    .filter((c): c is GeneratorChoice => c !== null);
-  return { primary: await choice(fn?.primary), reserves, backup: await choice(fn?.backup) };
-}
-
 const TYPE_RULES: Record<GenerationType, string> = {
   background: "Decorative website background, soft and calm, low contrast, even composition without a central subject, edge to edge.",
   decoration: "One single decorative element, centered, the whole object visible with free space around it.",
@@ -168,14 +154,14 @@ function fullPrompt(input: GenerationInput): string {
   return `${input.prompt.trim().slice(0, GENERATION_PROMPT_MAX)}\n\n${TYPE_RULES[input.type]}${input.type === "background" ? "" : ` ${ISOLATED}`}${set} ${NO_TEXT}`;
 }
 
-/** Portrait sizes two Runware engines require (the values the Memory Book already uses with them). */
-const RUNWARE_PORTRAIT_ONLY: Record<string, { width: number; height: number }> = {
-  rw_nano_banana_pro: { width: 928, height: 1152 },
-  rw_recraft_v4_pro: { width: 1792, height: 2432 },
-};
-
 export interface GenerationInput {
   type: GenerationType; prompt: string; aspect: GenerationAspect; setId: string | null; setIndex: number; setTotal: number; attemptId: string;
+  /** "native" = ask for no format; the model returns its own. */
+  format: RequestedFormat;
+  /** One of the resolution options the model's provider publishes, or null for the model's default. */
+  resolution: string | null;
+  /** The administrator accepted that parts of this request are not confirmed for the model. */
+  confirmUnverified: boolean;
 }
 
 function firstUrl(output: unknown): string | null {
@@ -190,14 +176,17 @@ function firstUrl(output: unknown): string | null {
   return null;
 }
 
-async function render(key: string, provider: string, model: string, input: GenerationInput): Promise<{ url: string; costUsd: number | null }> {
-  const png = input.type !== "background";
+/** Sends exactly what the model is known (or was knowingly allowed) to accept — nothing is guessed here. */
+async function render(provider: string, model: string, cap: ModelCapabilities, input: GenerationInput): Promise<{ url: string; costUsd: number | null }> {
   if (provider === "Runware") {
-    const { runwareTasks, runwareImageSize } = await import("@/lib/runware/runware.server");
-    const size = (input.aspect === "3:4" ? RUNWARE_PORTRAIT_ONLY[key] : undefined) ?? runwareImageSize(input.aspect);
+    const size = cap.sizes[input.aspect];
+    if (!size) throw new Error("unsupported_request");
+    const { runwareTasks } = await import("@/lib/runware/runware.server");
     const rows = await runwareTasks([{
       taskType: "imageInference", taskUUID: crypto.randomUUID(), model, positivePrompt: fullPrompt(input),
-      width: size.width, height: size.height, numberResults: 1, outputType: "URL", outputFormat: png ? "PNG" : "JPG", includeCost: true,
+      width: size.width, height: size.height, numberResults: 1, outputType: "URL",
+      // Runware's own default is JPG; "native" keeps it.
+      outputFormat: input.format === "native" ? "JPG" : cap.formatValues[input.format] ?? "JPG", includeCost: true,
     }]);
     const url = typeof rows[0]?.["imageURL"] === "string" ? (rows[0]["imageURL"] as string) : null;
     if (!url) throw new Error("The engine returned no picture.");
@@ -205,7 +194,12 @@ async function render(key: string, provider: string, model: string, input: Gener
     return { url, costUsd: Number.isFinite(cost) && cost > 0 ? cost : null };
   }
   const { runReplicate } = await import("@/lib/replicate/run.server");
-  const url = firstUrl(await runReplicate(model, { prompt: fullPrompt(input), aspect_ratio: input.aspect, output_format: png ? "png" : "jpg" }));
+  const request: Record<string, unknown> = { prompt: fullPrompt(input) };
+  // An option is sent only when the model publishes it, or when nothing is published and the administrator accepted that.
+  if (cap.aspects[input.aspect] !== "unsupported") request["aspect_ratio"] = input.aspect;
+  if (input.format !== "native") request["output_format"] = cap.formatValues[input.format] ?? input.format;
+  if (input.resolution !== null) request["resolution"] = input.resolution;
+  const url = firstUrl(await runReplicate(model, request));
   if (!url) throw new Error("The engine returned no picture.");
   // Replicate does not state the price of one run in its answer.
   return { url, costUsd: null };
@@ -227,14 +221,33 @@ export async function generateDesignImage(actor: string, input: GenerationInput)
   const order = await runtime.generatorOrder(SITE_DESIGN_FUNCTION, [...builtIn.map((c) => c.key), ...added.map((r) => r.key)]).catch(() => [] as string[]);
   if (!order.length) throw new Error("no_generator");
 
+  // Before any provider is contacted: the model that would take this request
+  // must accept its shape, format and resolution. A request the model does not
+  // accept is never sent; an unconfirmed one needs the administrator's explicit yes.
+  const engines = order.map((key) => added.find((r) => r.key === key) ?? builtIn.find((c) => c.key === key)).filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const { capabilitiesFor } = await import("./generator-config.server");
+  const capabilities = await capabilitiesFor(engines.map((e) => ({ key: e.key, provider: e.provider, model: e.model })));
+  const fits = (key: string): "yes" | "unsupported_request" | "unverified_request" => {
+    const cap = capabilities[key];
+    const state = cap ? requestSupport(cap, input).state : "unsupported";
+    return state === "supported" || (state === "unverified" && input.confirmUnverified) ? "yes" : state === "unverified" ? "unverified_request" : "unsupported_request";
+  };
+  const first = engines[0] ? fits(engines[0].key) : "unsupported_request";
+  if (first !== "yes") {
+    await audit(actor, "generation.refused", "site_design_asset", null, null, { type: input.type, generator: engines[0]?.key ?? null, reason: first, aspect: input.aspect, format: input.format, resolution: input.resolution });
+    throw new Error(first);
+  }
+
   const jobKey = attemptJobKey(SITE_DESIGN_FUNCTION, input.attemptId);
   let result: { url: string; costUsd: number | null; key: string; label: string } | null = null;
   let failure: unknown = null;
-  for (const key of order) {
-    const engine = added.find((r) => r.key === key) ?? builtIn.find((c) => c.key === key);
-    if (!engine) continue;
+  for (const engine of engines) {
+    const key = engine.key;
+    const cap = capabilities[key];
+    // A reserve that does not accept this request is passed over, never tried.
+    if (!cap || fits(key) !== "yes") continue;
     try {
-      const out = await runtime.withGeneratorSlot(key, () => render(key, engine.provider, engine.model, input), { functionId: SITE_DESIGN_FUNCTION, jobKey });
+      const out = await runtime.withGeneratorSlot(key, () => render(engine.provider, engine.model, cap, input), { functionId: SITE_DESIGN_FUNCTION, jobKey });
       result = { ...out, key, label: `${engine.provider} · ${engine.model}` };
       break;
     } catch (err) {
@@ -260,7 +273,7 @@ export async function generateDesignImage(actor: string, input: GenerationInput)
   }
   const id = await insertAsset({
     actor, kind: "generated", status: "pending", name: input.prompt.trim().slice(0, 80), bytes, origin: "ai", folder: "generated", costUsd: result.costUsd,
-    generation: { type: input.type, prompt: input.prompt.trim().slice(0, GENERATION_PROMPT_MAX), generator: result.label, generatorKey: result.key, aspect: input.aspect, setId: input.setId },
+    generation: { type: input.type, prompt: input.prompt.trim().slice(0, GENERATION_PROMPT_MAX), generator: result.label, generatorKey: result.key, aspect: input.aspect, setId: input.setId, format: input.format === "native" ? null : input.format, resolution: input.resolution },
   });
   await audit(actor, "generation.created", "site_design_asset", id, null, { type: input.type, generator: result.key, costUsd: result.costUsd, setId: input.setId });
   return id;
