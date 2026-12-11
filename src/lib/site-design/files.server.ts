@@ -199,3 +199,74 @@ export async function storageStates(files: Array<{ bucket: string; path: string 
     };
   });
 }
+
+/**
+ * Looks at the pixels of an ordinary PNG (8-bit RGBA, not interlaced — what a
+ * browser canvas writes) and says whether any pixel is really see-through.
+ * A PNG saved from a canvas always has an alpha channel, so the channel alone
+ * proves nothing. "unknown" = a kind of file this check does not read.
+ */
+export async function pngAlphaContent(b: Uint8Array): Promise<"transparent" | "opaque" | "unknown"> {
+  try {
+    if (b.length < 45 || u32(b, 0) !== 0x89504e47 || tag(b, 12) !== "IHDR") return "unknown";
+    const width = u32(b, 16);
+    const height = u32(b, 20);
+    // Bit depth 8, colour type 6 (RGBA), no interlace.
+    if (b[24] !== 8 || b[25] !== 6 || b[28] !== 0 || width <= 0 || height <= 0) return "unknown";
+    const chunks: Uint8Array[] = [];
+    for (let at = 8; at + 12 <= b.length;) {
+      const length = u32(b, at);
+      const name = tag(b, at + 4);
+      if (name === "IDAT") chunks.push(b.subarray(at + 8, at + 8 + length));
+      if (name === "IEND") break;
+      at += 12 + length;
+    }
+    if (!chunks.length) return "unknown";
+    const stream = new Blob(chunks as unknown as BlobPart[]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const reader = stream.getReader();
+    const stride = 1 + width * 4;
+    // Only the alpha channel is rebuilt: each PNG filter predicts a byte from the same channel of its neighbours.
+    let previous = new Uint8Array(width);
+    let current = new Uint8Array(width);
+    let filter = 0;
+    let column = 0;
+    let rows = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (let i = 0; i < value.length; i += 1) {
+        if (column === 0) { filter = value[i] ?? 0; column = 1; continue; }
+        const offset = column - 1;
+        if (offset % 4 === 3) {
+          const x = offset >> 2;
+          const left = x > 0 ? current[x - 1] ?? 0 : 0;
+          const up = previous[x] ?? 0;
+          const upLeft = x > 0 ? previous[x - 1] ?? 0 : 0;
+          let predicted = 0;
+          if (filter === 1) predicted = left;
+          else if (filter === 2) predicted = up;
+          else if (filter === 3) predicted = (left + up) >> 1;
+          else if (filter === 4) {
+            const p = left + up - upLeft;
+            const pa = Math.abs(p - left);
+            const pb = Math.abs(p - up);
+            const pc = Math.abs(p - upLeft);
+            predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+          } else if (filter !== 0) { await reader.cancel(); return "unknown"; }
+          const alpha = ((value[i] ?? 0) + predicted) & 0xff;
+          if (alpha < 250) { await reader.cancel(); return "transparent"; }
+          current[x] = alpha;
+        }
+        column += 1;
+        if (column === stride) {
+          column = 0;
+          rows += 1;
+          const swap = previous; previous = current; current = swap;
+        }
+      }
+    }
+    return rows === height ? "opaque" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}

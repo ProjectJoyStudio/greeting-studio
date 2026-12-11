@@ -5,12 +5,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  BACKGROUND_MAX_BYTES, DECORATION_MAX_BYTES, GENERATION_ASPECTS, GENERATION_PROMPT_MAX, GENERATION_TYPES, NO_SITE_DESIGN_RIGHTS,
+  BACKGROUND_MAX_BYTES, DECORATION_MAX_BYTES, GENERATION_ASPECTS, GENERATION_PROMPT_MAX, NO_SITE_DESIGN_RIGHTS,
   THEME_CATEGORIES, THEME_NAME_MAX, readThemeDesign, siteDesignErrorCode,
-  type AssetLifecycleReport, type DesignAsset, type GeneratorInfo, type LibraryDecoration, type SiteDesignErrorCode, type SiteDesignPublic, type SiteDesignRights,
+  type AssetLifecycleReport, type BackgroundRemovalOutcome, type BackgroundStatus, type DesignAsset, type GeneratorInfo, type LibraryDecoration, type SiteDesignErrorCode, type SiteDesignPublic, type SiteDesignRights,
   type SiteDesignSettings, type SiteTheme,
 } from "./model";
-import { GENERATION_FORMATS } from "./capabilities";
+import { FORMAT_CHOICES, GENERATION_TASKS, QUALITY_PREFERENCES, SIZE_PREFERENCES, TRANSPARENCY_CHOICES } from "./routing";
 
 type Failure = { ok: false; code: SiteDesignErrorCode };
 const failure = (err: unknown): Failure => ({ ok: false, code: siteDesignErrorCode(err instanceof Error ? err.message : "") });
@@ -287,15 +287,65 @@ export const removeBackgroundFn = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ id }).parse(input))
   .handler(async ({ data, context }): Promise<AssetsResult> => assets(context.userId, "background_remove", (api) => api.removeBackground(context.userId, data.id)));
 
-/** One explicit generation request = one picture. Never publishes anything. */
+/**
+ * One approved generation request = one picture. The server recomputes the
+ * proposal and sends nothing when it differs from the approved one. Never
+ * publishes anything.
+ */
 export const generateDesignImageFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({
-    type: z.enum(GENERATION_TYPES), prompt: z.string().trim().min(3).max(GENERATION_PROMPT_MAX), aspect: z.enum(GENERATION_ASPECTS),
+    prompt: z.string().trim().min(3).max(GENERATION_PROMPT_MAX),
+    task: z.object({
+      task: z.enum(GENERATION_TASKS), aspect: z.enum([...GENERATION_ASPECTS, "auto"]), format: z.enum(FORMAT_CHOICES),
+      transparency: z.enum(TRANSPARENCY_CHOICES).nullable(), size: z.enum(SIZE_PREFERENCES), quality: z.enum(QUALITY_PREFERENCES),
+      count: z.number().int().min(1).max(4),
+    }),
+    mode: z.enum(["auto", "manual"]), manualKey: z.string().min(1).max(80).nullable(),
+    approvedPrimary: z.string().min(1).max(80), approvedFallbacks: z.array(z.string().min(1).max(80)).max(4),
+    acceptAlternative: z.boolean(), confirmUnverified: z.boolean(),
     setId: id.nullable(), setIndex: z.number().int().min(1).max(4), setTotal: z.number().int().min(1).max(4), attemptId: id,
-    format: z.enum([...GENERATION_FORMATS, "native"]), resolution: z.string().min(1).max(40).nullable(), confirmUnverified: z.boolean(),
   }).parse(input))
   .handler(async ({ data, context }): Promise<AssetsResult> => assets(context.userId, "generate", (api) => api.generateDesignImage(context.userId, data)));
+
+type BackgroundManagerResult = { ok: true; backgrounds: DesignAsset[]; statuses: Record<string, BackgroundStatus>; outcome?: BackgroundRemovalOutcome } | Failure;
+
+/** Where each background is used and whether it may be removed for good. Reads records only. */
+export const loadBackgroundManagerFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<BackgroundManagerResult> => {
+    try {
+      await (await access()).requireSiteDesign(context.userId, "background_manage_view");
+      const [backgrounds, statuses] = await Promise.all([
+        (await import("./assets.server")).listAssets("background"),
+        (await import("./background-removal.server")).backgroundStatuses(),
+      ]);
+      return { ok: true, backgrounds, statuses };
+    } catch (err) {
+      return failure(err);
+    }
+  });
+
+/**
+ * "Удалить из библиотеки и хранилищ": permanent removal of ONE unused studio
+ * background from R2 and B2. The typed word DELETE is checked here too. The
+ * answer says exactly what happened; nothing is reported as deleted unless
+ * both storage areas were proven empty.
+ */
+export const deleteBackgroundFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id, confirmation: z.string().max(20) }).parse(input))
+  .handler(async ({ data, context }): Promise<BackgroundManagerResult> => {
+    try {
+      await (await access()).requireSiteDesign(context.userId, "background_delete");
+      const api = await import("./background-removal.server");
+      const outcome = await api.deleteBackground(context.userId, data.id, data.confirmation);
+      const [backgrounds, statuses] = await Promise.all([(await import("./assets.server")).listAssets("background"), api.backgroundStatuses()]);
+      return { ok: true, backgrounds, statuses, outcome };
+    } catch (err) {
+      return failure(err);
+    }
+  });
 
 export const settleGeneratedFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

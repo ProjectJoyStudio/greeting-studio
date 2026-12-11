@@ -73,15 +73,41 @@ async function mayAssign(userId: string) {
   return { rights, allowed: holds(rights, "generator_primary") };
 }
 
+/**
+ * Active health restrictions of the incident monitoring. An unreadable list
+ * restricts nothing here: the shared capacity records refuse a place on a
+ * restricted model by themselves.
+ */
+async function restrictions(): Promise<{ models: Set<string>; providers: Set<string> }> {
+  const out = { models: new Set<string>(), providers: new Set<string>() };
+  try {
+    const db = await service();
+    const { data, error } = await db.from("generator_restrictions").select("scope, target").is("lifted_at", null);
+    if (error) return out;
+    for (const row of (data ?? []) as Array<{ scope: string; target: string }>) (row.scope === "provider" ? out.providers : out.models).add(row.target);
+  } catch { /* see above */ }
+  return out;
+}
+
+/** The provider and model identifier of every registered candidate, for the one place that sends a request. */
+export async function siteDesignEngines(): Promise<Record<string, Engine>> {
+  const { fn } = await central();
+  return Object.fromEntries(fn.candidates.map((c) => [c.key, { key: c.key, provider: c.provider, model: c.model }]));
+}
+
 /** What the central configuration has for website design, and what could be chosen. Changes nothing. */
 export async function generatorInfo(userId: string): Promise<GeneratorInfo> {
   const { custom, settings, fn, current } = await central();
   const { dispatchPool, generatorInService } = await import("@/lib/admin/generators/settings");
   const capabilities = await capabilitiesFor(fn.candidates);
+  const health = await restrictions();
+  const reserves = current.additional.filter((k) => current.participating.includes(k));
   const candidates: GeneratorCandidate[] = fn.candidates.map((c) => {
     const added = custom.find((r) => r.key === c.key);
     return {
       key: c.key, label: added?.displayName || `${c.provider} · ${c.model}`, costUsd: added?.costUsd ?? null, provider: c.provider,
+      assigned: current.primary === c.key ? "primary" : reserves.includes(c.key) ? "reserve" : current.backup === c.key ? "backup" : null,
+      restricted: health.models.has(c.key) || health.providers.has(c.provider),
       inService: generatorInService(settings.generators[c.key]), capabilities: capabilities[c.key] ?? unknownCapabilities(c.key),
     };
   });
@@ -93,7 +119,7 @@ export async function generatorInfo(userId: string): Promise<GeneratorInfo> {
   try { canAssign = (await mayAssign(userId)).allowed; } catch { canAssign = false; }
   return {
     primary: choice(current.primary),
-    reserves: current.additional.filter((k) => current.participating.includes(k)).map(choice).filter((c): c is GeneratorChoice => c !== null),
+    reserves: reserves.map(choice).filter((c): c is GeneratorChoice => c !== null),
     backup: choice(current.backup),
     candidates,
     unavailable: dispatchPool(current, settings.generators).length ? null : current.primary ? "model_off" : "not_selected",

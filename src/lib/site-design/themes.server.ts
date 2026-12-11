@@ -97,6 +97,10 @@ export async function listThemes(): Promise<{ themes: SiteTheme[]; settings: Sit
   return { themes, settings, live };
 }
 
+/** The database refuses a draft that starts using a background under permanent removal. */
+const writeFailure = (error: { message?: string } | null | undefined): Error =>
+  new Error(String(error?.message ?? "").includes("background_removed") ? "background_removed" : "unavailable");
+
 const summary = (name: string, category: string, design: ThemeDesign) => ({
   name, category, layers: design.layers.length, background: design.backgroundAssetId, backgroundColor: design.backgroundColor,
 });
@@ -110,14 +114,14 @@ export async function saveThemeDraft(actor: string, input: { id: string | null; 
   const db = await service();
   if (!input.id) {
     const { data, error } = await db.from("site_design_themes").insert({ name, category, draft: design, created_by: actor, updated_by: actor }).select(COLUMNS).single();
-    if (error || !data) throw new Error("unavailable");
+    if (error || !data) throw writeFailure(error);
     await audit(actor, "theme.created", "site_design_theme", data.id, null, summary(name, category, design));
     return themeOf(data as Row);
   }
   const before = await rowOf(input.id);
   const { data, error } = await db.from("site_design_themes").update({ name, category, draft: design, updated_by: actor })
     .eq("id", input.id).is("deleted_at", null).select(COLUMNS).single();
-  if (error || !data) throw new Error("unavailable");
+  if (error || !data) throw writeFailure(error);
   await audit(actor, "theme.edited", "site_design_theme", input.id, summary(before.name, before.category, readThemeDesign(before.draft)), summary(name, category, design));
   return themeOf(data as Row);
 }
@@ -128,7 +132,7 @@ export async function duplicateTheme(actor: string, id: string): Promise<SiteThe
   const name = `${source.name.slice(0, THEME_NAME_MAX - 4)} (2)`;
   const { data, error } = await db.from("site_design_themes")
     .insert({ name, category: source.category, draft: readThemeDesign(source.draft), created_by: actor, updated_by: actor }).select(COLUMNS).single();
-  if (error || !data) throw new Error("unavailable");
+  if (error || !data) throw writeFailure(error);
   await audit(actor, "theme.duplicated", "site_design_theme", data.id, { from: id }, { name });
   return themeOf(data as Row);
 }
@@ -158,7 +162,7 @@ async function freeze(design: ThemeDesign): Promise<Snapshot> {
   let background: FileRef | null = null;
   if (design.backgroundAssetId) {
     const { data, error } = await db.from("site_design_assets").select("bucket, path")
-      .eq("id", design.backgroundAssetId).eq("kind", "background").eq("status", "ready").maybeSingle();
+      .eq("id", design.backgroundAssetId).eq("kind", "background").eq("status", "ready").is("removal_state", null).maybeSingle();
     if (error) throw new Error("unavailable");
     if (!data) throw new Error("assets_missing");
     background = { bucket: data.bucket, path: data.path };
@@ -243,7 +247,7 @@ export async function resolveDesignFiles(design: ThemeDesign): Promise<{ urls: R
   }
   let backgroundUrl: string | null = null;
   if (design.backgroundAssetId) {
-    const { data } = await db.from("site_design_assets").select("bucket, path").eq("id", design.backgroundAssetId).eq("kind", "background").eq("status", "ready").maybeSingle();
+    const { data } = await db.from("site_design_assets").select("bucket, path").eq("id", design.backgroundAssetId).eq("kind", "background").eq("status", "ready").is("removal_state", null).maybeSingle();
     if (data) backgroundUrl = (await signFiles([{ bucket: data.bucket, path: data.path }], 60 * 60 * 6))[0] ?? null;
   }
   return { urls, backgroundUrl, missing: [...ids.filter((id) => !urls[id]), ...(design.backgroundAssetId && !backgroundUrl ? [design.backgroundAssetId] : [])] };

@@ -6,7 +6,7 @@ import { service } from "./access.server";
 import { storageStates } from "./files.server";
 import { TEMP_ASSET_GRACE_DAYS, classifyDesignAsset, isUuid, type AssetLifecycleReport } from "./model";
 
-type AssetRow = { id: string; kind: string; status: string; name: string; bucket: string; path: string; byte_size: number | null; updated_at: string };
+type AssetRow = { id: string; kind: string; status: string; name: string; bucket: string; path: string; byte_size: number | null; updated_at: string; removal_state: string | null };
 const LIMIT = 5000;
 const SHOWN = 50;
 
@@ -37,7 +37,7 @@ function themeReferences(rows: Array<{ draft: unknown; published: unknown }>): {
 export async function assetLifecycleReport(): Promise<AssetLifecycleReport> {
   const db = await service();
   const [assets, themes, decorations, stored] = await Promise.all([
-    db.from("site_design_assets").select("id, kind, status, name, bucket, path, byte_size, updated_at").order("updated_at", { ascending: true }).limit(LIMIT),
+    db.from("site_design_assets").select("id, kind, status, name, bucket, path, byte_size, updated_at, removal_state").order("updated_at", { ascending: true }).limit(LIMIT),
     // Removed themes are read too: a file they point at stays protected.
     db.from("site_design_themes").select("draft, published").limit(LIMIT),
     db.from("memory_book_decorations").select("path, deleted_at, superseded_at").limit(LIMIT),
@@ -69,6 +69,8 @@ export async function assetLifecycleReport(): Promise<AssetLifecycleReport> {
   };
   const candidates: AssetRow[] = [];
   for (const row of assetRows) {
+    // A background that was permanently removed has no file any more.
+    if (row.removal_state === "deleted") continue;
     const referenced = refs.ids.has(row.id) || refs.paths.has(row.path) || decorationPaths.has(row.path);
     // With an incomplete reading nothing can be proven unused, so nothing becomes a candidate.
     const kind = classifyDesignAsset({ kind: row.kind, status: row.status, settledAt: row.updated_at, referenced: referenced || !complete }, now);

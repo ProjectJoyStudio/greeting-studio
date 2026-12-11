@@ -8,12 +8,13 @@ import { MEMORY_BOOK_DECORATION_CATEGORIES, categoryLabelKey } from "@/lib/memor
 import { useI18n } from "@/lib/i18n";
 import { DECORATION_MAX_BYTES, type DesignAsset, type LibraryDecoration } from "@/lib/site-design/model";
 import { loadEditorImageFn, saveEditedDecorationFn, settleGeneratedFn } from "@/lib/site-design/site-design.functions";
-import { NO_EDIT, blobUrlOfBase64, canvasOfImage, editedSvg, hasTransparency, loadImage, pngOf, removePlainBackground, renderEdit, textOfBase64, type EditState } from "./image-tools";
+import { MIN_TRANSPARENT_SHARE, NO_EDIT, blobUrlOfBase64, canvasOfImage, editedSvg, hasTransparency, loadImage, pngOf, removePlainBackground, renderEdit, textOfBase64, transparentShare, type EditState } from "./image-tools";
 import { button, card, checkered, errorText, field, fileToBase64, hint, label, primary, tagsOf, type T } from "./shared";
 
 export type EditorSource =
   | { kind: "decoration"; id: string; name: string; fileType: string }
-  | { kind: "generated"; id: string; name: string };
+  /** requireTransparency = the result was asked to be a transparent decoration; it is saved only with really see-through pixels. */
+  | { kind: "generated"; id: string; name: string; requireTransparency?: boolean };
 
 export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }: {
   t: T; source: EditorSource; onClose: () => void;
@@ -92,6 +93,8 @@ export function DecorationEditor({ t, source, onClose, onLibrary, onGenerated }:
     setError(null);
     try {
       if (mode === "replace" && wouldFlatten) throw new Error("recolor_protected");
+      // A white or plain background is not transparency: at least some of the picture must be see-through.
+      if (source.kind === "generated" && source.requireTransparency && transparentShare(result) < MIN_TRANSPARENT_SHARE) throw new Error("transparency_missing");
       const blob = vector ? new Blob([vector], { type: "image/svg+xml" }) : await pngOf(result);
       if (blob.size > DECORATION_MAX_BYTES) throw new Error("too_large");
       const dataBase64 = await fileToBase64(blob);

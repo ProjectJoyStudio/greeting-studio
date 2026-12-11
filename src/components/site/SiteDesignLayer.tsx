@@ -1,12 +1,15 @@
 // The website's decorative theme: a background and noninteractive ornaments.
 // It is purely decorative — hidden from screen readers, never receives clicks
 // or touches, and reserves no space, so it cannot move or block the page.
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { loadSiteDesign } from "@/lib/site-design/site-design.functions";
-import { siteDesignLocationOf, type ThemeDesign } from "@/lib/site-design/model";
+import {
+  SITE_DESIGN_PREVIEW_MESSAGE, SITE_DESIGN_PREVIEW_READY, readSiteDesignPreview, siteDesignLocationOf,
+  type SiteDesignPublic, type ThemeDesign,
+} from "@/lib/site-design/model";
 
 type Device = "desktop" | "mobile";
 
@@ -73,18 +76,50 @@ export function DesignLayers({ design, urls, backgroundUrl, animations, frame }:
   );
 }
 
+// ---- Studio preview ---------------------------------------------------------------
+// When this page is shown inside the admin studio's preview frame, the studio
+// (same site, the direct parent window) may hand over a draft to draw instead
+// of the theme on air. It lives only in this frame's memory: nothing is
+// stored, published or shown to anyone else, and a page opened normally never
+// listens. The same page rules below still decide where anything appears.
+let previewDesign: SiteDesignPublic | null = null;
+const previewListeners = new Set<() => void>();
+const subscribePreview = (listener: () => void) => { previewListeners.add(listener); return () => { previewListeners.delete(listener); }; };
+const readPreview = () => previewDesign;
+const noPreview = () => null;
+
+function useStudioPreview(): SiteDesignPublic | null {
+  useEffect(() => {
+    if (window.parent === window) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      const message = event.data as { type?: unknown; payload?: unknown } | null;
+      if (!message || message.type !== SITE_DESIGN_PREVIEW_MESSAGE) return;
+      previewDesign = readSiteDesignPreview(message.payload);
+      previewListeners.forEach((listener) => listener());
+    };
+    window.addEventListener("message", onMessage);
+    // Delivered only to a parent on this same site; any other parent never receives it.
+    try { window.parent.postMessage({ type: SITE_DESIGN_PREVIEW_READY }, window.location.origin); } catch { /* not in the studio */ }
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  return useSyncExternalStore(subscribePreview, readPreview, noPreview);
+}
+
 /** Mounted by the public and cabinet layouts; shows the theme on air on the pages that may carry it. */
 export function SiteDesignLayer() {
+  const preview = useStudioPreview();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const place = siteDesignLocationOf(pathname);
   const load = useServerFn(loadSiteDesign);
-  const { data } = useQuery({
+  const { data: live } = useQuery({
     queryKey: ["site-design"],
     queryFn: () => load(),
     enabled: place !== null,
     staleTime: 5 * 60_000,
     retry: false,
   });
+  const data = preview ?? live;
   const shown = Boolean(data && place && (place === "home" ? data.showHome : place === "info" ? data.showInfo : data.showCabinet));
   // While a theme background is on this page, the page's own full-width
   // section backgrounds (marked pj-theme-section) turn into a light veil so

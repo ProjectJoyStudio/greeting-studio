@@ -9,11 +9,15 @@ import {
 } from "@/lib/site-design/model";
 import { resolveDesignFilesFn, restoreStandardFn, saveThemeDraftFn, themeActionFn } from "@/lib/site-design/site-design.functions";
 import type { StudioPatch } from "./SiteDesignPage";
+import { SitePreview } from "./SitePreview";
 import { ThemeEditor } from "./ThemeEditor";
 import { Confirm, badge, button, card, danger, errorText, field, fill, hint, label, primary, type T } from "./shared";
 
 /** A read-only look at one design in a desktop or phone frame. Loads addresses only; changes nothing. */
-export function ThemePreview({ t, design, title, animations }: { t: T; design: ThemeDesign; title: string; animations: boolean }) {
+export function ThemePreview({ t, design, title, settings }: { t: T; design: ThemeDesign; title: string; settings: SiteDesignSettings }) {
+  const animations = settings.animations;
+  /** "frame" = the bare composition; "site" = the same design on real pages. */
+  const [mode, setMode] = useState<"frame" | "site">("site");
   const resolve = useServerFn(resolveDesignFilesFn);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [files, setFiles] = useState<{ urls: Record<string, string>; backgroundUrl: string | null; missing: number } | null>(null);
@@ -36,9 +40,15 @@ export function ThemePreview({ t, design, title, animations }: { t: T; design: T
         <span className="text-xs font-semibold text-foreground">{title}</span>
         <button type="button" className={device === "desktop" ? primary : button} aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")}><Monitor className="h-3.5 w-3.5" /> {t("dev_desktop")}</button>
         <button type="button" className={device === "mobile" ? primary : button} aria-pressed={device === "mobile"} onClick={() => setDevice("mobile")}><Smartphone className="h-3.5 w-3.5" /> {t("dev_mobile")}</button>
+        <button type="button" className={mode === "site" ? primary : button} aria-pressed={mode === "site"} onClick={() => setMode("site")}>{t("sp_mode_site")}</button>
+        <button type="button" className={mode === "frame" ? primary : button} aria-pressed={mode === "frame"} onClick={() => setMode("frame")}>{t("sp_mode_frame")}</button>
       </div>
       {failed && <p role="alert" className="mt-2 text-xs text-destructive">{t("err_unavailable")}</p>}
       {files && files.missing > 0 && <p role="alert" className="mt-2 text-xs text-destructive">{fill(t("pv_missing"), { n: files.missing })}</p>}
+      {mode === "site" && files && (
+        <div className="mt-3"><SitePreview t={t} design={design} urls={files.urls} backgroundUrl={files.backgroundUrl} settings={settings} device={device} /></div>
+      )}
+      {mode === "frame" && (
       <div className={`relative mx-auto mt-3 overflow-hidden rounded-xl border border-border/70 bg-background ${device === "desktop" ? "aspect-[16/10] w-full max-w-3xl" : "aspect-[9/19] w-full max-w-[17rem]"}`}>
         <div className="absolute inset-0 flex flex-col">
           <div className="h-[9%] border-b border-border/60 bg-background/80" />
@@ -50,7 +60,8 @@ export function ThemePreview({ t, design, title, animations }: { t: T; design: T
         </div>
         {files && <DesignLayers design={design} urls={files.urls} backgroundUrl={files.backgroundUrl} animations={animations} frame={device} />}
       </div>
-      <p className={`${hint} mt-2`}>{t("pv_hint")}</p>
+      )}
+      {mode === "frame" && <p className={`${hint} mt-2`}>{t("pv_hint")}</p>}
     </div>
   );
 }
@@ -130,7 +141,7 @@ export function ThemesTab({ t, themes, settings, live, library, backgrounds, onP
       </section>
 
       {edited && (
-        <ThemeEditor key={edited.id} t={t} theme={edited} library={library} backgrounds={backgrounds} displayEnabled={settings.enabled} onPatch={onPatch} onClose={() => setEditing(null)} />
+        <ThemeEditor key={edited.id} t={t} theme={edited} library={library} backgrounds={backgrounds} settings={settings} onPatch={onPatch} onClose={() => setEditing(null)} />
       )}
 
       {previewed && previewDesign && (
@@ -140,7 +151,7 @@ export function ThemesTab({ t, themes, settings, live, library, backgrounds, onP
             <button type="button" className={preview?.source === "published" ? primary : button} disabled={!previewed.published} onClick={() => setPreview({ id: previewed.id, source: "published" })}>{t("pv_published")}</button>
             <button type="button" className={`${button} ml-auto`} onClick={() => setPreview(null)}>{t("close")}</button>
           </div>
-          <ThemePreview t={t} design={previewDesign} title={previewed.name} animations={settings.animations} />
+          <ThemePreview t={t} design={previewDesign} title={previewed.name} settings={settings} />
         </section>
       )}
 

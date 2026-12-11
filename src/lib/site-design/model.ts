@@ -259,11 +259,19 @@ export interface DesignAsset {
   origin: "upload" | "ai";
   url: string | null;
   storage: StorageState;
+  /** Backgrounds only: a permanent removal is running ("deleting") or one storage area is not yet proven empty ("partial"). */
+  removal: "deleting" | "partial" | null;
   generation: {
     type: string; prompt: string; generator: string; aspect: string; setId: string | null;
     /** The file format that was asked for; null = the model's own format. The stored file's real format is `mimeType`. */
     format: string | null;
     resolution: string | null;
+    /** The studio task of the request; null for results made before tasks existed. */
+    task: string | null;
+    /** How transparency was asked for: none, native (from the model) or local (plain background removed in the editor). */
+    transparency: "none" | "native" | "local" | null;
+    /** Mandatory technical requirements the returned file does not meet (format, aspect, alpha). */
+    problems: string[];
   } | null;
   costUsd: number | null;
   createdAt: string;
@@ -278,6 +286,10 @@ export interface GeneratorChoice { key: string; label: string; costUsd: number |
 /** One registered image model that can be assigned to website design. */
 export interface GeneratorCandidate extends GeneratorChoice {
   provider: string;
+  /** Its place in the central routing of website design; null = registered but not assigned. */
+  assigned: "primary" | "reserve" | "backup" | null;
+  /** A health restriction currently keeps this model (or its provider) from new jobs. */
+  restricted: boolean;
   /** Switched on, not archived, not removed — only such a model can be selected. */
   inService: boolean;
   capabilities: ModelCapabilities;
@@ -312,6 +324,8 @@ export const SITE_DESIGN_ERRORS = [
   "assets_missing", "not_published", "theme_live", "bad_image", "too_large", "storage_unavailable", "storage_unverified",
   "conflict", "no_generator", "generator_busy", "generation_failed", "self_grant", "not_staff",
   "bad_svg", "recolor_protected", "generator_forbidden", "generator_not_in_service", "unsupported_request", "unverified_request",
+  "background_removed", "confirmation_required", "plan_changed", "alternative_not_accepted", "result_mismatch", "transparency_missing",
+  "clarification_needed",
 ] as const;
 export type SiteDesignErrorCode = (typeof SITE_DESIGN_ERRORS)[number];
 export const siteDesignErrorCode = (message: string): SiteDesignErrorCode =>
@@ -369,4 +383,83 @@ export interface AssetLifecycleReport {
   /** The first candidates, oldest first. */
   candidates: Array<{ id: string; name: string; kind: "background" | "generated"; status: string; bytes: number | null; settledAt: string; storage: StorageState }>;
   truncated: boolean;
+}
+
+// ---- Permanent removal of a background ------------------------------------------
+
+/** What still points at a background. Any entry blocks its permanent removal. */
+export interface BackgroundReference {
+  kind: "theme" | "decoration" | "customer_file";
+  id: string;
+  name: string;
+  /** theme: draft, published, scheduled, on_site, removed_draft, removed_published; otherwise where the reference was found. */
+  detail: string;
+}
+
+export type BackgroundVerdict = "eligible" | "in_use" | "ownership_uncertain" | "in_progress" | "partial";
+
+export interface BackgroundStatus {
+  references: BackgroundReference[];
+  verdict: BackgroundVerdict;
+  /** The recorded removal, when one was ever started. */
+  operation: { r2: string; b2: string; attempts: number; lastError: string | null; updatedAt: string } | null;
+}
+
+/**
+ * True only for a file this studio wrote for exactly this background record:
+ * the working area, the studio's own backgrounds folder and the record's own
+ * id as the file name. Anything else is "ownership uncertain" and never deleted.
+ */
+export function backgroundOwned(asset: { id: string; kind: string; bucket: string; path: string; status: string }): boolean {
+  if (asset.kind !== "background" || asset.bucket !== "r2" || !isUuid(asset.id)) return false;
+  if (asset.status !== "ready" && asset.status !== "discarded") return false;
+  return ["png", "webp", "jpg"].some((ext) => asset.path === `system/site-design/backgrounds/${asset.id}.${ext}`);
+}
+
+/** The one answer shown to the administrator. A started removal is reported before anything else. */
+export function backgroundVerdict(input: { owned: boolean; references: number; removal: "deleting" | "partial" | null; leaseActive: boolean }): BackgroundVerdict {
+  if (input.leaseActive) return "in_progress";
+  if (input.removal === "partial") return "partial";
+  if (!input.owned) return "ownership_uncertain";
+  if (input.references > 0) return "in_use";
+  // "deleting" without a live lease: a run stopped before it recorded a result; it may be repeated.
+  return input.removal === "deleting" ? "partial" : "eligible";
+}
+
+export type BackgroundRemovalOutcome =
+  | { result: "deleted" }
+  | { result: "partial"; r2: string; b2: string; error: string | null }
+  | { result: "not_started"; reason: string }
+  | { result: "in_use"; references: BackgroundReference[] }
+  | { result: "ownership_uncertain" }
+  | { result: "busy" }
+  | { result: "already_deleted" };
+
+// ---- Realistic preview ------------------------------------------------------------
+// The studio shows real site pages in a frame and hands them the draft through
+// these two same-origin messages. Nothing is stored and nothing reaches visitors.
+export const SITE_DESIGN_PREVIEW_READY = "pj-site-design-preview-ready";
+export const SITE_DESIGN_PREVIEW_MESSAGE = "pj-site-design-preview";
+export const PREVIEW_TARGETS = [
+  { key: "home", path: "/" },
+  { key: "info", path: "/about" },
+  { key: "cabinet", path: "/dashboard" },
+] as const;
+export type PreviewTarget = (typeof PREVIEW_TARGETS)[number]["key"];
+
+const previewUrl = (value: unknown): string | null => (typeof value === "string" && /^https?:\/\//.test(value) && value.length < 4000 ? value : null);
+
+/** Reads a preview message, keeping only well-formed values. Null = not a usable preview. */
+export function readSiteDesignPreview(value: unknown): SiteDesignPublic | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const urls: Record<string, string> = {};
+  for (const [id, raw] of Object.entries((v["urls"] && typeof v["urls"] === "object" ? v["urls"] : {}) as Record<string, unknown>)) {
+    const url = previewUrl(raw);
+    if (isUuid(id) && url) urls[id] = url;
+  }
+  return {
+    showHome: v["showHome"] === true, showInfo: v["showInfo"] === true, showCabinet: v["showCabinet"] === true,
+    animations: v["animations"] === true, design: readThemeDesign(v["design"]), backgroundUrl: previewUrl(v["backgroundUrl"]), urls,
+  };
 }

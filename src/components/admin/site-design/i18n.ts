@@ -1,5 +1,6 @@
 // Texts of the "Website design" admin studio, six languages.
 import type { Lang } from "@/lib/i18n/types";
+import { SD_EXTRA } from "./i18n-extra";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
   ({ en, ru, de, uk, fr, pl });
@@ -407,4 +408,7 @@ const SD: Record<string, Record<Lang, string>> = {
   life_truncated: L("The list is incomplete: there are more records than one check reads. Nothing beyond what is shown is treated as unused.", "Список неполный: записей больше, чем читает одна проверка. Всё, что не показано, неиспользуемым не считается.", "Die Liste ist unvollständig: Es gibt mehr Einträge, als eine Prüfung liest. Was nicht angezeigt wird, gilt nicht als ungenutzt.", "Список неповний: записів більше, ніж читає одна перевірка. Усе, що не показано, невикористовуваним не вважається.", "La liste est incomplète : il y a plus de fiches qu'une vérification n'en lit. Rien au-delà de ce qui est affiché n'est considéré comme inutilisé.", "Lista jest niepełna: wpisów jest więcej, niż odczytuje jedno sprawdzenie. Nic poza tym, co pokazano, nie jest traktowane jako nieużywane."),
 };
 
-export const sd = (lang: Lang, key: string): string => SD[key]?.[lang] ?? SD[key]?.en ?? key;
+export const sd = (lang: Lang, key: string): string => {
+  const entry = SD[key] ?? SD_EXTRA[key];
+  return entry?.[lang] ?? entry?.en ?? key;
+};

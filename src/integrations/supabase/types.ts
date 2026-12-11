@@ -7480,6 +7480,72 @@ export type Database = {
           },
         ]
       }
+      site_design_asset_removals: {
+        Row: {
+          asset_id: string
+          asset_snapshot: NonNullable<Json>
+          attempts: number
+          b2_state: string
+          completed_at: string | null
+          created_at: string
+          id: string
+          last_actor: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          object_key: string
+          r2_state: string
+          requested_by: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          asset_snapshot?: NonNullable<Json>
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          last_actor: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key: string
+          r2_state?: string
+          requested_by: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          asset_snapshot?: NonNullable<Json>
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          last_actor?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key?: string
+          r2_state?: string
+          requested_by?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_design_asset_removals_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: true
+            referencedRelation: "site_design_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       site_design_assets: {
         Row: {
           bucket: string
@@ -7496,6 +7562,8 @@ export type Database = {
           origin: string
           path: string
           provider_cost_usd: number | null
+          removal_state: string | null
+          removed_at: string | null
           status: string
           updated_at: string
           width: number | null
@@ -7516,6 +7584,8 @@ export type Database = {
           origin?: string
           path: string
           provider_cost_usd?: number | null
+          removal_state?: string | null
+          removed_at?: string | null
           status?: string
           updated_at?: string
           width?: number | null
@@ -7535,6 +7605,8 @@ export type Database = {
           origin?: string
           path?: string
           provider_cost_usd?: number | null
+          removal_state?: string | null
+          removed_at?: string | null
           status?: string
           updated_at?: string
           width?: number | null
@@ -10124,6 +10196,31 @@ export type Database = {
             }
             Returns: Json
           }
+      site_design_background_references: {
+        Args: { _asset?: string }
+        Returns: {
+          asset_id: string
+          detail: string
+          kind: string
+          ref_id: string
+          ref_name: string
+        }[]
+      }
+      site_design_claim_background_removal: {
+        Args: { _actor: string; _asset: string; _token: string }
+        Returns: Json
+      }
+      site_design_finish_background_removal: {
+        Args: {
+          _b2: string
+          _error: string
+          _operation: string
+          _r2: string
+          _token: string
+          _touched: boolean
+        }
+        Returns: string
+      }
       storage_admin_bucket_usage: {
         Args: Record<PropertyKey, never>
         Returns: {

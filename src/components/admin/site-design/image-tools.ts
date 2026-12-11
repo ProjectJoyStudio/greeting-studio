@@ -154,6 +154,18 @@ export function hasTransparency(canvas: HTMLCanvasElement): boolean {
   return false;
 }
 
+/** The smallest see-through part of a picture that counts as a transparent decoration. */
+export const MIN_TRANSPARENT_SHARE = 0.02;
+
+/** The share of pixels that are really see-through (0…1). */
+export function transparentShare(canvas: HTMLCanvasElement): number {
+  const px = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+  if (!px || px.length === 0) return 0;
+  let clear = 0;
+  for (let i = 3; i < px.length; i += 4) if ((px[i] ?? 255) < 128) clear += 1;
+  return clear / (px.length / 4);
+}
+
 export function pngOf(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("bad_image"))), "image/png"));
 }

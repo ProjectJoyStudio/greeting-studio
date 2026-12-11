@@ -771,6 +771,13 @@
       "when": 1796937536949,
       "tag": "0109_site_design_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797024191946,
+      "tag": "0110_site_design_background_removal",
+      "breakpoints": true
     }
   ]
 }

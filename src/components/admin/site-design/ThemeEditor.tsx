@@ -1,16 +1,18 @@
 // One theme's composition. Everything here edits the draft only: moving,
 // resizing or turning a placed decoration never touches the library original,
 // and nothing reaches the site until "Опубликовать оформление".
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, Copy, Monitor, Smartphone, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, Images, Monitor, Pencil, Smartphone, Trash2, Upload, X } from "lucide-react";
 import { DesignLayers } from "@/components/site/SiteDesignLayer";
 import {
   BACKGROUND_MAX_BYTES, LAYER_ANIMATIONS, THEME_CATEGORIES, THEME_MAX_LAYERS, clampThemeLayer, sameDesign,
-  type DesignAsset, type LibraryDecoration, type SiteTheme, type ThemeCategory, type ThemeDesign, type ThemeLayer,
+  type DesignAsset, type LibraryDecoration, type SiteDesignSettings, type SiteTheme, type ThemeCategory, type ThemeDesign, type ThemeLayer,
 } from "@/lib/site-design/model";
 import { resolveDesignFilesFn, saveThemeDraftFn, themeActionFn, uploadBackgroundFn } from "@/lib/site-design/site-design.functions";
+import { BackgroundManager } from "./BackgroundManager";
 import type { StudioPatch } from "./SiteDesignPage";
+import { SitePreview } from "./SitePreview";
 import { Confirm, button, card, checkered, errorText, field, fileToBase64, hint, label, primary, type T } from "./shared";
 
 type Device = "desktop" | "mobile";
@@ -22,10 +24,11 @@ const PLACES: Array<{ key: string; x: number; y: number }> = [
   { key: "bl", x: 7, y: 88 }, { key: "bottom", x: 50, y: 92 }, { key: "br", x: 93, y: 88 },
 ];
 
-export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, onPatch, onClose }: {
-  t: T; theme: SiteTheme; library: LibraryDecoration[]; backgrounds: DesignAsset[]; displayEnabled: boolean;
+export function ThemeEditor({ t, theme, library, backgrounds, settings, onPatch, onClose }: {
+  t: T; theme: SiteTheme; library: LibraryDecoration[]; backgrounds: DesignAsset[]; settings: SiteDesignSettings;
   onPatch: (patch: StudioPatch) => void; onClose: () => void;
 }) {
+  const displayEnabled = settings.enabled;
   const save = useServerFn(saveThemeDraftFn);
   const act = useServerFn(themeActionFn);
   const resolve = useServerFn(resolveDesignFilesFn);
@@ -35,6 +38,9 @@ export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, on
   const [design, setDesign] = useState<ThemeDesign>(theme.draft);
   const [picked, setPicked] = useState<string | null>(null);
   const [device, setDevice] = useState<Device>("desktop");
+  /** "editor" changes the composition; "site" shows the same unsaved composition on real pages. Switching keeps every change. */
+  const [mode, setMode] = useState<"editor" | "site">("editor");
+  const [managing, setManaging] = useState(false);
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -55,8 +61,13 @@ export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme.id]);
 
-  const urls: Record<string, string> = { ...extra };
-  for (const d of library) if (d.url) urls[d.id] = d.url;
+  // One stable object while nothing changed, so the site preview is not resent on every render.
+  const urls = useMemo(() => {
+    const all: Record<string, string> = { ...extra };
+    for (const d of library) if (d.url) all[d.id] = d.url;
+    return all;
+  }, [extra, library]);
+  const onBackgroundList = useCallback((next: DesignAsset[]) => onPatch({ backgrounds: next }), [onPatch]);
   const background = backgrounds.find((b) => b.id === design.backgroundAssetId) ?? null;
   const dirty = name.trim() !== theme.name || category !== theme.category || !sameDesign(design, theme.draft);
   const selected = design.layers.find((l) => l.id === picked) ?? null;
@@ -188,16 +199,26 @@ export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, on
         <button type="button" className={button} onClick={onClose} disabled={busy}><X className="h-3.5 w-3.5" /> {t("close")}</button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("sp_mode")}>
+        <button type="button" className={mode === "editor" ? primary : button} onClick={() => setMode("editor")} aria-pressed={mode === "editor"}><Pencil className="h-3.5 w-3.5" /> {t("sp_mode_editor")}</button>
+        <button type="button" className={mode === "site" ? primary : button} onClick={() => setMode("site")} aria-pressed={mode === "site"}><Eye className="h-3.5 w-3.5" /> {t("sp_mode_site")}</button>
+        <span className={hint}>{t(mode === "editor" ? "sp_mode_editor_hint" : "sp_mode_site_hint")}</span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" className={device === "desktop" ? primary : button} onClick={() => setDevice("desktop")} aria-pressed={device === "desktop"}><Monitor className="h-3.5 w-3.5" /> {t("dev_desktop")}</button>
         <button type="button" className={device === "mobile" ? primary : button} onClick={() => setDevice("mobile")} aria-pressed={device === "mobile"}><Smartphone className="h-3.5 w-3.5" /> {t("dev_mobile")}</button>
-        <span className={hint}>{t("th_canvas_hint")}</span>
+        {mode === "editor" && <span className={hint}>{t("th_canvas_hint")}</span>}
       </div>
 
       <div className="mt-3 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div>
+          {mode === "site" && (
+            <SitePreview t={t} design={design} urls={urls} backgroundUrl={background && !background.removal ? background.url : null} settings={settings} device={device} />
+          )}
           <div
             ref={frame}
+            hidden={mode !== "editor"}
             className={`relative mx-auto overflow-hidden rounded-xl border border-border/70 bg-background ${device === "desktop" ? "aspect-[16/10] w-full" : "aspect-[9/19] w-full max-w-[19rem]"}`}
             onPointerDown={() => setPicked(null)}
           >
@@ -272,9 +293,13 @@ export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, on
               <select className={`${field} mt-1`} value={design.backgroundAssetId ?? ""} onChange={(e) => set({ backgroundAssetId: e.target.value || null })}>
                 <option value="">{t("bg_none")}</option>
                 {design.backgroundAssetId && !background && <option value={design.backgroundAssetId}>{t("th_missing_file")}</option>}
-                {backgrounds.map((b) => <option key={b.id} value={b.id}>{b.name || b.id.slice(0, 8)} · {b.width}×{b.height}</option>)}
+                {backgrounds.map((b) => <option key={b.id} value={b.id} disabled={b.removal !== null && b.id !== design.backgroundAssetId}>{b.name || b.id.slice(0, 8)} · {b.width}×{b.height}{b.removal ? ` — ${t("bm_being_deleted")}` : ""}</option>)}
               </select>
             </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={!design.backgroundAssetId} onClick={() => set({ backgroundAssetId: null })}><X className="h-3.5 w-3.5" /> {t("bm_remove_from_theme")}</button>
+              <button type="button" className={button} onClick={() => setManaging(true)}><Images className="h-3.5 w-3.5" /> {t("bm_open")}</button>
+            </div>
             <label className={label}>{t("bg_upload")}
               <input ref={fileRef} type="file" accept="image/png,image/webp,image/jpeg" className={`${field} mt-1`} disabled={busy} onChange={() => void onBackgroundFile()} />
             </label>
@@ -352,6 +377,13 @@ export function ThemeEditor({ t, theme, library, backgrounds, displayEnabled, on
         {!dirty && theme.pendingChanges && <span className={hint}>{t("th_pending")}</span>}
       </div>
       {note && <p role={note.ok ? "status" : "alert"} className={`mt-2 text-xs ${note.ok ? "text-foreground" : "text-destructive"}`}>{note.text}</p>}
+
+      <BackgroundManager
+        t={t} open={managing} onClose={() => setManaging(false)} backgrounds={backgrounds}
+        selectedId={design.backgroundAssetId} savedId={theme.draft.backgroundAssetId}
+        onChoose={(id) => set({ backgroundAssetId: id })} onRemoveFromTheme={() => set({ backgroundAssetId: null })}
+        onBackgrounds={onBackgroundList}
+      />
 
       <Confirm
         open={confirmPublish} busy={busy} title={t("th_publish_title")} confirm={t("th_publish")} cancel={t("cancel")}
