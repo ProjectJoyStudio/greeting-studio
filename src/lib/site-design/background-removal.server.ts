@@ -98,17 +98,28 @@ export async function deleteBackground(actor: string, id: string, confirmation: 
   };
 
   try {
-    // A reserve copy still being written could bring the file back after the removal: wait for it.
+    // Pause reserve copying with the same conditions used by the backup claim.
+    // Each row changes only if no copy/lease is active; a concurrent backup
+    // therefore either wins first and is seen below, or sees "deleting" and
+    // cannot start. A separate pre-check followed by an unconditional update
+    // would leave a race in which a late B2 copy could recreate the file.
+    const now = new Date().toISOString();
+    const marked = await db.from("storage_placements").update({ status: "deleting" })
+      .eq("object_key", key).neq("status", "copying")
+      .or(`backup_lease_until.is.null,backup_lease_until.lte.${now}`)
+      .select("id");
+    if (marked.error) throw new Error("placements_unwritable");
     const placements = await db.from("storage_placements").select("status, backup_lease_until").eq("object_key", key);
     if (placements.error) throw new Error("placements_unreadable");
-    const copying = ((placements.data ?? []) as Array<{ status: string; backup_lease_until: string | null }>)
-      .some((p) => p.status === "copying" || (p.backup_lease_until !== null && Date.parse(p.backup_lease_until) > Date.now()));
+    const rows = (placements.data ?? []) as Array<{ status: string; backup_lease_until: string | null }>;
+    const copying = rows.some((p) => p.status !== "deleting" || (p.backup_lease_until !== null && Date.parse(p.backup_lease_until) > Date.now()));
     if (copying) {
+      // If this attempt paused even one row, keep the operation retryable;
+      // otherwise finish() restores the untouched asset's previous state.
+      touched = (marked.data ?? []).length > 0 || rows.some((p) => p.status === "deleting");
       error = "backup_in_progress";
     } else {
-      // From here the reserve scheduler no longer copies this file.
-      const marked = await db.from("storage_placements").update({ status: "deleting" }).eq("object_key", key);
-      if (marked.error) throw new Error("placements_unwritable");
+      // From here every reserve claim refuses this exact key.
       touched = true;
 
       // 1. The working area: exactly this object, then proof that it is gone.

@@ -1,3 +1,8 @@
+# Website Design targeted fixes (2026-12-11)
+- [x] Inspected permanent background deletion; made the existing R2/B2 backup pause atomic and re-check it before provider deletion, without deleting files or changing the database
+- [x] Confirmed existing task-aware automatic model routing, compatible fallbacks, manual selection and explicit paid-generation approval; no AI code or settings changed
+- [x] No tests, Preview checks, generations, deletions, publication or activation, as requested
+
 # Live Cards uncertain/stuck paid animation recovery (2026-12-06)
 - [x] Durable review fields (migration 0079), read-only recovery in existing reconcile sweep, customer "needs support" status in six languages, Admin problem-jobs panel with status check/review/resolution/evidence-bound refund
 - [ ] Owner-approved verification: real uncertain Runware case, Replicate review path, admin refund idempotency; background sweep relies on existing schedule targeting the stable Preview URL
