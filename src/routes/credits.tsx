@@ -4,6 +4,7 @@ import { Coins, Sparkles } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { useI18n } from "@/lib/i18n";
 import { CreditBalanceBreakdown } from "@/components/credits/CreditBalanceBreakdown";
+import { GiftCardProduct } from "@/components/store/GiftCardProduct";
 
 export const Route = createFileRoute("/credits")({
   head: () => ({
@@ -77,6 +78,7 @@ function CreditsPurchasePage() {
               </button>
             </article>
           ))}
+          <GiftCardProduct />
         </div>
 
         <p className="mt-8 text-sm text-muted-foreground">{t("credits_page_soon")}</p>
