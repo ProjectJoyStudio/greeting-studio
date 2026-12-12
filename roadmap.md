@@ -1,3 +1,7 @@
+# Gift card admin: final design improvements (2026-12-12)
+- [x] Greeting-card font library connected to the gift-card text editor; drag/resize of text layers on the preview; one common reverse side (role 'back' in the same library) with a fixed greeting area
+- [ ] Owner: upload the reverse-side picture (cream, gold border, small ribbon), place its texts and put it into effect; nothing was uploaded, published or checked in Preview, as requested
+
 # Website Design targeted fixes (2026-12-11)
 - [x] Inspected permanent background deletion; made the existing R2/B2 backup pause atomic and re-check it before provider deletion, without deleting files or changing the database
 - [x] Confirmed existing task-aware automatic model routing, compatible fallbacks, manual selection and explicit paid-generation approval; no AI code or settings changed

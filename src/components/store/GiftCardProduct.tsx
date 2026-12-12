@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { GiftDesignFace, type GiftCardTexts } from "@/components/store/GiftCardFace";
 import { loadGiftCardDesigns } from "@/lib/gift-cards/gift-cards.functions";
-import type { GiftDesignPublic } from "@/lib/gift-cards/model";
+import { GIFT_BACK_LAYERS, type GiftDesignPublic } from "@/lib/gift-cards/model";
 import { useI18n } from "@/lib/i18n";
 
 // Display options only: no prices, purchases, codes or sending exist yet.
@@ -110,6 +110,7 @@ export function GiftCardProduct() {
   // Kept apart from the amount, so choosing one never resets the other.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const [broken, setBroken] = useState<string[]>([]);
+  const [backBroken, setBackBroken] = useState(false);
 
   const loadDesigns = useServerFn(loadGiftCardDesigns);
   const { data: catalog } = useQuery({
@@ -123,6 +124,9 @@ export function GiftCardProduct() {
   // The standard orange card is the fallback whenever no library design can be shown.
   const design = designs.find((d) => d.id === wanted) ?? null;
   const categories = [...new Set(designs.map((d) => d.category))];
+  // The one common reverse side, when the administrator has published it;
+  // otherwise every card keeps the reverse side it had before.
+  const back = backBroken ? null : (catalog?.back ?? null);
 
   // Standard card texts follow the site language. The greeting is the
   // translated placeholder; a buyer's own greeting (a later stage) will be
@@ -135,7 +139,16 @@ export function GiftCardProduct() {
     greeting: t("gift_card_back_title"),
   };
   const face = (side: "front" | "back", shown: GiftDesignPublic | null): ReactNode =>
-    shown ? (
+    side === "back" && back ? (
+      <GiftDesignFace
+        side="back"
+        url={back.url}
+        layout={back.layout}
+        layers={GIFT_BACK_LAYERS}
+        texts={{ ...texts, title: t("gift_card_name") }}
+        onBroken={() => setBackBroken(true)}
+      />
+    ) : shown ? (
       <GiftDesignFace
         side={side}
         url={shown.url}

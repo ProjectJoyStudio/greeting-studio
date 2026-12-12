@@ -4,8 +4,8 @@
 // writer (R2 primary, B2 backup queue) under system/gift-cards/designs/.
 import {
   EMPTY_GIFT_CATALOG, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_MIN_WIDTH, GIFT_DESIGN_NAME_MAX,
-  GIFT_DESIGN_PERMISSION, NO_GIFT_DESIGN_RIGHTS, readGiftLayout,
-  type GiftDesignAdmin, type GiftDesignCatalog, type GiftDesignRights, type GiftLayout,
+  DEFAULT_GIFT_BACK_LAYOUT, DEFAULT_GIFT_LAYOUT, GIFT_DESIGN_PERMISSION, NO_GIFT_DESIGN_RIGHTS, readGiftLayout,
+  type GiftDesignAdmin, type GiftDesignCatalog, type GiftDesignRights, type GiftDesignRole, type GiftLayout,
 } from "./model";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,9 +59,11 @@ export async function setGiftDesignGrant(actor: string, userId: string, grant: b
 
 type Row = {
   id: string; name: string; category: string; bucket: string; path: string; mime_type: string; width: number; height: number;
-  byte_size: number; layout: unknown; published: boolean; is_default: boolean; removal_state: string | null; created_at: string;
+  byte_size: number; layout: unknown; role: string; published: boolean; is_default: boolean; removal_state: string | null; created_at: string;
 };
-const COLUMNS = "id, name, category, bucket, path, mime_type, width, height, byte_size, layout, published, is_default, removal_state, created_at";
+const roleOf = (r: Row): GiftDesignRole => (r.role === "back" ? "back" : "front");
+const layoutOf = (r: Row): GiftLayout => readGiftLayout(r.layout, roleOf(r) === "back" ? DEFAULT_GIFT_BACK_LAYOUT : DEFAULT_GIFT_LAYOUT);
+const COLUMNS = "id, name, category, bucket, path, mime_type, width, height, byte_size, layout, role, published, is_default, removal_state, created_at";
 
 /** What the store offers: published designs that are neither deleted nor being removed. Never throws. */
 export async function giftDesignCatalog(): Promise<GiftDesignCatalog> {
@@ -76,10 +78,17 @@ export async function giftDesignCatalog(): Promise<GiftDesignCatalog> {
     const urls = await signFiles(rows, 60 * 60 * 6);
     const designs = rows.flatMap((r, i) => {
       const url = urls[i];
-      return url ? [{ id: r.id, name: r.name, category: r.category, url, layout: readGiftLayout(r.layout) }] : [];
+      return url && roleOf(r) === "front" ? [{ id: r.id, name: r.name, category: r.category, url, layout: layoutOf(r) }] : [];
     });
     const chosen = rows.find((r) => r.is_default)?.id ?? null;
-    return { defaultId: chosen && designs.some((d) => d.id === chosen) ? chosen : null, designs };
+    // The one published common reverse side; without it every card keeps its earlier reverse side.
+    const backAt = rows.findIndex((r) => roleOf(r) === "back");
+    const backRow = rows[backAt];
+    const backUrl = urls[backAt];
+    return {
+      defaultId: chosen && designs.some((d) => d.id === chosen) ? chosen : null, designs,
+      back: backRow && backUrl ? { url: backUrl, layout: layoutOf(backRow) } : null,
+    };
   } catch (err) {
     console.error("Gift card designs could not be read:", err);
     return EMPTY_GIFT_CATALOG;
@@ -97,7 +106,7 @@ export async function listGiftDesigns(): Promise<GiftDesignAdmin[]> {
   const { signFiles, storageStates } = await import("@/lib/site-design/files.server");
   const [urls, states] = await Promise.all([signFiles(rows, 60 * 60 * 6), storageStates(rows)]);
   return rows.map((r, i) => ({
-    id: r.id, name: r.name, category: r.category, url: urls[i] ?? null, layout: readGiftLayout(r.layout),
+    id: r.id, name: r.name, category: r.category, url: urls[i] ?? null, layout: layoutOf(r), role: roleOf(r),
     published: r.published, isDefault: r.is_default, width: r.width, height: r.height, bytes: Number(r.byte_size), mimeType: r.mime_type,
     storage: states[i] ?? { primary: "unknown", backup: "none" },
     removal: r.removal_state === "deleting" || r.removal_state === "partial" ? r.removal_state : null,
@@ -109,7 +118,7 @@ const cleanName = (value: string): string => value.trim().slice(0, GIFT_DESIGN_N
 const cleanCategory = (value: string): string => value.trim().slice(0, GIFT_DESIGN_CATEGORY_MAX);
 
 /** Stores one new background picture as a hidden design. Its real format is read from the bytes. */
-export async function uploadGiftDesign(actor: string, input: { name: string; category: string; bytes: Uint8Array }): Promise<string> {
+export async function uploadGiftDesign(actor: string, input: { name: string; category: string; role: GiftDesignRole; bytes: Uint8Array }): Promise<string> {
   const name = cleanName(input.name);
   if (!name) throw new Error("bad_request");
   if (input.bytes.byteLength > GIFT_DESIGN_MAX_BYTES) throw new Error("too_large");
@@ -123,10 +132,11 @@ export async function uploadGiftDesign(actor: string, input: { name: string; cat
   const db = await service();
   const { error } = await db.from("gift_card_designs").insert({
     id, name, category: cleanCategory(input.category), bucket: "r2", path: key, mime_type: info.mime,
-    width: info.width, height: info.height, byte_size: input.bytes.byteLength, layout: readGiftLayout(null), created_by: actor,
+    width: info.width, height: info.height, byte_size: input.bytes.byteLength, role: input.role,
+    layout: input.role === "back" ? DEFAULT_GIFT_BACK_LAYOUT : DEFAULT_GIFT_LAYOUT, created_by: actor,
   });
   if (error) throw new Error("unavailable");
-  await audit(actor, "uploaded", id, null, { name, category: cleanCategory(input.category), bytes: input.bytes.byteLength, path: key });
+  await audit(actor, "uploaded", id, null, { name, category: cleanCategory(input.category), role: input.role, bytes: input.bytes.byteLength, path: key });
   return id;
 }
 
@@ -143,7 +153,7 @@ export async function updateGiftDesign(actor: string, id: string, input: { name:
   const before = await kept(id);
   const name = cleanName(input.name);
   if (!name) throw new Error("bad_request");
-  const next = { name, category: cleanCategory(input.category), layout: readGiftLayout(input.layout) };
+  const next = { name, category: cleanCategory(input.category), layout: readGiftLayout(input.layout, layoutOf(before)) };
   const db = await service();
   const { data, error } = await db.from("gift_card_designs").update(next).eq("id", id).is("deleted_at", null).is("removal_state", null).select("id");
   if (error) throw new Error("unavailable");
@@ -159,12 +169,17 @@ export async function setGiftDesignPublished(actor: string, id: string, publishe
     if (!(await storedFilePresent(before.bucket, before.path))) throw new Error("storage_unverified");
   }
   const db = await service();
+  if (published && roleOf(before) === "back") {
+    // Only one common reverse side is in effect: the earlier one steps down first.
+    const prior = await db.from("gift_card_designs").update({ published: false }).eq("role", "back").eq("published", true).neq("id", id);
+    if (prior.error) throw new Error("unavailable");
+  }
   const { data, error } = await db.from("gift_card_designs")
     .update(published ? { published: true } : { published: false, is_default: false })
     .eq("id", id).is("deleted_at", null).is("removal_state", null).select("id");
   if (error) throw new Error("unavailable");
   if (!data?.length) throw new Error("not_found");
-  await audit(actor, published ? "published" : "hidden", id, { published: before.published, isDefault: before.is_default }, { published });
+  await audit(actor, published ? "published" : "hidden", id, { published: before.published, isDefault: before.is_default }, { published, role: roleOf(before) });
 }
 
 /** The design the store shows first. null = the built-in orange card. */

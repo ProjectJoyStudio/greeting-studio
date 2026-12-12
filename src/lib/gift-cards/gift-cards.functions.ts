@@ -48,11 +48,11 @@ export const loadGiftDesignsAdminFn = createServerFn({ method: "POST" })
 export const uploadGiftDesignFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({
-    name, category, dataBase64: z.string().min(8).max(Math.ceil(GIFT_DESIGN_MAX_BYTES / 3) * 4 + 8),
+    name, category, role: z.enum(["front", "back"]).default("front"), dataBase64: z.string().min(8).max(Math.ceil(GIFT_DESIGN_MAX_BYTES / 3) * 4 + 8),
   }).parse(input))
   .handler(async ({ data, context }) => managed(context.userId, "upload", async (lib) => {
     const { bytesOfBase64 } = await import("@/lib/site-design/files.server");
-    await lib.uploadGiftDesign(context.userId, { name: data.name, category: data.category, bytes: bytesOfBase64(data.dataBase64, GIFT_DESIGN_MAX_BYTES) });
+    await lib.uploadGiftDesign(context.userId, { name: data.name, category: data.category, role: data.role, bytes: bytesOfBase64(data.dataBase64, GIFT_DESIGN_MAX_BYTES) });
   }));
 
 export const updateGiftDesignFn = createServerFn({ method: "POST" })

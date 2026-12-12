@@ -2,6 +2,8 @@
 // laid over the background picture. Shared by the store and the admin page;
 // nothing here touches the server.
 
+import { CARD_FONTS } from "@/lib/greeting-card/types";
+
 export const GIFT_DESIGN_PERMISSION = "manage_gift_card_designs";
 export const GIFT_DESIGN_MAX_BYTES = 4 * 1024 * 1024;
 export const GIFT_DESIGN_MIN_WIDTH = 600;
@@ -18,16 +20,29 @@ export const GIFT_LAYER_SIDE: Record<GiftLayerId, "front" | "back"> = {
   brand: "front", title: "front", amount: "front", description: "back", greeting: "back",
 };
 
+/** Texts of the ONE common reverse side, top to bottom. Its title is the card's name ("JOY Gift Card"). */
+export const GIFT_BACK_LAYERS = ["title", "greeting", "amount", "description"] as const satisfies readonly GiftLayerId[];
+export type GiftDesignRole = "front" | "back";
+
+/** The site's own two fonts; every other choice comes from the greeting-card font library (CARD_FONTS). */
 export const GIFT_FONTS = ["display", "sans"] as const;
+export const GIFT_FONT_VALUES: readonly string[] = [...GIFT_FONTS, ...CARD_FONTS.map((f) => f.value)];
+export const isSiteGiftFont = (font: string): boolean => font === "display" || font === "sans";
+/** The CSS font stack of a stored font value; library stacks carry their own fallbacks for all six languages. */
+export const giftFontFamily = (font: string): string =>
+  font === "display" ? "var(--font-display)" : font === "sans" ? "var(--font-sans)" : font;
 export const GIFT_ALIGNS = ["left", "center", "right"] as const;
 export const GIFT_PLATES = ["none", "light", "dark"] as const;
 
 export interface GiftLayer {
   /** Left edge, top edge and width of the text box, in percent of the card. */
   x: number; y: number; w: number;
+  /** Height of the text area in percent of the card; 0 = down to the card's bottom edge. */
+  h: number;
   /** Letter height in percent of the card's width, so text scales with the card. */
   size: number;
-  font: (typeof GIFT_FONTS)[number];
+  /** "display" / "sans", or a font stack from the greeting-card font library. */
+  font: string;
   color: string;
   align: (typeof GIFT_ALIGNS)[number];
   /** A soft backing under the text for pictures on which plain text is hard to read. */
@@ -39,11 +54,20 @@ export const GIFT_SIZE_MIN = 2;
 export const GIFT_SIZE_MAX = 16;
 
 export const DEFAULT_GIFT_LAYOUT: GiftLayout = {
-  brand: { x: 7, y: 8, w: 50, size: 4.5, font: "display", color: "#ffffff", align: "left", plate: "none" },
-  title: { x: 7, y: 48, w: 86, size: 6.5, font: "display", color: "#ffffff", align: "left", plate: "none" },
-  amount: { x: 7, y: 74, w: 86, size: 8, font: "display", color: "#ffffff", align: "left", plate: "none" },
-  greeting: { x: 10, y: 14, w: 80, size: 5, font: "display", color: "#3b2a1a", align: "center", plate: "light" },
-  description: { x: 8, y: 64, w: 84, size: 3.2, font: "sans", color: "#3b2a1a", align: "center", plate: "light" },
+  brand: { x: 7, y: 8, w: 50, h: 0, size: 4.5, font: "display", color: "#ffffff", align: "left", plate: "none" },
+  title: { x: 7, y: 48, w: 86, h: 0, size: 6.5, font: "display", color: "#ffffff", align: "left", plate: "none" },
+  amount: { x: 7, y: 74, w: 86, h: 0, size: 8, font: "display", color: "#ffffff", align: "left", plate: "none" },
+  greeting: { x: 10, y: 14, w: 80, h: 0, size: 5, font: "display", color: "#3b2a1a", align: "center", plate: "light" },
+  description: { x: 8, y: 64, w: 84, h: 0, size: 3.2, font: "sans", color: "#3b2a1a", align: "center", plate: "light" },
+};
+
+/** The common reverse side: title on top, a fixed greeting area, the credit amount, a short explanation. */
+export const DEFAULT_GIFT_BACK_LAYOUT: GiftLayout = {
+  brand: DEFAULT_GIFT_LAYOUT.brand,
+  title: { x: 12, y: 8, w: 76, h: 0, size: 4.4, font: "display", color: "#8a6a2f", align: "center", plate: "none" },
+  greeting: { x: 12, y: 21, w: 76, h: 42, size: 4.6, font: "display", color: "#3b2a1a", align: "center", plate: "none" },
+  amount: { x: 12, y: 66, w: 76, h: 0, size: 5.4, font: "display", color: "#8a6a2f", align: "center", plate: "none" },
+  description: { x: 12, y: 81, w: 76, h: 0, size: 2.5, font: "sans", color: "#5b4a36", align: "center", plate: "none" },
 };
 
 const num = (value: unknown, min: number, max: number, fallback: number): number => {
@@ -54,19 +78,22 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
   allowed.find((v) => v === value) ?? fallback;
 
 /** Any stored or submitted value becomes a complete, in-range layout; unknown parts take the standard value. */
-export function readGiftLayout(value: unknown): GiftLayout {
+export function readGiftLayout(value: unknown, defaults: GiftLayout = DEFAULT_GIFT_LAYOUT): GiftLayout {
   const source = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const out = {} as GiftLayout;
   for (const id of GIFT_LAYERS) {
-    const base = DEFAULT_GIFT_LAYOUT[id];
+    const base = defaults[id];
     const raw = source[id] && typeof source[id] === "object" ? (source[id] as Record<string, unknown>) : {};
     const x = num(raw["x"], 0, 90, base.x);
+    const y = num(raw["y"], 0, 90, base.y);
     out[id] = {
-      x, y: num(raw["y"], 0, 90, base.y),
+      x, y,
+      // An area never reaches past the bottom edge of the card. Designs saved before areas had a height keep 0.
+      h: Math.min(num(raw["h"], 0, 100, base.h), 100 - y),
       // A box never reaches past the right edge of the card.
       w: Math.min(num(raw["w"], 10, 100, base.w), 100 - x),
       size: num(raw["size"], GIFT_SIZE_MIN, GIFT_SIZE_MAX, base.size),
-      font: pick(raw["font"], GIFT_FONTS, base.font),
+      font: pick(raw["font"], GIFT_FONT_VALUES, base.font),
       color: typeof raw["color"] === "string" && /^#[0-9a-fA-F]{6}$/.test(raw["color"]) ? raw["color"].toLowerCase() : base.color,
       align: pick(raw["align"], GIFT_ALIGNS, base.align),
       plate: pick(raw["plate"], GIFT_PLATES, base.plate),
@@ -89,7 +116,8 @@ const GLYPH = 0.56;
  */
 export function fittedGiftSize(layer: GiftLayer, text: string): number {
   let size = layer.size;
-  const room = Math.max(4, (100 - layer.y) * CARD_HEIGHT / 100 - 3);
+  // A fixed area (the greeting) must hold the whole text; otherwise the room runs to the card's bottom edge.
+  const room = layer.h > 0 ? Math.max(4, layer.h * CARD_HEIGHT / 100) : Math.max(4, (100 - layer.y) * CARD_HEIGHT / 100 - 3);
   const longestWord = text.split(/\s+/).reduce((max, word) => Math.max(max, word.length), 1);
   for (let pass = 0; pass < 6; pass += 1) {
     const perLine = Math.max(1, layer.w / (size * GLYPH));
@@ -103,6 +131,22 @@ export function fittedGiftSize(layer: GiftLayer, text: string): number {
   return Math.max(1.6, Math.round(size * 100) / 100);
 }
 
+export type GiftDragMode = "move" | "width" | "height" | "size";
+const within = (n: number, min: number, max: number): number => Math.round(Math.min(Math.max(n, min), Math.max(min, max)) * 10) / 10;
+
+/**
+ * A layer after it was dragged on the preview by dx / dy percent of the card
+ * (from where the drag started). The box always stays inside the card.
+ */
+export function dragGiftLayer(start: GiftLayer, mode: GiftDragMode, dx: number, dy: number): GiftLayer {
+  if (mode === "move") {
+    return { ...start, x: within(start.x + dx, 0, Math.min(90, 100 - start.w)), y: within(start.y + dy, 0, Math.min(90, 100 - start.h)) };
+  }
+  if (mode === "width") return { ...start, w: within(start.w + dx, 10, 100 - start.x) };
+  if (mode === "height") return { ...start, h: within(start.h + dy, 5, 100 - start.y) };
+  return { ...start, size: within(start.size + (dx + dy) / 8, GIFT_SIZE_MIN, GIFT_SIZE_MAX) };
+}
+
 /** True for a light text colour, which needs a dark outline to stay readable on a picture. */
 export function isLightColor(hex: string): boolean {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -111,11 +155,14 @@ export function isLightColor(hex: string): boolean {
 
 /** What a customer is offered: published designs only. */
 export interface GiftDesignPublic { id: string; name: string; category: string; url: string; layout: GiftLayout }
-export interface GiftDesignCatalog { defaultId: string | null; designs: GiftDesignPublic[] }
-export const EMPTY_GIFT_CATALOG: GiftDesignCatalog = { defaultId: null, designs: [] };
+/** back = the published common reverse side; null = each card keeps the reverse side it had before. */
+export interface GiftDesignCatalog { defaultId: string | null; designs: GiftDesignPublic[]; back: { url: string; layout: GiftLayout } | null }
+export const EMPTY_GIFT_CATALOG: GiftDesignCatalog = { defaultId: null, designs: [], back: null };
 
 export interface GiftDesignAdmin {
   id: string; name: string; category: string; url: string | null; layout: GiftLayout;
+  /** back = a picture of the common reverse side; the published one is shown on every card. */
+  role: GiftDesignRole;
   published: boolean; isDefault: boolean; width: number; height: number; bytes: number; mimeType: string;
   storage: { primary: string; backup: string };
   /** A permanent deletion that has started and is not finished. */

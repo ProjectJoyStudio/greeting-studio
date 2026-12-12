@@ -3237,6 +3237,7 @@ export type Database = {
           published: boolean
           removal_state: string | null
           removed_at: string | null
+          role: string
           updated_at: string
           width: number
         }
@@ -3259,6 +3260,7 @@ export type Database = {
           published?: boolean
           removal_state?: string | null
           removed_at?: string | null
+          role?: string
           updated_at?: string
           width: number
         }
@@ -3280,6 +3282,7 @@ export type Database = {
           published?: boolean
           removal_state?: string | null
           removed_at?: string | null
+          role?: string
           updated_at?: string
           width?: number
         }

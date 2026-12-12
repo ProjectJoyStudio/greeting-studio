@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Star, Trash2, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { GiftDesignFace, type GiftCardTexts } from "@/components/store/GiftCardFace";
+import { GiftDesignFace, type GiftCardTexts, type GiftFaceEdit } from "@/components/store/GiftCardFace";
 import {
   StorageBadges, badge, button, card, danger, errorText, field, fileSize, fileToBase64, fill, hint, label, primary, type T,
 } from "@/components/admin/site-design/shared";
@@ -14,10 +14,11 @@ import {
   setGiftDesignPublishedFn, updateGiftDesignFn, uploadGiftDesignFn, type GiftDesignGrantRow,
 } from "@/lib/gift-cards/gift-cards.functions";
 import {
-  DEFAULT_GIFT_LAYOUT, GIFT_ALIGNS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, GIFT_FONTS, GIFT_LAYERS,
-  GIFT_LAYER_SIDE, GIFT_PLATES, GIFT_SIZE_MAX, GIFT_SIZE_MIN,
-  type GiftDesignAdmin, type GiftDesignRemovalOutcome, type GiftDesignRights, type GiftLayer, type GiftLayerId, type GiftLayout,
+  DEFAULT_GIFT_BACK_LAYOUT, DEFAULT_GIFT_LAYOUT, GIFT_ALIGNS, GIFT_BACK_LAYERS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES,
+  GIFT_DESIGN_NAME_MAX, GIFT_FONTS, GIFT_FONT_VALUES, GIFT_LAYERS, GIFT_LAYER_SIDE, GIFT_PLATES, GIFT_SIZE_MAX, GIFT_SIZE_MIN, dragGiftLayer,
+  type GiftDesignAdmin, type GiftDesignRemovalOutcome, type GiftDesignRights, type GiftDesignRole, type GiftLayer, type GiftLayerId, type GiftLayout,
 } from "@/lib/gift-cards/model";
+import { CARD_FONTS } from "@/lib/greeting-card/types";
 import { LANGS, useI18n, type Lang } from "@/lib/i18n";
 import { GIFT_CARD_I18N } from "@/lib/i18n/locales/gift-card";
 import { STUDIO } from "@/lib/i18n/locales/studio";
@@ -28,11 +29,12 @@ type Answer = { ok: true; rights: GiftDesignRights; designs: GiftDesignAdmin[] }
 type View = { kind: "loading" } | { kind: "forbidden" } | { kind: "failed" } | { kind: "ready"; rights: GiftDesignRights; designs: GiftDesignAdmin[] };
 
 /** The card's standard texts in one language, exactly as the store builds them. */
-function textsFor(lang: Lang, amount: number): GiftCardTexts {
+function textsFor(lang: Lang, amount: number, back = false): GiftCardTexts {
   const own = GIFT_CARD_I18N[lang];
   return {
     brand: "JOY",
-    title: own["gift_card_title"] ?? "",
+    // The common reverse side is headed by the card's name ("JOY Gift Card").
+    title: own[back ? "gift_card_name" : "gift_card_title"] ?? "",
     amount: `${amount} ${STUDIO[lang]["studio_credits_word"] ?? ""}`,
     description: own["gift_card_back_desc"] ?? "",
     greeting: own["gift_card_back_title"] ?? "",
@@ -86,10 +88,60 @@ export function GiftCardDesignsPage() {
     try { return apply(await action(), done); } catch { setNotice({ tone: "error", text: t("err_unavailable") }); return false; } finally { setBusy(false); }
   }
 
-  const designs = view.kind === "ready" ? view.designs : [];
+  const all = view.kind === "ready" ? view.designs : [];
+  const designs = all.filter((d) => d.role === "front");
+  const backs = all.filter((d) => d.role === "back");
+  const sharedBack = backs.find((d) => d.published && d.url) ?? null;
   const current = designs.find((d) => d.isDefault) ?? null;
-  const edited = designs.find((d) => d.id === editing) ?? null;
-  const removed = designs.find((d) => d.id === deleting) ?? null;
+  const edited = all.find((d) => d.id === editing) ?? null;
+  const removed = all.find((d) => d.id === deleting) ?? null;
+
+  const item = (d: GiftDesignAdmin) => {
+    const isBack = d.role === "back";
+    return (
+      <li key={d.id} className="min-w-0 rounded-xl border border-border/60 bg-background p-3">
+        <div className="relative aspect-[8/5] w-full overflow-hidden rounded-2xl bg-muted">
+          {d.url
+            ? isBack
+              ? <GiftDesignFace side="back" url={d.url} layout={d.layout} layers={GIFT_BACK_LAYERS} texts={textsFor(lang, 20, true)} />
+              : <GiftDesignFace side="front" url={d.url} layout={d.layout} texts={textsFor(lang, 20)} />
+            : <span className={`${hint} absolute inset-0 flex items-center justify-center p-3 text-center`}>{t("no_picture")}</span>}
+        </div>
+        <p className="mt-2 truncate text-sm font-medium text-foreground">{d.name}</p>
+        <p className={`${hint} truncate`}>{isBack ? t("role_back") : d.category || "—"} · {d.width}×{d.height} · {fileSize(d.bytes)}</p>
+        <div className="mt-2 flex flex-wrap gap-1">
+          <span className={badge}>{d.published ? (isBack ? t("back_in_effect") : t("published")) : t("hidden")}</span>
+          {d.isDefault && <span className={badge}>{t("store_default")}</span>}
+          {d.removal && <span className={`${badge} border-destructive/50 text-destructive`}>{t("removal_badge")}</span>}
+          <StorageBadges t={t} storage={d.storage as StorageState} />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {d.removal ? (
+            <button type="button" className={danger} disabled={busy} onClick={() => setDeleting(d.id)}>
+              <Trash2 className="h-3.5 w-3.5" /> {t("retry_delete")}
+            </button>
+          ) : (
+            <>
+              <button type="button" className={button} disabled={busy} onClick={() => setEditing(d.id)}>{t("edit_preview")}</button>
+              <button type="button" className={button} disabled={busy}
+                onClick={() => void run(() => publish({ data: { id: d.id, published: !d.published } }))}>
+                {d.published ? t("hide") : isBack ? t("back_publish") : t("publish")}
+              </button>
+              {!isBack && (
+                <button type="button" className={button} disabled={busy || (!d.published && !d.isDefault)} title={d.published ? undefined : t("default_needs_publish")}
+                  onClick={() => void run(() => makeDefault({ data: { id: d.isDefault ? null : d.id } }))}>
+                  {d.isDefault ? t("unset_default") : t("make_default")}
+                </button>
+              )}
+              <button type="button" className={danger} disabled={busy} onClick={() => setDeleting(d.id)}>
+                <Trash2 className="h-3.5 w-3.5" /> {t("delete")}
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -114,45 +166,16 @@ export function GiftCardDesignsPage() {
             </p>
             {designs.length === 0 && <p className={`${hint} mt-3`}>{t("empty")}</p>}
             <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {designs.map((d) => (
-                <li key={d.id} className="min-w-0 rounded-xl border border-border/60 bg-background p-3">
-                  <div className="relative aspect-[8/5] w-full overflow-hidden rounded-2xl bg-muted">
-                    {d.url
-                      ? <GiftDesignFace side="front" url={d.url} layout={d.layout} texts={textsFor(lang, 20)} />
-                      : <span className={`${hint} absolute inset-0 flex items-center justify-center p-3 text-center`}>{t("no_picture")}</span>}
-                  </div>
-                  <p className="mt-2 truncate text-sm font-medium text-foreground">{d.name}</p>
-                  <p className={`${hint} truncate`}>{d.category || "—"} · {d.width}×{d.height} · {fileSize(d.bytes)}</p>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    <span className={badge}>{d.published ? t("published") : t("hidden")}</span>
-                    {d.isDefault && <span className={badge}>{t("store_default")}</span>}
-                    {d.removal && <span className={`${badge} border-destructive/50 text-destructive`}>{t("removal_badge")}</span>}
-                    <StorageBadges t={t} storage={d.storage as StorageState} />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {d.removal ? (
-                      <button type="button" className={danger} disabled={busy} onClick={() => setDeleting(d.id)}>
-                        <Trash2 className="h-3.5 w-3.5" /> {t("retry_delete")}
-                      </button>
-                    ) : (
-                      <>
-                        <button type="button" className={button} disabled={busy} onClick={() => setEditing(d.id)}>{t("edit_preview")}</button>
-                        <button type="button" className={button} disabled={busy}
-                          onClick={() => void run(() => publish({ data: { id: d.id, published: !d.published } }))}>
-                          {d.published ? t("hide") : t("publish")}
-                        </button>
-                        <button type="button" className={button} disabled={busy || (!d.published && !d.isDefault)} title={d.published ? undefined : t("default_needs_publish")}
-                          onClick={() => void run(() => makeDefault({ data: { id: d.isDefault ? null : d.id } }))}>
-                          {d.isDefault ? t("unset_default") : t("make_default")}
-                        </button>
-                        <button type="button" className={danger} disabled={busy} onClick={() => setDeleting(d.id)}>
-                          <Trash2 className="h-3.5 w-3.5" /> {t("delete")}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              ))}
+              {designs.map(item)}
+            </ul>
+          </section>
+
+          <section className={card}>
+            <h2 className="text-sm font-semibold text-foreground">{t("back_title")}</h2>
+            <p className={`${hint} mt-1 max-w-3xl`}>{t("back_hint")}</p>
+            <p className="mt-2 text-sm text-foreground">{sharedBack ? `${t("back_in_effect")}: ${sharedBack.name}` : t("back_none")}</p>
+            <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {backs.map(item)}
             </ul>
           </section>
 
@@ -161,7 +184,7 @@ export function GiftCardDesignsPage() {
       )}
 
       {edited && (
-        <DesignEditor key={edited.id} t={t} lang={lang} design={edited} busy={busy} onClose={() => setEditing(null)}
+        <DesignEditor key={edited.id} t={t} lang={lang} design={edited} shared={edited.role === "front" ? sharedBack : null} busy={busy} onClose={() => setEditing(null)}
           onSave={async (data, save) => { if (await run(() => save({ data }), t("saved"))) setEditing(null); }} />
       )}
       {removed && (
@@ -177,12 +200,13 @@ export function GiftCardDesignsPage() {
 
 function UploadForm({ t, busy, onUpload }: {
   t: T; busy: boolean;
-  onUpload: (data: { name: string; category: string; dataBase64: string }, upload: ReturnType<typeof useServerFn<typeof uploadGiftDesignFn>>) => Promise<boolean>;
+  onUpload: (data: { name: string; category: string; role: GiftDesignRole; dataBase64: string }, upload: ReturnType<typeof useServerFn<typeof uploadGiftDesignFn>>) => Promise<boolean>;
 }) {
   const upload = useServerFn(uploadGiftDesignFn);
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
+  const [role, setRole] = useState<GiftDesignRole>("front");
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const tooLarge = file !== null && file.size > GIFT_DESIGN_MAX_BYTES;
@@ -191,7 +215,7 @@ function UploadForm({ t, busy, onUpload }: {
     if (!file || tooLarge) return;
     setSending(true);
     try {
-      const sent = await onUpload({ name: name.trim() || file.name.replace(/\.[^.]+$/, "").slice(0, GIFT_DESIGN_NAME_MAX) || "Design", category: category.trim(), dataBase64: await fileToBase64(file) }, upload);
+      const sent = await onUpload({ name: name.trim() || file.name.replace(/\.[^.]+$/, "").slice(0, GIFT_DESIGN_NAME_MAX) || "Design", category: role === "back" ? "" : category.trim(), role, dataBase64: await fileToBase64(file) }, upload);
       if (sent) { setName(""); setFile(null); if (input.current) input.current.value = ""; }
     } finally { setSending(false); }
   }
@@ -200,7 +224,14 @@ function UploadForm({ t, busy, onUpload }: {
     <section className={card}>
       <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Upload className="h-4 w-4" /> {t("upload_title")}</h2>
       <p className={`${hint} mt-1`}>{t("upload_hint")}</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className={label}>{t("role")}
+          <select className={`${field} mt-1`} value={role} onChange={(e) => setRole(e.target.value === "back" ? "back" : "front")}>
+            <option value="front">{t("role_front")}</option>
+            <option value="back">{t("role_back")}</option>
+          </select>
+          {role === "back" && <span className={`${hint} mt-1 block font-normal`}>{t("role_back_hint")}</span>}
+        </label>
         <label className={label}>{t("file")}
           <input ref={input} type="file" accept="image/png,image/webp,image/jpeg" className={`${field} mt-1`} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
@@ -208,7 +239,7 @@ function UploadForm({ t, busy, onUpload }: {
           <input className={`${field} mt-1`} value={name} maxLength={GIFT_DESIGN_NAME_MAX} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className={label}>{t("category")}
-          <input className={`${field} mt-1`} value={category} maxLength={GIFT_DESIGN_CATEGORY_MAX} onChange={(e) => setCategory(e.target.value)} />
+          <input className={`${field} mt-1`} value={category} disabled={role === "back"} maxLength={GIFT_DESIGN_CATEGORY_MAX} onChange={(e) => setCategory(e.target.value)} />
           <span className={`${hint} mt-1 block font-normal`}>{t("category_hint")}</span>
         </label>
       </div>
@@ -220,8 +251,10 @@ function UploadForm({ t, busy, onUpload }: {
   );
 }
 
-function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
+function DesignEditor({ t, lang, design, shared, busy, onClose, onSave }: {
   t: T; lang: Lang; design: GiftDesignAdmin; busy: boolean; onClose: () => void;
+  /** The published common reverse side, shown (not edited) while a front design is open. */
+  shared: GiftDesignAdmin | null;
   onSave: (data: { id: string; name: string; category: string; layout: GiftLayout }, save: ReturnType<typeof useServerFn<typeof updateGiftDesignFn>>) => Promise<void>;
 }) {
   const save = useServerFn(updateGiftDesignFn);
@@ -231,15 +264,51 @@ function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
   const [active, setActive] = useState<GiftLayerId>("title");
   const [previewLang, setPreviewLang] = useState<Lang>(lang);
   const [amount, setAmount] = useState(100);
+  const isBack = design.role === "back";
+  // With a common reverse side in effect, a front design has only its front texts to place.
+  const tabs: readonly GiftLayerId[] = isBack ? GIFT_BACK_LAYERS : shared ? GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === "front") : GIFT_LAYERS;
   const layer = layout[active];
-  const side = GIFT_LAYER_SIDE[active];
-  const texts = textsFor(previewLang, amount);
+  const side = isBack ? "back" : GIFT_LAYER_SIDE[active];
+  const texts = textsFor(previewLang, amount, isBack);
   const change = (patch: Partial<GiftLayer>) => setLayout((prev) => {
     const next = { ...prev[active], ...patch };
-    // A box never reaches past the right edge of the card.
-    return { ...prev, [active]: { ...next, w: Math.min(next.w, 100 - next.x) } };
+    // A box never reaches past the right or bottom edge of the card.
+    return { ...prev, [active]: { ...next, w: Math.min(next.w, 100 - next.x), h: Math.min(next.h, 100 - next.y) } };
   });
-  const slider = (key: "x" | "y" | "w" | "size", text: string, min: number, max: number, step: number) => (
+  // Dragging on the preview: the pointer's travel, in percent of the card, moves
+  // or resizes the layer from where it stood when the drag began.
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
+  const edit: GiftFaceEdit = {
+    active,
+    onGrab: (id, mode, event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setActive(id);
+      const rect = event.currentTarget.closest("[data-gift-face]")?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return;
+      stopDrag.current?.();
+      const start = layout[id];
+      const fromX = event.clientX;
+      const fromY = event.clientY;
+      const move = (ev: PointerEvent) => {
+        const dx = ((ev.clientX - fromX) / rect.width) * 100;
+        const dy = ((ev.clientY - fromY) / rect.height) * 100;
+        setLayout((prev) => ({ ...prev, [id]: dragGiftLayer(start, mode, dx, dy) }));
+      };
+      const stop = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
+        stopDrag.current = null;
+      };
+      stopDrag.current = stop;
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", stop);
+      window.addEventListener("pointercancel", stop);
+    },
+  };
+  const slider = (key: "x" | "y" | "w" | "h" | "size", text: string, min: number, max: number, step: number) => (
     <label className={label}>{text}: {layer[key]}
       <input type="range" className="mt-1 block w-full" min={min} max={max} step={step} value={layer[key]} onChange={(e) => change({ [key]: Number(e.target.value) })} />
     </label>
@@ -252,12 +321,15 @@ function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
         <DialogDescription>{t("preview_hint")}</DialogDescription>
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="min-w-0 space-y-3">
-            {(["front", "back"] as const).map((s) => (
+            <p className={hint}>{t("drag_hint")}</p>
+            {(isBack ? (["back"] as const) : (["front", "back"] as const)).map((s) => (
               <div key={s}>
-                <p className={hint}>{t(`side_${s}`)}</p>
+                <p className={hint}>{t(`side_${s}`)}{s === "back" && shared ? ` · ${t("back_shared_note")}` : ""}</p>
                 <div className="relative mt-1 aspect-[8/5] w-full">
-                  {design.url
-                    ? <GiftDesignFace side={s} url={design.url} layout={layout} texts={texts} highlight={s === side ? active : null} />
+                  {s === "back" && shared?.url
+                    ? <GiftDesignFace side="back" url={shared.url} layout={shared.layout} layers={GIFT_BACK_LAYERS} texts={textsFor(previewLang, amount, true)} />
+                    : design.url
+                    ? <GiftDesignFace side={s} url={design.url} layout={layout} texts={texts} edit={edit} {...(isBack ? { layers: GIFT_BACK_LAYERS } : {})} />
                     : <span className={`${hint} absolute inset-0 flex items-center justify-center rounded-2xl bg-muted`}>{t("no_picture")}</span>}
                 </div>
               </div>
@@ -288,10 +360,10 @@ function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
             <div>
               <p className={label}>{t("layers")}</p>
               <div role="tablist" className="mt-1 flex flex-wrap gap-1.5">
-                {GIFT_LAYERS.map((id) => (
+                {tabs.map((id) => (
                   <button key={id} type="button" role="tab" aria-selected={id === active} onClick={() => setActive(id)}
                     className={`${button} ${id === active ? "border-primary bg-primary/10" : ""}`}>
-                    {t(`layer_${id}`)}
+                    {isBack && id === "title" ? t("layer_back_title") : t(`layer_${id}`)}
                   </button>
                 ))}
               </div>
@@ -302,9 +374,11 @@ function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
               {slider("y", t("pos_y"), 0, 90, 1)}
               {slider("w", t("box_width"), 10, 100 - layer.x, 1)}
               {slider("size", t("text_size"), GIFT_SIZE_MIN, GIFT_SIZE_MAX, 0.1)}
+              {slider("h", t("area_height"), 0, 100 - layer.y, 1)}
               <label className={label}>{t("font")}
-                <select className={`${field} mt-1`} value={layer.font} onChange={(e) => change({ font: GIFT_FONTS.find((f) => f === e.target.value) ?? layer.font })}>
+                <select className={`${field} mt-1`} value={layer.font} onChange={(e) => change({ font: GIFT_FONT_VALUES.find((f) => f === e.target.value) ?? layer.font })}>
                   {GIFT_FONTS.map((f) => <option key={f} value={f}>{t(`font_${f}`)}</option>)}
+                  {CARD_FONTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                 </select>
               </label>
               <label className={label}>{t("color")}
@@ -321,7 +395,7 @@ function DesignEditor({ t, lang, design, busy, onClose, onSave }: {
                 </select>
               </label>
             </div>
-            <button type="button" className={button} onClick={() => setLayout(DEFAULT_GIFT_LAYOUT)}>{t("reset_layout")}</button>
+            <button type="button" className={button} onClick={() => setLayout(isBack ? DEFAULT_GIFT_BACK_LAYOUT : DEFAULT_GIFT_LAYOUT)}>{t("reset_layout")}</button>
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
