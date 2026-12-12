@@ -112,7 +112,7 @@ export function base64OfBytes(bytes: Uint8Array): string {
  * (which persists the B2 backup job). An existing address is never overwritten.
  */
 export async function storeSystemFile(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
-  if (!/^system\/(decorations|site-design)\/[A-Za-z0-9/_.-]+$/.test(key) || key.includes("..")) throw new Error("bad_request");
+  if (!/^system\/(decorations|site-design|gift-cards)\/[A-Za-z0-9/_.-]+$/.test(key) || key.includes("..")) throw new Error("bad_request");
   const { storageFor } = await import("@/lib/storage/registry.server");
   const primary = storageFor("primary");
   if (!primary) throw new Error("storage_unavailable");

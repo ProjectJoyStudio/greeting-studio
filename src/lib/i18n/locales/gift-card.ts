@@ -1,6 +1,6 @@
 import type { Dict, Lang } from "../types";
 
-// JOY Gift Card — first visual stage only (no purchase, codes or sending yet).
+// JOY Gift Card — card, design choice from the library (no purchase, codes or sending yet).
 export const GIFT_CARD_I18N: Record<Lang, Dict> = {
   en: {
     gift_card_name: "JOY Gift Card",
@@ -16,7 +16,10 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Add a greeting",
     gift_card_change_design: "Change design",
     gift_card_checkout: "Arrange the gift",
-    gift_card_soon_note: "These functions are not available yet: adding a greeting, choosing a design and ordering the gift will appear later. Nothing is purchased or sent now.",
+    gift_card_soon_note: "Adding a greeting and ordering the gift are not available yet and will appear later. Nothing is purchased or sent now.",
+    gift_card_design_choose: "Choose a design",
+    gift_card_design_standard: "Standard",
+    gift_card_design_free: "Designs are free.",
   },
   ru: {
     gift_card_name: "Подарочная карта JOY",
@@ -32,7 +35,10 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Добавить поздравление",
     gift_card_change_design: "Сменить оформление",
     gift_card_checkout: "Оформить подарок",
-    gift_card_soon_note: "Эти функции пока недоступны: добавление поздравления, выбор оформления и оформление подарка появятся позже. Сейчас ничего не покупается и не отправляется.",
+    gift_card_soon_note: "Добавление поздравления и оформление подарка пока недоступны и появятся позже. Сейчас ничего не покупается и не отправляется.",
+    gift_card_design_choose: "Выберите оформление",
+    gift_card_design_standard: "Стандартное",
+    gift_card_design_free: "Оформление бесплатное.",
   },
   de: {
     gift_card_name: "JOY Geschenkkarte",
@@ -48,7 +54,10 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Glückwunsch hinzufügen",
     gift_card_change_design: "Design ändern",
     gift_card_checkout: "Geschenk bestellen",
-    gift_card_soon_note: "Diese Funktionen sind noch nicht verfügbar: Glückwunsch, Designauswahl und Bestellung folgen später. Jetzt wird nichts gekauft oder versendet.",
+    gift_card_soon_note: "Glückwunsch und Bestellung sind noch nicht verfügbar und folgen später. Jetzt wird nichts gekauft oder versendet.",
+    gift_card_design_choose: "Design auswählen",
+    gift_card_design_standard: "Standard",
+    gift_card_design_free: "Designs sind kostenlos.",
   },
   uk: {
     gift_card_name: "Подарункова картка JOY",
@@ -64,7 +73,10 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Додати привітання",
     gift_card_change_design: "Змінити оформлення",
     gift_card_checkout: "Оформити подарунок",
-    gift_card_soon_note: "Ці функції поки недоступні: додавання привітання, вибір оформлення та оформлення подарунка з’являться пізніше. Зараз нічого не купується і не надсилається.",
+    gift_card_soon_note: "Додавання привітання та оформлення подарунка поки недоступні й з’являться пізніше. Зараз нічого не купується і не надсилається.",
+    gift_card_design_choose: "Оберіть оформлення",
+    gift_card_design_standard: "Стандартне",
+    gift_card_design_free: "Оформлення безкоштовне.",
   },
   fr: {
     gift_card_name: "Carte cadeau JOY",
@@ -80,7 +92,10 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Ajouter des vœux",
     gift_card_change_design: "Changer le design",
     gift_card_checkout: "Commander le cadeau",
-    gift_card_soon_note: "Ces fonctions ne sont pas encore disponibles : l’ajout de vœux, le choix du design et la commande arriveront plus tard. Rien n’est acheté ni envoyé pour l’instant.",
+    gift_card_soon_note: "L’ajout de vœux et la commande ne sont pas encore disponibles et arriveront plus tard. Rien n’est acheté ni envoyé pour l’instant.",
+    gift_card_design_choose: "Choisissez un design",
+    gift_card_design_standard: "Standard",
+    gift_card_design_free: "Les designs sont gratuits.",
   },
   pl: {
     gift_card_name: "Karta podarunkowa JOY",
@@ -96,6 +111,9 @@ export const GIFT_CARD_I18N: Record<Lang, Dict> = {
     gift_card_add_greeting: "Dodaj życzenia",
     gift_card_change_design: "Zmień wygląd",
     gift_card_checkout: "Zamów prezent",
-    gift_card_soon_note: "Te funkcje nie są jeszcze dostępne: dodawanie życzeń, wybór wyglądu i zamówienie prezentu pojawią się później. Teraz nic nie jest kupowane ani wysyłane.",
+    gift_card_soon_note: "Dodawanie życzeń i zamówienie prezentu nie są jeszcze dostępne i pojawią się później. Teraz nic nie jest kupowane ani wysyłane.",
+    gift_card_design_choose: "Wybierz wygląd",
+    gift_card_design_standard: "Standardowy",
+    gift_card_design_free: "Wygląd jest bezpłatny.",
   },
 };

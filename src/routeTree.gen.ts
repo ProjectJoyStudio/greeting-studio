@@ -54,6 +54,7 @@ import { Route as AdminDevCreditsRouteImport } from './routes/admin.dev-credits'
 import { Route as AdminEconomyRouteImport } from './routes/admin.economy'
 import { Route as AdminGeneratorIncidentsRouteImport } from './routes/admin.generator-incidents'
 import { Route as AdminGeneratorsRouteImport } from './routes/admin.generators'
+import { Route as AdminGiftCardsRouteImport } from './routes/admin.gift-cards'
 import { Route as AdminHomepageHeroRouteImport } from './routes/admin.homepage-hero'
 import { Route as AdminLanguagesRouteImport } from './routes/admin.languages'
 import { Route as AdminMemoryBookRouteImport } from './routes/admin.memory-book'
@@ -346,6 +347,11 @@ const AdminGeneratorIncidentsRoute = AdminGeneratorIncidentsRouteImport.update({
 const AdminGeneratorsRoute = AdminGeneratorsRouteImport.update({
   id: '/generators',
   path: '/generators',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGiftCardsRoute = AdminGiftCardsRouteImport.update({
+  id: '/gift-cards',
+  path: '/gift-cards',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminHomepageHeroRoute = AdminHomepageHeroRouteImport.update({
@@ -756,6 +762,7 @@ export interface FileRoutesByFullPath {
   '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
+  '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -868,6 +875,7 @@ export interface FileRoutesByTo {
   '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
+  '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -983,6 +991,7 @@ export interface FileRoutesById {
   '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
+  '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
   '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
@@ -1100,6 +1109,7 @@ export interface FileRouteTypes {
     | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
+    | '/admin/gift-cards'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1212,6 +1222,7 @@ export interface FileRouteTypes {
     | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
+    | '/admin/gift-cards'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1326,6 +1337,7 @@ export interface FileRouteTypes {
     | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
+    | '/admin/gift-cards'
     | '/admin/homepage-hero'
     | '/admin/languages'
     | '/admin/memory-book'
@@ -1764,6 +1776,13 @@ declare module '@tanstack/react-router' {
       path: '/generators'
       fullPath: '/admin/generators'
       preLoaderRoute: typeof AdminGeneratorsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/gift-cards': {
+      id: '/admin/gift-cards'
+      path: '/gift-cards'
+      fullPath: '/admin/gift-cards'
+      preLoaderRoute: typeof AdminGiftCardsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/homepage-hero': {
@@ -2307,6 +2326,7 @@ interface AdminRouteChildren {
   AdminEconomyRoute: typeof AdminEconomyRoute
   AdminGeneratorIncidentsRoute: typeof AdminGeneratorIncidentsRoute
   AdminGeneratorsRoute: typeof AdminGeneratorsRoute
+  AdminGiftCardsRoute: typeof AdminGiftCardsRoute
   AdminHomepageHeroRoute: typeof AdminHomepageHeroRoute
   AdminLanguagesRoute: typeof AdminLanguagesRoute
   AdminMemoryBookRoute: typeof AdminMemoryBookRoute
@@ -2345,6 +2365,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminEconomyRoute: AdminEconomyRoute,
   AdminGeneratorIncidentsRoute: AdminGeneratorIncidentsRoute,
   AdminGeneratorsRoute: AdminGeneratorsRoute,
+  AdminGiftCardsRoute: AdminGiftCardsRoute,
   AdminHomepageHeroRoute: AdminHomepageHeroRoute,
   AdminLanguagesRoute: AdminLanguagesRoute,
   AdminMemoryBookRoute: AdminMemoryBookRoute,

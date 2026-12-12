@@ -231,3 +231,7 @@
 - [x] Report implementation and limitations; no owner acceptance checks authorized.
 - [ ] Owner decision: explicitly enable a completed retention duration in Live Cards Admin; prior completed expiry was unconfigured, so no automatic value was activated.
 - [ ] Live delivery/recovery/R2+B2 acceptance awaits separate authorization; legacy rows with unsafe relationships stay protected.
+
+# Gift card design library (2026-12-12)
+- [x] Library, admin section «Подарочные открытки», text layer editor, customer design choice, one permission, protected deletion.
+- [ ] Not run by request: tests, Preview check, real upload/deletion. Later stages: gift purchase (must record gift_card_design_uses), greeting, codes, sending.

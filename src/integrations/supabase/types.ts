@@ -3122,6 +3122,169 @@ export type Database = {
           },
         ]
       }
+      gift_card_design_removals: {
+        Row: {
+          attempts: number
+          b2_state: string
+          completed_at: string | null
+          created_at: string
+          design_id: string
+          design_snapshot: NonNullable<Json>
+          id: string
+          last_actor: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          object_key: string
+          r2_state: string
+          requested_by: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          design_id: string
+          design_snapshot?: NonNullable<Json>
+          id?: string
+          last_actor: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key: string
+          r2_state?: string
+          requested_by: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          design_id?: string
+          design_snapshot?: NonNullable<Json>
+          id?: string
+          last_actor?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key?: string
+          r2_state?: string
+          requested_by?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_design_removals_design_id_fkey"
+            columns: ["design_id"]
+            isOneToOne: true
+            referencedRelation: "gift_card_designs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_card_design_uses: {
+        Row: {
+          created_at: string
+          design_id: string
+          gift_ref: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          design_id: string
+          gift_ref: string
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          design_id?: string
+          gift_ref?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_design_uses_design_id_fkey"
+            columns: ["design_id"]
+            isOneToOne: false
+            referencedRelation: "gift_card_designs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_card_designs: {
+        Row: {
+          bucket: string
+          byte_size: number
+          category: string
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
+          height: number
+          id: string
+          is_default: boolean
+          layout: NonNullable<Json>
+          mime_type: string
+          name: string
+          path: string
+          published: boolean
+          removal_state: string | null
+          removed_at: string | null
+          updated_at: string
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string
+          byte_size: number
+          category?: string
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          height: number
+          id?: string
+          is_default?: boolean
+          layout?: NonNullable<Json>
+          mime_type: string
+          name: string
+          path: string
+          published?: boolean
+          removal_state?: string | null
+          removed_at?: string | null
+          updated_at?: string
+          width: number
+        }
+        Update: {
+          bucket?: string
+          byte_size?: number
+          category?: string
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          height?: number
+          id?: string
+          is_default?: boolean
+          layout?: NonNullable<Json>
+          mime_type?: string
+          name?: string
+          path?: string
+          published?: boolean
+          removal_state?: string | null
+          removed_at?: string | null
+          updated_at?: string
+          width?: number
+        }
+        Relationships: []
+      }
       hero_showcase_cards: {
         Row: {
           alt_text: string | null
@@ -9747,6 +9910,26 @@ export type Database = {
           first_free_greeting_used_at: string
           user_id: string
         }[]
+      }
+      gift_card_claim_design_removal: {
+        Args: { _actor: string; _design: string; _token: string }
+        Returns: Json
+      }
+      gift_card_finish_design_removal: {
+        Args: {
+          _actor: string
+          _b2: string
+          _error: string
+          _operation: string
+          _r2: string
+          _token: string
+          _touched: boolean
+        }
+        Returns: string
+      }
+      gift_card_set_default_design: {
+        Args: { _design: string }
+        Returns: string
       }
       has_role: {
         Args: {

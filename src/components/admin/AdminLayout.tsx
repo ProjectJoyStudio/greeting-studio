@@ -27,6 +27,7 @@ import {
   Mic2,
   Music2,
   Sparkles,
+  Gift,
   X,
   Cpu,
   Activity,
@@ -40,6 +41,8 @@ import { at } from "@/components/admin/announcement-ticker/i18n";
 import { loadMyTickerRights } from "@/lib/announcement-ticker/ticker.functions";
 import { sd } from "@/components/admin/site-design/i18n";
 import { loadMySiteDesignRights } from "@/lib/site-design/site-design.functions";
+import { gc } from "@/components/admin/gift-cards/i18n";
+import { loadMyGiftDesignRights } from "@/lib/gift-cards/gift-cards.functions";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -171,6 +174,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setSiteDesignEntry(false); });
     return () => { active = false; };
   }, [role, mySiteDesignRights]);
+  // The same rule for the gift card design library and its one permission.
+  const myGiftDesignRights = useServerFn(loadMyGiftDesignRights);
+  const [giftDesignEntry, setGiftDesignEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setGiftDesignEntry(false); return; }
+    let active = true;
+    void myGiftDesignRights()
+      .then((rights) => { if (active) setGiftDesignEntry(rights.allowed); })
+      .catch(() => { if (active) setGiftDesignEntry(false); });
+    return () => { active = false; };
+  }, [role, myGiftDesignRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -251,6 +265,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Sparkles className="h-4 w-4" />
               <span>{sd(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {giftDesignEntry && (
+            <Link
+              to="/admin/gift-cards"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/gift-cards")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Gift className="h-4 w-4" />
+              <span>{gc(lang as Lang, "title")}</span>
             </Link>
           )}
           {generatorEntry && (

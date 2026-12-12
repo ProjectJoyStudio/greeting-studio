@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { Gift, RefreshCw } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Gift, Palette, RefreshCw } from "lucide-react";
 
 import {
   Dialog,
@@ -8,6 +10,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { GiftDesignFace, type GiftCardTexts } from "@/components/store/GiftCardFace";
+import { loadGiftCardDesigns } from "@/lib/gift-cards/gift-cards.functions";
+import type { GiftDesignPublic } from "@/lib/gift-cards/model";
 import { useI18n } from "@/lib/i18n";
 
 // Display options only: no prices, purchases, codes or sending exist yet.
@@ -99,8 +104,74 @@ export function GiftCardProduct() {
   const [amount, setAmount] = useState<GiftAmount>(20);
   const [open, setOpen] = useState(false);
   const [flipped, setFlipped] = useState(false);
+  const [picking, setPicking] = useState(false);
+  // undefined = follow the store's default design; null = the standard orange
+  // card, chosen by the customer; otherwise a design from the library.
+  // Kept apart from the amount, so choosing one never resets the other.
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [broken, setBroken] = useState<string[]>([]);
 
-  const upcoming = ["gift_card_add_greeting", "gift_card_change_design", "gift_card_checkout"];
+  const loadDesigns = useServerFn(loadGiftCardDesigns);
+  const { data: catalog } = useQuery({
+    queryKey: ["gift-card-designs"],
+    queryFn: () => loadDesigns(),
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
+  const designs = (catalog?.designs ?? []).filter((d) => !broken.includes(d.id));
+  const wanted = chosen === undefined ? (catalog?.defaultId ?? null) : chosen;
+  // The standard orange card is the fallback whenever no library design can be shown.
+  const design = designs.find((d) => d.id === wanted) ?? null;
+  const categories = [...new Set(designs.map((d) => d.category))];
+
+  // Standard card texts follow the site language. The greeting is the
+  // translated placeholder; a buyer's own greeting (a later stage) will be
+  // passed here as it was written and never translated.
+  const texts: GiftCardTexts = {
+    brand: "JOY",
+    title: t("gift_card_title"),
+    amount: `${amount} ${t("studio_credits_word")}`,
+    description: t("gift_card_back_desc"),
+    greeting: t("gift_card_back_title"),
+  };
+  const face = (side: "front" | "back", shown: GiftDesignPublic | null): ReactNode =>
+    shown ? (
+      <GiftDesignFace
+        side={side}
+        url={shown.url}
+        layout={shown.layout}
+        texts={texts}
+        onBroken={() => setBroken((ids) => (ids.includes(shown.id) ? ids : [...ids, shown.id]))}
+      />
+    ) : side === "front" ? (
+      <CardFront amount={amount} />
+    ) : (
+      <CardBack amount={amount} />
+    );
+  const option = (shown: GiftDesignPublic | null, name: string) => {
+    const active = (shown?.id ?? null) === (design?.id ?? null);
+    return (
+      <button
+        key={shown?.id ?? "standard"}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        onClick={() => setChosen(shown?.id ?? null)}
+        className="min-w-0 text-left"
+      >
+        <span
+          className={`relative block aspect-[8/5] w-full rounded-2xl text-[4px] ring-offset-2 ring-offset-background ${
+            active ? "ring-2 ring-primary" : "ring-1 ring-border"
+          }`}
+        >
+          {face("front", shown)}
+        </span>
+        <span className="mt-1 block truncate text-xs text-muted-foreground">{name}</span>
+      </button>
+    );
+  };
+
+  const upcoming = ["gift_card_add_greeting", "gift_card_checkout"];
 
   return (
     <>
@@ -124,7 +195,7 @@ export function GiftCardProduct() {
             aria-label={t("gift_card_open")}
             className="relative aspect-[8/5] w-32 shrink-0 rounded-2xl text-[7px] transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-36 sm:text-[8px]"
           >
-            <CardFront amount={amount} />
+            {face("front", design)}
           </button>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">{t("gift_card_desc")}</p>
@@ -164,13 +235,13 @@ export function GiftCardProduct() {
               }}
             >
               <span className="absolute inset-0 block text-left" style={{ backfaceVisibility: "hidden" }}>
-                <CardFront amount={amount} />
+                {face("front", design)}
               </span>
               <span
                 className="absolute inset-0 block text-left"
                 style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
               >
-                <CardBack amount={amount} />
+                {face("back", design)}
               </span>
             </span>
           </button>
@@ -188,6 +259,17 @@ export function GiftCardProduct() {
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              aria-expanded={picking}
+              onClick={() => setPicking((v) => !v)}
+              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-sm font-medium transition-colors ${
+                picking ? "border-primary bg-primary/[0.06] text-foreground" : "border-border bg-background text-foreground hover:border-primary/60"
+              }`}
+            >
+              <Palette className="h-4 w-4 text-primary" />
+              {t("gift_card_change_design")}
+            </button>
             {upcoming.map((key) => (
               <button
                 key={key}
@@ -202,6 +284,21 @@ export function GiftCardProduct() {
               </button>
             ))}
           </div>
+          {picking && (
+            <div role="radiogroup" aria-label={t("gift_card_design_choose")} className="rounded-2xl border border-border bg-background p-3">
+              <div className="text-sm font-medium">{t("gift_card_design_choose")}</div>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("gift_card_design_free")}</p>
+              <div className="mt-3 grid grid-cols-3 gap-3">{option(null, t("gift_card_design_standard"))}</div>
+              {categories.map((category) => (
+                <div key={category} className="mt-3">
+                  {category && <div className="text-xs font-medium text-foreground">{category}</div>}
+                  <div className="mt-2 grid grid-cols-3 gap-3">
+                    {designs.filter((d) => d.category === category).map((d) => option(d, d.name))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">{t("gift_card_soon_note")}</p>
 
           <DialogClose asChild>
