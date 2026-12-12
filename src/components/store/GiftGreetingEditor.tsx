@@ -8,15 +8,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Loader2, Trash2, Wand2 } from "lucide-react";
 
 import { VoiceInputButton, finishActiveDictation } from "@/components/greeting-card/VoiceInputButton";
-import { GIFT_GREETING_MAX } from "@/components/store/gift-greeting-fit";
+import { GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX as KEYWORDS_MAX, type GiftGreetingMode } from "@/components/store/gift-card-draft";
+import { giftFontFamily } from "@/lib/gift-cards/model";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { composeGreetingFromKeywords, type GreetingComposeError } from "@/lib/greeting-card/cards.functions";
+import { CARD_FONTS } from "@/lib/greeting-card/types";
 import { useI18n } from "@/lib/i18n";
 
-export type GiftGreetingMode = "manual" | "keywords";
-
-const KEYWORDS_MAX = 200;
 const FIELD = "w-full rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-hidden focus:border-primary/60";
 
 // The same messages Live Cards shows for the shared greeting writer.
@@ -29,13 +28,18 @@ const errorKey = (reason: GreetingComposeError | undefined): string =>
     : reason === "empty_result" ? "lgt_err_empty"
     : "lgt_err_provider";
 
-export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onKeywords, fit, saved, canRemove, onAccept, onRemove }: {
+export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onKeywords, font, onFont, cardFont, fit, saved, canRemove, onAccept, onRemove }: {
   mode: GiftGreetingMode;
   onMode: (mode: GiftGreetingMode) => void;
   draft: string;
   onDraft: (text: string) => void;
   keywords: string;
   onKeywords: (text: string) => void;
+  /** The font of the buyer's own greeting; null = the one the card's greeting area has. */
+  font: string | null;
+  onFont: (font: string | null) => void;
+  /** The font of the card's greeting area, shown as the first choice. */
+  cardFont: string;
   /** The measured answer for the text in the field. */
   fit: "empty" | "checking" | "ok" | "too_long";
   /** The text in the field is the one already on the card. */
@@ -53,6 +57,13 @@ export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onK
   const busy = useRef(false);
   const keywordsRef = useRef(keywords);
   keywordsRef.current = keywords;
+  // The one font library of the greeting cards (CARD_FONTS), already loaded by
+  // the site; each choice is shown in its own letters with the buyer's words.
+  const sample = (draft.trim().split("\n")[0] ?? "").slice(0, 22) || t("gift_card_greeting_font_sample");
+  const fontChoices: { value: string | null; label: string; family: string }[] = [
+    { value: null, label: t("gift_card_greeting_font_default"), family: giftFontFamily(cardFont) },
+    ...CARD_FONTS.map((f) => ({ value: f.value, label: f.label, family: f.value })),
+  ];
 
   // Runs only from the customer's click on the button below.
   async function create() {
@@ -113,6 +124,24 @@ export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onK
           />
           <VoiceInputButton value={draft} onChange={onDraft} maxLength={GIFT_GREETING_MAX} />
           <p className="mt-1.5 text-xs text-muted-foreground">{t("gift_card_greeting_note")}</p>
+          <div className="mt-3 text-xs font-medium text-foreground">{t("gift_card_greeting_font")}</div>
+          <div role="radiogroup" aria-label={t("gift_card_greeting_font")} className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {fontChoices.map((choice) => (
+              <button
+                key={choice.value ?? "card"}
+                type="button"
+                role="radio"
+                aria-checked={font === choice.value}
+                onClick={() => onFont(choice.value)}
+                className={`min-w-0 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                  font === choice.value ? "border-primary bg-primary/10" : "border-border/60 bg-background hover:border-primary/60"
+                }`}
+              >
+                <span className="block truncate text-lg leading-snug text-foreground" style={{ fontFamily: choice.family }}>{sample}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{choice.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <div>

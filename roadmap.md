@@ -243,3 +243,8 @@
 # Gift card personal greetings (2026-12-12, step 4)
 - [x] Greeting editor in the gift card window: write / keywords / microphone, measured fit, remove, preview on the reverse side.
 - [ ] Not run by request: tests, Preview check, real dictation, real greeting generation. Later stage: purchase must store the accepted greeting with the gift.
+
+# Gift card greeting editor completion (2026-12-12, step 5)
+- [x] Greeting font choice from CARD_FONTS, browser draft (localStorage) with «Очистить черновик», fit measured after font load with a device-independent readable floor, last valid preview kept.
+- [ ] Owner decision in Admin → Generators: «greeting text» has primary Replicate Gemini 2.5 Flash, which Replicate retired (410), and automatic failover is off — keyword greetings fail in every product until the primary is changed or failover is switched on. Not changed by the assistant (owner-only setting).
+- [ ] Not run by request: tests, Preview check, generation.

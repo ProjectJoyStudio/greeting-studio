@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Gift, MessageSquareHeart, Palette, RefreshCw } from "lucide-react";
+import { Gift, MessageSquareHeart, Palette, RefreshCw, Trash2 } from "lucide-react";
 
 import {
   Dialog,
@@ -11,7 +11,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { GiftDesignFace, giftTextStyle, type GiftCardTexts } from "@/components/store/GiftCardFace";
-import { GiftGreetingEditor, type GiftGreetingMode } from "@/components/store/GiftGreetingEditor";
+import { GiftGreetingEditor } from "@/components/store/GiftGreetingEditor";
+import {
+  GIFT_AMOUNTS, GIFT_AMOUNT_DEFAULT, clearGiftDraft, isEmptyGiftDraft, loadGiftDraft, saveGiftDraft,
+  type GiftAmount, type GiftCardDraft, type GiftGreetingMode,
+} from "@/components/store/gift-card-draft";
 import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { loadGiftCardDesigns } from "@/lib/gift-cards/gift-cards.functions";
 import {
@@ -19,14 +23,16 @@ import {
 } from "@/lib/gift-cards/model";
 import { useI18n } from "@/lib/i18n";
 
-// Display options only: no prices, purchases, codes or sending exist yet.
-// Later stages replace these with server-provided gift offers.
-const GIFT_AMOUNTS = [10, 20, 50, 100] as const;
-type GiftAmount = (typeof GIFT_AMOUNTS)[number];
+// The amounts (gift-card-draft.ts) are display options only: no prices,
+// purchases, codes or sending exist yet. Later stages replace them with
+// server-provided gift offers.
 
 /** The greeting area of the standard orange card's reverse side (no library picture). Colour comes from the site theme. */
 const STANDARD_GREETING: GiftLayer = { x: 10, y: 24, w: 80, h: 40, size: 5, font: "display", color: "#000000", align: "center", plate: "none" };
 const BACK_SIDE_LAYERS = GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === "back");
+
+/** A personal greeting as the card draws it: measured to fit `areaKey`'s area with this font and size. */
+interface ShownGreeting { text: string; size: number; font: string | null; areaKey: string }
 
 const FACE = "absolute inset-0 flex flex-col justify-between overflow-hidden rounded-2xl p-[7%]";
 
@@ -59,7 +65,7 @@ function CardFront({ amount }: { amount: GiftAmount }) {
   );
 }
 
-function CardBack({ amount, greeting, greetingSize }: { amount: GiftAmount; greeting: string; greetingSize: number | undefined }) {
+function CardBack({ amount, greeting, greetingSize, greetingFont }: { amount: GiftAmount; greeting: string; greetingSize: number | undefined; greetingFont: string | null }) {
   const { t } = useI18n();
   return (
     <div className={`${FACE} border border-primary/40 bg-card text-foreground shadow-warm`} style={{ containerType: "inline-size" }}>
@@ -77,7 +83,7 @@ function CardBack({ amount, greeting, greetingSize }: { amount: GiftAmount; gree
         <span
           className="inline-block max-w-full"
           style={{
-            ...giftTextStyle("greeting", STANDARD_GREETING),
+            ...giftTextStyle("greeting", greetingFont ? { ...STANDARD_GREETING, font: greetingFont } : STANDARD_GREETING),
             fontSize: `${greetingSize ?? fittedGiftSize(STANDARD_GREETING, greeting)}cqw`,
             color: "inherit",
             textShadow: "none",
@@ -123,7 +129,7 @@ function AmountSelector({
 
 export function GiftCardProduct() {
   const { t } = useI18n();
-  const [amount, setAmount] = useState<GiftAmount>(20);
+  const [amount, setAmount] = useState<GiftAmount>(GIFT_AMOUNT_DEFAULT);
   const [open, setOpen] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -136,12 +142,59 @@ export function GiftCardProduct() {
   // The buyer's own greeting. `greeting` is the accepted text shown on the
   // card; `draft` and `keywords` are what is in the editor's fields. All three
   // live here, so flipping the card, closing the editor, or changing the
-  // design or the amount never loses them. Nothing is stored or sent yet.
+  // design or the amount never loses them. Nothing is sent to the server.
   const [greeting, setGreeting] = useState("");
+  // The font of the buyer's own greeting only; null = the font of the card's
+  // greeting area. Standard card texts never take it.
+  const [greetingFont, setGreetingFont] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [keywords, setKeywords] = useState("");
   const [greetingMode, setGreetingMode] = useState<GiftGreetingMode>("manual");
   const [editing, setEditing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  // What the card last drew of the buyer's own greeting, for the area it was measured in.
+  const lastValid = useRef<ShownGreeting | null>(null);
+
+  // The unfinished gift card is kept in this browser (gift-card-draft.ts). It
+  // is read once after the page has loaded, and nothing is written before
+  // that, so the empty starting state never replaces a saved draft.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const saved = loadGiftDraft();
+    if (saved) {
+      setAmount(saved.amount);
+      setChosen(saved.design.choice === "default" ? undefined : saved.design.choice === "standard" ? null : saved.design.id);
+      setGreeting(saved.greeting.text);
+      setGreetingFont(saved.greeting.font);
+      setGreetingMode(saved.editor.mode);
+      setDraft(saved.editor.text);
+      setKeywords(saved.editor.keywords);
+    }
+    setRestored(true);
+  }, []);
+  const current: GiftCardDraft = {
+    version: 1,
+    amount,
+    design: chosen === undefined ? { choice: "default" } : chosen === null ? { choice: "standard" } : { choice: "library", id: chosen },
+    greeting: { text: greeting, font: greetingFont },
+    editor: { mode: greetingMode, text: draft, keywords },
+  };
+  useEffect(() => {
+    if (restored) saveGiftDraft(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, amount, chosen, greeting, greetingFont, greetingMode, draft, keywords]);
+  const clearDraft = () => {
+    setAmount(GIFT_AMOUNT_DEFAULT);
+    setChosen(undefined);
+    setGreeting("");
+    setGreetingFont(null);
+    setGreetingMode("manual");
+    setDraft("");
+    setKeywords("");
+    lastValid.current = null;
+    setConfirmClear(false);
+    clearGiftDraft();
+  };
 
   const loadDesigns = useServerFn(loadGiftCardDesigns);
   const { data: catalog } = useQuery({
@@ -161,20 +214,34 @@ export function GiftCardProduct() {
 
   // Where the greeting is drawn on the reverse side shown now, and whether the
   // real text fits there — measured with the area's own font, width and height.
-  const area = back
+  const cardArea = back
     ? giftGreetingArea(back.layout, GIFT_BACK_LAYERS)
     : design ? giftGreetingArea(design.layout, BACK_SIDE_LAYERS) : STANDARD_GREETING;
+  // The same area with the buyer's own font: this is what is measured and drawn.
+  const area = greetingFont ? { ...cardArea, font: greetingFont } : cardArea;
+  const areaKey = `${cardArea.x}|${cardArea.y}|${cardArea.w}|${cardArea.h}|${cardArea.size}|${cardArea.font}|${cardArea.plate}|${cardArea.align}`;
   const draftText = draft.trim();
   const draftFit = useGreetingFit(editing ? draftText : "", area);
   const savedFit = useGreetingFit(greeting, area);
-  // The card shows the text being edited as soon as it fits, otherwise the
-  // accepted greeting. A text that does not fit is never drawn (no clipping);
-  // with no greeting the card carries a short neutral wish in the site language.
-  const personal: { text: string; size: number } | null =
-    editing && draftText && typeof draftFit === "number" ? { text: draftText, size: draftFit }
-      : greeting && typeof savedFit === "number" ? { text: greeting, size: savedFit }
-      : null;
+  // The card shows the text being edited as soon as it fits, otherwise what it
+  // showed last (the last text, font and size that did fit this area) or the
+  // accepted greeting. A text that does not fit is never drawn (no clipping)
+  // and is never replaced by other words: with nothing valid to show, the
+  // area stays empty under the warning. Only a card without any personal
+  // greeting carries the short neutral wish in the site language.
+  const wantedText = editing && draftText ? draftText : greeting;
+  const wantedFit = editing && draftText ? draftFit : savedFit;
+  const kept = lastValid.current && lastValid.current.areaKey === areaKey && (editing || lastValid.current.text === greeting)
+    ? lastValid.current : null;
+  const personal: ShownGreeting | null =
+    !wantedText ? null
+      : typeof wantedFit === "number" ? { text: wantedText, size: wantedFit, font: greetingFont, areaKey }
+      : kept ?? (greeting && typeof savedFit === "number" ? { text: greeting, size: savedFit, font: greetingFont, areaKey } : null);
+  useEffect(() => {
+    if (wantedText && typeof wantedFit === "number") lastValid.current = { text: wantedText, size: wantedFit, font: greetingFont, areaKey };
+  }, [wantedText, wantedFit, greetingFont, areaKey]);
   const greetingSize = personal?.size;
+  const personalFont = personal?.font ?? null;
 
   // Standard card texts follow the site language. The buyer's own greeting is
   // passed exactly as it was written and is never translated.
@@ -183,7 +250,7 @@ export function GiftCardProduct() {
     title: t("gift_card_title"),
     amount: `${amount} ${t("studio_credits_word")}`,
     description: t("gift_card_back_desc"),
-    greeting: personal?.text ?? t("gift_card_greeting_default"),
+    greeting: personal?.text ?? (wantedText ? "" : t("gift_card_greeting_default")),
   };
   const face = (side: "front" | "back", shown: GiftDesignPublic | null): ReactNode =>
     side === "back" && back ? (
@@ -194,6 +261,7 @@ export function GiftCardProduct() {
         layers={GIFT_BACK_LAYERS}
         texts={{ ...texts, title: t("gift_card_name") }}
         {...(greetingSize ? { greetingSize } : {})}
+        {...(personalFont ? { greetingFont: personalFont } : {})}
         onBroken={() => setBackBroken(true)}
       />
     ) : shown ? (
@@ -203,12 +271,13 @@ export function GiftCardProduct() {
         layout={shown.layout}
         texts={texts}
         {...(greetingSize ? { greetingSize } : {})}
+        {...(personalFont ? { greetingFont: personalFont } : {})}
         onBroken={() => setBroken((ids) => (ids.includes(shown.id) ? ids : [...ids, shown.id]))}
       />
     ) : side === "front" ? (
       <CardFront amount={amount} />
     ) : (
-      <CardBack amount={amount} greeting={texts.greeting} greetingSize={greetingSize} />
+      <CardBack amount={amount} greeting={texts.greeting} greetingSize={greetingSize} greetingFont={personalFont} />
     );
   const option = (shown: GiftDesignPublic | null, name: string) => {
     const active = (shown?.id ?? null) === (design?.id ?? null);
@@ -370,6 +439,9 @@ export function GiftCardProduct() {
               onDraft={setDraft}
               keywords={keywords}
               onKeywords={setKeywords}
+              font={greetingFont}
+              onFont={setGreetingFont}
+              cardFont={cardArea.font}
               fit={!draftText ? "empty" : draftFit === undefined ? "checking" : draftFit === null ? "too_long" : "ok"}
               saved={draftText !== "" && draftText === greeting}
               canRemove={greeting !== "" || draft !== ""}
@@ -382,6 +454,7 @@ export function GiftCardProduct() {
               onRemove={() => {
                 setGreeting("");
                 setDraft("");
+                lastValid.current = null;
               }}
             />
           )}
@@ -404,6 +477,38 @@ export function GiftCardProduct() {
             </div>
           )}
           <p className="text-xs text-muted-foreground">{t("gift_card_soon_note")}</p>
+          {restored && !isEmptyGiftDraft(current) && (
+            confirmClear ? (
+              <div role="alertdialog" aria-label={t("gift_card_draft_clear")} className="rounded-2xl border border-destructive/40 bg-background p-3">
+                <p className="text-sm text-foreground">{t("gift_card_draft_clear_confirm")}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={clearDraft}
+                    className="inline-flex items-center gap-2 rounded-full bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground"
+                  >
+                    {t("gift_card_draft_clear_yes")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="inline-flex items-center rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
+                  >
+                    {t("gift_card_draft_clear_no")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-2 justify-self-start rounded-full border border-border bg-background px-3 py-1.5 text-sm font-medium text-muted-foreground hover:border-destructive/60 hover:text-foreground"
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("gift_card_draft_clear")}
+              </button>
+            )
+          )}
 
           <DialogClose asChild>
             <button

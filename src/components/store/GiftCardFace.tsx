@@ -45,7 +45,7 @@ export function giftTextStyle(id: GiftLayerId, layer: GiftLayer): CSSProperties 
   };
 }
 
-export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, highlight, edit, greetingSize }: {
+export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, highlight, edit, greetingSize, greetingFont }: {
   side: "front" | "back";
   url: string;
   layout: GiftLayout;
@@ -59,13 +59,15 @@ export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, hig
   edit?: GiftFaceEdit;
   /** The buyer's own greeting: the letter size (cqw) found by measuring the real text. */
   greetingSize?: number;
+  /** The buyer's own greeting: the font the buyer chose for it. Standard texts never take it. */
+  greetingFont?: string;
 }) {
   const shown = layers ?? GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === side);
   return (
     <span data-gift-face className="absolute inset-0 block overflow-hidden rounded-2xl bg-muted shadow-warm" style={{ containerType: "inline-size" }}>
       <img src={url} alt="" draggable={false} onError={onBroken} className="absolute inset-0 h-full w-full object-cover" />
       {shown.map((id) => {
-        const layer = layout[id];
+        const layer = id === "greeting" && greetingFont ? { ...layout[id], font: greetingFont } : layout[id];
         const text = texts[id];
         const active = edit?.active === id;
         const grab = (mode: GiftDragMode) => (event: PointerEvent<HTMLElement>) => edit?.onGrab(id, mode, event);
