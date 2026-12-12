@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Gift, Palette, RefreshCw } from "lucide-react";
+import { Gift, MessageSquareHeart, Palette, RefreshCw } from "lucide-react";
 
 import {
   Dialog,
@@ -10,15 +10,23 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { GiftDesignFace, type GiftCardTexts } from "@/components/store/GiftCardFace";
+import { GiftDesignFace, giftTextStyle, type GiftCardTexts } from "@/components/store/GiftCardFace";
+import { GiftGreetingEditor, type GiftGreetingMode } from "@/components/store/GiftGreetingEditor";
+import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { loadGiftCardDesigns } from "@/lib/gift-cards/gift-cards.functions";
-import { GIFT_BACK_LAYERS, type GiftDesignPublic } from "@/lib/gift-cards/model";
+import {
+  GIFT_BACK_LAYERS, GIFT_LAYERS, GIFT_LAYER_SIDE, fittedGiftSize, giftGreetingArea, type GiftDesignPublic, type GiftLayer,
+} from "@/lib/gift-cards/model";
 import { useI18n } from "@/lib/i18n";
 
 // Display options only: no prices, purchases, codes or sending exist yet.
 // Later stages replace these with server-provided gift offers.
 const GIFT_AMOUNTS = [10, 20, 50, 100] as const;
 type GiftAmount = (typeof GIFT_AMOUNTS)[number];
+
+/** The greeting area of the standard orange card's reverse side (no library picture). Colour comes from the site theme. */
+const STANDARD_GREETING: GiftLayer = { x: 10, y: 24, w: 80, h: 40, size: 5, font: "display", color: "#000000", align: "center", plate: "none" };
+const BACK_SIDE_LAYERS = GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === "back");
 
 const FACE = "absolute inset-0 flex flex-col justify-between overflow-hidden rounded-2xl p-[7%]";
 
@@ -51,19 +59,33 @@ function CardFront({ amount }: { amount: GiftAmount }) {
   );
 }
 
-function CardBack({ amount }: { amount: GiftAmount }) {
+function CardBack({ amount, greeting, greetingSize }: { amount: GiftAmount; greeting: string; greetingSize: number | undefined }) {
   const { t } = useI18n();
   return (
-    <div className={`${FACE} border border-primary/40 bg-card text-foreground shadow-warm`}>
+    <div className={`${FACE} border border-primary/40 bg-card text-foreground shadow-warm`} style={{ containerType: "inline-size" }}>
       <div className="flex items-center justify-between text-primary">
         <span className="font-display text-[1.1em] font-semibold tracking-[0.3em]">JOY</span>
         <span className="font-display text-[1.1em] font-semibold">
           {amount} {t("studio_credits_word")}
         </span>
       </div>
-      <p className="rounded-xl border border-dashed border-primary/40 px-[5%] py-[6%] text-center font-display text-[1.15em] italic text-muted-foreground">
-        {t("gift_card_back_title")}
-      </p>
+      {/* A fixed area: the whole greeting is sized to fit inside it. */}
+      <div
+        className="absolute flex items-center justify-center rounded-xl text-center text-muted-foreground outline-1 outline-offset-4 outline-dashed outline-primary/40"
+        style={{ left: `${STANDARD_GREETING.x}%`, top: `${STANDARD_GREETING.y}%`, width: `${STANDARD_GREETING.w}%`, height: `${STANDARD_GREETING.h}%` }}
+      >
+        <span
+          className="inline-block max-w-full"
+          style={{
+            ...giftTextStyle("greeting", STANDARD_GREETING),
+            fontSize: `${greetingSize ?? fittedGiftSize(STANDARD_GREETING, greeting)}cqw`,
+            color: "inherit",
+            textShadow: "none",
+          }}
+        >
+          {greeting}
+        </span>
+      </div>
       <p className="text-[0.8em] leading-snug text-muted-foreground">{t("gift_card_back_desc")}</p>
     </div>
   );
@@ -111,6 +133,15 @@ export function GiftCardProduct() {
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const [broken, setBroken] = useState<string[]>([]);
   const [backBroken, setBackBroken] = useState(false);
+  // The buyer's own greeting. `greeting` is the accepted text shown on the
+  // card; `draft` and `keywords` are what is in the editor's fields. All three
+  // live here, so flipping the card, closing the editor, or changing the
+  // design or the amount never loses them. Nothing is stored or sent yet.
+  const [greeting, setGreeting] = useState("");
+  const [draft, setDraft] = useState("");
+  const [keywords, setKeywords] = useState("");
+  const [greetingMode, setGreetingMode] = useState<GiftGreetingMode>("manual");
+  const [editing, setEditing] = useState(false);
 
   const loadDesigns = useServerFn(loadGiftCardDesigns);
   const { data: catalog } = useQuery({
@@ -128,15 +159,31 @@ export function GiftCardProduct() {
   // otherwise every card keeps the reverse side it had before.
   const back = backBroken ? null : (catalog?.back ?? null);
 
-  // Standard card texts follow the site language. The greeting is the
-  // translated placeholder; a buyer's own greeting (a later stage) will be
-  // passed here as it was written and never translated.
+  // Where the greeting is drawn on the reverse side shown now, and whether the
+  // real text fits there — measured with the area's own font, width and height.
+  const area = back
+    ? giftGreetingArea(back.layout, GIFT_BACK_LAYERS)
+    : design ? giftGreetingArea(design.layout, BACK_SIDE_LAYERS) : STANDARD_GREETING;
+  const draftText = draft.trim();
+  const draftFit = useGreetingFit(editing ? draftText : "", area);
+  const savedFit = useGreetingFit(greeting, area);
+  // The card shows the text being edited as soon as it fits, otherwise the
+  // accepted greeting. A text that does not fit is never drawn (no clipping);
+  // with no greeting the card carries a short neutral wish in the site language.
+  const personal: { text: string; size: number } | null =
+    editing && draftText && typeof draftFit === "number" ? { text: draftText, size: draftFit }
+      : greeting && typeof savedFit === "number" ? { text: greeting, size: savedFit }
+      : null;
+  const greetingSize = personal?.size;
+
+  // Standard card texts follow the site language. The buyer's own greeting is
+  // passed exactly as it was written and is never translated.
   const texts: GiftCardTexts = {
     brand: "JOY",
     title: t("gift_card_title"),
     amount: `${amount} ${t("studio_credits_word")}`,
     description: t("gift_card_back_desc"),
-    greeting: t("gift_card_back_title"),
+    greeting: personal?.text ?? t("gift_card_greeting_default"),
   };
   const face = (side: "front" | "back", shown: GiftDesignPublic | null): ReactNode =>
     side === "back" && back ? (
@@ -146,6 +193,7 @@ export function GiftCardProduct() {
         layout={back.layout}
         layers={GIFT_BACK_LAYERS}
         texts={{ ...texts, title: t("gift_card_name") }}
+        {...(greetingSize ? { greetingSize } : {})}
         onBroken={() => setBackBroken(true)}
       />
     ) : shown ? (
@@ -154,12 +202,13 @@ export function GiftCardProduct() {
         url={shown.url}
         layout={shown.layout}
         texts={texts}
+        {...(greetingSize ? { greetingSize } : {})}
         onBroken={() => setBroken((ids) => (ids.includes(shown.id) ? ids : [...ids, shown.id]))}
       />
     ) : side === "front" ? (
       <CardFront amount={amount} />
     ) : (
-      <CardBack amount={amount} />
+      <CardBack amount={amount} greeting={texts.greeting} greetingSize={greetingSize} />
     );
   const option = (shown: GiftDesignPublic | null, name: string) => {
     const active = (shown?.id ?? null) === (design?.id ?? null);
@@ -184,7 +233,7 @@ export function GiftCardProduct() {
     );
   };
 
-  const upcoming = ["gift_card_add_greeting", "gift_card_checkout"];
+  const upcoming = ["gift_card_checkout"];
 
   return (
     <>
@@ -283,6 +332,22 @@ export function GiftCardProduct() {
               <Palette className="h-4 w-4 text-primary" />
               {t("gift_card_change_design")}
             </button>
+            <button
+              type="button"
+              aria-expanded={editing}
+              onClick={() => {
+                // An editor opened with empty fields starts from the accepted greeting.
+                if (!editing && !draft) setDraft(greeting);
+                if (!editing) setFlipped(true);
+                setEditing((v) => !v);
+              }}
+              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-sm font-medium transition-colors ${
+                editing ? "border-primary bg-primary/[0.06] text-foreground" : "border-border bg-background text-foreground hover:border-primary/60"
+              }`}
+            >
+              <MessageSquareHeart className="h-4 w-4 text-primary" />
+              {t(greeting ? "gift_card_edit_greeting" : "gift_card_add_greeting")}
+            </button>
             {upcoming.map((key) => (
               <button
                 key={key}
@@ -297,6 +362,32 @@ export function GiftCardProduct() {
               </button>
             ))}
           </div>
+          {editing && (
+            <GiftGreetingEditor
+              mode={greetingMode}
+              onMode={setGreetingMode}
+              draft={draft}
+              onDraft={setDraft}
+              keywords={keywords}
+              onKeywords={setKeywords}
+              fit={!draftText ? "empty" : draftFit === undefined ? "checking" : draftFit === null ? "too_long" : "ok"}
+              saved={draftText !== "" && draftText === greeting}
+              canRemove={greeting !== "" || draft !== ""}
+              onAccept={() => {
+                // Accepted only after the real text was measured and fits.
+                if (typeof draftFit !== "number") return;
+                setGreeting(draftText);
+                setFlipped(true);
+              }}
+              onRemove={() => {
+                setGreeting("");
+                setDraft("");
+              }}
+            />
+          )}
+          {!editing && greeting && savedFit === null && (
+            <p role="alert" className="text-sm font-medium text-destructive">{t("gift_card_greeting_too_long")}</p>
+          )}
           {picking && (
             <div role="radiogroup" aria-label={t("gift_card_design_choose")} className="rounded-2xl border border-border bg-background p-3">
               <div className="text-sm font-medium">{t("gift_card_design_choose")}</div>

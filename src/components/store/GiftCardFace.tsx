@@ -2,10 +2,10 @@
 // picture (which never holds text) with the card's text areas laid over it as
 // separate layers. Used by the store and by the admin preview, so both show
 // exactly the same card. Text scales with the card's own width.
-import type { PointerEvent } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 import {
   GIFT_LAYERS, GIFT_LAYER_SIDE, GIFT_LINE_HEIGHT, fittedGiftSize, giftFontFamily, isLightColor, isSiteGiftFont,
-  type GiftDragMode, type GiftLayerId, type GiftLayout,
+  type GiftDragMode, type GiftLayer, type GiftLayerId, type GiftLayout,
 } from "@/lib/gift-cards/model";
 
 /**
@@ -26,7 +26,26 @@ const PLATE = { none: undefined, light: "rgba(255, 255, 255, 0.82)", dark: "rgba
 const JUSTIFY = { left: "flex-start", center: "center", right: "flex-end" } as const;
 const HANDLE = "absolute block h-4 w-4 rounded-sm border border-background bg-primary";
 
-export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, highlight, edit }: {
+/** How a layer's text is drawn, apart from its letter size. Shared with the greeting fit check, which must measure exactly this. */
+export function giftTextStyle(id: GiftLayerId, layer: GiftLayer): CSSProperties {
+  const plate = PLATE[layer.plate];
+  const site = isSiteGiftFont(layer.font);
+  return {
+    lineHeight: GIFT_LINE_HEIGHT,
+    color: layer.color,
+    fontFamily: giftFontFamily(layer.font),
+    // Library fonts are drawn as designed: no faked bold or slant on handwriting.
+    fontWeight: site ? WEIGHT[id] : 400,
+    overflowWrap: "anywhere",
+    ...(id === "brand" ? { letterSpacing: "0.3em" } : {}),
+    ...(id === "greeting" ? { whiteSpace: "pre-line", ...(site ? { fontStyle: "italic" } : {}) } : {}),
+    ...(plate
+      ? { background: plate, borderRadius: "0.5em", padding: "0.3em 0.6em" }
+      : { textShadow: isLightColor(layer.color) ? "0 1px 0.25em rgba(0, 0, 0, 0.45)" : "0 1px 0.25em rgba(255, 255, 255, 0.6)" }),
+  };
+}
+
+export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, highlight, edit, greetingSize }: {
   side: "front" | "back";
   url: string;
   layout: GiftLayout;
@@ -38,6 +57,8 @@ export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, hig
   /** Admin editor only: outlines the layer being edited. */
   highlight?: GiftLayerId | null;
   edit?: GiftFaceEdit;
+  /** The buyer's own greeting: the letter size (cqw) found by measuring the real text. */
+  greetingSize?: number;
 }) {
   const shown = layers ?? GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === side);
   return (
@@ -46,8 +67,6 @@ export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, hig
       {shown.map((id) => {
         const layer = layout[id];
         const text = texts[id];
-        const plate = PLATE[layer.plate];
-        const site = isSiteGiftFont(layer.font);
         const active = edit?.active === id;
         const grab = (mode: GiftDragMode) => (event: PointerEvent<HTMLElement>) => edit?.onGrab(id, mode, event);
         return (
@@ -65,20 +84,7 @@ export function GiftDesignFace({ side, url, layout, texts, layers, onBroken, hig
           >
             <span
               className="inline-block max-w-full"
-              style={{
-                fontSize: `${fittedGiftSize(layer, text)}cqw`,
-                lineHeight: GIFT_LINE_HEIGHT,
-                color: layer.color,
-                fontFamily: giftFontFamily(layer.font),
-                // Library fonts are drawn as designed: no faked bold or slant on handwriting.
-                fontWeight: site ? WEIGHT[id] : 400,
-                overflowWrap: "anywhere",
-                ...(id === "brand" ? { letterSpacing: "0.3em" } : {}),
-                ...(id === "greeting" ? { whiteSpace: "pre-line", ...(site ? { fontStyle: "italic" } : {}) } : {}),
-                ...(plate
-                  ? { background: plate, borderRadius: "0.5em", padding: "0.3em 0.6em" }
-                  : { textShadow: isLightColor(layer.color) ? "0 1px 0.25em rgba(0, 0, 0, 0.45)" : "0 1px 0.25em rgba(255, 255, 255, 0.6)" }),
-              }}
+              style={{ fontSize: `${id === "greeting" && greetingSize ? greetingSize : fittedGiftSize(layer, text)}cqw`, ...giftTextStyle(id, layer) }}
             >
               {text}
             </span>

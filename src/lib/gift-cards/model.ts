@@ -131,6 +131,19 @@ export function fittedGiftSize(layer: GiftLayer, text: string): number {
   return Math.max(1.6, Math.round(size * 100) / 100);
 }
 
+/**
+ * The area the buyer's greeting must fit. A fixed area (h > 0) is used as it
+ * is; an older layout without a height gets the room down to the next text
+ * below it, or to the card's bottom edge.
+ */
+export function giftGreetingArea(layout: GiftLayout, shown: readonly GiftLayerId[]): GiftLayer {
+  const greeting = layout.greeting;
+  if (greeting.h > 0) return greeting;
+  const below = shown.filter((id) => id !== "greeting" && layout[id].y > greeting.y).map((id) => layout[id].y);
+  const bottom = below.length > 0 ? Math.min(...below) - 2 : 97;
+  return { ...greeting, h: Math.max(5, bottom - greeting.y) };
+}
+
 export type GiftDragMode = "move" | "width" | "height" | "size";
 const within = (n: number, min: number, max: number): number => Math.round(Math.min(Math.max(n, min), Math.max(min, max)) * 10) / 10;
 

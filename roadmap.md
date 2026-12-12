@@ -239,3 +239,7 @@
 # Gift card design library (2026-12-12)
 - [x] Library, admin section «Подарочные открытки», text layer editor, customer design choice, one permission, protected deletion.
 - [ ] Not run by request: tests, Preview check, real upload/deletion. Later stages: gift purchase (must record gift_card_design_uses), greeting, codes, sending.
+
+# Gift card personal greetings (2026-12-12, step 4)
+- [x] Greeting editor in the gift card window: write / keywords / microphone, measured fit, remove, preview on the reverse side.
+- [ ] Not run by request: tests, Preview check, real dictation, real greeting generation. Later stage: purchase must store the accepted greeting with the gift.
