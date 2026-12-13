@@ -10,7 +10,7 @@ import {
   GIFT_AMOUNTS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX,
   NO_GIFT_DESIGN_RIGHTS, giftDesignErrorCode, readGiftGreetingFont, readGiftLayout,
   type GiftDesignAdmin, type GiftDesignCatalog, type GiftDesignErrorCode, type GiftDesignRemovalOutcome, type GiftDesignRights,
-  type GiftPurchaseError, type GiftSaveError, type PurchasedGift,
+  type GiftPurchaseError, type GiftSaveError, type GiftShareError, type GiftShareState, type PurchasedGift, type SharedGift,
 } from "./model";
 
 type Failure = { ok: false; code: GiftDesignErrorCode };
@@ -232,5 +232,57 @@ export const composeGiftGreetingFn = createServerFn({ method: "POST" })
       }));
     } catch {
       return { ok: false, text: "", errorMessage: "provider_error" };
+    }
+  });
+
+// ---- Sending a prepared gift ----
+
+const sharing = () => import("./share.server");
+
+/** «Подготовить к отправке»: freezes the saved gift and gives its one link. Repeating it changes and charges nothing. */
+export const prepareGiftShareFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id, revision: z.number().int().min(1) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; share: GiftShareState } | { ok: false; code: GiftShareError }> => {
+    try {
+      return await (await sharing()).prepareGiftShare(context.userId, data.id, data.revision);
+    } catch (err) {
+      console.error("Gift card was not prepared for sending:", err instanceof Error ? err.message : "error");
+      return { ok: false, code: "unavailable" };
+    }
+  });
+
+/** The owner switches the link off. The gift and its reserved credits stay; there is no way back in this stage. */
+export const disableGiftShareFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    try {
+      return { ok: await (await sharing()).disableGiftShare(context.userId, data.id) };
+    } catch {
+      return { ok: false };
+    }
+  });
+
+export type SharedGiftResult = { ok: true; gift: SharedGift; hasImage: boolean; origin: string } | { ok: false };
+
+/**
+ * PUBLIC: the frozen gift behind one active link token — the token is the only
+ * key, and it is never logged. POST keeps it out of request addresses.
+ */
+export const loadSharedGiftFn = createServerFn({ method: "POST" })
+  .inputValidator((input) => z.object({ token: z.string().max(64) }).parse(input))
+  .handler(async ({ data }): Promise<SharedGiftResult> => {
+    const { getRequestHeader, setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    try {
+      const found = await (await sharing()).loadSharedGift(data.token);
+      if (!found) return { ok: false };
+      const host = getRequestHeader("x-forwarded-host") ?? getRequestHeader("host") ?? "";
+      const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(host) && !host.startsWith("localhost") ? `https://${host}` : "https://joyfully-sent.lovable.app";
+      return { ok: true, gift: found.gift, hasImage: found.hasImage, origin };
+    } catch {
+      console.error("A shared gift could not be read.");
+      return { ok: false };
     }
   });

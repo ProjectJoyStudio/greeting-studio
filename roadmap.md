@@ -271,3 +271,9 @@
 # Gift card purchase access and storefront tile (2026-12-13, step 8)
 - [x] Greeting tools (write, keywords, microphone, font, save) only for a purchased gift; keyword generation for the gift card goes through an owner-checked server function; purchases always start without a greeting. Store tile shows the front artwork at full tile width.
 - [ ] Not run by request: tests, Preview check, purchases, generation. Nothing of this step was exercised.
+
+# Gift card sending and recipient page (2026-12-13, step 9)
+- [x] «Подготовить к отправке» (frozen snapshot, one hashed link token), «Отправить подарок» / «Скопировать ссылку», link status and disabling in «Мои подарки»; public recipient page /gift/<token> with preview picture for messengers.
+- [ ] Not run by request: tests, Preview check, preparation, sharing, opening a link. Nothing of this step was exercised.
+- [ ] Recipient links open for outsiders only on the published site (the site is not published); the preview picture is the front artwork without text, and a gift with the standard orange card has no own preview picture.
+- [ ] Later stages (not asked): activation and recipient credits, link regeneration/reactivation, refunds, EUR payment.

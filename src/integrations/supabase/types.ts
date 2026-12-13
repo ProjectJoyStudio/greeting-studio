@@ -3302,10 +3302,15 @@ export type Database = {
           id: string
           paid_bonus: number
           paid_purchased: number
+          prepared_at: string | null
           purchase_key: string
           purchased_at: string
           reserved_credits: number
           revision: number
+          share_disabled_at: string | null
+          share_nonce: string | null
+          share_snapshot: Json | null
+          share_token_hash: string | null
           status: string
           updated_at: string
           user_id: string
@@ -3324,10 +3329,15 @@ export type Database = {
           id?: string
           paid_bonus: number
           paid_purchased: number
+          prepared_at?: string | null
           purchase_key: string
           purchased_at?: string
           reserved_credits: number
           revision?: number
+          share_disabled_at?: string | null
+          share_nonce?: string | null
+          share_snapshot?: Json | null
+          share_token_hash?: string | null
           status?: string
           updated_at?: string
           user_id: string
@@ -3345,10 +3355,15 @@ export type Database = {
           id?: string
           paid_bonus?: number
           paid_purchased?: number
+          prepared_at?: string | null
           purchase_key?: string
           purchased_at?: string
           reserved_credits?: number
           revision?: number
+          share_disabled_at?: string | null
+          share_nonce?: string | null
+          share_snapshot?: Json | null
+          share_token_hash?: string | null
           status?: string
           updated_at?: string
           user_id?: string
@@ -10011,6 +10026,16 @@ export type Database = {
           _touched: boolean
         }
         Returns: string
+      }
+      gift_card_prepare_share: {
+        Args: {
+          _gift_id: string
+          _nonce: string
+          _revision: number
+          _token_hash: string
+          _user_id: string
+        }
+        Returns: Json
       }
       gift_card_purchase: {
         Args: {

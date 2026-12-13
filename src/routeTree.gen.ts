@@ -89,6 +89,7 @@ import { Route as DashboardProfileRouteImport } from './routes/dashboard.profile
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
 import { Route as DashboardVideoGreetingsRouteImport } from './routes/dashboard.video-greetings'
 import { Route as DashboardVoicesRouteImport } from './routes/dashboard.voices'
+import { Route as GiftTokenRouteImport } from './routes/gift.$token'
 import { Route as LiveEditorAnimationIdRouteImport } from './routes/live-editor.$animationId'
 import { Route as AdminCatalogIndexRouteImport } from './routes/admin.catalog.index'
 import { Route as AdminCatalogBackgroundsRouteImport } from './routes/admin.catalog.backgrounds'
@@ -124,6 +125,7 @@ import { Route as AdminCatalogBackgroundsNewRouteImport } from './routes/admin.c
 import { Route as AdminCatalogVariantsIndexRouteImport } from './routes/admin.catalog.variants.index'
 import { Route as AdminCatalogVariantsIdRouteImport } from './routes/admin.catalog.variants.$id'
 import { Route as AdminCatalogVariantsNewRouteImport } from './routes/admin.catalog.variants.new'
+import { Route as ApiPublicGiftCardImageTokenRouteImport } from './routes/api/public/gift-card-image.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -526,6 +528,11 @@ const DashboardVoicesRoute = DashboardVoicesRouteImport.update({
   path: '/voices',
   getParentRoute: () => DashboardRoute,
 } as any)
+const GiftTokenRoute = GiftTokenRouteImport.update({
+  id: '/gift/$token',
+  path: '/gift/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LiveEditorAnimationIdRoute = LiveEditorAnimationIdRouteImport.update({
   id: '/live-editor/$animationId',
   path: '/live-editor/$animationId',
@@ -722,6 +729,12 @@ const AdminCatalogVariantsNewRoute = AdminCatalogVariantsNewRouteImport.update({
   path: '/variants/new',
   getParentRoute: () => AdminCatalogRoute,
 } as any)
+const ApiPublicGiftCardImageTokenRoute =
+  ApiPublicGiftCardImageTokenRouteImport.update({
+    id: '/api/public/gift-card-image/$token',
+    path: '/api/public/gift-card-image/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -801,6 +814,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
+  '/gift/$token': typeof GiftTokenRoute
   '/live-editor/$animationId': typeof LiveEditorAnimationIdRoute
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
@@ -838,6 +852,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -914,6 +929,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
+  '/gift/$token': typeof GiftTokenRoute
   '/live-editor/$animationId': typeof LiveEditorAnimationIdRoute
   '/admin': typeof AdminIndexRoute
   '/catalog': typeof CatalogIndexRoute
@@ -951,6 +967,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants': typeof AdminCatalogVariantsIndexRoute
 }
 export interface FileRoutesById {
@@ -1032,6 +1049,7 @@ export interface FileRoutesById {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
+  '/gift/$token': typeof GiftTokenRoute
   '/live-editor/$animationId': typeof LiveEditorAnimationIdRoute
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
@@ -1069,6 +1087,7 @@ export interface FileRoutesById {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
 }
 export interface FileRouteTypes {
@@ -1151,6 +1170,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
+    | '/gift/$token'
     | '/live-editor/$animationId'
     | '/admin/'
     | '/catalog/'
@@ -1188,6 +1208,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1264,6 +1285,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
+    | '/gift/$token'
     | '/live-editor/$animationId'
     | '/admin'
     | '/catalog'
@@ -1301,6 +1323,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants'
   id:
     | '__root__'
@@ -1381,6 +1404,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
+    | '/gift/$token'
     | '/live-editor/$animationId'
     | '/admin/'
     | '/catalog/'
@@ -1418,6 +1442,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
   fileRoutesById: FileRoutesById
 }
@@ -1455,6 +1480,7 @@ export interface RootRouteChildren {
   VideoGreetingSetupRoute: typeof VideoGreetingSetupRoute
   CSlugRoute: typeof CSlugRoute
   CatalogCategoryRoute: typeof CatalogCategoryRoute
+  GiftTokenRoute: typeof GiftTokenRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
   ApiPublicGenerationQueueRoute: typeof ApiPublicGenerationQueueRoute
@@ -1471,6 +1497,7 @@ export interface RootRouteChildren {
   ApiPublicPvgReconcileRoute: typeof ApiPublicPvgReconcileRoute
   ApiPublicVoicePreviewsMaintainRoute: typeof ApiPublicVoicePreviewsMaintainRoute
   MemoryBookShareTokenRoute: typeof MemoryBookShareTokenRoute
+  ApiPublicGiftCardImageTokenRoute: typeof ApiPublicGiftCardImageTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2035,6 +2062,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardVoicesRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/gift/$token': {
+      id: '/gift/$token'
+      path: '/gift/$token'
+      fullPath: '/gift/$token'
+      preLoaderRoute: typeof GiftTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/live-editor/$animationId': {
       id: '/live-editor/$animationId'
       path: '/live-editor/$animationId'
@@ -2280,6 +2314,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCatalogVariantsNewRouteImport
       parentRoute: typeof AdminCatalogRoute
     }
+    '/api/public/gift-card-image/$token': {
+      id: '/api/public/gift-card-image/$token'
+      path: '/api/public/gift-card-image/$token'
+      fullPath: '/api/public/gift-card-image/$token'
+      preLoaderRoute: typeof ApiPublicGiftCardImageTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -2498,6 +2539,7 @@ const rootRouteChildren: RootRouteChildren = {
   VideoGreetingSetupRoute: VideoGreetingSetupRoute,
   CSlugRoute: CSlugRoute,
   CatalogCategoryRoute: CatalogCategoryRoute,
+  GiftTokenRoute: GiftTokenRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
   ApiPublicGenerationQueueRoute: ApiPublicGenerationQueueRoute,
@@ -2515,6 +2557,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicPvgReconcileRoute: ApiPublicPvgReconcileRoute,
   ApiPublicVoicePreviewsMaintainRoute: ApiPublicVoicePreviewsMaintainRoute,
   MemoryBookShareTokenRoute: MemoryBookShareTokenRoute,
+  ApiPublicGiftCardImageTokenRoute: ApiPublicGiftCardImageTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Gift, Loader2, MessageSquareHeart, Palette, RefreshCw, ShoppingBag, Trash2 } from "lucide-react";
+import { Copy, Eye, Gift, Link2Off, Loader2, MessageSquareHeart, Palette, RefreshCw, Send, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -22,10 +22,12 @@ import {
 import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { CREDIT_BALANCE_KEY } from "@/lib/credits/useCreditBalance";
-import { loadGiftCardDesigns, purchaseGiftCardFn, saveGiftCustomizationFn } from "@/lib/gift-cards/gift-cards.functions";
+import {
+  disableGiftShareFn, loadGiftCardDesigns, prepareGiftShareFn, purchaseGiftCardFn, saveGiftCustomizationFn,
+} from "@/lib/gift-cards/gift-cards.functions";
 import {
   GIFT_BACK_LAYERS, GIFT_LAYERS, GIFT_LAYER_SIDE, fittedGiftSize, giftGreetingArea,
-  type GiftDesignPublic, type GiftLayer, type GiftPurchaseError, type PurchasedGift,
+  type GiftDesignPublic, type GiftLayer, type GiftPurchaseError, type GiftShareState, type PurchasedGift,
 } from "@/lib/gift-cards/model";
 import { useI18n } from "@/lib/i18n";
 
@@ -43,15 +45,15 @@ const BUY_ERROR_TEXT: Record<GiftPurchaseError, string> = {
 };
 
 /** The greeting area of the standard orange card's reverse side (no library picture). Colour comes from the site theme. */
-const STANDARD_GREETING: GiftLayer = { x: 10, y: 24, w: 80, h: 40, size: 5, font: "display", color: "#000000", align: "center", plate: "none" };
-const BACK_SIDE_LAYERS = GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === "back");
+export const STANDARD_GREETING: GiftLayer = { x: 10, y: 24, w: 80, h: 40, size: 5, font: "display", color: "#000000", align: "center", plate: "none" };
+export const BACK_SIDE_LAYERS = GIFT_LAYERS.filter((id) => GIFT_LAYER_SIDE[id] === "back");
 
 /** A personal greeting as the card draws it: measured to fit `areaKey`'s area with this font and size. */
 interface ShownGreeting { text: string; size: number; font: string | null; areaKey: string }
 
 const FACE = "absolute inset-0 flex flex-col justify-between overflow-hidden rounded-2xl p-[7%]";
 
-function CardFront({ amount }: { amount: number }) {
+export function CardFront({ amount }: { amount: number }) {
   const { t } = useI18n();
   return (
     <div className={`${FACE} bg-gold-gradient text-primary-foreground shadow-warm`}>
@@ -80,7 +82,7 @@ function CardFront({ amount }: { amount: number }) {
   );
 }
 
-function CardBack({ amount, greeting, greetingSize, greetingFont }: { amount: number; greeting: string; greetingSize: number | undefined; greetingFont: string | null }) {
+export function CardBack({ amount, greeting, greetingSize, greetingFont }: { amount: number; greeting: string; greetingSize: number | undefined; greetingFont: string | null }) {
   const { t } = useI18n();
   return (
     <div className={`${FACE} border border-primary/40 bg-card text-foreground shadow-warm`} style={{ containerType: "inline-size" }}>
@@ -436,6 +438,73 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   // The status is shown as "saved" only while nothing is waiting for the server.
   const shownCustomized = customized && (saveState === "idle" || saveState === "saved");
 
+  // ---- Purchased gift: preparing it for sending, and its link ----
+  // Preparation freezes the saved gift on the server and gives its one
+  // recipient link; from then on the gift is shown, never edited. The link is
+  // the server's: nothing here makes, renews or re-enables a token.
+  const prepareShare = useServerFn(prepareGiftShareFn);
+  const disableShare = useServerFn(disableGiftShareFn);
+  const [share, setShare] = useState<GiftShareState | null>(gift?.share ?? null);
+  const locked = share !== null;
+  const [shareAsk, setShareAsk] = useState<"prepare" | "disable" | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const shareUrl = share?.active && share.token ? `${window.location.origin}/gift/${share.token}` : null;
+  const statusKey = locked ? "gift_status_prepared" : shownCustomized ? "gift_status_customized" : "gift_status_awaiting";
+  const prepare = async () => {
+    if (!gift || shareBusy) return;
+    setShareBusy(true);
+    setShareError(null);
+    // Only a gift whose every change is saved and confirmed is prepared; the server checks both again.
+    const saved = await flushSaves();
+    const result = saved ? await prepareShare({ data: { id: gift.id, revision: revision.current } }).catch(() => null) : null;
+    setShareBusy(false);
+    if (result?.ok) {
+      setShare(result.share);
+      setShareAsk(null);
+      onChanged?.();
+      return;
+    }
+    setShareError(result && !result.ok && (result.code === "not_customized" || result.code === "conflict") ? "gift_prepare_not_saved" : "gift_prepare_failed");
+  };
+  const copyLink = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success(t("gift_share_copied"));
+    } catch {
+      // The address stays visible in its field for copying by hand.
+      toast.message(t("gift_share_copy_manual"));
+    }
+  };
+  const sendGift = async () => {
+    if (!shareUrl) return;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: t("gift_card_name"), text: t("gift_share_text"), url: shareUrl });
+        return;
+      } catch (err) {
+        // The owner closed the device's share sheet: nothing else to do.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    await copyLink();
+  };
+  const disableLink = async () => {
+    if (!gift || shareBusy) return;
+    setShareBusy(true);
+    setShareError(null);
+    const result = await disableShare({ data: { id: gift.id } }).catch(() => null);
+    setShareBusy(false);
+    if (result?.ok) {
+      setShare({ active: false, token: null });
+      setShareAsk(null);
+      onChanged?.();
+      return;
+    }
+    setShareError("gift_link_disable_failed");
+  };
+
   // ---- Store preview: buying the card for credits ----
   // One key per purchase attempt: a repeated click or a retry of the same
   // card sends the same key, and the server never charges it twice.
@@ -575,17 +644,127 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             </div>
           </div>
           <span className="shrink-0 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-foreground">
-            {t(shownCustomized ? "gift_status_customized" : "gift_status_awaiting")}
+            {t(statusKey)}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={openEditor}
-          className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-        >
-          <MessageSquareHeart className="h-4 w-4" />
-          {t(customized || started ? "gift_action_continue" : "gift_action_start")}
-        </button>
+        {!locked && (
+          <button
+            type="button"
+            onClick={openEditor}
+            className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          >
+            <MessageSquareHeart className="h-4 w-4" />
+            {t(customized || started ? "gift_action_continue" : "gift_action_start")}
+          </button>
+        )}
+        {!locked && (
+          <>
+            <button
+              type="button"
+              disabled={!shownCustomized || shareBusy}
+              aria-expanded={shareAsk === "prepare"}
+              onClick={() => {
+                setShareError(null);
+                setShareAsk((v) => (v === "prepare" ? null : "prepare"));
+              }}
+              className="mt-2 inline-flex items-center justify-center gap-2 rounded-full border border-primary/50 bg-background px-4 py-2 text-sm font-medium text-foreground disabled:opacity-60"
+            >
+              <Send className="h-4 w-4" />
+              {t("gift_prepare")}
+            </button>
+            {!shownCustomized && <p className="mt-1 text-xs text-muted-foreground">{t("gift_prepare_hint")}</p>}
+          </>
+        )}
+        {locked && (
+          <>
+            <p className="mt-3 text-sm font-medium text-foreground">
+              {t(share.active ? "gift_link_active" : "gift_link_disabled")}
+            </p>
+            {share.active && !shareUrl && <p role="alert" className="mt-1 text-sm text-destructive">{t("gift_link_unreadable")}</p>}
+            {shareUrl && (
+              <>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => void sendGift()}
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                  >
+                    <Send className="h-4 w-4" />
+                    {t("gift_share_send")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyLink()}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
+                  >
+                    <Copy className="h-4 w-4" />
+                    {t("gift_share_copy")}
+                  </button>
+                </div>
+                <input
+                  readOnly
+                  value={shareUrl}
+                  aria-label={t("gift_link_label")}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="mt-2 w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-xs text-muted-foreground"
+                />
+              </>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFlipped(false);
+                  setOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground"
+              >
+                <Eye className="h-4 w-4" />
+                {t("gift_card_open")}
+              </button>
+              {share.active && (
+                <button
+                  type="button"
+                  disabled={shareBusy}
+                  aria-expanded={shareAsk === "disable"}
+                  onClick={() => {
+                    setShareError(null);
+                    setShareAsk((v) => (v === "disable" ? null : "disable"));
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-sm font-medium text-muted-foreground hover:border-destructive/60 hover:text-foreground disabled:opacity-60"
+                >
+                  <Link2Off className="h-4 w-4" />
+                  {t("gift_link_disable")}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {shareAsk && (
+          <div role="alertdialog" aria-label={t(shareAsk === "prepare" ? "gift_prepare" : "gift_link_disable")} className="mt-2 rounded-2xl border border-primary/40 bg-background p-3">
+            <p className="text-sm text-foreground">{t(shareAsk === "prepare" ? "gift_prepare_confirm" : "gift_link_disable_confirm")}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={shareBusy}
+                onClick={() => void (shareAsk === "prepare" ? prepare() : disableLink())}
+                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
+              >
+                {shareBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t(shareAsk === "prepare" ? "gift_prepare_yes" : "gift_link_disable_yes")}
+              </button>
+              <button
+                type="button"
+                disabled={shareBusy}
+                onClick={() => setShareAsk(null)}
+                className="inline-flex items-center rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground disabled:opacity-60"
+              >
+                {t("gift_card_draft_clear_no")}
+              </button>
+            </div>
+          </div>
+        )}
+        {shareError && <p role="alert" className="mt-2 text-sm font-medium text-destructive">{t(shareError)}</p>}
       </article>
       ) : (
       <article className="relative flex flex-col rounded-3xl border border-border bg-card/70 p-5">
@@ -682,6 +861,8 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             </button>
           </div>
 
+          {/* A prepared gift is frozen: it is only shown and flipped. */}
+          {!locked && (
           <div className="grid gap-2 sm:grid-cols-2">
             <button
               type="button"
@@ -728,6 +909,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               </button>
             )}
           </div>
+          )}
           {!gift && confirmBuy && (
             <div role="alertdialog" aria-label={t("gift_card_buy")} className="rounded-2xl border border-primary/40 bg-background p-3">
               {isAuthenticated ? (
@@ -764,7 +946,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               )}
             </div>
           )}
-          {gift && recovery && (
+          {gift && !locked && recovery && (
             <div role="alertdialog" aria-label={t("gift_recovery_found")} className="rounded-2xl border border-primary/40 bg-background p-3">
               <p className="text-sm text-foreground">{t("gift_recovery_found")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -790,7 +972,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
           )}
           {gift && (
             <span className="justify-self-start rounded-full bg-secondary px-3 py-1 text-xs font-medium text-foreground">
-              {t(shownCustomized ? "gift_status_customized" : "gift_status_awaiting")}
+              {t(statusKey)}
             </span>
           )}
           {gift && saveState !== "idle" && (
@@ -819,7 +1001,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               )}
             </p>
           )}
-          {gift && editing && (
+          {gift && !locked && editing && (
             <GiftGreetingEditor
               giftId={gift.id}
               mode={greetingMode}
@@ -866,7 +1048,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             </div>
           )}
           {!gift && <p className="text-sm text-foreground">{t("gift_card_greeting_after")}</p>}
-          <p className="text-xs text-muted-foreground">{t(gift ? "gift_note_purchased" : "gift_card_soon_note")}</p>
+          <p className="text-xs text-muted-foreground">{t(gift ? (locked ? "gift_note_prepared" : "gift_note_purchased") : "gift_card_soon_note")}</p>
           {!gift && restored && !isEmptyGiftDraft(current) && (
             confirmClear ? (
               <div role="alertdialog" aria-label={t("gift_card_draft_clear")} className="rounded-2xl border border-destructive/40 bg-background p-3">
@@ -924,7 +1106,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               </div>
             </div>
           )}
-          {gift && (
+          {gift && !locked && (
             <button
               type="button"
               disabled={confirming || closing || saveState === "conflict"}

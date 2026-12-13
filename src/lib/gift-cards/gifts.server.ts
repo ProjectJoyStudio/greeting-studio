@@ -46,6 +46,7 @@ type GiftRow = {
   id: string; amount: number; status: string; purchased_at: string; revision: number;
   design_id: string | null; design_layout: unknown; back_design_id: string | null; back_layout: unknown;
   greeting_text: string; greeting_font: string | null; editor: unknown;
+  share_nonce: string | null; share_token_hash: string | null; share_disabled_at: string | null;
 };
 type DesignRow = { id: string; name: string; category: string; bucket: string; path: string; removal_state: string | null };
 
@@ -53,7 +54,7 @@ type DesignRow = { id: string; name: string; category: string; bucket: string; p
 export async function listMyGifts(userId: string): Promise<PurchasedGift[]> {
   const db = await service();
   const { data, error } = await db.from("gift_cards")
-    .select("id, amount, status, purchased_at, revision, design_id, design_layout, back_design_id, back_layout, greeting_text, greeting_font, editor")
+    .select("id, amount, status, purchased_at, revision, design_id, design_layout, back_design_id, back_layout, greeting_text, greeting_font, editor, share_nonce, share_token_hash, share_disabled_at")
     .eq("user_id", userId).order("purchased_at", { ascending: false }).limit(200);
   if (error) throw new Error("unavailable");
   const rows = (data ?? []) as GiftRow[];
@@ -71,11 +72,12 @@ export async function listMyGifts(userId: string): Promise<PurchasedGift[]> {
       if (url) designs.set(d.id, { ...d, url });
     });
   }
-  return rows.map((r) => {
+  const { ownerShare } = await import("./share.server");
+  return Promise.all(rows.map(async (r) => {
     const front = r.design_id ? designs.get(r.design_id) : undefined;
     const back = r.back_design_id ? designs.get(r.back_design_id) : undefined;
     return {
-      id: r.id, amount: r.amount, status: r.status === "customized" ? "customized" : "awaiting_customization",
+      id: r.id, amount: r.amount, status: r.status === "prepared" ? "prepared" : r.status === "customized" ? "customized" : "awaiting_customization",
       purchasedAt: r.purchased_at, revision: r.revision,
       design: front
         ? { id: front.id, name: front.name, category: front.category, url: front.url, layout: readGiftLayout(r.design_layout) }
@@ -83,8 +85,11 @@ export async function listMyGifts(userId: string): Promise<PurchasedGift[]> {
       back: back ? { url: back.url, layout: readGiftLayout(r.back_layout, DEFAULT_GIFT_BACK_LAYOUT) } : null,
       greeting: { text: r.greeting_text, font: readGiftGreetingFont(r.greeting_font) },
       editor: readGiftEditor(r.editor),
+      share: r.status === "prepared" && r.share_nonce && r.share_token_hash
+        ? await ownerShare(r.id, r.share_nonce, r.share_token_hash, r.share_disabled_at !== null)
+        : null,
     };
-  });
+  }));
 }
 
 /**

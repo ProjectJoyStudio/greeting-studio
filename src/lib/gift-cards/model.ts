@@ -229,8 +229,21 @@ export function readGiftEditor(value: unknown): GiftEditorState {
   };
 }
 
-/** awaiting_customization = bought, nothing saved yet; customized = the owner's customization is saved. */
-export type GiftStatus = "awaiting_customization" | "customized";
+/**
+ * awaiting_customization = bought, nothing confirmed yet; customized = the owner's customization is saved;
+ * prepared = frozen for sending: it has its recipient link and can no longer be edited.
+ */
+export type GiftStatus = "awaiting_customization" | "customized" | "prepared";
+/** The owner's view of a prepared gift's link. token null = disabled, or the address cannot be shown right now. */
+export interface GiftShareState { active: boolean; token: string | null }
+export type GiftShareError = "not_customized" | "conflict" | "not_found" | "design_unavailable" | "unavailable";
+/** What the recipient's page receives: the frozen gift only — no owner, wallet or gift identifiers. */
+export interface SharedGift {
+  amount: number;
+  greeting: GiftGreeting;
+  front: { url: string; layout: GiftLayout } | null;
+  back: { url: string; layout: GiftLayout } | null;
+}
 
 /** One purchased gift card of the signed-in owner. Its amount is fixed at purchase. */
 export interface PurchasedGift {
@@ -246,6 +259,8 @@ export interface PurchasedGift {
   back: { url: string; layout: GiftLayout } | null;
   greeting: GiftGreeting;
   editor: GiftEditorState;
+  /** null until the gift is prepared for sending. */
+  share: GiftShareState | null;
 }
 
 export type GiftPurchaseError = "insufficient_credits" | "design_unavailable" | "unavailable";
