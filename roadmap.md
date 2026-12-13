@@ -257,3 +257,8 @@
 # Generator failure policy correction (2026-12-13)
 - [x] Owner requirements updated in memory: no automatic blocking of API keys or whole providers; only a confirmed failed model is excluded; authentication errors are reported as incidents only.
 - [ ] Awaiting separate owner authorization: bring code in line (note_generator_outcome still restricts at the first credentials_rejected and has a provider-connection scope; Replicate errors carry no status code so nothing is counted or recorded; confirmed failures below the threshold are not written to history).
+
+# Gift card purchase with credits and «Мои подарки» (2026-12-13, step 6)
+- [x] Atomic purchase (gift_card_purchase), purchased gifts table, Cabinet section «Мои подарки», server-saved customization with revision check, navigation after purchase.
+- [ ] Not run by request: tests, Preview check, any purchase or wallet transaction. Nothing of this step was exercised.
+- [ ] Later stages (not asked): codes, activation and recipient credits, sending, refunds, EUR payment.

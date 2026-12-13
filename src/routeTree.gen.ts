@@ -80,6 +80,7 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardCardsRouteImport } from './routes/dashboard.cards'
 import { Route as DashboardCreditsRouteImport } from './routes/dashboard.credits'
 import { Route as DashboardFavoritesRouteImport } from './routes/dashboard.favorites'
+import { Route as DashboardGiftsRouteImport } from './routes/dashboard.gifts'
 import { Route as DashboardLiveCardsRouteImport } from './routes/dashboard.live-cards'
 import { Route as DashboardMemoryBooksRouteImport } from './routes/dashboard.memory-books'
 import { Route as DashboardNotificationsRouteImport } from './routes/dashboard.notifications'
@@ -480,6 +481,11 @@ const DashboardFavoritesRoute = DashboardFavoritesRouteImport.update({
   path: '/favorites',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardGiftsRoute = DashboardGiftsRouteImport.update({
+  id: '/gifts',
+  path: '/gifts',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardLiveCardsRoute = DashboardLiveCardsRouteImport.update({
   id: '/live-cards',
   path: '/live-cards',
@@ -786,6 +792,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
+  '/dashboard/gifts': typeof DashboardGiftsRoute
   '/dashboard/live-cards': typeof DashboardLiveCardsRoute
   '/dashboard/memory-books': typeof DashboardMemoryBooksRouteWithChildren
   '/dashboard/notifications': typeof DashboardNotificationsRoute
@@ -899,6 +906,7 @@ export interface FileRoutesByTo {
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
+  '/dashboard/gifts': typeof DashboardGiftsRoute
   '/dashboard/live-cards': typeof DashboardLiveCardsRoute
   '/dashboard/notifications': typeof DashboardNotificationsRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
@@ -1015,6 +1023,7 @@ export interface FileRoutesById {
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
+  '/dashboard/gifts': typeof DashboardGiftsRoute
   '/dashboard/live-cards': typeof DashboardLiveCardsRoute
   '/dashboard/memory-books': typeof DashboardMemoryBooksRouteWithChildren
   '/dashboard/notifications': typeof DashboardNotificationsRoute
@@ -1133,6 +1142,7 @@ export interface FileRouteTypes {
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
+    | '/dashboard/gifts'
     | '/dashboard/live-cards'
     | '/dashboard/memory-books'
     | '/dashboard/notifications'
@@ -1246,6 +1256,7 @@ export interface FileRouteTypes {
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
+    | '/dashboard/gifts'
     | '/dashboard/live-cards'
     | '/dashboard/notifications'
     | '/dashboard/orders'
@@ -1361,6 +1372,7 @@ export interface FileRouteTypes {
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
+    | '/dashboard/gifts'
     | '/dashboard/live-cards'
     | '/dashboard/memory-books'
     | '/dashboard/notifications'
@@ -1960,6 +1972,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardFavoritesRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/gifts': {
+      id: '/dashboard/gifts'
+      path: '/gifts'
+      fullPath: '/dashboard/gifts'
+      preLoaderRoute: typeof DashboardGiftsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/live-cards': {
       id: '/dashboard/live-cards'
       path: '/live-cards'
@@ -2413,6 +2432,7 @@ interface DashboardRouteChildren {
   DashboardCardsRoute: typeof DashboardCardsRoute
   DashboardCreditsRoute: typeof DashboardCreditsRoute
   DashboardFavoritesRoute: typeof DashboardFavoritesRoute
+  DashboardGiftsRoute: typeof DashboardGiftsRoute
   DashboardLiveCardsRoute: typeof DashboardLiveCardsRoute
   DashboardMemoryBooksRoute: typeof DashboardMemoryBooksRouteWithChildren
   DashboardNotificationsRoute: typeof DashboardNotificationsRoute
@@ -2428,6 +2448,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardCardsRoute: DashboardCardsRoute,
   DashboardCreditsRoute: DashboardCreditsRoute,
   DashboardFavoritesRoute: DashboardFavoritesRoute,
+  DashboardGiftsRoute: DashboardGiftsRoute,
   DashboardLiveCardsRoute: DashboardLiveCardsRoute,
   DashboardMemoryBooksRoute: DashboardMemoryBooksRouteWithChildren,
   DashboardNotificationsRoute: DashboardNotificationsRoute,

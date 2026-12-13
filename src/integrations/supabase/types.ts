@@ -3288,6 +3288,88 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_cards: {
+        Row: {
+          amount: number
+          back_design_id: string | null
+          back_layout: Json | null
+          customized_at: string | null
+          design_id: string | null
+          design_layout: Json | null
+          editor: NonNullable<Json>
+          greeting_font: string | null
+          greeting_text: string
+          id: string
+          paid_bonus: number
+          paid_purchased: number
+          purchase_key: string
+          purchased_at: string
+          reserved_credits: number
+          revision: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          back_design_id?: string | null
+          back_layout?: Json | null
+          customized_at?: string | null
+          design_id?: string | null
+          design_layout?: Json | null
+          editor?: NonNullable<Json>
+          greeting_font?: string | null
+          greeting_text?: string
+          id?: string
+          paid_bonus: number
+          paid_purchased: number
+          purchase_key: string
+          purchased_at?: string
+          reserved_credits: number
+          revision?: number
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          back_design_id?: string | null
+          back_layout?: Json | null
+          customized_at?: string | null
+          design_id?: string | null
+          design_layout?: Json | null
+          editor?: NonNullable<Json>
+          greeting_font?: string | null
+          greeting_text?: string
+          id?: string
+          paid_bonus?: number
+          paid_purchased?: number
+          purchase_key?: string
+          purchased_at?: string
+          reserved_credits?: number
+          revision?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_cards_back_design_id_fkey"
+            columns: ["back_design_id"]
+            isOneToOne: false
+            referencedRelation: "gift_card_designs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_cards_design_id_fkey"
+            columns: ["design_id"]
+            isOneToOne: false
+            referencedRelation: "gift_card_designs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       hero_showcase_cards: {
         Row: {
           alt_text: string | null
@@ -9929,6 +10011,30 @@ export type Database = {
           _touched: boolean
         }
         Returns: string
+      }
+      gift_card_purchase: {
+        Args: {
+          _amount: number
+          _design_id: string
+          _editor: Json
+          _font: string
+          _greeting: string
+          _purchase_key: string
+          _user_id: string
+        }
+        Returns: Json
+      }
+      gift_card_save_customization: {
+        Args: {
+          _design_id: string
+          _editor: Json
+          _font: string
+          _gift_id: string
+          _greeting: string
+          _revision: number
+          _user_id: string
+        }
+        Returns: Json
       }
       gift_card_set_default_design: {
         Args: { _design: string }

@@ -1,17 +1,18 @@
-// The unfinished gift card of this browser: kept in localStorage only while
-// purchases do not exist. No server record, no audio, no credentials. The
-// shape is the one a purchased gift will later take over as it is: amount,
-// design, the accepted greeting with its font — plus what is still in the
-// editor's fields. Browser only: call from effects or handlers.
-import { GIFT_FONT_VALUES } from "@/lib/gift-cards/model";
+// The unpaid gift card of the store preview: kept in this browser's
+// localStorage only. No server record, no audio, no credentials. A purchase
+// copies it into the gift once, on the buyer's click; after that the gift
+// lives on the server and this draft never writes to it. Browser only: call
+// from effects or handlers.
+import {
+  GIFT_AMOUNTS, GIFT_AMOUNT_DEFAULT, GIFT_GREETING_MAX, readGiftEditor, readGiftGreetingFont,
+  type GiftAmount, type GiftEditorState, type GiftGreeting,
+} from "@/lib/gift-cards/model";
+
+// The amounts, limits and field shapes are the gift's own (model.ts), shared with purchased gifts.
+export { GIFT_AMOUNTS, GIFT_AMOUNT_DEFAULT, GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX } from "@/lib/gift-cards/model";
+export type { GiftAmount, GiftGreetingMode } from "@/lib/gift-cards/model";
 
 const KEY = "joy.gift-card.draft.v1";
-export const GIFT_AMOUNTS = [10, 20, 50, 100] as const;
-export type GiftAmount = (typeof GIFT_AMOUNTS)[number];
-export const GIFT_AMOUNT_DEFAULT: GiftAmount = 20;
-export const GIFT_GREETING_MAX = 600;
-export const GIFT_KEYWORDS_MAX = 200;
-export type GiftGreetingMode = "manual" | "keywords";
 
 export interface GiftCardDraft {
   version: 1;
@@ -19,9 +20,9 @@ export interface GiftCardDraft {
   /** "default" = the store's default design; "standard" = the built-in orange card; otherwise a library design. */
   design: { choice: "default" } | { choice: "standard" } | { choice: "library"; id: string };
   /** What is on the card. font null = the font the administrator set for the greeting area. */
-  greeting: { text: string; font: string | null };
+  greeting: GiftGreeting;
   /** What is still in the editor's fields. */
-  editor: { mode: GiftGreetingMode; text: string; keywords: string };
+  editor: GiftEditorState;
 }
 
 export const EMPTY_GIFT_DRAFT: GiftCardDraft = {
@@ -46,9 +47,7 @@ export function readGiftDraftValue(value: unknown): GiftCardDraft {
   const v = record(value);
   const design = record(v["design"]);
   const greeting = record(v["greeting"]);
-  const editor = record(v["editor"]);
   const id = design["id"];
-  const font = greeting["font"];
   return {
     version: 1,
     amount: GIFT_AMOUNTS.find((a) => a === v["amount"]) ?? GIFT_AMOUNT_DEFAULT,
@@ -58,13 +57,9 @@ export function readGiftDraftValue(value: unknown): GiftCardDraft {
         : { choice: "default" },
     greeting: {
       text: text(greeting["text"], GIFT_GREETING_MAX).trim(),
-      font: typeof font === "string" && GIFT_FONT_VALUES.includes(font) ? font : null,
+      font: readGiftGreetingFont(greeting["font"]),
     },
-    editor: {
-      mode: editor["mode"] === "keywords" ? "keywords" : "manual",
-      text: text(editor["text"], GIFT_GREETING_MAX),
-      keywords: text(editor["keywords"], GIFT_KEYWORDS_MAX),
-    },
+    editor: readGiftEditor(v["editor"]),
   };
 }
 

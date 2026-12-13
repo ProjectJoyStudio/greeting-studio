@@ -799,6 +799,13 @@
       "when": 1797185816716,
       "tag": "0113_generator_model_only_restriction",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797189184805,
+      "tag": "0114_gift_card_purchases",
+      "breakpoints": true
     }
   ]
 }

@@ -6,8 +6,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, NO_GIFT_DESIGN_RIGHTS, giftDesignErrorCode, readGiftLayout,
+  GIFT_AMOUNTS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX,
+  NO_GIFT_DESIGN_RIGHTS, giftDesignErrorCode, readGiftGreetingFont, readGiftLayout,
   type GiftDesignAdmin, type GiftDesignCatalog, type GiftDesignErrorCode, type GiftDesignRemovalOutcome, type GiftDesignRights,
+  type GiftPurchaseError, type GiftSaveError, type PurchasedGift,
 } from "./model";
 
 type Failure = { ok: false; code: GiftDesignErrorCode };
@@ -121,5 +123,66 @@ export const setGiftDesignGrantFn = createServerFn({ method: "POST" })
       return { ok: true };
     } catch (err) {
       return failure(err);
+    }
+  });
+
+// ---- Purchased gifts: every function is for the signed-in owner only ----
+
+const gifts = () => import("./gifts.server");
+/** What the owner may set on a gift: the front design, the greeting with its font, the editor's fields. Never the amount. */
+const customization = z.object({
+  designId: id.nullable(),
+  greeting: z.object({ text: z.string().max(GIFT_GREETING_MAX), font: z.string().max(200).nullable() }),
+  editor: z.object({ mode: z.enum(["manual", "keywords"]), text: z.string().max(GIFT_GREETING_MAX), keywords: z.string().max(GIFT_KEYWORDS_MAX) }),
+});
+type Customization = z.infer<typeof customization>;
+const cleaned = (c: Customization) => ({
+  designId: c.designId,
+  // Only fonts of the shared library are stored; anything else falls back to the card's own font.
+  greeting: { text: c.greeting.text.trim(), font: readGiftGreetingFont(c.greeting.font) },
+  editor: c.editor,
+});
+
+/**
+ * Buys the gift card for exactly its credit amount. purchaseKey is made once
+ * per purchase attempt in the browser: repeating it never charges twice.
+ */
+export const purchaseGiftCardFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => customization.extend({
+    amount: z.number().int().refine((n) => GIFT_AMOUNTS.some((a) => a === n)),
+    purchaseKey: z.string().uuid(),
+  }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; giftId: string; reused: boolean } | { ok: false; code: GiftPurchaseError; balance?: number }> => {
+    try {
+      return await (await gifts()).purchaseGift(context.userId, { ...cleaned(data), amount: data.amount, purchaseKey: data.purchaseKey });
+    } catch (err) {
+      console.error("Gift card purchase failed:", err);
+      return { ok: false, code: "unavailable" };
+    }
+  });
+
+/** The signed-in customer's own purchased gifts. */
+export const loadMyGiftsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: true; gifts: PurchasedGift[] } | { ok: false }> => {
+    try {
+      return { ok: true, gifts: await (await gifts()).listMyGifts(context.userId) };
+    } catch (err) {
+      console.error("Purchased gifts could not be read:", err);
+      return { ok: false };
+    }
+  });
+
+/** Saves the owner's customization of one purchased gift; the amount cannot be changed. */
+export const saveGiftCustomizationFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => customization.extend({ id, revision: z.number().int().min(1) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; revision: number } | { ok: false; code: GiftSaveError }> => {
+    try {
+      return await (await gifts()).saveGiftCustomization(context.userId, data.id, data.revision, cleaned(data));
+    } catch (err) {
+      console.error("Gift card customization was not saved:", err);
+      return { ok: false, code: "unavailable" };
     }
   });

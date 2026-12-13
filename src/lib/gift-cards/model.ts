@@ -199,3 +199,54 @@ export const GIFT_DESIGN_ERRORS = [
 export type GiftDesignErrorCode = (typeof GIFT_DESIGN_ERRORS)[number];
 export const giftDesignErrorCode = (message: string): GiftDesignErrorCode =>
   GIFT_DESIGN_ERRORS.find((code) => code === message) ?? "unavailable";
+
+// ---- The gift itself: amounts, the buyer's greeting, purchased gifts ----
+
+/** The credit amounts a gift card can carry. The amount is exactly what the buyer pays in credits. */
+export const GIFT_AMOUNTS = [10, 20, 50, 100] as const;
+export type GiftAmount = (typeof GIFT_AMOUNTS)[number];
+export const GIFT_AMOUNT_DEFAULT: GiftAmount = 20;
+export const GIFT_GREETING_MAX = 600;
+export const GIFT_KEYWORDS_MAX = 200;
+export type GiftGreetingMode = "manual" | "keywords";
+
+/** The buyer's greeting as it is on the card. font null = the font of the card's greeting area. */
+export interface GiftGreeting { text: string; font: string | null }
+/** What is still in the greeting editor's fields. */
+export interface GiftEditorState { mode: GiftGreetingMode; text: string; keywords: string }
+
+const clip = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
+/** A stored greeting font is kept only when it still is one of the library's fonts. */
+export const readGiftGreetingFont = (value: unknown): string | null =>
+  typeof value === "string" && GIFT_FONT_VALUES.includes(value) ? value : null;
+/** Any stored value becomes complete editor fields. */
+export function readGiftEditor(value: unknown): GiftEditorState {
+  const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return {
+    mode: v["mode"] === "keywords" ? "keywords" : "manual",
+    text: clip(v["text"], GIFT_GREETING_MAX),
+    keywords: clip(v["keywords"], GIFT_KEYWORDS_MAX),
+  };
+}
+
+/** awaiting_customization = bought, nothing saved yet; customized = the owner's customization is saved. */
+export type GiftStatus = "awaiting_customization" | "customized";
+
+/** One purchased gift card of the signed-in owner. Its amount is fixed at purchase. */
+export interface PurchasedGift {
+  id: string;
+  amount: number;
+  status: GiftStatus;
+  purchasedAt: string;
+  /** Grows with every save; a save made from an older copy is refused. */
+  revision: number;
+  /** The front design with the text layout it had when it was chosen; null = the standard orange card. */
+  design: GiftDesignPublic | null;
+  /** The common reverse side as it was at purchase; null = the card's own reverse side. */
+  back: { url: string; layout: GiftLayout } | null;
+  greeting: GiftGreeting;
+  editor: GiftEditorState;
+}
+
+export type GiftPurchaseError = "insufficient_credits" | "design_unavailable" | "unavailable";
+export type GiftSaveError = "conflict" | "not_found" | "design_unavailable" | "locked" | "unavailable";
