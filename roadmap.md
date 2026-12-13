@@ -248,3 +248,7 @@
 - [x] Greeting font choice from CARD_FONTS, browser draft (localStorage) with «Очистить черновик», fit measured after font load with a device-independent readable floor, last valid preview kept.
 - [ ] Owner decision in Admin → Generators: «greeting text» has primary Replicate Gemini 2.5 Flash, which Replicate retired (410), and automatic failover is off — keyword greetings fail in every product until the primary is changed or failover is switched on. Not changed by the assistant (owner-only setting).
 - [ ] Not run by request: tests, Preview check, generation.
+
+# Generator failure policy correction (2026-12-13)
+- [x] Owner requirements updated in memory: no automatic blocking of API keys or whole providers; only a confirmed failed model is excluded; authentication errors are reported as incidents only.
+- [ ] Awaiting separate owner authorization: bring code in line (note_generator_outcome still restricts at the first credentials_rejected and has a provider-connection scope; Replicate errors carry no status code so nothing is counted or recorded; confirmed failures below the threshold are not written to history).
