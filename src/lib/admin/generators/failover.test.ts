@@ -44,9 +44,15 @@ describe("job identity", () => {
 });
 
 describe("generator health evidence", () => {
-  it("places rejected credentials and account limits on the whole provider account", () => {
-    expect(healthSignal({ status: 401 })?.scope).toBe("provider");
-    expect(healthSignal({ code: "insufficient_credit" })?.kind).toBe("account_limit");
+  it("reports rejected credentials and account limits for the asked generator, never for a whole provider", () => {
+    expect(healthSignal({ status: 401 })).toEqual({ scope: "model", kind: "credentials_rejected", detail: "http 401" });
+    expect(healthSignal({ code: "insufficient_credit" })).toEqual({ scope: "model", kind: "account_limit", detail: "insufficient_credit" });
+  });
+
+  it("calls a model unavailable on 410 only when the provider says so", () => {
+    expect(healthSignal({ status: 410, message: "Replicate error [410]: google/gemini-2.5-flash is no longer available" })?.kind).toBe("model_unavailable");
+    expect(healthSignal({ status: 410, message: "Replicate error [410]: Gone" })).toBeNull();
+    expect(healthSignal({ status: 401, message: "model access denied" })?.kind).toBe("credentials_rejected");
   });
 
   it("places provider server errors and a missing model on that model only", () => {

@@ -1,3 +1,8 @@
+# Generator failure protection (2026-12-13)
+- [x] Automatic restriction limited to the specific generator; API keys and provider accounts are never restricted automatically; every confirmed failure opens/updates an incident; model-unavailable restricts at once, other failures after three in a row; key/account errors are shown only
+- [x] Replicate text/transcription/design errors now carry their HTTP status so they reach monitoring and fallback
+- [ ] Not verified at runtime (no tests, Preview checks or generations, as requested); other provider adapters that throw errors without a status (e.g. the Live Cards Replicate image runner) were not reviewed
+
 # Gift card admin: final design improvements (2026-12-12)
 - [x] Greeting-card font library connected to the gift-card text editor; drag/resize of text layers on the preview; one common reverse side (role 'back' in the same library) with a fixed greeting area
 - [ ] Owner: upload the reverse-side picture (cream, gold border, small ribbon), place its texts and put it into effect; nothing was uploaded, published or checked in Preview, as requested

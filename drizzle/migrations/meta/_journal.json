@@ -792,6 +792,13 @@
       "when": 1797105446874,
       "tag": "0112_gift_card_shared_back",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797185816716,
+      "tag": "0113_generator_model_only_restriction",
+      "breakpoints": true
     }
   ]
 }

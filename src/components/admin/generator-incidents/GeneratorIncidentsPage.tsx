@@ -428,7 +428,7 @@ function IncidentDetailView({ detail, t, when }: {
           {detail.events.map((event, index) => (
             <li key={`${event.at}-${index}`}>
               {when(event.at)} · <span className="text-foreground">{eventName(event.action)}</span> · {t(event.byStaff ? "ev_staff" : "ev_system")}
-              {event.byStaff && event.reason ? ` · ${event.reason}` : ""}
+              {(event.byStaff || event.action === "failure") && event.reason ? ` · ${event.reason}` : ""}
             </li>
           ))}
         </ul>

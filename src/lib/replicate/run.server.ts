@@ -9,6 +9,17 @@ function token(): string {
   return value;
 }
 
+/**
+ * A refusal answered by Replicate. `status` lets the shared evidence rules
+ * (admin/generators/failover.ts) place the failure; the message is unchanged.
+ * After the job was accepted the outcome stays uncertain, so it is never
+ * handed to another generator.
+ */
+function replicateError(status: number, body: string, accepted: boolean): Error {
+  const error = new Error(`Replicate error [${status}]: ${body.slice(0, 400)}`);
+  return Object.assign(error, { status }, accepted ? { attemptOutcome: "uncertain" as const } : {});
+}
+
 type Prediction = {
   id?: string;
   status?: "starting" | "processing" | "succeeded" | "failed" | "canceled";
@@ -45,7 +56,7 @@ export async function runReplicate(
   });
   if (!created.ok) {
     const body = await created.text().catch(() => "");
-    throw new Error(`Replicate error [${created.status}]: ${body.slice(0, 400)}`);
+    throw replicateError(created.status, body, false);
   }
 
   let prediction = (await created.json()) as Prediction;
@@ -56,7 +67,7 @@ export async function runReplicate(
     const polled = await fetch(`${API_BASE}/predictions/${prediction.id}`, { headers });
     if (!polled.ok) {
       const body = await polled.text().catch(() => "");
-      throw new Error(`Replicate error [${polled.status}]: ${body.slice(0, 400)}`);
+      throw replicateError(polled.status, body, true);
     }
     prediction = (await polled.json()) as Prediction;
   }
