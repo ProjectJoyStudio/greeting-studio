@@ -109,3 +109,12 @@ export async function saveGiftCustomization(
   const code = text(result["error"]);
   return { ok: false, code: code === "conflict" || code === "not_found" || code === "design_unavailable" || code === "locked" ? code : "unavailable" };
 }
+
+/** True when this customer owns the purchased gift and it can still be customized. */
+export async function ownsEditableGift(userId: string, giftId: string): Promise<boolean> {
+  const db = await service();
+  const { data, error } = await db.from("gift_cards").select("id")
+    .eq("id", giftId).eq("user_id", userId).in("status", ["awaiting_customization", "customized"]).maybeSingle();
+  if (error) throw new Error("unavailable");
+  return Boolean(data);
+}

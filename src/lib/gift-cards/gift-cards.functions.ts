@@ -5,6 +5,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { GreetingComposeResult } from "@/lib/greeting-card/cards.functions";
 import {
   GIFT_AMOUNTS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX,
   NO_GIFT_DESIGN_RIGHTS, giftDesignErrorCode, readGiftGreetingFont, readGiftLayout,
@@ -155,7 +156,12 @@ export const purchaseGiftCardFn = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }): Promise<{ ok: true; giftId: string; reused: boolean } | { ok: false; code: GiftPurchaseError; balance?: number }> => {
     try {
-      return await (await gifts()).purchaseGift(context.userId, { ...cleaned(data), amount: data.amount, purchaseKey: data.purchaseKey });
+      // A gift is always bought without a greeting, whatever the request carries:
+      // writing, generating and styling it open only for the purchased gift.
+      return await (await gifts()).purchaseGift(context.userId, {
+        designId: data.designId, greeting: { text: "", font: null }, editor: { mode: "manual", text: "", keywords: "" },
+        amount: data.amount, purchaseKey: data.purchaseKey,
+      });
     } catch (err) {
       console.error("Gift card purchase failed:", err);
       return { ok: false, code: "unavailable" };
@@ -184,5 +190,47 @@ export const saveGiftCustomizationFn = createServerFn({ method: "POST" })
     } catch (err) {
       console.error("Gift card customization was not saved:", err);
       return { ok: false, code: "unavailable" };
+    }
+  });
+
+/**
+ * Writes a greeting from keywords for one purchased gift. Refused unless the
+ * signed-in customer owns that gift, so the gift card never reaches the
+ * greeting writer before a purchase. The writer itself is the shared one
+ * (greeting_cards.greeting_text, recorded under Create Card, no charge).
+ */
+export const composeGiftGreetingFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({
+    giftId: id,
+    keywords: z.array(z.string().max(GIFT_KEYWORDS_MAX)).max(20),
+    language: z.string().min(2).max(5),
+    attemptId: z.string().uuid(),
+  }).parse(input))
+  .handler(async ({ data, context }): Promise<GreetingComposeResult> => {
+    try {
+      if (!(await (await gifts()).ownsEditableGift(context.userId, data.giftId))) {
+        return { ok: false, text: "", errorMessage: "not_configured" };
+      }
+      let budget = GIFT_KEYWORDS_MAX;
+      const keywords: string[] = [];
+      for (const raw of data.keywords) {
+        const k = raw.trim().slice(0, Math.max(0, budget));
+        if (!k) continue;
+        budget -= k.length;
+        keywords.push(k);
+      }
+      const { runQueuedJob } = await import("@/lib/generation-queue/queue.server");
+      const { greetingFromJob } = await import("@/lib/greeting-card/greeting-compose.server");
+      return greetingFromJob(await runQueuedJob({
+        functionId: "greeting_cards.greeting_text",
+        ownerId: context.userId,
+        product: "create_card",
+        subject: data.giftId,
+        attemptId: data.attemptId,
+        input: { keywords, language: data.language, occasion: "", product: "create_card", orderRef: data.giftId },
+      }));
+    } catch {
+      return { ok: false, text: "", errorMessage: "provider_error" };
     }
   });

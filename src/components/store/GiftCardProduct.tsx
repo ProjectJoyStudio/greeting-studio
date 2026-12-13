@@ -194,11 +194,8 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
     if (saved) {
       setAmount(saved.amount);
       setChosen(saved.design.choice === "default" ? undefined : saved.design.choice === "standard" ? null : saved.design.id);
-      setGreeting(saved.greeting.text);
-      setGreetingFont(saved.greeting.font);
-      setGreetingMode(saved.editor.mode);
-      setDraft(saved.editor.text);
-      setKeywords(saved.editor.keywords);
+      // The greeting tools open only after the purchase: an unpaid card keeps
+      // its amount and design, never a greeting.
     }
     setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -459,7 +456,8 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
     try {
       const result = await purchase({ data: {
         amount: storeAmount, designId: design?.id ?? null, purchaseKey,
-        greeting: { text: greeting, font: greetingFont }, editor: { mode: greetingMode, text: draft, keywords },
+        // A gift is bought without a greeting; it is written afterwards in «Мои подарки».
+        greeting: { text: "", font: null }, editor: { mode: "manual", text: "", keywords: "" },
       } });
       if (!result.ok) {
         setBuyError(result.code);
@@ -590,30 +588,29 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
         </button>
       </article>
       ) : (
-      <article className="relative flex flex-col rounded-3xl border border-border bg-card/70 p-6">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
-          <div className="min-w-0">
-            <h2 className="font-display text-xl font-semibold tracking-tight">
-              {t("gift_card_name")}
-            </h2>
-            <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Gift className="h-3 w-3 text-primary" />
-              {amount} {t("studio_credits_word")}
-            </div>
+      <article className="relative flex flex-col rounded-3xl border border-border bg-card/70 p-5">
+        {/* The whole front of the card, as wide as the tile, in the card's own 8:5 shape. */}
+        <button
+          type="button"
+          onClick={() => {
+            setFlipped(false);
+            setOpen(true);
+          }}
+          aria-label={t("gift_card_open")}
+          className="relative aspect-[8/5] w-full rounded-2xl text-[9px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-[13px]"
+        >
+          {face("front", design)}
+        </button>
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+          <h2 className="min-w-0 truncate font-display text-xl font-semibold tracking-tight">
+            {t("gift_card_name")}
+          </h2>
+          <div className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-foreground">
+            <Gift className="h-3.5 w-3.5 text-primary" />
+            {amount} {t("studio_credits_word")}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFlipped(false);
-              setOpen(true);
-            }}
-            aria-label={t("gift_card_open")}
-            className="relative aspect-[8/5] w-32 shrink-0 rounded-2xl text-[7px] transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-36 sm:text-[8px]"
-          >
-            {face("front", design)}
-          </button>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">{t("gift_card_desc")}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{t("gift_card_desc")}</p>
         <div className="mt-4">
           <AmountSelector amount={storeAmount} onChange={setAmount} />
         </div>
@@ -623,7 +620,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             setFlipped(false);
             setOpen(true);
           }}
-          className="mt-6 inline-flex items-center justify-center gap-2 rounded-full border border-primary/50 bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/[0.06]"
+          className="mt-4 inline-flex items-center justify-center gap-2 rounded-full border border-primary/50 bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/[0.06]"
         >
           {t("gift_card_open")}
         </button>
@@ -685,7 +682,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             </button>
           </div>
 
-          <div className={`grid gap-2 ${gift ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+          <div className="grid gap-2 sm:grid-cols-2">
             <button
               type="button"
               aria-expanded={picking}
@@ -697,6 +694,8 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               <Palette className="h-4 w-4 text-primary" />
               {t("gift_card_change_design")}
             </button>
+            {/* Writing, dictating, generating and styling the greeting belong to a purchased gift only. */}
+            {gift && (
             <button
               type="button"
               aria-expanded={editing}
@@ -713,6 +712,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               <MessageSquareHeart className="h-4 w-4 text-primary" />
               {t(greeting ? "gift_card_edit_greeting" : "gift_card_add_greeting")}
             </button>
+            )}
             {!gift && (
               <button
                 type="button"
@@ -819,8 +819,9 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               )}
             </p>
           )}
-          {editing && (
+          {gift && editing && (
             <GiftGreetingEditor
+              giftId={gift.id}
               mode={greetingMode}
               onMode={setGreetingMode}
               draft={draft}
@@ -864,6 +865,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               ))}
             </div>
           )}
+          {!gift && <p className="text-sm text-foreground">{t("gift_card_greeting_after")}</p>}
           <p className="text-xs text-muted-foreground">{t(gift ? "gift_note_purchased" : "gift_card_soon_note")}</p>
           {!gift && restored && !isEmptyGiftDraft(current) && (
             confirmClear ? (

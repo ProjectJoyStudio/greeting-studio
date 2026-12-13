@@ -267,3 +267,7 @@
 - [x] Save indicator, close waits for pending saves and stays open on failure, per-gift browser recovery copy, explicit «Сохранить оформление» (status no longer set by autosave; neutral greeting allowed after confirmation).
 - [ ] Not run by request: tests, Preview check, any purchase or save. Nothing of this step was exercised.
 
+
+# Gift card purchase access and storefront tile (2026-12-13, step 8)
+- [x] Greeting tools (write, keywords, microphone, font, save) only for a purchased gift; keyword generation for the gift card goes through an owner-checked server function; purchases always start without a greeting. Store tile shows the front artwork at full tile width.
+- [ ] Not run by request: tests, Preview check, purchases, generation. Nothing of this step was exercised.

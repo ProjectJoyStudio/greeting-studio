@@ -1,7 +1,8 @@
 // The buyer's own greeting for the gift card: typed, dictated, or written from
 // keywords by the same greeting writer Create Card and Live Cards use. Nothing
 // is generated, recorded or accepted without the customer's own click, and
-// nothing is charged. The text lives in the gift card window only.
+// nothing is charged. It is shown for a purchased gift only, and the keyword
+// request is checked on the server against that gift's owner.
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,7 +13,8 @@ import { GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX as KEYWORDS_MAX, type GiftGreeting
 import { giftFontFamily } from "@/lib/gift-cards/model";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
-import { composeGreetingFromKeywords, type GreetingComposeError } from "@/lib/greeting-card/cards.functions";
+import { composeGiftGreetingFn } from "@/lib/gift-cards/gift-cards.functions";
+import type { GreetingComposeError } from "@/lib/greeting-card/cards.functions";
 import { CARD_FONTS } from "@/lib/greeting-card/types";
 import { useI18n } from "@/lib/i18n";
 
@@ -28,7 +30,9 @@ const errorKey = (reason: GreetingComposeError | undefined): string =>
     : reason === "empty_result" ? "lgt_err_empty"
     : "lgt_err_provider";
 
-export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onKeywords, font, onFont, cardFont, fit, saved, canRemove, onAccept, onRemove }: {
+export function GiftGreetingEditor({ giftId, mode, onMode, draft, onDraft, keywords, onKeywords, font, onFont, cardFont, fit, saved, canRemove, onAccept, onRemove }: {
+  /** The purchased gift this greeting is for. */
+  giftId: string;
   mode: GiftGreetingMode;
   onMode: (mode: GiftGreetingMode) => void;
   draft: string;
@@ -50,7 +54,7 @@ export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onK
 }) {
   const { t, lang } = useI18n();
   const { isAuthenticated } = useAuth();
-  const compose = useServerFn(composeGreetingFromKeywords);
+  const compose = useServerFn(composeGiftGreetingFn);
   const settle = useQueuedGeneration();
   const [composing, setComposing] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
@@ -77,7 +81,7 @@ export function GiftGreetingEditor({ mode, onMode, draft, onDraft, keywords, onK
     setNotice(null);
     try {
       // One id per click: repeating the call for a queued request never writes a second text.
-      const request = { data: { keywords: list, language: lang, attemptId: crypto.randomUUID() } };
+      const request = { data: { giftId, keywords: list, language: lang, attemptId: crypto.randomUUID() } };
       const result = await settle(await compose(request), () => compose(request));
       if (!result.ok || !result.text.trim()) { setNotice({ error: true, text: t(errorKey(result.errorMessage)) }); return; }
       onDraft(result.text.trim().slice(0, GIFT_GREETING_MAX));
