@@ -84,3 +84,44 @@ export function saveGiftDraft(draft: GiftCardDraft): void {
 export function clearGiftDraft(): void {
   try { window.localStorage.removeItem(KEY); } catch { /* nothing to remove */ }
 }
+
+// ---- Purchased gift: recovery copy of changes the server has not confirmed ----
+// Not a draft of the gift: the server record stays the only source. This copy
+// exists only while a change is unsaved, so a closed tab does not lose it. It
+// is offered back to the owner — never applied by itself — and only when the
+// gift still is at the revision the copy was made from.
+const RECOVERY = "joy.gift-card.unsaved.v1:";
+
+export interface GiftRecovery { designId: string | null; greeting: GiftGreeting; editor: GiftEditorState }
+
+export function rememberGiftRecovery(giftId: string, revision: number, json: string): void {
+  try { window.localStorage.setItem(RECOVERY + giftId, JSON.stringify({ revision, json })); } catch { /* storage is full or closed */ }
+}
+
+export function forgetGiftRecovery(giftId: string): void {
+  try { window.localStorage.removeItem(RECOVERY + giftId); } catch { /* nothing to remove */ }
+}
+
+/** The unsaved changes kept for this gift, or null. A copy made from another revision is dropped. */
+export function loadGiftRecovery(giftId: string, revision: number): GiftRecovery | null {
+  try {
+    const raw = window.localStorage.getItem(RECOVERY + giftId);
+    if (!raw) return null;
+    const stored = record(JSON.parse(raw));
+    const json = stored["json"];
+    if (stored["revision"] !== revision || typeof json !== "string") {
+      forgetGiftRecovery(giftId);
+      return null;
+    }
+    const v = record(JSON.parse(json));
+    const greeting = record(v["greeting"]);
+    const id = v["designId"];
+    return {
+      designId: typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null,
+      greeting: { text: text(greeting["text"], GIFT_GREETING_MAX).trim(), font: readGiftGreetingFont(greeting["font"]) },
+      editor: readGiftEditor(v["editor"]),
+    };
+  } catch {
+    return null;
+  }
+}

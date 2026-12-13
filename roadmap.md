@@ -262,3 +262,8 @@
 - [x] Atomic purchase (gift_card_purchase), purchased gifts table, Cabinet section «Мои подарки», server-saved customization with revision check, navigation after purchase.
 - [ ] Not run by request: tests, Preview check, any purchase or wallet transaction. Nothing of this step was exercised.
 - [ ] Later stages (not asked): codes, activation and recipient credits, sending, refunds, EUR payment.
+
+# Gift card saving and status fix (2026-12-13, step 7)
+- [x] Save indicator, close waits for pending saves and stays open on failure, per-gift browser recovery copy, explicit «Сохранить оформление» (status no longer set by autosave; neutral greeting allowed after confirmation).
+- [ ] Not run by request: tests, Preview check, any purchase or save. Nothing of this step was exercised.
+

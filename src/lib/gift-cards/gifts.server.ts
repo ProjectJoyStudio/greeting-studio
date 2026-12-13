@@ -87,14 +87,17 @@ export async function listMyGifts(userId: string): Promise<PurchasedGift[]> {
   });
 }
 
-/** Saves the owner's customization. `revision` is the copy the browser edited; an older copy is refused, never merged. */
+/**
+ * Saves the owner's customization. `revision` is the copy the browser edited; an older copy is refused, never merged.
+ * Only `confirm` (the owner's «Сохранить оформление») makes the gift "customized"; autosave never does.
+ */
 export async function saveGiftCustomization(
-  userId: string, giftId: string, revision: number, input: GiftCustomization,
-): Promise<{ ok: true; revision: number } | { ok: false; code: GiftSaveError }> {
+  userId: string, giftId: string, revision: number, input: GiftCustomization, confirm: boolean,
+): Promise<{ ok: true; revision: number; customized: boolean } | { ok: false; code: GiftSaveError }> {
   const db = await service();
   const { data, error } = await db.rpc("gift_card_save_customization", {
     _user_id: userId, _gift_id: giftId, _revision: revision, _design_id: input.designId,
-    _greeting: input.greeting.text, _font: input.greeting.font, _editor: input.editor,
+    _greeting: input.greeting.text, _font: input.greeting.font, _editor: input.editor, _confirm: confirm,
   });
   if (error) {
     console.error("Gift card customization was not saved:", error.message);
@@ -102,7 +105,7 @@ export async function saveGiftCustomization(
   }
   const result = answer(data);
   const next = result["revision"];
-  if (result["ok"] === true && typeof next === "number") return { ok: true, revision: next };
+  if (result["ok"] === true && typeof next === "number") return { ok: true, revision: next, customized: result["status"] === "customized" };
   const code = text(result["error"]);
   return { ok: false, code: code === "conflict" || code === "not_found" || code === "design_unavailable" || code === "locked" ? code : "unavailable" };
 }

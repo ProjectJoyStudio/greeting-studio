@@ -15,8 +15,9 @@ import {
 import { GiftDesignFace, giftTextStyle, type GiftCardTexts } from "@/components/store/GiftCardFace";
 import { GiftGreetingEditor } from "@/components/store/GiftGreetingEditor";
 import {
-  GIFT_AMOUNTS, GIFT_AMOUNT_DEFAULT, clearGiftDraft, isEmptyGiftDraft, loadGiftDraft, saveGiftDraft,
-  type GiftAmount, type GiftCardDraft, type GiftGreetingMode,
+  GIFT_AMOUNTS, GIFT_AMOUNT_DEFAULT, clearGiftDraft, forgetGiftRecovery, isEmptyGiftDraft, loadGiftDraft, loadGiftRecovery,
+  rememberGiftRecovery, saveGiftDraft,
+  type GiftAmount, type GiftCardDraft, type GiftGreetingMode, type GiftRecovery,
 } from "@/components/store/gift-card-draft";
 import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -281,64 +282,162 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   // ---- Purchased gift: saving to the server ----
   // Every change is saved shortly after it is made, one request at a time,
   // always against the revision this window holds. A gift changed elsewhere
-  // answers "conflict": saving stops and nothing is overwritten.
+  // answers "conflict": saving stops and nothing is overwritten. Autosave
+  // never makes the gift "customized": only «Сохранить оформление» does
+  // (confirmWanted), and the status shown is the one the server answered.
   const saveGift = useServerFn(saveGiftCustomizationFn);
-  const payloadJson = JSON.stringify({
+  const payloadOf = (text: string) => JSON.stringify({
     designId: chosen ?? null,
-    greeting: { text: greeting, font: greetingFont },
+    greeting: { text, font: greetingFont },
     editor: { mode: greetingMode, text: draft, keywords },
   });
+  const payloadJson = payloadOf(greeting);
   const revision = useRef(gift?.revision ?? 0);
   const sentJson = useRef(payloadJson);
   const pendingJson = useRef<string | null>(null);
-  const inflight = useRef<Promise<void> | null>(null);
+  const confirmWanted = useRef(false);
+  const inflight = useRef<Promise<boolean> | null>(null);
   const stopped = useRef(false);
   const [saveState, setSaveState] = useState<GiftSaveState>("idle");
   const [customized, setCustomized] = useState(gift?.status === "customized");
-  const runSaves = async (giftId: string): Promise<void> => {
-    while (pendingJson.current !== null && !stopped.current) {
-      const json = pendingJson.current;
+  // The gift was saved at least once: its action reads «Продолжить оформление».
+  const [started, setStarted] = useState((gift?.revision ?? 1) > 1);
+  const unsaved = () => pendingJson.current !== null || confirmWanted.current;
+  const runSaves = async (giftId: string): Promise<boolean> => {
+    while (unsaved() && !stopped.current) {
+      const json = pendingJson.current ?? sentJson.current;
+      const confirm = confirmWanted.current;
       pendingJson.current = null;
+      confirmWanted.current = false;
       sentJson.current = json;
       setSaveState("saving");
       const input = JSON.parse(json) as {
         designId: string | null; greeting: { text: string; font: string | null }; editor: { mode: GiftGreetingMode; text: string; keywords: string };
       };
-      const result = await saveGift({ data: { id: giftId, revision: revision.current, ...input } }).catch(() => null);
+      const result = await saveGift({ data: { id: giftId, revision: revision.current, confirm, ...input } }).catch(() => null);
       if (result?.ok) {
         revision.current = result.revision;
-        setCustomized(true);
-        setSaveState("saved");
+        setCustomized(result.customized);
+        setStarted(true);
+        // "Saved" is said only when the server holds everything this window has.
+        if (pendingJson.current !== null) rememberGiftRecovery(giftId, revision.current, pendingJson.current);
+        else {
+          forgetGiftRecovery(giftId);
+          if (!confirmWanted.current) setSaveState("saved");
+        }
         continue;
       }
+      // Not saved: the newest change and a requested confirmation stay queued.
+      pendingJson.current = pendingJson.current ?? json;
+      confirmWanted.current = confirmWanted.current || confirm;
       if (result && result.code === "conflict") {
         stopped.current = true;
         setSaveState("conflict");
-        return;
+      } else {
+        setSaveState(result && result.code === "design_unavailable" ? "design_gone" : "error");
       }
-      if (result && result.code === "design_unavailable") {
-        setSaveState("design_gone");
-        return;
-      }
-      // Not saved: the newest change stays queued for the next attempt.
-      pendingJson.current = pendingJson.current ?? json;
-      setSaveState("error");
-      return;
+      return false;
     }
+    return !unsaved();
   };
-  const flushSaves = (): Promise<void> => {
-    if (!gift) return Promise.resolve();
-    inflight.current ??= runSaves(gift.id).finally(() => { inflight.current = null; });
-    return inflight.current;
+  /** Sends everything unsaved; true only when the server confirmed all of it. */
+  const flushSaves = async (): Promise<boolean> => {
+    if (!gift) return true;
+    while (unsaved() && !stopped.current) {
+      inflight.current ??= runSaves(gift.id).finally(() => { inflight.current = null; });
+      if (!(await inflight.current)) return false;
+    }
+    return !unsaved();
   };
   useEffect(() => {
     if (!gift || stopped.current) return;
     if (payloadJson === sentJson.current && pendingJson.current === null) return;
     pendingJson.current = payloadJson;
+    // Until the server confirms it, the change is also kept in this browser,
+    // so a closed tab can offer it back; it is removed once saved.
+    rememberGiftRecovery(gift.id, revision.current, payloadJson);
+    setSaveState("saving");
     const timer = window.setTimeout(() => void flushSaves(), 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payloadJson]);
+
+  // Changes a closed tab left unsaved are offered back, never applied by themselves.
+  const [recovery, setRecovery] = useState<GiftRecovery | null>(null);
+  useEffect(() => {
+    if (!gift) return;
+    const found = loadGiftRecovery(gift.id, gift.revision);
+    if (found && JSON.stringify(found) !== payloadJson) setRecovery(found);
+    else if (found) forgetGiftRecovery(gift.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const restoreRecovery = () => {
+    if (!recovery) return;
+    setChosen(recovery.designId);
+    setGreeting(recovery.greeting.text);
+    setGreetingFont(recovery.greeting.font);
+    setGreetingMode(recovery.editor.mode);
+    setDraft(recovery.editor.text);
+    setKeywords(recovery.editor.keywords);
+    setRecovery(null);
+  };
+
+  // «Сохранить оформление»: the owner's explicit confirmation. A card without
+  // a personal greeting is confirmed only after the owner agrees to the
+  // neutral wish; a greeting that does not fit is never confirmed.
+  const [askNeutral, setAskNeutral] = useState(false);
+  const [confirmBlocked, setConfirmBlocked] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const confirmSave = async (neutralAccepted = false) => {
+    if (!gift || confirming || stopped.current) return;
+    // What is typed in the open editor is what the card shows, so it is the greeting being confirmed.
+    const typed = editing && draftText && draftText !== greeting ? draftText : null;
+    const fit = typed ? draftFit : greeting ? savedFit : 0;
+    if (fit === undefined) return;
+    setConfirmBlocked(fit === null);
+    if (fit === null) return;
+    const text = typed ?? greeting;
+    if (!text && !neutralAccepted) {
+      setAskNeutral(true);
+      return;
+    }
+    setAskNeutral(false);
+    if (typed) setGreeting(typed);
+    pendingJson.current = payloadOf(text);
+    confirmWanted.current = true;
+    setConfirming(true);
+    // A confirmation that did not reach the server is dropped: later autosaves
+    // must not confirm a card the owner has since changed. The text stays queued.
+    if (!(await flushSaves())) confirmWanted.current = false;
+    setConfirming(false);
+  };
+
+  // Closing through the window first finishes saving. When that fails the
+  // window stays open with everything entered; leaving without saving is the
+  // owner's own choice.
+  const [closing, setClosing] = useState(false);
+  const [closeFailed, setCloseFailed] = useState(false);
+  const requestClose = async () => {
+    if (!gift) {
+      setOpen(false);
+      return;
+    }
+    if (closing) return;
+    setClosing(true);
+    const saved = await flushSaves();
+    setClosing(false);
+    setCloseFailed(!saved);
+    if (!saved) return;
+    setOpen(false);
+    onChanged?.();
+  };
+  const closeUnsaved = () => {
+    confirmWanted.current = false;
+    setCloseFailed(false);
+    setOpen(false);
+  };
+  // The status is shown as "saved" only while nothing is waiting for the server.
+  const shownCustomized = customized && (saveState === "idle" || saveState === "saved");
 
   // ---- Store preview: buying the card for credits ----
   // One key per purchase attempt: a repeated click or a retry of the same
@@ -478,7 +577,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             </div>
           </div>
           <span className="shrink-0 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-foreground">
-            {t(customized ? "gift_status_customized" : "gift_status_awaiting")}
+            {t(shownCustomized ? "gift_status_customized" : "gift_status_awaiting")}
           </span>
         </div>
         <button
@@ -487,7 +586,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
           className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
         >
           <MessageSquareHeart className="h-4 w-4" />
-          {t(customized ? "gift_action_continue" : "gift_action_start")}
+          {t(customized || started ? "gift_action_continue" : "gift_action_start")}
         </button>
       </article>
       ) : (
@@ -534,9 +633,9 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
       <Dialog
         open={open}
         onOpenChange={(next) => {
-          setOpen(next);
-          // Closing a purchased gift finishes its last save before the list refreshes.
-          if (!next && gift) void flushSaves().then(() => onChanged?.());
+          // Closing a purchased gift finishes its last save first (requestClose).
+          if (next) setOpen(true);
+          else void requestClose();
         }}
       >
         <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
@@ -665,6 +764,35 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
               )}
             </div>
           )}
+          {gift && recovery && (
+            <div role="alertdialog" aria-label={t("gift_recovery_found")} className="rounded-2xl border border-primary/40 bg-background p-3">
+              <p className="text-sm text-foreground">{t("gift_recovery_found")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={restoreRecovery}
+                  className="inline-flex items-center rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                >
+                  {t("gift_recovery_restore")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    forgetGiftRecovery(gift.id);
+                    setRecovery(null);
+                  }}
+                  className="inline-flex items-center rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
+                >
+                  {t("gift_recovery_discard")}
+                </button>
+              </div>
+            </div>
+          )}
+          {gift && (
+            <span className="justify-self-start rounded-full bg-secondary px-3 py-1 text-xs font-medium text-foreground">
+              {t(shownCustomized ? "gift_status_customized" : "gift_status_awaiting")}
+            </span>
+          )}
           {gift && saveState !== "idle" && (
             <p
               role={saveState === "saving" || saveState === "saved" ? "status" : "alert"}
@@ -680,6 +808,14 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
                 <button type="button" onClick={() => onReload?.()} className="font-medium text-foreground underline underline-offset-4">
                   {t("gift_save_reload")}
                 </button>
+              )}
+              {closeFailed && saveState !== "saving" && saveState !== "saved" && (
+                <>
+                  {" "}
+                  <button type="button" onClick={closeUnsaved} className="font-medium text-foreground underline underline-offset-4">
+                    {t("gift_close_unsaved")}
+                  </button>
+                </>
               )}
             </p>
           )}
@@ -762,12 +898,51 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             )
           )}
 
+          {gift && confirmBlocked && (
+            <p role="alert" className="text-sm font-medium text-destructive">{t("gift_card_greeting_too_long")}</p>
+          )}
+          {gift && askNeutral && (
+            <div role="alertdialog" aria-label={t("gift_confirm_save")} className="rounded-2xl border border-primary/40 bg-background p-3">
+              <p className="text-sm text-foreground">{t("gift_confirm_neutral")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void confirmSave(true)}
+                  className="inline-flex items-center rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                >
+                  {t("gift_confirm_yes")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAskNeutral(false)}
+                  className="inline-flex items-center rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
+                >
+                  {t("gift_card_draft_clear_no")}
+                </button>
+              </div>
+            </div>
+          )}
+          {gift && (
+            <button
+              type="button"
+              disabled={confirming || closing || saveState === "conflict"}
+              onClick={() => void confirmSave()}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
+            >
+              {confirming && <Loader2 className="h-4 w-4 animate-spin" />}
+              {t("gift_confirm_save")}
+            </button>
+          )}
           <DialogClose asChild>
             <button
               type="button"
-              className="inline-flex items-center justify-center rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+              disabled={closing}
+              className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium disabled:opacity-60 ${
+                gift ? "border border-border bg-background text-foreground" : "bg-primary text-primary-foreground"
+              }`}
             >
-              {t("gift_card_close")}
+              {closing && <Loader2 className="h-4 w-4 animate-spin" />}
+              {t(closing ? "gift_save_saving" : "gift_card_close")}
             </button>
           </DialogClose>
         </DialogContent>

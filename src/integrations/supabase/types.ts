@@ -10026,6 +10026,7 @@ export type Database = {
       }
       gift_card_save_customization: {
         Args: {
+          _confirm: boolean
           _design_id: string
           _editor: Json
           _font: string

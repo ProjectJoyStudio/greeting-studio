@@ -177,10 +177,10 @@ export const loadMyGiftsFn = createServerFn({ method: "POST" })
 /** Saves the owner's customization of one purchased gift; the amount cannot be changed. */
 export const saveGiftCustomizationFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => customization.extend({ id, revision: z.number().int().min(1) }).parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: true; revision: number } | { ok: false; code: GiftSaveError }> => {
+  .inputValidator((input) => customization.extend({ id, revision: z.number().int().min(1), confirm: z.boolean().optional() }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; revision: number; customized: boolean } | { ok: false; code: GiftSaveError }> => {
     try {
-      return await (await gifts()).saveGiftCustomization(context.userId, data.id, data.revision, cleaned(data));
+      return await (await gifts()).saveGiftCustomization(context.userId, data.id, data.revision, cleaned(data), data.confirm === true);
     } catch (err) {
       console.error("Gift card customization was not saved:", err);
       return { ok: false, code: "unavailable" };
