@@ -296,3 +296,21 @@ export const redeemSharedGiftFn = createServerFn({ method: "POST" })
       return { ok: false, code: "unavailable" };
     }
   });
+
+/**
+ * Whether the signed-in user is the recipient who already activated this
+ * gift. Read-only — reopening the link never redeems anything again.
+ */
+export const loadMyRedeemedGiftFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ token: z.string().max(64) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ mine: boolean }> => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    try {
+      return { mine: await (await sharing()).isMyRedeemedGift(context.userId, data.token) };
+    } catch {
+      console.error("A redeemed gift could not be checked.");
+      return { mine: false };
+    }
+  });

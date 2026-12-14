@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Gift, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Gift, Loader2 } from "lucide-react";
 
 import { GiftCardShared } from "@/components/store/GiftCardShared";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { CREDIT_BALANCE_KEY } from "@/lib/credits/useCreditBalance";
-import { loadSharedGiftFn, redeemSharedGiftFn } from "@/lib/gift-cards/gift-cards.functions";
+import { loadMyRedeemedGiftFn, loadSharedGiftFn, redeemSharedGiftFn } from "@/lib/gift-cards/gift-cards.functions";
 import { LANGS, useI18n, type Lang } from "@/lib/i18n";
 
 // The recipient's page of one prepared gift. The link token is the only key:
@@ -95,9 +95,9 @@ function SharedGiftError({ reset }: ErrorComponentProps) {
  * returns to this same gift, where the button must be pressed again. Signed
  * in: one request at a time; the server issues the credits at most once.
  */
-function GiftActivation({ token, redeemed }: { token: string; redeemed: boolean }) {
+function GiftActivation({ token, redeemed, amount }: { token: string; redeemed: boolean; amount: number }) {
   const { t } = useI18n();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const queryClient = useQueryClient();
   const redeem = useServerFn(redeemSharedGiftFn);
   const [busy, setBusy] = useState(false);
@@ -105,6 +105,15 @@ function GiftActivation({ token, redeemed }: { token: string; redeemed: boolean 
   const [credited, setCredited] = useState<number | null>(null);
   const [problem, setProblem] = useState<"gift_activate_already" | "gift_activate_own" | "gift_activate_failed" | "gift_shared_unavailable" | null>(null);
   const back = `/gift/${token}`;
+  // A gift that was already activated: is it this signed-in person's own? Read-only, nothing is redeemed.
+  const checkMine = useServerFn(loadMyRedeemedGiftFn);
+  const mine = useQuery({
+    queryKey: ["gift-redeemed-mine", token, user?.id ?? ""],
+    queryFn: () => checkMine({ data: { token } }),
+    enabled: redeemed && isAuthenticated && credited === null,
+    staleTime: Infinity,
+    retry: false,
+  });
 
   const activate = async () => {
     if (busy) return;
@@ -117,7 +126,7 @@ function GiftActivation({ token, redeemed }: { token: string; redeemed: boolean 
     const result = await redeem({ data: { token } }).catch(() => null);
     setBusy(false);
     if (result?.ok) {
-      setCredited(result.credited);
+      setCredited(result.credited > 0 ? result.credited : amount);
       void queryClient.invalidateQueries({ queryKey: CREDIT_BALANCE_KEY });
       return;
     }
@@ -125,13 +134,25 @@ function GiftActivation({ token, redeemed }: { token: string; redeemed: boolean 
     setProblem(code === "already_redeemed" ? "gift_activate_already" : code === "own_gift" ? "gift_activate_own" : code === "not_found" ? "gift_shared_unavailable" : "gift_activate_failed");
   };
 
-  if (credited !== null) {
+  const reopened = credited === null && isAuthenticated && mine.data?.mine === true;
+  if (credited !== null || reopened) {
     return (
-      <p role="status" className="rounded-2xl border border-primary/40 bg-primary/[0.06] px-4 py-3 text-sm font-medium text-foreground">
-        {t("gift_activate_done").replace("{n}", String(credited))}
-      </p>
+      <div role="status" className="grid gap-4 rounded-2xl border border-primary/40 bg-primary/[0.06] p-4 sm:p-5">
+        <p className="flex items-start gap-2 text-base font-medium text-foreground">
+          <CheckCircle2 aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <span>{t(reopened ? "gift_activate_mine" : "gift_activate_done").replace("{n}", String(credited ?? amount))}</span>
+        </p>
+        <Link
+          to="/dashboard"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-base font-medium text-primary-foreground sm:w-auto sm:justify-self-center"
+        >
+          <span>{t("gift_activate_account")}</span>
+          <ArrowRight aria-hidden className="h-5 w-5" />
+        </Link>
+      </div>
     );
   }
+  if (redeemed && isAuthenticated && mine.isLoading) return null;
   if (redeemed || problem === "gift_activate_already") {
     return (
       <p role="status" className="rounded-2xl border border-border/60 bg-card/70 px-4 py-3 text-sm text-foreground">{t("gift_activate_already")}</p>
@@ -177,7 +198,7 @@ function SharedGiftPage() {
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{t("gift_shared_title")}</h1>
           <p className="text-sm text-muted-foreground">{t("gift_shared_flip_hint")}</p>
           <GiftCardShared gift={data.gift} />
-          <GiftActivation token={token} redeemed={data.redeemed} />
+          <GiftActivation token={token} redeemed={data.redeemed} amount={data.gift.amount} />
         </>
       ) : (
         <Unavailable />

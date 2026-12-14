@@ -3,6 +3,7 @@ import { Send, CalendarClock, FileText, Coins } from "lucide-react";
 
 import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { FirstFreeStatusCard } from "@/components/account/FirstFreeStatusCard";
+import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/dashboard/")({
@@ -11,6 +12,8 @@ export const Route = createFileRoute("/dashboard/")({
 
 function DashboardHome() {
   const { t } = useI18n();
+  // The same shared wallet read as the rest of the site.
+  const { total } = useCreditBalance();
   const stats = [
     { key: "dash_stat_sent", icon: Send },
     { key: "dash_stat_scheduled", icon: CalendarClock },
@@ -31,7 +34,7 @@ function DashboardHome() {
           >
             <Icon className="h-4 w-4 text-primary/70" />
             <div className="mt-3 font-display text-2xl font-semibold tracking-tight text-foreground">
-              0
+              {key === "dash_stat_credits" ? total : 0}
             </div>
             <div className="text-xs uppercase tracking-wider text-muted-foreground">
               {t(key)}

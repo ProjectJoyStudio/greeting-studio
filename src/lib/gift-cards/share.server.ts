@@ -160,3 +160,17 @@ export async function redeemSharedGift(
   const code = text(result["error"]);
   return { ok: false, code: code === "not_found" || code === "already_redeemed" || code === "own_gift" ? code : "unavailable" };
 }
+
+/**
+ * Whether the signed-in user is the recipient who already activated the gift
+ * behind this link. Read-only: it never redeems and never issues credits; it
+ * only lets that recipient's page show the confirmation again.
+ */
+export async function isMyRedeemedGift(userId: string, token: string): Promise<boolean> {
+  if (!TOKEN.test(token)) return false;
+  const db = await service();
+  const { data, error } = await db.from("gift_cards").select("id")
+    .eq("share_token_hash", await sha256Hex(token)).eq("status", "redeemed").eq("redeemed_by", userId).is("share_disabled_at", null).maybeSingle();
+  if (error) throw new Error("unavailable");
+  return data !== null;
+}

@@ -287,3 +287,7 @@
 - [ ] Not run by request: tests, Preview check, preparation, sharing, opening a link. Nothing of this step was exercised.
 - [ ] Recipient links open for outsiders only on the published site (the site is not published); the preview picture is the front artwork without text, and a gift with the standard orange card has no own preview picture.
 - [ ] Later stages (not asked): activation and recipient credits, link regeneration/reactivation, refunds, EUR payment.
+
+# Gift redemption: access to the personal account (2026-12-14, order 14)
+- [x] Confirmation with the credited amount and «Go to My Account» on the recipient page (also when the recipient reopens their redeemed link, without redeeming again); account overview shows the real credit total.
+- [ ] Not run by request: tests, Preview check, any redemption.
