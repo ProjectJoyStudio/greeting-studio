@@ -1,3 +1,7 @@
+# Password recovery (2026-12-14, order 12)
+- [x] "Forgot password" sends the recovery link, "new password" page saves it only for a session opened from a recovery link; neutral answer for any address; validated return path (gift page) kept through the e-mail link
+- [ ] Not verified at runtime (no tests, e-mails, accounts or redemptions, as requested); the recovery e-mail itself uses the standard sender and template
+
 # Gift card delivery and one-time redemption (2026-12-14, step 10)
 - [x] «Отправить подарок» shares the gift's own front picture with the saved-language message and personal link, with download / copy-message fallbacks; customer link-disabling removed
 - [x] Recipient page: «Активировать подарок», sign-in or registration returning to the same gift, atomic one-time redemption into the recipient's wallet with a history record

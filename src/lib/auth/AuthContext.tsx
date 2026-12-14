@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 import type { User } from "@/types/models";
 import { supabase } from "@/integrations/supabase/client";
+import { recoveryRedirectUrl } from "./password-recovery";
 
 // ---------------------------------------------------------------------------
 // Frontend-only authentication context.
@@ -21,19 +22,39 @@ export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
-  requestPasswordReset: (email: string) => Promise<void>;
+  /** True after a password-recovery link was opened in this tab and until the new password is saved. */
+  passwordRecovery: boolean;
+  /** `returnTo` is a path inside the site (a gift page) to come back to after the new password is saved. */
+  requestPasswordReset: (email: string, returnTo?: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   resendVerification: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// Kept for the tab only, so reloading the "new password" page does not lose an opened recovery link.
+const RECOVERY_FLAG = "joy.password-recovery";
+function storeRecovery(on: boolean) {
+  try {
+    if (on) window.sessionStorage.setItem(RECOVERY_FLAG, "1");
+    else window.sessionStorage.removeItem(RECOVERY_FLAG);
+  } catch {
+    // Private mode: the flag then lives in memory only.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
     let mounted = true;
+    try {
+      if (window.sessionStorage.getItem(RECOVERY_FLAG) === "1") setPasswordRecovery(true);
+    } catch {
+      // ignore
+    }
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       const u = data.session?.user;
@@ -44,7 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("unauthenticated");
       }
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evt, session) => {
+      if (evt === "PASSWORD_RECOVERY") {
+        storeRecovery(true);
+        setPasswordRecovery(true);
+      } else if (evt === "SIGNED_OUT") {
+        storeRecovery(false);
+        setPasswordRecovery(false);
+      }
       const u = session?.user;
       if (u) {
         setUser({ id: u.id, email: u.email ?? "", displayName: (u.user_metadata?.display_name as string) ?? u.email ?? "" } as unknown as User);
@@ -76,17 +104,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut();
       },
-      requestPasswordReset: async () => {
-        // Placeholder — will call Supabase resetPasswordForEmail here.
+      passwordRecovery,
+      requestPasswordReset: async (email, returnTo) => {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: recoveryRedirectUrl(window.location.origin, returnTo),
+        });
+        if (error) throw error;
       },
-      updatePassword: async () => {
-        // Placeholder — will call Supabase updateUser({ password }) here.
+      updatePassword: async (newPassword) => {
+        // A recovery session sets the password without the current one.
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        storeRecovery(false);
+        setPasswordRecovery(false);
       },
       resendVerification: async () => {
         // Placeholder — will resend the verification email.
       },
     }),
-    [status, user],
+    [status, user, passwordRecovery],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

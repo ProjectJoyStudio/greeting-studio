@@ -83,7 +83,11 @@ function LoginPage() {
             <input type="checkbox" className="h-3.5 w-3.5 rounded border-border/70" />
             {t("auth_field_remember")}
           </label>
-          <Link to="/forgot-password" className="text-muted-foreground hover:text-foreground">
+          <Link
+            to="/forgot-password"
+            search={redirectTo ? { redirect: destination } : {}}
+            className="text-muted-foreground hover:text-foreground"
+          >
             {t("auth_forgot_link")}
           </Link>
         </div>
