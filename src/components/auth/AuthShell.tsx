@@ -88,10 +88,13 @@ export function AuthPrimaryButton({
       disabled={disabled || busy}
       className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gold-gradient px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-warm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-70"
     >
-      {busy && (
-        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/40 border-t-primary-foreground" />
-      )}
-      {children}
+      {/* The spinner stays in the page and the label has its own element: a browser's page
+          translation replaces bare text, and adding or removing a node next to it crashes the page. */}
+      <span
+        aria-hidden
+        className={`h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/40 border-t-primary-foreground ${busy ? "" : "hidden"}`}
+      />
+      <span>{children}</span>
     </button>
   );
 }

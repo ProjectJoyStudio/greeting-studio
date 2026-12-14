@@ -94,8 +94,12 @@ function ForgotPasswordPage() {
         )}
         {sent && (
           <p role="status" className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
-            {t("auth_reset_sent")}
-            {wait > 0 && <> {t("auth_reset_again_in").replace("{n}", String(wait))}</>}
+            {/* Each part has its own element, so a translated page does not crash when the countdown ends. */}
+            <span>{t("auth_reset_sent")}</span>
+            <span className={wait > 0 ? "" : "hidden"}>
+              {" "}
+              <span key={wait}>{t("auth_reset_again_in").replace("{n}", String(Math.max(wait, 0)))}</span>
+            </span>
           </p>
         )}
         <AuthPrimaryButton busy={loading} disabled={wait > 0}>
