@@ -6,8 +6,9 @@
 import { service } from "./designs.server";
 import {
   DEFAULT_GIFT_BACK_LAYOUT, readGiftGreetingFont, readGiftLayout,
-  type GiftLayout, type GiftShareError, type GiftShareState, type SharedGift,
+  type GiftLayout, type GiftRedeemError, type GiftShareError, type GiftShareState, type SharedGift,
 } from "./model";
+import { readGiftShareLang, type GiftShareLang } from "./share-message";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -32,19 +33,22 @@ async function tokenFor(giftId: string, nonce: string): Promise<string | null> {
   return base64Url(new Uint8Array(mac));
 }
 
-/** What the owner sees of a prepared gift's link. A disabled link gives no address. */
-export async function ownerShare(giftId: string, nonce: string, tokenHash: string, disabled: boolean): Promise<GiftShareState> {
-  if (disabled) return { active: false, token: null };
+/** What the owner sees of a prepared gift's link. A link the administration switched off gives no address. */
+export async function ownerShare(giftId: string, nonce: string, tokenHash: string, disabled: boolean, language: unknown): Promise<GiftShareState> {
+  const lang = readGiftShareLang(language);
+  if (disabled) return { active: false, token: null, language: lang };
   const token = await tokenFor(giftId, nonce);
-  return { active: true, token: token && (await sha256Hex(token)) === tokenHash ? token : null };
+  return { active: true, token: token && (await sha256Hex(token)) === tokenHash ? token : null, language: lang };
 }
 
 /**
  * Prepares the gift for sending: freezes its snapshot and records the hash of
- * its one token. A repeat returns the same link; nothing is bought or charged.
+ * its one token together with the buyer's current website language, in which
+ * the sharing message is written from then on. A repeat returns the same link
+ * and the language saved the first time; nothing is bought or charged.
  */
 export async function prepareGiftShare(
-  userId: string, giftId: string, revision: number,
+  userId: string, giftId: string, revision: number, language: GiftShareLang,
 ): Promise<{ ok: true; share: GiftShareState } | { ok: false; code: GiftShareError }> {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
@@ -56,7 +60,7 @@ export async function prepareGiftShare(
   }
   const db = await service();
   const { data, error } = await db.rpc("gift_card_prepare_share", {
-    _user_id: userId, _gift_id: giftId, _revision: revision, _nonce: nonce, _token_hash: await sha256Hex(token),
+    _user_id: userId, _gift_id: giftId, _revision: revision, _nonce: nonce, _token_hash: await sha256Hex(token), _language: language,
   });
   if (error) {
     console.error("Gift card was not prepared for sending:", error.message);
@@ -64,29 +68,14 @@ export async function prepareGiftShare(
   }
   const result = record(data) ?? {};
   if (result["ok"] === true) {
-    return { ok: true, share: await ownerShare(giftId, text(result["nonce"]), text(result["token_hash"]), result["disabled"] === true) };
+    return { ok: true, share: await ownerShare(giftId, text(result["nonce"]), text(result["token_hash"]), result["disabled"] === true, result["language"]) };
   }
   const code = text(result["error"]);
   return { ok: false, code: code === "not_customized" || code === "conflict" || code === "not_found" || code === "design_unavailable" ? code : "unavailable" };
 }
 
-/** Disables the owner's link. The gift, its reserved credits and its purchase stay as they are. */
-export async function disableGiftShare(userId: string, giftId: string): Promise<boolean> {
-  const db = await service();
-  const { error } = await db.from("gift_cards").update({ share_disabled_at: new Date().toISOString() })
-    .eq("id", giftId).eq("user_id", userId).eq("status", "prepared").is("share_disabled_at", null);
-  if (error) {
-    console.error("Gift link was not disabled:", error.message);
-    return false;
-  }
-  // Proven by reading back: the owner's gift is prepared and its link is off.
-  const { data } = await db.from("gift_cards").select("share_disabled_at")
-    .eq("id", giftId).eq("user_id", userId).eq("status", "prepared").maybeSingle();
-  return Boolean(data && data.share_disabled_at);
-}
-
 type Side = { bucket: string; path: string; mimeType: string; layout: unknown };
-type Snapshot = { amount: number; greetingText: string; greetingFont: string | null; front: Side | null; back: Side | null };
+type Snapshot = { redeemed: boolean; amount: number; greetingText: string; greetingFont: string | null; front: Side | null; back: Side | null };
 
 function sideOf(value: unknown): Side | null | undefined {
   if (value === null || value === undefined) return null;
@@ -98,12 +87,12 @@ function sideOf(value: unknown): Side | null | undefined {
   return { bucket, path, mimeType: text(v["mime_type"]), layout: v["layout"] };
 }
 
-/** The frozen gift behind an active link, or null for a malformed, unknown or disabled one. */
+/** The frozen gift behind an active link (prepared, or already redeemed), or null for a malformed, unknown or switched-off one. */
 async function snapshotByToken(token: string): Promise<Snapshot | null> {
   if (!TOKEN.test(token)) return null;
   const db = await service();
-  const { data, error } = await db.from("gift_cards").select("share_snapshot")
-    .eq("share_token_hash", await sha256Hex(token)).eq("status", "prepared").is("share_disabled_at", null).maybeSingle();
+  const { data, error } = await db.from("gift_cards").select("share_snapshot, status")
+    .eq("share_token_hash", await sha256Hex(token)).in("status", ["prepared", "redeemed"]).is("share_disabled_at", null).maybeSingle();
   if (error) throw new Error("unavailable");
   const snap = record(data?.share_snapshot);
   if (!snap || snap["version"] !== 1) return null;
@@ -111,11 +100,11 @@ async function snapshotByToken(token: string): Promise<Snapshot | null> {
   const front = sideOf(snap["front"]);
   const back = sideOf(snap["back"]);
   if (typeof amount !== "number" || front === undefined || back === undefined) return null;
-  return { amount, greetingText: text(snap["greeting_text"]), greetingFont: readGiftGreetingFont(snap["greeting_font"]), front, back };
+  return { redeemed: data?.status === "redeemed", amount, greetingText: text(snap["greeting_text"]), greetingFont: readGiftGreetingFont(snap["greeting_font"]), front, back };
 }
 
 /** PUBLIC: what the recipient's page draws. No owner, wallet or gift identifiers leave the server. */
-export async function loadSharedGift(token: string): Promise<{ gift: SharedGift; hasImage: boolean } | null> {
+export async function loadSharedGift(token: string): Promise<{ gift: SharedGift; hasImage: boolean; redeemed: boolean } | null> {
   const snap = await snapshotByToken(token);
   if (!snap) return null;
   const sides = [snap.front, snap.back].filter((s): s is Side => s !== null);
@@ -133,6 +122,7 @@ export async function loadSharedGift(token: string): Promise<{ gift: SharedGift;
   return {
     gift: { amount: snap.amount, greeting: { text: snap.greetingText, font: snap.greetingFont }, front, back },
     hasImage: snap.front !== null,
+    redeemed: snap.redeemed,
   };
 }
 
@@ -146,4 +136,27 @@ export async function sharedGiftImage(token: string): Promise<{ bytes: Uint8Arra
   const type = /^image\/(png|jpeg|webp)$/.test(snap.front.mimeType) ? snap.front.mimeType
     : snap.front.path.endsWith(".png") ? "image/png" : snap.front.path.endsWith(".webp") ? "image/webp" : "image/jpeg";
   return { bytes, contentType: type };
+}
+
+/**
+ * «Активировать подарок»: the signed-in recipient receives the gift's reserved
+ * credits, once. Everything is decided inside the database function
+ * gift_card_redeem (row lock, own-gift refusal, wallet credit and history in
+ * one transaction); a repeat by the same recipient answers ok and adds nothing.
+ */
+export async function redeemSharedGift(
+  userId: string, token: string,
+): Promise<{ ok: true; credited: number } | { ok: false; code: GiftRedeemError }> {
+  if (!TOKEN.test(token)) return { ok: false, code: "not_found" };
+  const db = await service();
+  const { data, error } = await db.rpc("gift_card_redeem", { _user_id: userId, _token_hash: await sha256Hex(token) });
+  if (error) {
+    console.error("Gift card was not redeemed:", error.message);
+    return { ok: false, code: "unavailable" };
+  }
+  const result = record(data) ?? {};
+  const credited = result["credited"];
+  if (result["ok"] === true && typeof credited === "number") return { ok: true, credited };
+  const code = text(result["error"]);
+  return { ok: false, code: code === "not_found" || code === "already_redeemed" || code === "own_gift" ? code : "unavailable" };
 }

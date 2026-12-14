@@ -10,8 +10,9 @@ import {
   GIFT_AMOUNTS, GIFT_DESIGN_CATEGORY_MAX, GIFT_DESIGN_MAX_BYTES, GIFT_DESIGN_NAME_MAX, GIFT_GREETING_MAX, GIFT_KEYWORDS_MAX,
   NO_GIFT_DESIGN_RIGHTS, giftDesignErrorCode, readGiftGreetingFont, readGiftLayout,
   type GiftDesignAdmin, type GiftDesignCatalog, type GiftDesignErrorCode, type GiftDesignRemovalOutcome, type GiftDesignRights,
-  type GiftPurchaseError, type GiftSaveError, type GiftShareError, type GiftShareState, type PurchasedGift, type SharedGift,
+  type GiftPurchaseError, type GiftRedeemError, type GiftSaveError, type GiftShareError, type GiftShareState, type PurchasedGift, type SharedGift,
 } from "./model";
+import { GIFT_SHARE_LANGS } from "./share-message";
 
 type Failure = { ok: false; code: GiftDesignErrorCode };
 const failure = (err: unknown): Failure => ({ ok: false, code: giftDesignErrorCode(err instanceof Error ? err.message : "") });
@@ -242,29 +243,19 @@ const sharing = () => import("./share.server");
 /** «Подготовить к отправке»: freezes the saved gift and gives its one link. Repeating it changes and charges nothing. */
 export const prepareGiftShareFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id, revision: z.number().int().min(1) }).parse(input))
+  .inputValidator((input) => z.object({ id, revision: z.number().int().min(1), language: z.enum(GIFT_SHARE_LANGS) }).parse(input))
   .handler(async ({ data, context }): Promise<{ ok: true; share: GiftShareState } | { ok: false; code: GiftShareError }> => {
     try {
-      return await (await sharing()).prepareGiftShare(context.userId, data.id, data.revision);
+      // language = the buyer's website language now; it is saved with the gift for the sharing message.
+      return await (await sharing()).prepareGiftShare(context.userId, data.id, data.revision, data.language);
     } catch (err) {
       console.error("Gift card was not prepared for sending:", err instanceof Error ? err.message : "error");
       return { ok: false, code: "unavailable" };
     }
   });
 
-/** The owner switches the link off. The gift and its reserved credits stay; there is no way back in this stage. */
-export const disableGiftShareFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id }).parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    try {
-      return { ok: await (await sharing()).disableGiftShare(context.userId, data.id) };
-    } catch {
-      return { ok: false };
-    }
-  });
-
-export type SharedGiftResult = { ok: true; gift: SharedGift; hasImage: boolean; origin: string } | { ok: false };
+/** redeemed = the gift was already activated; it stays viewable and gives no credits again. */
+export type SharedGiftResult = { ok: true; gift: SharedGift; hasImage: boolean; redeemed: boolean; origin: string } | { ok: false };
 
 /**
  * PUBLIC: the frozen gift behind one active link token — the token is the only
@@ -280,9 +271,28 @@ export const loadSharedGiftFn = createServerFn({ method: "POST" })
       if (!found) return { ok: false };
       const host = getRequestHeader("x-forwarded-host") ?? getRequestHeader("host") ?? "";
       const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(host) && !host.startsWith("localhost") ? `https://${host}` : "https://joyfully-sent.lovable.app";
-      return { ok: true, gift: found.gift, hasImage: found.hasImage, origin };
+      return { ok: true, gift: found.gift, hasImage: found.hasImage, redeemed: found.redeemed, origin };
     } catch {
       console.error("A shared gift could not be read.");
       return { ok: false };
+    }
+  });
+
+/**
+ * «Активировать подарок»: only a signed-in recipient, only by their own click,
+ * only once. The link token is the only key; the credits come from the gift's
+ * reserve inside the database, never from this code.
+ */
+export const redeemSharedGiftFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ token: z.string().max(64) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: true; credited: number } | { ok: false; code: GiftRedeemError }> => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    try {
+      return await (await sharing()).redeemSharedGift(context.userId, data.token);
+    } catch {
+      console.error("A gift could not be redeemed.");
+      return { ok: false, code: "unavailable" };
     }
   });

@@ -51,7 +51,8 @@ function RegisterPage() {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/`,
+          // A visitor sent here from a page (a gift to activate) returns to it after confirming the address.
+          emailRedirectTo: `${window.location.origin}${redirectTo ? destination : "/"}`,
           data: { display_name: name || email.split("@")[0] },
         },
       });

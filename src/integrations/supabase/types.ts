@@ -3305,9 +3305,12 @@ export type Database = {
           prepared_at: string | null
           purchase_key: string
           purchased_at: string
+          redeemed_at: string | null
+          redeemed_by: string | null
           reserved_credits: number
           revision: number
           share_disabled_at: string | null
+          share_language: string | null
           share_nonce: string | null
           share_snapshot: Json | null
           share_token_hash: string | null
@@ -3332,9 +3335,12 @@ export type Database = {
           prepared_at?: string | null
           purchase_key: string
           purchased_at?: string
+          redeemed_at?: string | null
+          redeemed_by?: string | null
           reserved_credits: number
           revision?: number
           share_disabled_at?: string | null
+          share_language?: string | null
           share_nonce?: string | null
           share_snapshot?: Json | null
           share_token_hash?: string | null
@@ -3358,9 +3364,12 @@ export type Database = {
           prepared_at?: string | null
           purchase_key?: string
           purchased_at?: string
+          redeemed_at?: string | null
+          redeemed_by?: string | null
           reserved_credits?: number
           revision?: number
           share_disabled_at?: string | null
+          share_language?: string | null
           share_nonce?: string | null
           share_snapshot?: Json | null
           share_token_hash?: string | null
@@ -10030,6 +10039,7 @@ export type Database = {
       gift_card_prepare_share: {
         Args: {
           _gift_id: string
+          _language: string
           _nonce: string
           _revision: number
           _token_hash: string
@@ -10047,6 +10057,10 @@ export type Database = {
           _purchase_key: string
           _user_id: string
         }
+        Returns: Json
+      }
+      gift_card_redeem: {
+        Args: { _token_hash: string; _user_id: string }
         Returns: Json
       }
       gift_card_save_customization: {
@@ -10580,6 +10594,7 @@ export type Database = {
         | "manual_adjustment"
         | "expiration"
         | "storage_extension"
+        | "gift_redemption"
       generation_job_status:
         | "pending"
         | "queued"
@@ -10771,6 +10786,7 @@ export const Constants = {
         "manual_adjustment",
         "expiration",
         "storage_extension",
+        "gift_redemption",
       ],
       generation_job_status: [
         "pending",

@@ -3,6 +3,7 @@
 // nothing here touches the server.
 
 import { CARD_FONTS } from "@/lib/greeting-card/types";
+import type { GiftShareLang } from "./share-message";
 
 export const GIFT_DESIGN_PERMISSION = "manage_gift_card_designs";
 export const GIFT_DESIGN_MAX_BYTES = 4 * 1024 * 1024;
@@ -231,12 +232,17 @@ export function readGiftEditor(value: unknown): GiftEditorState {
 
 /**
  * awaiting_customization = bought, nothing confirmed yet; customized = the owner's customization is saved;
- * prepared = frozen for sending: it has its recipient link and can no longer be edited.
+ * prepared = frozen for sending: it has its recipient link and can no longer be edited;
+ * redeemed = the recipient activated it and received its credits, once.
  */
-export type GiftStatus = "awaiting_customization" | "customized" | "prepared";
-/** The owner's view of a prepared gift's link. token null = disabled, or the address cannot be shown right now. */
-export interface GiftShareState { active: boolean; token: string | null }
+export type GiftStatus = "awaiting_customization" | "customized" | "prepared" | "redeemed";
+/**
+ * The owner's view of a prepared gift's link. token null = switched off by the administration, or the address
+ * cannot be shown right now. language = the buyer's website language saved at preparation, for the sharing message.
+ */
+export interface GiftShareState { active: boolean; token: string | null; language: GiftShareLang | null }
 export type GiftShareError = "not_customized" | "conflict" | "not_found" | "design_unavailable" | "unavailable";
+export type GiftRedeemError = "sign_in" | "not_found" | "already_redeemed" | "own_gift" | "unavailable";
 /** What the recipient's page receives: the frozen gift only — no owner, wallet or gift identifiers. */
 export interface SharedGift {
   amount: number;

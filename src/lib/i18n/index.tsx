@@ -385,6 +385,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <I18nCtx.Provider value={{ lang, setLang, t }}>{children}</I18nCtx.Provider>;
 }
 
+/** A text in one given language, for content that must not follow the interface language (a gift's saved sharing language). */
+export const translateIn = (lang: Lang, k: string): string => DICTS[lang][k] ?? DICTS.en[k] ?? k;
+
 export function useI18n() {
   const ctx = useContext(I18nCtx);
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");

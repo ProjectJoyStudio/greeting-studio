@@ -1,3 +1,9 @@
+# Gift card delivery and one-time redemption (2026-12-14, step 10)
+- [x] «Отправить подарок» shares the gift's own front picture with the saved-language message and personal link, with download / copy-message fallbacks; customer link-disabling removed
+- [x] Recipient page: «Активировать подарок», sign-in or registration returning to the same gift, atomic one-time redemption into the recipient's wallet with a history record
+- [ ] Not verified at runtime (no tests, Preview checks, purchases, redemptions or sending, as requested): the drawn picture against the on-site card, share sheets of real phones and messengers, return to the gift after e-mail confirmation of a new account
+- [ ] Owner decision: gift credits are added to the recipient's bonus balance (not the purchased one); there is no administrator screen for switching a link off yet
+
 # Generator failure protection (2026-12-13)
 - [x] Automatic restriction limited to the specific generator; API keys and provider accounts are never restricted automatically; every confirmed failure opens/updates an incident; model-unavailable restricts at once, other failures after three in a row; key/account errors are shown only
 - [x] Replicate text/transcription/design errors now carry their HTTP status so they reach monitoring and fallback

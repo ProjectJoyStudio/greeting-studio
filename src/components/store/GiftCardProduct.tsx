@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Eye, Gift, Link2Off, Loader2, MessageSquareHeart, Palette, RefreshCw, Send, ShoppingBag, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, Gift, Loader2, MessageSquareHeart, Palette, RefreshCw, Send, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -19,17 +19,19 @@ import {
   rememberGiftRecovery, saveGiftDraft,
   type GiftAmount, type GiftCardDraft, type GiftGreetingMode, type GiftRecovery,
 } from "@/components/store/gift-card-draft";
+import { renderGiftFrontImage } from "@/components/store/gift-card-image";
 import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { CREDIT_BALANCE_KEY } from "@/lib/credits/useCreditBalance";
 import {
-  disableGiftShareFn, loadGiftCardDesigns, prepareGiftShareFn, purchaseGiftCardFn, saveGiftCustomizationFn,
+  loadGiftCardDesigns, prepareGiftShareFn, purchaseGiftCardFn, saveGiftCustomizationFn,
 } from "@/lib/gift-cards/gift-cards.functions";
 import {
   GIFT_BACK_LAYERS, GIFT_LAYERS, GIFT_LAYER_SIDE, fittedGiftSize, giftGreetingArea,
   type GiftDesignPublic, type GiftLayer, type GiftPurchaseError, type GiftShareState, type PurchasedGift,
 } from "@/lib/gift-cards/model";
-import { useI18n } from "@/lib/i18n";
+import { giftShareMessage, readGiftShareLang } from "@/lib/gift-cards/share-message";
+import { translateIn, useI18n } from "@/lib/i18n";
 
 // One component, two uses. In the store it is the unpaid preview: its draft
 // lives in this browser and «Купить за кредиты» buys the card for exactly its
@@ -443,66 +445,102 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   // recipient link; from then on the gift is shown, never edited. The link is
   // the server's: nothing here makes, renews or re-enables a token.
   const prepareShare = useServerFn(prepareGiftShareFn);
-  const disableShare = useServerFn(disableGiftShareFn);
   const [share, setShare] = useState<GiftShareState | null>(gift?.share ?? null);
   const locked = share !== null;
-  const [shareAsk, setShareAsk] = useState<"prepare" | "disable" | null>(null);
+  const redeemed = gift?.status === "redeemed";
+  const [shareAsk, setShareAsk] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
-  const shareUrl = share?.active && share.token ? `${window.location.origin}/gift/${share.token}` : null;
-  const statusKey = locked ? "gift_status_prepared" : shownCustomized ? "gift_status_customized" : "gift_status_awaiting";
+  const shareUrl = !redeemed && share?.active && share.token ? `${window.location.origin}/gift/${share.token}` : null;
+  // The message is written in the language saved with the gift at preparation, whatever the interface shows now.
+  const shareLang = share?.language ?? readGiftShareLang(lang) ?? "en";
+  const shareMessage = shareUrl ? giftShareMessage(shareLang, shareUrl) : null;
+  const statusKey = redeemed ? "gift_status_redeemed" : locked ? "gift_status_prepared" : shownCustomized ? "gift_status_customized" : "gift_status_awaiting";
   const prepare = async () => {
     if (!gift || shareBusy) return;
     setShareBusy(true);
     setShareError(null);
     // Only a gift whose every change is saved and confirmed is prepared; the server checks both again.
     const saved = await flushSaves();
-    const result = saved ? await prepareShare({ data: { id: gift.id, revision: revision.current } }).catch(() => null) : null;
+    const language = readGiftShareLang(lang) ?? "en";
+    const result = saved ? await prepareShare({ data: { id: gift.id, revision: revision.current, language } }).catch(() => null) : null;
     setShareBusy(false);
     if (result?.ok) {
       setShare(result.share);
-      setShareAsk(null);
+      setShareAsk(false);
       onChanged?.();
       return;
     }
     setShareError(result && !result.ok && (result.code === "not_customized" || result.code === "conflict") ? "gift_prepare_not_saved" : "gift_prepare_failed");
   };
-  const copyLink = async () => {
-    if (!shareUrl) return;
+
+  // The picture that is sent: this gift's own front side with its standard
+  // texts, drawn once when the link is known — a device's share sheet opens
+  // only straight from the click, so the file must be ready before it.
+  const shareToken = shareUrl ? share?.token ?? null : null;
+  const giftLayout = gift?.design?.layout ?? null;
+  const [cardFile, setCardFile] = useState<File | "failed" | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shareToken) return;
+    let live = true;
+    setCardFile(null);
+    renderGiftFrontImage({
+      token: shareToken, layout: giftLayout, amount,
+      title: translateIn(shareLang, "gift_card_title"), creditsWord: translateIn(shareLang, "studio_credits_word"),
+    }).then(
+      (file) => { if (live) setCardFile(file); },
+      () => { if (live) setCardFile("failed"); },
+    );
+    return () => { live = false; };
+  }, [shareToken, giftLayout, amount, shareLang]);
+  const copyMessage = async () => {
+    if (!shareMessage) return;
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success(t("gift_share_copied"));
+      await navigator.clipboard.writeText(shareMessage);
+      toast.success(t("gift_share_message_copied"));
     } catch {
-      // The address stays visible in its field for copying by hand.
-      toast.message(t("gift_share_copy_manual"));
+      // The message stays visible in its field for copying by hand.
+      toast.message(t("gift_share_message_manual"));
     }
+  };
+  const downloadCard = () => {
+    if (!(cardFile instanceof File)) return;
+    const address = URL.createObjectURL(cardFile);
+    const link = document.createElement("a");
+    link.href = address;
+    link.download = cardFile.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(address), 60_000);
   };
   const sendGift = async () => {
-    if (!shareUrl) return;
+    if (!shareMessage) return;
+    setShareNote(null);
+    const aborted = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
     if (typeof navigator.share === "function") {
+      const files = cardFile instanceof File ? [cardFile] : null;
+      if (files && typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+        try {
+          // The link is inside the message; the receiving app decides whether it keeps the text next to the picture.
+          await navigator.share({ files, text: shareMessage });
+          setShareNote("gift_share_note_both");
+          return;
+        } catch (err) {
+          // The owner closed the device's share sheet: nothing else to do.
+          if (aborted(err)) return;
+        }
+      }
       try {
-        await navigator.share({ title: t("gift_card_name"), text: t("gift_share_text"), url: shareUrl });
+        await navigator.share({ text: shareMessage });
+        setShareNote("gift_share_note_text_only");
         return;
       } catch (err) {
-        // The owner closed the device's share sheet: nothing else to do.
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (aborted(err)) return;
       }
     }
-    await copyLink();
-  };
-  const disableLink = async () => {
-    if (!gift || shareBusy) return;
-    setShareBusy(true);
-    setShareError(null);
-    const result = await disableShare({ data: { id: gift.id } }).catch(() => null);
-    setShareBusy(false);
-    if (result?.ok) {
-      setShare({ active: false, token: null });
-      setShareAsk(null);
-      onChanged?.();
-      return;
-    }
-    setShareError("gift_link_disable_failed");
+    setShareNote("gift_share_note_manual");
   };
 
   // ---- Store preview: buying the card for credits ----
@@ -662,10 +700,10 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
             <button
               type="button"
               disabled={!shownCustomized || shareBusy}
-              aria-expanded={shareAsk === "prepare"}
+              aria-expanded={shareAsk}
               onClick={() => {
                 setShareError(null);
-                setShareAsk((v) => (v === "prepare" ? null : "prepare"));
+                setShareAsk((v) => !v);
               }}
               className="mt-2 inline-flex items-center justify-center gap-2 rounded-full border border-primary/50 bg-background px-4 py-2 text-sm font-medium text-foreground disabled:opacity-60"
             >
@@ -678,35 +716,47 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
         {locked && (
           <>
             <p className="mt-3 text-sm font-medium text-foreground">
-              {t(share.active ? "gift_link_active" : "gift_link_disabled")}
+              {t(redeemed ? "gift_redeemed_note" : share.active ? "gift_link_active" : "gift_link_disabled")}
             </p>
-            {share.active && !shareUrl && <p role="alert" className="mt-1 text-sm text-destructive">{t("gift_link_unreadable")}</p>}
-            {shareUrl && (
+            {!redeemed && share.active && !shareUrl && <p role="alert" className="mt-1 text-sm text-destructive">{t("gift_link_unreadable")}</p>}
+            {shareMessage && (
               <>
+                <button
+                  type="button"
+                  onClick={() => void sendGift()}
+                  className="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                >
+                  <Send className="h-4 w-4" />
+                  {t("gift_share_send")}
+                </button>
+                {shareNote && <p role="status" className="mt-2 rounded-xl border border-primary/40 bg-primary/[0.06] px-3 py-2 text-sm text-foreground">{t(shareNote)}</p>}
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => void sendGift()}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                    disabled={!(cardFile instanceof File)}
+                    onClick={downloadCard}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground disabled:opacity-60"
                   >
-                    <Send className="h-4 w-4" />
-                    {t("gift_share_send")}
+                    {cardFile === null ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                    {t("gift_share_download")}
                   </button>
                   <button
                     type="button"
-                    onClick={() => void copyLink()}
+                    onClick={() => void copyMessage()}
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
                   >
                     <Copy className="h-4 w-4" />
-                    {t("gift_share_copy")}
+                    {t("gift_share_copy_message")}
                   </button>
                 </div>
-                <input
+                {cardFile === "failed" && <p role="alert" className="mt-1 text-xs text-destructive">{t("gift_share_image_failed")}</p>}
+                <textarea
                   readOnly
-                  value={shareUrl}
-                  aria-label={t("gift_link_label")}
+                  rows={7}
+                  value={shareMessage}
+                  aria-label={t("gift_share_message_label")}
                   onFocus={(event) => event.currentTarget.select()}
-                  className="mt-2 w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-xs text-muted-foreground"
+                  className="mt-2 w-full min-w-0 resize-none rounded-xl border border-border bg-background px-3 py-2 text-xs text-muted-foreground"
                 />
               </>
             )}
@@ -722,41 +772,26 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
                 <Eye className="h-4 w-4" />
                 {t("gift_card_open")}
               </button>
-              {share.active && (
-                <button
-                  type="button"
-                  disabled={shareBusy}
-                  aria-expanded={shareAsk === "disable"}
-                  onClick={() => {
-                    setShareError(null);
-                    setShareAsk((v) => (v === "disable" ? null : "disable"));
-                  }}
-                  className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-sm font-medium text-muted-foreground hover:border-destructive/60 hover:text-foreground disabled:opacity-60"
-                >
-                  <Link2Off className="h-4 w-4" />
-                  {t("gift_link_disable")}
-                </button>
-              )}
             </div>
           </>
         )}
         {shareAsk && (
-          <div role="alertdialog" aria-label={t(shareAsk === "prepare" ? "gift_prepare" : "gift_link_disable")} className="mt-2 rounded-2xl border border-primary/40 bg-background p-3">
-            <p className="text-sm text-foreground">{t(shareAsk === "prepare" ? "gift_prepare_confirm" : "gift_link_disable_confirm")}</p>
+          <div role="alertdialog" aria-label={t("gift_prepare")} className="mt-2 rounded-2xl border border-primary/40 bg-background p-3">
+            <p className="text-sm text-foreground">{t("gift_prepare_confirm")}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={shareBusy}
-                onClick={() => void (shareAsk === "prepare" ? prepare() : disableLink())}
+                onClick={() => void prepare()}
                 className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
               >
                 {shareBusy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t(shareAsk === "prepare" ? "gift_prepare_yes" : "gift_link_disable_yes")}
+                {t("gift_prepare_yes")}
               </button>
               <button
                 type="button"
                 disabled={shareBusy}
-                onClick={() => setShareAsk(null)}
+                onClick={() => setShareAsk(false)}
                 className="inline-flex items-center rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-foreground disabled:opacity-60"
               >
                 {t("gift_card_draft_clear_no")}
