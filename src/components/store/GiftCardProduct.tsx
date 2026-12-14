@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Download, Eye, Gift, Loader2, MessageSquareHeart, Palette, RefreshCw, Send, ShoppingBag, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, Gift, Link2, Loader2, MessageSquareHeart, Palette, RefreshCw, Send, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -481,6 +481,9 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   const giftLayout = gift?.design?.layout ?? null;
   const [cardFile, setCardFile] = useState<File | "failed" | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  // Shown once the device's share sheet has taken the picture and closed: the
+  // site cannot know what the chosen app sent, so it only reminds about the link.
+  const [linkReminder, setLinkReminder] = useState(false);
   useEffect(() => {
     if (!shareToken) return;
     let live = true;
@@ -518,6 +521,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   const sendGift = async () => {
     if (!shareMessage) return;
     setShareNote(null);
+    setLinkReminder(false);
     const aborted = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
     if (typeof navigator.share === "function") {
       const files = cardFile instanceof File ? [cardFile] : null;
@@ -525,7 +529,7 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
         try {
           // The link is inside the message; the receiving app decides whether it keeps the text next to the picture.
           await navigator.share({ files, text: shareMessage });
-          setShareNote("gift_share_note_both");
+          setLinkReminder(true);
           return;
         } catch (err) {
           // The owner closed the device's share sheet: nothing else to do.
@@ -729,6 +733,25 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
                   <Send className="h-4 w-4" />
                   {t("gift_share_send")}
                 </button>
+                {linkReminder && (
+                  <div role="status" className="mt-2 rounded-2xl border-2 border-primary bg-primary/10 px-4 py-3">
+                    <p className="flex items-center gap-2 text-base font-semibold text-foreground">
+                      <Link2 className="h-5 w-5 shrink-0 text-primary" />
+                      {t("gift_share_reminder_title")}
+                    </p>
+                    <p className="mt-2 text-sm text-foreground">{t("gift_share_reminder_body")}</p>
+                    <p className="mt-2 text-sm text-foreground">{t("gift_share_reminder_why")}</p>
+                    <button
+                      type="button"
+                      onClick={() => void copyMessage()}
+                      className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                    >
+                      <Copy className="h-4 w-4" />
+                      {t("gift_share_copy_message")}
+                    </button>
+                    <p className="mt-2 text-xs text-muted-foreground">{t("gift_share_reminder_how")}</p>
+                  </div>
+                )}
                 {shareNote && <p role="status" className="mt-2 rounded-xl border border-primary/40 bg-primary/[0.06] px-3 py-2 text-sm text-foreground">{t(shareNote)}</p>}
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <button
