@@ -17,3 +17,12 @@
 - Acknowledgement confirms the reminder, never that a greeting was sent. Email links carry an HMAC token per occurrence (CALENDAR_ACK_SECRET); loading the page never acknowledges, only the explicit button does. reminders.functions.ts is the one place that uses server rights without a signed-in customer, after checking that token.
 - Email goes through the ReminderEmailProvider interface (email-provider.server.ts), chosen by greeting_calendar_reminder_config.email_provider. Never route reminders through the sign-in mail service. scheduler_enabled, delivery_enabled and the per-minute schedule are switched on only by the owner's order.
 - The callback /api/public/greeting-calendar-reminders accepts only authenticateCronRequest.
+
+## Administration (stage 3, /admin/greeting-calendar)
+
+- Read-only: admin.server.ts and admin.functions.ts only select. Never add a function there that changes or deletes events, occurrences, notifications, attempts or incidents, and never select lease_token or the acknowledgement secret.
+- Every admin function calls requireCalendarAdmin on the server (Super Admin, Admin, or an Editor holding view_greeting_calendar; grants are Super-Admin-only, never for oneself, audited). The menu entry and pages only reflect that.
+- Counters come from the database functions greeting_calendar_admin_stats / _monitor / _customer; lists are filtered and paged in the database (25 rows). Do not load whole tables into the page or count in TypeScript.
+- An occurrence is "affected by a technical failure" when failed_count > 0, missed_count > 0 or status = 'missed' (same rule in SQL, the partial index and occurrenceAffected). It is never reported as customer inactivity; "completed_unacknowledged" never claims the email was read or ignored.
+- Monitoring states come from schedulerState/deliveryState (admin-model.ts): switched off, or on but never run, is never "operational". Delivery without a provider report is shown as "not reported", never as delivered.
+- Filters, tabs and pages live in the URL through readCalSearch/mergeCalSearch, shared by all calendar admin routes.

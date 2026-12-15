@@ -32,6 +32,7 @@ import {
   Cpu,
   Activity,
   MessageSquareText,
+  CalendarClock,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -43,6 +44,8 @@ import { sd } from "@/components/admin/site-design/i18n";
 import { loadMySiteDesignRights } from "@/lib/site-design/site-design.functions";
 import { gc } from "@/components/admin/gift-cards/i18n";
 import { loadMyGiftDesignRights } from "@/lib/gift-cards/gift-cards.functions";
+import { gcal } from "@/components/admin/greeting-calendar/i18n";
+import { loadMyCalendarAdminRights } from "@/lib/greeting-calendar/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -185,6 +188,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setGiftDesignEntry(false); });
     return () => { active = false; };
   }, [role, myGiftDesignRights]);
+  // The same rule for the Greeting Calendar administration (Admins, or the one permission).
+  const myCalendarRights = useServerFn(loadMyCalendarAdminRights);
+  const [calendarEntry, setCalendarEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setCalendarEntry(false); return; }
+    let active = true;
+    void myCalendarRights()
+      .then((rights) => { if (active) setCalendarEntry(rights.allowed); })
+      .catch(() => { if (active) setCalendarEntry(false); });
+    return () => { active = false; };
+  }, [role, myCalendarRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -278,6 +292,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Gift className="h-4 w-4" />
               <span>{gc(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {calendarEntry && (
+            <Link
+              to="/admin/greeting-calendar"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/greeting-calendar")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <CalendarClock className="h-4 w-4" />
+              <span>{gcal(lang as Lang, "title")}</span>
             </Link>
           )}
           {generatorEntry && (

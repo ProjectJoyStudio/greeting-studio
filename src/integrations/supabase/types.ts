@@ -10544,6 +10544,18 @@ export type Database = {
         Args: { _event_id: string }
         Returns: string
       }
+      greeting_calendar_admin_customer: {
+        Args: { _user: string }
+        Returns: Json
+      }
+      greeting_calendar_admin_monitor: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      greeting_calendar_admin_stats: {
+        Args: { _from: string; _to: string }
+        Returns: Json
+      }
       greeting_calendar_claim: {
         Args: { _limit: number; _worker: string }
         Returns: Json
