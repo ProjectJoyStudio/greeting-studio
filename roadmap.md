@@ -291,3 +291,9 @@
 # Gift redemption: access to the personal account (2026-12-14, order 14)
 - [x] Confirmation with the credited amount and «Go to My Account» on the recipient page (also when the recipient reopens their redeemed link, without redeeming again); account overview shows the real credit total.
 - [ ] Not run by request: tests, Preview check, any redemption.
+
+# Greeting Calendar reminders (2026-12-15, order 16, stage 2 of 5)
+- [x] Scheduler, notification queue, history, incidents and monitoring data in the database; worker callback; reminder email in six languages; acknowledgement in the calendar and by confirmed email link.
+- [ ] Waits on the owner: an email sending domain (none is set up), then the provider adapter, the every-minute schedule (1,440 runs a day) and switching scheduler and delivery on.
+- [ ] Not run by request: tests, Preview check, any reminder, email or acknowledgement. Nothing of this stage was exercised.
+- [ ] Later orders: administration page (order 17), paid calendar access.

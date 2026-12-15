@@ -5,11 +5,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   CALENDAR_NAME_MAX, CALENDAR_OCCASION_MAX,
-  type CalendarData, type CalendarEvent, type CalendarGreetingKind, type CalendarGreetingOption, type CalendarSaveError, type CalendarWriteResult,
+  type CalendarAckResult, type CalendarData, type CalendarEvent, type CalendarGreetingKind, type CalendarGreetingOption, type CalendarSaveError, type CalendarWriteResult,
 } from "./model";
 
 const timezone = z.string().min(1).max(64).regex(/^[A-Za-z0-9_+\-/]+$/);
 const KINDS = ["card", "live_card", "video"] as const;
+const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
 const short = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 
 function writeError(message: string): CalendarSaveError {
@@ -21,11 +22,11 @@ function writeError(message: string): CalendarSaveError {
 
 export const loadGreetingCalendarFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ deviceTimezone: timezone.nullable() }).parse(input))
+  .inputValidator((input) => z.object({ deviceTimezone: timezone.nullable(), language: z.enum(LANGUAGES).optional() }).parse(input))
   .handler(async ({ data, context }): Promise<CalendarData> => {
     const db = context.supabase;
     const uid = context.userId;
-    const read = () => db.from("greeting_calendar_preferences").select("timezone, timezone_source").eq("user_id", uid).maybeSingle();
+    const read = () => db.from("greeting_calendar_preferences").select("timezone, timezone_source, language").eq("user_id", uid).maybeSingle();
     let pref = (await read()).data;
     if (!pref) {
       // First visit: remember the device's timezone; an unknown name falls back to UTC until the customer chooses one.
@@ -34,10 +35,14 @@ export const loadGreetingCalendarFn = createServerFn({ method: "POST" })
       pref = (await read()).data;
     }
     if (!pref) return { ok: false };
+    // Reminder emails are written in the language the customer last used on the calendar.
+    if (data.language && pref.language !== data.language) {
+      await db.from("greeting_calendar_preferences").update({ language: data.language }).eq("user_id", uid);
+    }
 
     const [events, cards, live, videos] = await Promise.all([
       db.from("greeting_calendar_events")
-        .select("id, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, greeting_kind, greeting_id")
+        .select("id, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, greeting_kind, greeting_id, current_occurrence_id")
         .eq("user_id", uid).order("reminder_date").order("id").limit(500),
       db.from("user_greeting_cards").select("id, title, greeting_text, created_at")
         .eq("user_id", uid).is("deleted_at", null).is("permanently_deleted_at", null).order("created_at", { ascending: false }).limit(30),
@@ -63,6 +68,7 @@ export const loadGreetingCalendarFn = createServerFn({ method: "POST" })
       greeting: r.greeting_id && KINDS.includes(r.greeting_kind as CalendarGreetingKind)
         ? { kind: r.greeting_kind as CalendarGreetingKind, id: r.greeting_id }
         : null,
+      remindersActive: r.current_occurrence_id !== null,
     }));
     return { ok: true, timezone: pref.timezone, timezoneSource: pref.timezone_source === "manual" ? "manual" : "device", events: list, greetings };
   });
@@ -115,4 +121,15 @@ export const setGreetingCalendarTimezoneFn = createServerFn({ method: "POST" })
       .update({ timezone: data.timezone, timezone_source: data.source }).eq("user_id", context.userId).select("user_id");
     if (error) return { ok: false, code: writeError(error.message) };
     return rows?.length ? { ok: true } : { ok: false, code: "not_found" };
+  });
+
+// "Acknowledged — stop reminders" in the calendar: confirms the reminder for today's
+// occurrence of the customer's own event. It says nothing about a greeting being sent.
+export const acknowledgeGreetingCalendarEventFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }): Promise<CalendarAckResult> => {
+    const { data: result, error } = await context.supabase.rpc("greeting_calendar_acknowledge_event", { _event_id: data.id });
+    if (error) return "failed";
+    return result === "acknowledged" || result === "already" || result === "closed" || result === "none" ? result : "failed";
   });

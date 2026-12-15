@@ -105,6 +105,7 @@ import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.vo
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
 import { Route as ApiPublicGenerationQueueRouteImport } from './routes/api/public/generation-queue'
 import { Route as ApiPublicGeneratorCatalogSyncRouteImport } from './routes/api/public/generator-catalog-sync'
+import { Route as ApiPublicGreetingCalendarRemindersRouteImport } from './routes/api/public/greeting-calendar-reminders'
 import { Route as ApiPublicLiveCardsReconcileRouteImport } from './routes/api/public/live-cards-reconcile'
 import { Route as ApiPublicMemoryBookBackupRetryRouteImport } from './routes/api/public/memory-book-backup-retry'
 import { Route as ApiPublicMemoryBookCleanupRouteImport } from './routes/api/public/memory-book-cleanup'
@@ -116,6 +117,7 @@ import { Route as ApiPublicPurgeDeletedCardsRouteImport } from './routes/api/pub
 import { Route as ApiPublicPvgProviderCallbackRouteImport } from './routes/api/public/pvg-provider-callback'
 import { Route as ApiPublicPvgReconcileRouteImport } from './routes/api/public/pvg-reconcile'
 import { Route as ApiPublicVoicePreviewsMaintainRouteImport } from './routes/api/public/voice-previews-maintain'
+import { Route as CalendarAcknowledgeTokenRouteImport } from './routes/calendar.acknowledge.$token'
 import { Route as DashboardMemoryBooksIndexRouteImport } from './routes/dashboard.memory-books.index'
 import { Route as DashboardMemoryBooksCompletedRouteImport } from './routes/dashboard.memory-books.completed'
 import { Route as DashboardMemoryBooksStorageRouteImport } from './routes/dashboard.memory-books.storage'
@@ -614,6 +616,12 @@ const ApiPublicGeneratorCatalogSyncRoute =
     path: '/api/public/generator-catalog-sync',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicGreetingCalendarRemindersRoute =
+  ApiPublicGreetingCalendarRemindersRouteImport.update({
+    id: '/api/public/greeting-calendar-reminders',
+    path: '/api/public/greeting-calendar-reminders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicLiveCardsReconcileRoute =
   ApiPublicLiveCardsReconcileRouteImport.update({
     id: '/api/public/live-cards-reconcile',
@@ -677,6 +685,12 @@ const ApiPublicVoicePreviewsMaintainRoute =
     id: '/api/public/voice-previews-maintain',
     path: '/api/public/voice-previews-maintain',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const CalendarAcknowledgeTokenRoute =
+  CalendarAcknowledgeTokenRouteImport.update({
+    id: '/acknowledge/$token',
+    path: '/acknowledge/$token',
+    getParentRoute: () => CalendarRoute,
   } as any)
 const DashboardMemoryBooksIndexRoute =
   DashboardMemoryBooksIndexRouteImport.update({
@@ -746,7 +760,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
-  '/calendar': typeof CalendarRoute
+  '/calendar': typeof CalendarRouteWithChildren
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -837,6 +851,7 @@ export interface FileRoutesByFullPath {
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
+  '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -848,6 +863,7 @@ export interface FileRoutesByFullPath {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -865,7 +881,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/calendar': typeof CalendarRoute
+  '/calendar': typeof CalendarRouteWithChildren
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -953,6 +969,7 @@ export interface FileRoutesByTo {
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
+  '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -964,6 +981,7 @@ export interface FileRoutesByTo {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -983,7 +1001,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
-  '/calendar': typeof CalendarRoute
+  '/calendar': typeof CalendarRouteWithChildren
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -1074,6 +1092,7 @@ export interface FileRoutesById {
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
+  '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
   '/api/public/live-cards-reconcile': typeof ApiPublicLiveCardsReconcileRoute
   '/api/public/memory-book-backup-retry': typeof ApiPublicMemoryBookBackupRetryRoute
   '/api/public/memory-book-cleanup': typeof ApiPublicMemoryBookCleanupRoute
@@ -1085,6 +1104,7 @@ export interface FileRoutesById {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -1196,6 +1216,7 @@ export interface FileRouteTypes {
     | '/admin/voice-settings/testing'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
+    | '/api/public/greeting-calendar-reminders'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1207,6 +1228,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -1312,6 +1334,7 @@ export interface FileRouteTypes {
     | '/admin/voice-settings/testing'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
+    | '/api/public/greeting-calendar-reminders'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1323,6 +1346,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -1432,6 +1456,7 @@ export interface FileRouteTypes {
     | '/admin/voice-settings/testing'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
+    | '/api/public/greeting-calendar-reminders'
     | '/api/public/live-cards-reconcile'
     | '/api/public/memory-book-backup-retry'
     | '/api/public/memory-book-cleanup'
@@ -1443,6 +1468,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -1462,7 +1488,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRouteWithChildren
-  CalendarRoute: typeof CalendarRoute
+  CalendarRoute: typeof CalendarRouteWithChildren
   ContactRoute: typeof ContactRoute
   CreateRoute: typeof CreateRoute
   CreateCardRoute: typeof CreateCardRoute
@@ -1497,6 +1523,7 @@ export interface RootRouteChildren {
   CatalogIndexRoute: typeof CatalogIndexRoute
   ApiPublicGenerationQueueRoute: typeof ApiPublicGenerationQueueRoute
   ApiPublicGeneratorCatalogSyncRoute: typeof ApiPublicGeneratorCatalogSyncRoute
+  ApiPublicGreetingCalendarRemindersRoute: typeof ApiPublicGreetingCalendarRemindersRoute
   ApiPublicLiveCardsReconcileRoute: typeof ApiPublicLiveCardsReconcileRoute
   ApiPublicMemoryBookBackupRetryRoute: typeof ApiPublicMemoryBookBackupRetryRoute
   ApiPublicMemoryBookCleanupRoute: typeof ApiPublicMemoryBookCleanupRoute
@@ -2186,6 +2213,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGeneratorCatalogSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/greeting-calendar-reminders': {
+      id: '/api/public/greeting-calendar-reminders'
+      path: '/api/public/greeting-calendar-reminders'
+      fullPath: '/api/public/greeting-calendar-reminders'
+      preLoaderRoute: typeof ApiPublicGreetingCalendarRemindersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/live-cards-reconcile': {
       id: '/api/public/live-cards-reconcile'
       path: '/api/public/live-cards-reconcile'
@@ -2262,6 +2296,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/public/voice-previews-maintain'
       preLoaderRoute: typeof ApiPublicVoicePreviewsMaintainRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/calendar/acknowledge/$token': {
+      id: '/calendar/acknowledge/$token'
+      path: '/acknowledge/$token'
+      fullPath: '/calendar/acknowledge/$token'
+      preLoaderRoute: typeof CalendarAcknowledgeTokenRouteImport
+      parentRoute: typeof CalendarRoute
     }
     '/dashboard/memory-books/': {
       id: '/dashboard/memory-books/'
@@ -2471,6 +2512,18 @@ const AdminRouteChildren: AdminRouteChildren = {
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface CalendarRouteChildren {
+  CalendarAcknowledgeTokenRoute: typeof CalendarAcknowledgeTokenRoute
+}
+
+const CalendarRouteChildren: CalendarRouteChildren = {
+  CalendarAcknowledgeTokenRoute: CalendarAcknowledgeTokenRoute,
+}
+
+const CalendarRouteWithChildren = CalendarRoute._addFileChildren(
+  CalendarRouteChildren,
+)
+
 interface DashboardMemoryBooksRouteChildren {
   DashboardMemoryBooksCompletedRoute: typeof DashboardMemoryBooksCompletedRoute
   DashboardMemoryBooksStorageRoute: typeof DashboardMemoryBooksStorageRoute
@@ -2530,7 +2583,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AdminRoute: AdminRouteWithChildren,
-  CalendarRoute: CalendarRoute,
+  CalendarRoute: CalendarRouteWithChildren,
   ContactRoute: ContactRoute,
   CreateRoute: CreateRoute,
   CreateCardRoute: CreateCardRoute,
@@ -2565,6 +2618,8 @@ const rootRouteChildren: RootRouteChildren = {
   CatalogIndexRoute: CatalogIndexRoute,
   ApiPublicGenerationQueueRoute: ApiPublicGenerationQueueRoute,
   ApiPublicGeneratorCatalogSyncRoute: ApiPublicGeneratorCatalogSyncRoute,
+  ApiPublicGreetingCalendarRemindersRoute:
+    ApiPublicGreetingCalendarRemindersRoute,
   ApiPublicLiveCardsReconcileRoute: ApiPublicLiveCardsReconcileRoute,
   ApiPublicMemoryBookBackupRetryRoute: ApiPublicMemoryBookBackupRetryRoute,
   ApiPublicMemoryBookCleanupRoute: ApiPublicMemoryBookCleanupRoute,

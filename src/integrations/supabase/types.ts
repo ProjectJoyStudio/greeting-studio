@@ -3398,8 +3398,10 @@ export type Database = {
         Row: {
           acknowledged_at: string | null
           created_at: string
+          current_occurrence_id: string | null
           greeting_id: string | null
           greeting_kind: string | null
+          handled_through: string | null
           id: string
           last_reminder_at: string | null
           next_reminder_at: string | null
@@ -3409,6 +3411,7 @@ export type Database = {
           reminder_date: string
           reminder_time: string
           repeats_annually: boolean
+          schedule_set_at: string
           updated_at: string
           user_id: string
         }
@@ -3416,8 +3419,10 @@ export type Database = {
         Insert: {
           acknowledged_at?: string | null
           created_at?: string
+          current_occurrence_id?: string | null
           greeting_id?: string | null
           greeting_kind?: string | null
+          handled_through?: string | null
           id?: string
           last_reminder_at?: string | null
           next_reminder_at?: string | null
@@ -3427,14 +3432,17 @@ export type Database = {
           reminder_date: string
           reminder_time: string
           repeats_annually?: boolean
+          schedule_set_at?: string
           updated_at?: string
           user_id: string
         }
         Update: {
           acknowledged_at?: string | null
           created_at?: string
+          current_occurrence_id?: string | null
           greeting_id?: string | null
           greeting_kind?: string | null
+          handled_through?: string | null
           id?: string
           last_reminder_at?: string | null
           next_reminder_at?: string | null
@@ -3444,6 +3452,221 @@ export type Database = {
           reminder_date?: string
           reminder_time?: string
           repeats_annually?: boolean
+          schedule_set_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_notification_attempts: {
+        Row: {
+          attempt: number
+          error: string | null
+          error_kind: string | null
+          finished_at: string | null
+          id: string
+          notification_id: string
+          outcome: string | null
+          provider: string | null
+          provider_message_id: string | null
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt: number
+          error?: string | null
+          error_kind?: string | null
+          finished_at?: string | null
+          id?: string
+          notification_id: string
+          outcome?: string | null
+          provider?: string | null
+          provider_message_id?: string | null
+          started_at?: string
+        }
+        Update: {
+          attempt?: number
+          error?: string | null
+          error_kind?: string | null
+          finished_at?: string | null
+          id?: string
+          notification_id?: string
+          outcome?: string | null
+          provider?: string | null
+          provider_message_id?: string | null
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "greeting_calendar_notification_attempts_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "greeting_calendar_notifications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      greeting_calendar_notifications: {
+        Row: {
+          attempts: number
+          created_at: string
+          delivery_status: string | null
+          delivery_updated_at: string | null
+          event_id: string
+          expires_at: string
+          id: string
+          last_error: string | null
+          last_error_kind: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          occurrence_id: string
+          processed_at: string | null
+          provider: string | null
+          provider_message_id: string | null
+          scheduled_for: string
+          slot: number
+          status: string
+          stop_reason: string | null
+          submit_started_at: string | null
+          submitted_at: string | null
+          updated_at: string
+          user_id: string
+          worker: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          delivery_status?: string | null
+          delivery_updated_at?: string | null
+          event_id: string
+          expires_at: string
+          id?: string
+          last_error?: string | null
+          last_error_kind?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          occurrence_id: string
+          processed_at?: string | null
+          provider?: string | null
+          provider_message_id?: string | null
+          scheduled_for: string
+          slot: number
+          status?: string
+          stop_reason?: string | null
+          submit_started_at?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id: string
+          worker?: string | null
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          delivery_status?: string | null
+          delivery_updated_at?: string | null
+          event_id?: string
+          expires_at?: string
+          id?: string
+          last_error?: string | null
+          last_error_kind?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          occurrence_id?: string
+          processed_at?: string | null
+          provider?: string | null
+          provider_message_id?: string | null
+          scheduled_for?: string
+          slot?: number
+          status?: string
+          stop_reason?: string | null
+          submit_started_at?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id?: string
+          worker?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "greeting_calendar_notifications_occurrence_id_fkey"
+            columns: ["occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "greeting_calendar_occurrences"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      greeting_calendar_occurrences: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_via: string | null
+          closed_at: string | null
+          created_at: string
+          ends_at: string
+          event_id: string
+          failed_count: number
+          first_reminder_at: string
+          id: string
+          last_slot: number
+          last_submitted_at: string | null
+          missed_count: number
+          occasion: string
+          occurrence_date: string
+          recipient_name: string
+          status: string
+          stop_reason: string | null
+          submitted_count: number
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_via?: string | null
+          closed_at?: string | null
+          created_at?: string
+          ends_at: string
+          event_id: string
+          failed_count?: number
+          first_reminder_at: string
+          id?: string
+          last_slot?: number
+          last_submitted_at?: string | null
+          missed_count?: number
+          occasion: string
+          occurrence_date: string
+          recipient_name: string
+          status?: string
+          stop_reason?: string | null
+          submitted_count?: number
+          timezone: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_via?: string | null
+          closed_at?: string | null
+          created_at?: string
+          ends_at?: string
+          event_id?: string
+          failed_count?: number
+          first_reminder_at?: string
+          id?: string
+          last_slot?: number
+          last_submitted_at?: string | null
+          missed_count?: number
+          occasion?: string
+          occurrence_date?: string
+          recipient_name?: string
+          status?: string
+          stop_reason?: string | null
+          submitted_count?: number
+          timezone?: string
           updated_at?: string
           user_id?: string
         }
@@ -3452,6 +3675,7 @@ export type Database = {
       greeting_calendar_preferences: {
         Row: {
           created_at: string
+          language: string
           timezone: string
           timezone_source: string
           updated_at: string
@@ -3460,6 +3684,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          language?: string
           timezone: string
           timezone_source?: string
           updated_at?: string
@@ -3467,10 +3692,161 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          language?: string
           timezone?: string
           timezone_source?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_reminder_config: {
+        Row: {
+          claim_batch: number
+          delivery_enabled: boolean
+          email_provider: string
+          id: boolean
+          lease_seconds: number
+          max_attempts: number
+          paid_access_required: boolean
+          rate_per_minute: number
+          retry_base_seconds: number
+          run_budget_ms: number
+          schedule_batch: number
+          scheduler_enabled: boolean
+          send_concurrency: number
+          site_url: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          claim_batch?: number
+          delivery_enabled?: boolean
+          email_provider?: string
+          id?: boolean
+          lease_seconds?: number
+          max_attempts?: number
+          paid_access_required?: boolean
+          rate_per_minute?: number
+          retry_base_seconds?: number
+          run_budget_ms?: number
+          schedule_batch?: number
+          scheduler_enabled?: boolean
+          send_concurrency?: number
+          site_url?: string
+          updated_at?: string
+        }
+        Update: {
+          claim_batch?: number
+          delivery_enabled?: boolean
+          email_provider?: string
+          id?: boolean
+          lease_seconds?: number
+          max_attempts?: number
+          paid_access_required?: boolean
+          rate_per_minute?: number
+          retry_base_seconds?: number
+          run_budget_ms?: number
+          schedule_batch?: number
+          scheduler_enabled?: boolean
+          send_concurrency?: number
+          site_url?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_reminder_incidents: {
+        Row: {
+          alert_sent_at: string | null
+          detail: NonNullable<Json>
+          first_seen_at: string
+          hits: number
+          id: string
+          kind: string
+          last_seen_at: string
+          resolved_at: string | null
+          resolved_by: string | null
+          severity: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_sent_at?: string | null
+          detail?: NonNullable<Json>
+          first_seen_at?: string
+          hits?: number
+          id?: string
+          kind: string
+          last_seen_at?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: string
+          status?: string
+        }
+        Update: {
+          alert_sent_at?: string | null
+          detail?: NonNullable<Json>
+          first_seen_at?: string
+          hits?: number
+          id?: string
+          kind?: string
+          last_seen_at?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_reminder_state: {
+        Row: {
+          consecutive_failures: number
+          id: boolean
+          last_delivery_at: string | null
+          last_delivery_stats: NonNullable<Json>
+          last_error: string | null
+          last_error_at: string | null
+          last_recovered: number
+          last_run_at: string | null
+          last_scheduled: number
+          last_success_at: string | null
+          rate_blocked_until: string | null
+          rate_window_start: string | null
+          rate_window_used: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          consecutive_failures?: number
+          id?: boolean
+          last_delivery_at?: string | null
+          last_delivery_stats?: NonNullable<Json>
+          last_error?: string | null
+          last_error_at?: string | null
+          last_recovered?: number
+          last_run_at?: string | null
+          last_scheduled?: number
+          last_success_at?: string | null
+          rate_blocked_until?: string | null
+          rate_window_start?: string | null
+          rate_window_used?: number
+          updated_at?: string
+        }
+        Update: {
+          consecutive_failures?: number
+          id?: boolean
+          last_delivery_at?: string | null
+          last_delivery_stats?: NonNullable<Json>
+          last_error?: string | null
+          last_error_at?: string | null
+          last_recovered?: number
+          last_run_at?: string | null
+          last_scheduled?: number
+          last_success_at?: string | null
+          rate_blocked_until?: string | null
+          rate_window_start?: string | null
+          rate_window_used?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -10160,10 +10536,73 @@ export type Database = {
         Args: { _design: string }
         Returns: string
       }
+      greeting_calendar_ack_occurrence: {
+        Args: { _occ: string; _user?: string; _via: string }
+        Returns: string
+      }
+      greeting_calendar_acknowledge_event: {
+        Args: { _event_id: string }
+        Returns: string
+      }
+      greeting_calendar_claim: {
+        Args: { _limit: number; _worker: string }
+        Returns: Json
+      }
+      greeting_calendar_close_occurrence: {
+        Args: { _occ: string; _reason: string; _status: string }
+        Returns: undefined
+      }
+      greeting_calendar_complete: {
+        Args: {
+          _error: string
+          _error_kind: string
+          _id: string
+          _lease: string
+          _message_id: string
+          _outcome: string
+          _provider: string
+        }
+        Returns: string
+      }
+      greeting_calendar_confirm_send: {
+        Args: { _id: string; _lease: string }
+        Returns: boolean
+      }
       greeting_calendar_next_reminder: {
         Args: { _annual: boolean; _date: string; _time: string; _tz: string }
         Returns: string
       }
+      greeting_calendar_note_incident: {
+        Args: { _detail: Json; _kind: string; _severity: string }
+        Returns: undefined
+      }
+      greeting_calendar_occurrence_after: {
+        Args: {
+          _after: string
+          _annual: boolean
+          _date: string
+          _time: string
+          _tz: string
+        }
+        Returns: string
+      }
+      greeting_calendar_record_delivery: {
+        Args: { _message_id: string; _provider: string; _status: string }
+        Returns: boolean
+      }
+      greeting_calendar_reminder_monitor: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      greeting_calendar_reminders_allowed: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
+      greeting_calendar_run_result: {
+        Args: { _error: string; _ok: boolean; _stats: Json }
+        Returns: undefined
+      }
+      greeting_calendar_tick: { Args: { _worker?: string }; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

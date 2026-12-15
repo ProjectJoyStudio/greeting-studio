@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarDays, ChevronLeft, ChevronRight, Info, Plus, Repeat } from "lucide-react";
+import { BellOff, CalendarDays, ChevronLeft, ChevronRight, Info, Plus, Repeat } from "lucide-react";
 
 import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
-  deleteGreetingCalendarEventFn, loadGreetingCalendarFn, saveGreetingCalendarEventFn, setGreetingCalendarTimezoneFn,
+  acknowledgeGreetingCalendarEventFn, deleteGreetingCalendarEventFn, loadGreetingCalendarFn, saveGreetingCalendarEventFn, setGreetingCalendarTimezoneFn,
 } from "@/lib/greeting-calendar/calendar.functions";
 import {
   CALENDAR_NAME_MAX, CALENDAR_OCCASION_MAX, daysInMonth, nextOccurrence, occurrenceInYear, partsOf, todayIn, ymd,
@@ -50,12 +50,12 @@ function deviceTimezone(): string | null {
 }
 
 function GreetingCalendarPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { status, isAuthenticated } = useAuth();
   const load = useServerFn(loadGreetingCalendarFn);
   const calendar = useQuery({
     queryKey: QUERY_KEY,
-    queryFn: () => load({ data: { deviceTimezone: deviceTimezone() } }),
+    queryFn: () => load({ data: { deviceTimezone: deviceTimezone(), language: lang } }),
     enabled: isAuthenticated,
     refetchOnWindowFocus: false,
     retry: false,
@@ -252,22 +252,62 @@ function CalendarBoard({ data }: { data: Loaded }) {
 
 function EventRow({ event, dateLabel, onOpen }: { event: CalendarEvent; dateLabel?: string; onOpen: () => void }) {
   const { t } = useI18n();
+  const client = useQueryClient();
+  const acknowledge = useServerFn(acknowledgeGreetingCalendarEventFn);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<"done" | "error" | null>(null);
+
+  const stop = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const result = await acknowledge({ data: { id: event.id } });
+      setNote(result === "failed" ? "error" : "done");
+      if (result !== "failed") await client.invalidateQueries({ queryKey: QUERY_KEY });
+    } catch {
+      setNote("error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-left transition hover:bg-secondary"
-    >
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-foreground">{event.recipientName}</span>
-        <span className="block truncate text-xs text-muted-foreground">{event.occasion}</span>
-        {dateLabel && <span className="block truncate text-xs text-muted-foreground">{dateLabel}</span>}
-      </span>
-      <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-        {event.annual && <Repeat className="h-3.5 w-3.5" aria-label={t("calendar_every_year")} />}
-        <span className="tabular-nums text-foreground">{event.time}</span>
-      </span>
-    </button>
+    <div className="rounded-xl border border-border/60 bg-background/60">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-secondary"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-foreground">{event.recipientName}</span>
+          <span className="block truncate text-xs text-muted-foreground">{event.occasion}</span>
+          {dateLabel && <span className="block truncate text-xs text-muted-foreground">{dateLabel}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          {event.annual && <Repeat className="h-3.5 w-3.5" aria-label={t("calendar_every_year")} />}
+          <span className="tabular-nums text-foreground">{event.time}</span>
+        </span>
+      </button>
+      {(event.remindersActive || note) && (
+        <div className="border-t border-border/60 px-3 py-2">
+          {event.remindersActive && (
+            <>
+              <p className="mb-2 text-xs text-muted-foreground"><span>{t("calendar_ack_running")}</span></p>
+              <Button type="button" size="sm" className="min-h-11 w-full whitespace-normal" disabled={busy} onClick={() => void stop()}>
+                <BellOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t("calendar_ack_button")}</span>
+              </Button>
+            </>
+          )}
+          {note && (
+            <p role="status" className={note === "error" ? "mt-2 text-xs text-destructive" : "text-xs text-muted-foreground"}>
+              <span>{t(note === "error" ? "calendar_ack_error" : "calendar_ack_done")}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

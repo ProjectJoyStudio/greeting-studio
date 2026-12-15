@@ -834,6 +834,13 @@
       "when": 1797327791502,
       "tag": "0118_greeting_calendar_stage1",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797333782718,
+      "tag": "0119_greeting_calendar_stage2_reminders",
+      "breakpoints": true
     }
   ]
 }

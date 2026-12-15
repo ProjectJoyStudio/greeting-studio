@@ -16,6 +16,8 @@ export type CalendarEvent = {
   time: string;
   annual: boolean;
   greeting: CalendarGreetingRef | null;
+  /** Hourly reminders for this event are running today and can be stopped by acknowledging. */
+  remindersActive: boolean;
 };
 
 export type CalendarData =
@@ -23,6 +25,7 @@ export type CalendarData =
   | { ok: false };
 
 export type CalendarSaveError = "limit" | "greeting" | "not_found" | "timezone" | "failed";
+export type CalendarAckResult = "acknowledged" | "already" | "closed" | "none" | "failed";
 export type CalendarWriteResult = { ok: true } | { ok: false; code: CalendarSaveError };
 
 const pad = (n: number) => String(n).padStart(2, "0");
