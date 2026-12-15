@@ -1,6 +1,7 @@
 // Greeting Calendar: client-safe types and date helpers. Dates are plain
 // "YYYY-MM-DD" strings and times "HH:MM" in the customer's calendar timezone; the
 // database alone turns them into the moment of the next reminder.
+/** The hard ceiling; the limit in force is the calendar setting message_max, enforced by the database. */
 export const CALENDAR_MESSAGE_MAX = 500;
 
 export type CalendarEvent = {
@@ -18,7 +19,7 @@ export type CalendarData =
   | { ok: true; timezone: string; timezoneSource: "device" | "manual"; events: CalendarEvent[] }
   | { ok: false };
 
-export type CalendarSaveError = "limit" | "access" | "not_found" | "timezone" | "failed";
+export type CalendarSaveError = "limit" | "too_long" | "access" | "not_found" | "timezone" | "failed";
 export type CalendarAckResult = "acknowledged" | "already" | "closed" | "none" | "failed";
 export type CalendarWriteResult = { ok: true } | { ok: false; code: CalendarSaveError };
 

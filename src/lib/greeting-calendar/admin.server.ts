@@ -4,9 +4,9 @@
 // acknowledgement secrets are never selected.
 import {
   CALENDAR_ADMIN_PERMISSION, CAL_NOTIFICATION_FILTERS, CAL_PAGE_SIZE, NO_CALENDAR_ADMIN_RIGHTS,
-  type CalAttempt, type CalCustomer, type CalCustomerRow, type CalEventDetail, type CalEventRow, type CalGrantRow, type CalIncident,
+  type CalAccessKind, type CalAttempt, type CalCustomer, type CalCustomerRow, type CalEventDetail, type CalEventRow, type CalGrantRow, type CalIncident,
   type CalMonitor, type CalNotification, type CalNotificationFilter, type CalOccurrence, type CalOccurrenceDetail, type CalOccurrenceStatus,
-  type CalPage, type CalStats, type CalTrouble, type CalendarAdminRights,
+  type CalPage, type CalScheduleChange, type CalStats, type CalTrouble, type CalendarAdminRights,
 } from "./admin-model";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,12 +79,23 @@ export async function calendarMonitor(): Promise<CalMonitor> {
 
 export async function listCustomers(page: number): Promise<CalPage<CalCustomerRow>> {
   const db = await service();
-  return paged("customers", db.from("greeting_calendar_preferences")
+  const result = await paged<Omit<CalCustomerRow, "access">>("customers", db.from("greeting_calendar_preferences")
     .select("user_id, timezone, timezone_source, language, created_at", { count: "exact" })
     .order("created_at", { ascending: false }).order("user_id"), page);
+  // Access of the shown customers only: active paid, active free, expired, or none (calendar merely opened).
+  const kinds = new Map<string, CalAccessKind>();
+  if (result.rows.length) {
+    const { data, error } = await db.from("greeting_calendar_access").select("user_id, expires_at, price_credits").in("user_id", result.rows.map((r) => r.user_id));
+    if (error) fail("customer access", error);
+    const now = Date.now();
+    for (const a of (data ?? []) as Array<{ user_id: string; expires_at: string; price_credits: number }>) {
+      kinds.set(a.user_id, new Date(a.expires_at).getTime() <= now ? "expired" : a.price_credits > 0 ? "paid" : "free");
+    }
+  }
+  return { ...result, rows: result.rows.map((r) => ({ ...r, access: kinds.get(r.user_id) ?? "none" })) };
 }
 
-const EVENT = "id, user_id, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, next_reminder_at, current_occurrence_id, schedule_set_at, reminder_count, last_reminder_at, created_at, updated_at";
+const EVENT = "id, user_id, message, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, next_reminder_at, current_occurrence_id, schedule_set_at, reminder_count, last_reminder_at, created_at, updated_at";
 
 export async function listEvents(filter: { upcoming: boolean; user: string | null }, page: number): Promise<CalPage<CalEventRow>> {
   const db = await service();
@@ -110,7 +121,7 @@ export async function calendarCustomer(userId: string): Promise<CalCustomer> {
   return { userId, preferences: s.preferences ?? null, events: s.events, events_upcoming: s.events_upcoming, occurrences: s.occurrences, eventRows: (events.data ?? []) as CalEventRow[] };
 }
 
-const OCCURRENCE = "id, event_id, user_id, occurrence_date, timezone, first_reminder_at, ends_at, recipient_name, occasion, status, stop_reason, acknowledged_at, acknowledged_via, submitted_count, failed_count, missed_count, last_submitted_at, closed_at, created_at";
+const OCCURRENCE = "id, event_id, user_id, occurrence_date, timezone, first_reminder_at, ends_at, message, recipient_name, occasion, status, stop_reason, acknowledged_at, acknowledged_via, submitted_count, failed_count, missed_count, last_submitted_at, closed_at, created_at";
 type StoredOccurrence = Omit<CalOccurrence, "delivery_reported" | "delivered">;
 
 export type OccurrenceFilter = {
@@ -185,9 +196,16 @@ export async function listNotifications(f: NotificationFilter, page: number): Pr
 /** The event as it is now; null when the customer deleted it (its history stays). */
 export async function calendarEvent(eventId: string): Promise<CalEventDetail> {
   const db = await service();
-  const { data, error } = await db.from("greeting_calendar_events").select(EVENT).eq("id", eventId).maybeSingle();
-  if (error) fail("event", error);
-  return { eventId, event: (data ?? null) as CalEventRow | null };
+  const [event, changes] = await Promise.all([
+    db.from("greeting_calendar_events").select(EVENT).eq("id", eventId).maybeSingle(),
+    // Recorded schedule changes stay after the event is edited or deleted; newest first.
+    db.from("greeting_calendar_schedule_changes")
+      .select("id, change, changed_at, old_date, old_time, old_annual, old_timezone, new_date, new_time, new_annual, new_timezone")
+      .eq("event_id", eventId).order("changed_at", { ascending: false }).order("id").limit(100),
+  ]);
+  if (event.error) fail("event", event.error);
+  if (changes.error) fail("schedule changes", changes.error);
+  return { eventId, event: (event.data ?? null) as CalEventRow | null, changes: (changes.data ?? []) as CalScheduleChange[] };
 }
 
 export async function calendarOccurrence(id: string): Promise<CalOccurrenceDetail | null> {

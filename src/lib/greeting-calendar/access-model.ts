@@ -13,8 +13,12 @@ export type CalendarAccess = {
   /** Automatic renewal is on and the customer's consent covers the current terms. */
   consentValid: boolean;
   renewalError: string | null;
+  /** Calendar settings that shape the customer page (order 19). */
+  activationsEnabled: boolean;
+  messageMax: number;
+  maxEvents: number;
 };
-export type CalendarAccessError = "terms_changed" | "insufficient_credits" | "too_early" | "no_access" | "failed";
+export type CalendarAccessError = "terms_changed" | "insufficient_credits" | "too_early" | "no_access" | "activations_closed" | "failed";
 export type CalendarAccessResult = { ok: true; access: CalendarAccess } | { ok: false; code: CalendarAccessError; access: CalendarAccess | null };
 export type CalendarAccessLoad = { ok: true; access: CalendarAccess } | { ok: false };
 

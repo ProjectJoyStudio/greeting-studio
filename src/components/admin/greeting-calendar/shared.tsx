@@ -9,7 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  CAL_RANGES, effectiveRange, notificationState, occurrenceAffected, rangeBounds,
+  CAL_RANGES, effectiveRange, notificationState, calText, occurrenceAffected, rangeBounds,
   type CalAttempt, type CalNotification, type CalNotificationFilter, type CalOccurrence, type CalOccurrenceStatus, type CalPatch,
   type CalRange, type CalResult, type CalSearch, type CalTrouble,
 } from "@/lib/greeting-calendar/admin-model";
@@ -186,7 +186,7 @@ export function OccurrenceCard({ o, t, lang, children }: { o: CalOccurrence; t: 
     <li className={card}>
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/admin/greeting-calendar/occurrences/$occurrenceId" params={{ occurrenceId: o.id }} className={`min-w-0 text-sm font-medium ${link}`}>
-          {o.recipient_name} · {o.occasion}
+          {calText(o)}
         </Link>
         <Badge tone={occurrenceTone(o.status)}>{coded(t, "occ", o.status)}</Badge>
         {occurrenceAffected(o) && <Badge tone="bad">{t("affected")}</Badge>}

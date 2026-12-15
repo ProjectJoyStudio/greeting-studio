@@ -109,7 +109,7 @@ function GreetingCalendarPage() {
               </button>
             </div>
           )}
-          <CalendarBoard data={calendar.data} canEdit={accessData?.active ?? false} />
+          <CalendarBoard data={calendar.data} canEdit={accessData?.active ?? false} messageMax={accessData?.messageMax ?? CALENDAR_MESSAGE_MAX} />
         </div>
       ) : (
         <div className="h-80 animate-pulse rounded-3xl border border-border/60 bg-card/50" aria-busy="true" />
@@ -118,7 +118,7 @@ function GreetingCalendarPage() {
   );
 }
 
-function CalendarBoard({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+function CalendarBoard({ data, canEdit, messageMax }: { data: Loaded; canEdit: boolean; messageMax: number }) {
   const { t, lang } = useI18n();
   const today = todayIn(data.timezone);
   const [view, setView] = useState(() => ({ y: partsOf(today).y, m: partsOf(today).m }));
@@ -267,6 +267,7 @@ function CalendarBoard({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
             <EventForm
               key={editing.event?.id ?? `new-${editing.date}`}
               editing={editing}
+              messageMax={messageMax}
               onDone={() => setEditing(null)}
             />
           )}
@@ -281,6 +282,7 @@ const ACCESS_ERROR: Record<CalendarAccessError, string> = {
   insufficient_credits: "calendar_access_err_credits",
   too_early: "calendar_access_err_failed",
   no_access: "calendar_access_err_failed",
+  activations_closed: "calendar_access_closed",
   failed: "calendar_access_err_failed",
 };
 
@@ -354,7 +356,10 @@ function AccessCard({ access }: { access: CalendarAccess }) {
           <dd className="font-medium text-foreground"><span>{duration}</span></dd>
         </div>
       </dl>
-      <div className={access.canRenew ? "mt-4" : "hidden"}>
+      <p className={!has && !access.activationsEnabled ? "mt-4 text-sm text-muted-foreground" : "hidden"}>
+        <span>{t("calendar_access_closed")}</span>
+      </p>
+      <div className={access.canRenew && (has || access.activationsEnabled) ? "mt-4" : "hidden"}>
         <Button type="button" className="min-h-11 whitespace-normal" disabled={busy || !requestKey} onClick={grant}>
           <span>{fill(has ? (free ? "calendar_access_renew_free" : "calendar_access_renew_paid") : (free ? "calendar_access_activate_free" : "calendar_access_activate_paid"))}</span>
         </Button>
@@ -514,13 +519,14 @@ function TimezoneCard({ data }: { data: Loaded }) {
 
 const ERROR_KEY: Record<CalendarSaveError, string> = {
   limit: "calendar_err_limit",
+  too_long: "calendar_err_too_long",
   access: "calendar_err_access",
   not_found: "calendar_err_not_found",
   timezone: "calendar_err_failed",
   failed: "calendar_err_failed",
 };
 
-function EventForm({ editing, onDone }: { editing: Editing; onDone: () => void }) {
+function EventForm({ editing, messageMax, onDone }: { editing: Editing; messageMax: number; onDone: () => void }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const save = useServerFn(saveGreetingCalendarEventFn);
@@ -570,7 +576,7 @@ function EventForm({ editing, onDone }: { editing: Editing; onDone: () => void }
 
       <div className="space-y-1.5">
         <Label htmlFor="calendar-message">{t("calendar_f_message")}</Label>
-        <Textarea id="calendar-message" rows={3} value={message} maxLength={CALENDAR_MESSAGE_MAX} onChange={(e) => setMessage(e.target.value)} />
+        <Textarea id="calendar-message" rows={3} value={message} maxLength={Math.max(messageMax, event?.message.length ?? 0)} onChange={(e) => setMessage(e.target.value)} />
         <p className="text-xs text-muted-foreground">{t("calendar_f_message_hint")}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

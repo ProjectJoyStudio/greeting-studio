@@ -10,6 +10,7 @@ const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
 
 function writeError(message: string): CalendarSaveError {
   if (message.includes("calendar_event_limit")) return "limit";
+  if (message.includes("calendar_message_too_long")) return "too_long";
   if (message.includes("calendar_access_required")) return "access";
   if (message.includes("calendar_timezone")) return "timezone";
   return "failed";

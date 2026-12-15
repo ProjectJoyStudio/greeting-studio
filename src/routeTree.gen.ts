@@ -105,6 +105,7 @@ import { Route as AdminGreetingCalendarAccessRouteImport } from './routes/admin.
 import { Route as AdminGreetingCalendarFailuresRouteImport } from './routes/admin.greeting-calendar.failures'
 import { Route as AdminGreetingCalendarMonitoringRouteImport } from './routes/admin.greeting-calendar.monitoring'
 import { Route as AdminGreetingCalendarNotificationsRouteImport } from './routes/admin.greeting-calendar.notifications'
+import { Route as AdminGreetingCalendarSettingsRouteImport } from './routes/admin.greeting-calendar.settings'
 import { Route as AdminGreetingCalendarStatisticsRouteImport } from './routes/admin.greeting-calendar.statistics'
 import { Route as AdminGreetingCalendarUnacknowledgedRouteImport } from './routes/admin.greeting-calendar.unacknowledged'
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
@@ -628,6 +629,12 @@ const AdminGreetingCalendarNotificationsRoute =
     path: '/greeting-calendar/notifications',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminGreetingCalendarSettingsRoute =
+  AdminGreetingCalendarSettingsRouteImport.update({
+    id: '/greeting-calendar/settings',
+    path: '/greeting-calendar/settings',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminGreetingCalendarStatisticsRoute =
   AdminGreetingCalendarStatisticsRouteImport.update({
     id: '/greeting-calendar/statistics',
@@ -928,6 +935,7 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
+  '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
@@ -1057,6 +1065,7 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
+  '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
@@ -1191,6 +1200,7 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
+  '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
@@ -1326,6 +1336,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
+    | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
@@ -1455,6 +1466,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
+    | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
@@ -1588,6 +1600,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
+    | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
@@ -2356,6 +2369,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGreetingCalendarNotificationsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/greeting-calendar/settings': {
+      id: '/admin/greeting-calendar/settings'
+      path: '/greeting-calendar/settings'
+      fullPath: '/admin/greeting-calendar/settings'
+      preLoaderRoute: typeof AdminGreetingCalendarSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/greeting-calendar/statistics': {
       id: '/admin/greeting-calendar/statistics'
       path: '/greeting-calendar/statistics'
@@ -2690,6 +2710,7 @@ interface AdminRouteChildren {
   AdminGreetingCalendarFailuresRoute: typeof AdminGreetingCalendarFailuresRoute
   AdminGreetingCalendarMonitoringRoute: typeof AdminGreetingCalendarMonitoringRoute
   AdminGreetingCalendarNotificationsRoute: typeof AdminGreetingCalendarNotificationsRoute
+  AdminGreetingCalendarSettingsRoute: typeof AdminGreetingCalendarSettingsRoute
   AdminGreetingCalendarStatisticsRoute: typeof AdminGreetingCalendarStatisticsRoute
   AdminGreetingCalendarUnacknowledgedRoute: typeof AdminGreetingCalendarUnacknowledgedRoute
   AdminVoiceSettingsLibraryRoute: typeof AdminVoiceSettingsLibraryRoute
@@ -2741,6 +2762,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminGreetingCalendarMonitoringRoute: AdminGreetingCalendarMonitoringRoute,
   AdminGreetingCalendarNotificationsRoute:
     AdminGreetingCalendarNotificationsRoute,
+  AdminGreetingCalendarSettingsRoute: AdminGreetingCalendarSettingsRoute,
   AdminGreetingCalendarStatisticsRoute: AdminGreetingCalendarStatisticsRoute,
   AdminGreetingCalendarUnacknowledgedRoute:
     AdminGreetingCalendarUnacknowledgedRoute,

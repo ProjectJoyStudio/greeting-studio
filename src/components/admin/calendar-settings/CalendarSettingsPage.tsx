@@ -6,7 +6,10 @@ import {
   Download, ChevronRight,
 } from "lucide-react";
 
+import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
+import type { Lang } from "@/lib/i18n/types";
+import { gcal } from "@/components/admin/greeting-calendar/i18n";
 import {
   DEFAULT_EVENT_TYPES, DEMO_EVENTS, DEMO_HISTORY, DEFAULT_ACCESS,
   DEFAULT_REMINDER, DEFAULT_SAFETY, DEFAULT_HOLIDAY_SOURCES,
@@ -135,6 +138,10 @@ export function CalendarSettingsPage() {
           <p className="mt-1 text-sm text-muted-foreground">{T("cs_subtitle")}</p>
           <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100/60 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
             <AlertTriangle className="h-3 w-3" /> {T("cs_demo_note")}
+          </p>
+          <p className="mt-2 max-w-2xl text-xs text-muted-foreground">
+            {gcal(lang as Lang, "old_settings_note")}{" "}
+            <Link to="/admin/greeting-calendar/settings" className="font-medium text-primary underline-offset-4 hover:underline">{gcal(lang as Lang, "nav_settings")}</Link>
           </p>
           {dirty && <p className="mt-1 text-xs font-medium text-amber-600">{T("cs_unsaved")}</p>}
         </div>

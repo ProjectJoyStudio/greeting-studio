@@ -855,6 +855,13 @@
       "when": 1797357302981,
       "tag": "0121_greeting_calendar_stage4_access",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797358558748,
+      "tag": "0122_greeting_calendar_stage5_settings",
+      "breakpoints": true
     }
   ]
 }

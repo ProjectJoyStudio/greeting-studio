@@ -3852,56 +3852,92 @@ export type Database = {
       }
       greeting_calendar_reminder_config: {
         Row: {
+          activations_enabled: boolean
+          alert_delay_minutes: number
+          alert_failures: number
+          alert_idle_minutes: number
+          alert_queue_size: number
           claim_batch: number
+          critical_delay_minutes: number
           delivery_enabled: boolean
           email_provider: string
+          history_retention_months: number | null
           id: boolean
           lease_seconds: number
           max_attempts: number
+          max_events: number
+          message_max: number
           paid_access_required: boolean
           rate_per_minute: number
           retry_base_seconds: number
           run_budget_ms: number
           schedule_batch: number
           scheduler_enabled: boolean
+          scheduler_enabled_at: string | null
           send_concurrency: number
           site_url: string
           updated_at: string
+          updated_by: string | null
+          version: number
         }
         ComputedFields: never
         Insert: {
+          activations_enabled?: boolean
+          alert_delay_minutes?: number
+          alert_failures?: number
+          alert_idle_minutes?: number
+          alert_queue_size?: number
           claim_batch?: number
+          critical_delay_minutes?: number
           delivery_enabled?: boolean
           email_provider?: string
+          history_retention_months?: number | null
           id?: boolean
           lease_seconds?: number
           max_attempts?: number
+          max_events?: number
+          message_max?: number
           paid_access_required?: boolean
           rate_per_minute?: number
           retry_base_seconds?: number
           run_budget_ms?: number
           schedule_batch?: number
           scheduler_enabled?: boolean
+          scheduler_enabled_at?: string | null
           send_concurrency?: number
           site_url?: string
           updated_at?: string
+          updated_by?: string | null
+          version?: number
         }
         Update: {
+          activations_enabled?: boolean
+          alert_delay_minutes?: number
+          alert_failures?: number
+          alert_idle_minutes?: number
+          alert_queue_size?: number
           claim_batch?: number
+          critical_delay_minutes?: number
           delivery_enabled?: boolean
           email_provider?: string
+          history_retention_months?: number | null
           id?: boolean
           lease_seconds?: number
           max_attempts?: number
+          max_events?: number
+          message_max?: number
           paid_access_required?: boolean
           rate_per_minute?: number
           retry_base_seconds?: number
           run_budget_ms?: number
           schedule_batch?: number
           scheduler_enabled?: boolean
+          scheduler_enabled_at?: string | null
           send_concurrency?: number
           site_url?: string
           updated_at?: string
+          updated_by?: string | null
+          version?: number
         }
         Relationships: []
       }
@@ -3952,6 +3988,8 @@ export type Database = {
         Row: {
           consecutive_failures: number
           id: boolean
+          last_cleanup_at: string | null
+          last_cleanup_removed: number
           last_delivery_at: string | null
           last_delivery_stats: NonNullable<Json>
           last_error: string | null
@@ -3969,6 +4007,8 @@ export type Database = {
         Insert: {
           consecutive_failures?: number
           id?: boolean
+          last_cleanup_at?: string | null
+          last_cleanup_removed?: number
           last_delivery_at?: string | null
           last_delivery_stats?: NonNullable<Json>
           last_error?: string | null
@@ -3985,6 +4025,8 @@ export type Database = {
         Update: {
           consecutive_failures?: number
           id?: boolean
+          last_cleanup_at?: string | null
+          last_cleanup_removed?: number
           last_delivery_at?: string | null
           last_delivery_stats?: NonNullable<Json>
           last_error?: string | null
@@ -3997,6 +4039,55 @@ export type Database = {
           rate_window_start?: string | null
           rate_window_used?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_schedule_changes: {
+        Row: {
+          change: string
+          changed_at: string
+          event_id: string
+          id: string
+          new_annual: boolean | null
+          new_date: string | null
+          new_time: string | null
+          new_timezone: string | null
+          old_annual: boolean | null
+          old_date: string | null
+          old_time: string | null
+          old_timezone: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          change: string
+          changed_at?: string
+          event_id: string
+          id?: string
+          new_annual?: boolean | null
+          new_date?: string | null
+          new_time?: string | null
+          new_timezone?: string | null
+          old_annual?: boolean | null
+          old_date?: string | null
+          old_time?: string | null
+          old_timezone?: string | null
+          user_id: string
+        }
+        Update: {
+          change?: string
+          changed_at?: string
+          event_id?: string
+          id?: string
+          new_annual?: boolean | null
+          new_date?: string | null
+          new_time?: string | null
+          new_timezone?: string | null
+          old_annual?: boolean | null
+          old_date?: string | null
+          old_time?: string | null
+          old_timezone?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -10775,6 +10866,10 @@ export type Database = {
         Args: { _id: string; _lease: string }
         Returns: boolean
       }
+      greeting_calendar_history_cleanup: {
+        Args: { _limit?: number }
+        Returns: number
+      }
       greeting_calendar_next_reminder: {
         Args: { _annual: boolean; _date: string; _time: string; _tz: string }
         Returns: string
@@ -10808,6 +10903,10 @@ export type Database = {
       greeting_calendar_run_result: {
         Args: { _error: string; _ok: boolean; _stats: Json }
         Returns: undefined
+      }
+      greeting_calendar_save_settings: {
+        Args: { _settings: Json; _version: number }
+        Returns: Json
       }
       greeting_calendar_tick: { Args: { _worker?: string }; Returns: Json }
       has_role: {

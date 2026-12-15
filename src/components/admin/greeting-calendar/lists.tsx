@@ -6,8 +6,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  CAL_NOTIFICATION_FILTER_KEYS, CAL_OCCURRENCE_STATUSES, CAL_TROUBLE, CAL_UUID, pickOne,
-  type CalEventRow, type CalSearch,
+  CAL_NOTIFICATION_FILTER_KEYS, CAL_OCCURRENCE_STATUSES, CAL_TROUBLE, CAL_UUID, calText, pickOne,
+  type CalEventRow, type CalScheduleChange, type CalSearch,
 } from "@/lib/greeting-calendar/admin-model";
 import {
   listCalendarCustomersFn, listCalendarEventsFn, listCalendarIncidentsFn, loadCalendarCustomerFn, loadCalendarEventFn,
@@ -49,7 +49,7 @@ function EventCard({ e, t, lang }: { e: CalEventRow; t: Tr; lang: Lang }) {
     <li className={card}>
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/admin/greeting-calendar/events/$eventId" params={{ eventId: e.id }} className={`min-w-0 text-sm font-medium ${link}`}>
-          {e.recipient_name} · {e.occasion}
+          {calText(e)}
         </Link>
         {e.repeats_annually && <Badge tone="muted">{t("annual")}</Badge>}
         {e.current_occurrence_id && <Badge tone="good">{t("occ_active")}</Badge>}
@@ -95,8 +95,9 @@ export function CalendarCustomersPage({ search, setSearch }: PageProps) {
               {data.rows.length === 0 ? <p className={`${card} ${hint}`}>{t("empty")}</p> : (
                 <ul className="space-y-2">
                   {data.rows.map((c) => (
-                    <li key={c.user_id} className={`${card} grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center`}>
+                    <li key={c.user_id} className={`${card} grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-center`}>
                       <Link to="/admin/greeting-calendar/customers/$userId" params={{ userId: c.user_id }} className={`min-w-0 ${link}`}><Id value={c.user_id} /></Link>
+                      <span><Badge tone={c.access === "paid" || c.access === "free" ? "good" : c.access === "expired" ? "bad" : "muted"}>{t(`cust_${c.access}`)}</Badge></span>
                       <span className="text-xs text-foreground">{c.timezone}</span>
                       <span className={hint}>{t("since")} {fmt(c.created_at, lang)}</span>
                     </li>
@@ -189,6 +190,34 @@ export function CalendarCustomerPage({ userId, search, setSearch }: PageProps & 
   );
 }
 
+/** Recorded schedule changes of one event, newest first. Read-only; kept after the event is deleted. */
+function ScheduleChanges({ changes, t, lang }: { changes: CalScheduleChange[]; t: Tr; lang: Lang }) {
+  const side = (date: string | null, time: string | null, annual: boolean | null, tz: string | null) =>
+    date === null || time === null ? t("none") : `${date} · ${time.slice(0, 5)} · ${t(annual ? "annual" : "once")} · ${tz ?? t("na")}`;
+  return (
+    <section className="space-y-2">
+      <h2 className={heading}>{t("sc_title")}</h2>
+      <p className={hint}>{t("sc_note")}</p>
+      {changes.length === 0 ? <p className={`${card} ${hint}`}>{t("sc_empty")}</p> : (
+        <ul className="space-y-2">
+          {changes.map((c) => (
+            <li key={c.id} className={card}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={c.change === "deleted" ? "bad" : "muted"}>{coded(t, "sc", c.change)}</Badge>
+                <span className={hint}>{fmt(c.changed_at, lang)}</span>
+              </div>
+              <Fields>
+                <F label={t("sc_before")}>{side(c.old_date, c.old_time, c.old_annual, c.old_timezone)}</F>
+                <F label={t("sc_after")}>{side(c.new_date, c.new_time, c.new_annual, c.new_timezone)}</F>
+              </Fields>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function CalendarEventPage({ eventId, search, setSearch }: PageProps & { eventId: string }) {
   const { t, lang } = useCal();
   const load = useServerFn(loadCalendarEventFn);
@@ -200,7 +229,7 @@ export function CalendarEventPage({ eventId, search, setSearch }: PageProps & { 
           <div className="space-y-4">
             {d.event ? (
               <section className={card}>
-                <p className="text-sm font-medium text-foreground">{d.event.recipient_name} · {d.event.occasion}</p>
+                <p className="whitespace-pre-wrap break-words text-sm font-medium text-foreground">{calText(d.event)}</p>
                 <Fields>
                   <F label={t("event_id")}><Id value={d.event.id} /></F>
                   <F label={t("user_id")}>
@@ -213,7 +242,6 @@ export function CalendarEventPage({ eventId, search, setSearch }: PageProps & { 
                   <F label={t("next_reminder")}>{fmt(d.event.next_reminder_at, lang) ?? t("none")}</F>
                   <F label={t("total_submitted")}>{d.event.reminder_count}</F>
                 </Fields>
-                <p className={`${hint} mt-2`}>{t("schedule_changes_note")}</p>
               </section>
             ) : (
               <section className={card}>
@@ -221,6 +249,7 @@ export function CalendarEventPage({ eventId, search, setSearch }: PageProps & { 
                 <Fields><F label={t("event_id")}><Id value={d.eventId} /></F></Fields>
               </section>
             )}
+            <ScheduleChanges changes={d.changes} t={t} lang={lang} />
             <section className="space-y-2">
               <h2 className={heading}>{t("event_occurrences")}</h2>
               <p className={hint}>{t("annual_separate")}</p>
@@ -266,7 +295,6 @@ export function CalendarOccurrencePage({ occurrenceId }: { occurrenceId: string 
                   </F>
                   <F label={t("stop_reason")}>{coded(t, "reason", d.occurrence.stop_reason) ?? t("running")}</F>
                 </Fields>
-                <p className={`${hint} mt-2`}>{t("schedule_changes_note")}</p>
               </section>
               <section className="space-y-2">
                 <h2 className={heading}>{t("occurrence_notifications")}</h2>

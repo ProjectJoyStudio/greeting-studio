@@ -126,7 +126,7 @@ export function deliveryState(m: { provider: string; providerReady: boolean; del
 
 // ---- Data returned to the pages (database field names kept as they are) ----
 type Counts<K extends string> = Record<K, number>;
-export type CalStats = Counts<"customers" | "events_total" | "events_new" | "events_upcoming" | "occurrences_active"> & {
+export type CalStats = Counts<"customers" | "access_paid" | "access_free" | "access_expired" | "opened_only" | "events_total" | "events_new" | "events_upcoming" | "occurrences_active"> & {
   occurrences: Counts<"total" | "acknowledged" | "unacknowledged" | "unacknowledged_affected" | "affected" | "affected_customers" | "cancelled" | "not_eligible">;
   notifications: Counts<"total" | "submitted" | "delivered" | "delivery_reported" | "failed" | "unknown" | "missed" | "expired" | "cancelled" | "pending">;
 };
@@ -141,15 +141,17 @@ export type CalMonitor = Counts<"occurrences_active" | "events_overdue" | "event
   hours: Array<{ hour: string; scheduled: number; submitted: number }>;
 };
 
-export type CalCustomerRow = { user_id: string; timezone: string; timezone_source: string; language: string; created_at: string };
+/** paid / free = active access; expired = access ran out; none = the customer only opened the calendar. */
+export type CalAccessKind = "paid" | "free" | "expired" | "none";
+export type CalCustomerRow = { user_id: string; timezone: string; timezone_source: string; language: string; created_at: string; access: CalAccessKind };
 export type CalEventRow = {
-  id: string; user_id: string; recipient_name: string; occasion: string; reminder_date: string; reminder_time: string; repeats_annually: boolean;
+  id: string; user_id: string; message: string | null; recipient_name: string; occasion: string; reminder_date: string; reminder_time: string; repeats_annually: boolean;
   next_reminder_at: string | null; current_occurrence_id: string | null; schedule_set_at: string; reminder_count: number;
   last_reminder_at: string | null; created_at: string; updated_at: string;
 };
 export type CalOccurrence = {
   id: string; event_id: string; user_id: string; occurrence_date: string; timezone: string; first_reminder_at: string; ends_at: string;
-  recipient_name: string; occasion: string; status: string; stop_reason: string | null; acknowledged_at: string | null; acknowledged_via: string | null;
+  message: string | null; recipient_name: string; occasion: string; status: string; stop_reason: string | null; acknowledged_at: string | null; acknowledged_via: string | null;
   submitted_count: number; failed_count: number; missed_count: number; last_submitted_at: string | null; closed_at: string | null; created_at: string;
   /** Filled only where the page asks for it: reminders with a provider delivery report, and confirmed deliveries. */
   delivery_reported: number | null; delivered: number | null;
@@ -175,7 +177,17 @@ export type CalCustomer = {
   occurrences: Counts<"total" | "active" | "acknowledged" | "unacknowledged" | "affected" | "submitted">;
   eventRows: CalEventRow[];
 };
-export type CalEventDetail = { eventId: string; event: CalEventRow | null };
+/** One recorded change of an event's schedule. Times are the customer's local values; null = not applicable. */
+export type CalScheduleChange = {
+  id: string; change: string; changed_at: string;
+  old_date: string | null; old_time: string | null; old_annual: boolean | null; old_timezone: string | null;
+  new_date: string | null; new_time: string | null; new_annual: boolean | null; new_timezone: string | null;
+};
+export type CalEventDetail = { eventId: string; event: CalEventRow | null; changes: CalScheduleChange[] };
+
+/** The customer's reminder text; records from before order 18 fall back to their occasion and recipient. */
+export const calText = (r: { message: string | null; occasion: string; recipient_name: string }): string =>
+  r.message ?? `${r.occasion} — ${r.recipient_name}`;
 export type CalOccurrenceDetail = { occurrence: CalOccurrence; event: CalEventRow | null; notifications: CalNotification[]; attempts: CalAttempt[] };
 export type CalGrantRow = { userId: string; email: string | null; granted: boolean };
 

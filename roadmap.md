@@ -306,3 +306,9 @@
 - [x] Event form reduced to message, date, time, annual repeat; reminder email uses the message; calendar access with configurable price and duration, consented automatic renewal, admin page "Access and Renewal".
 - [ ] Not run by request: tests, Preview check, any activation, renewal or deduction. Nothing of this stage was exercised.
 - [ ] Automatic renewals run only when the customer opens the calendar or with the reminder schedule, which waits on the owner (order 16).
+
+# Greeting Calendar settings and final integration (2026-12-15, order 19, stage 5 of 5)
+- [x] "Calendar Settings" page (/admin/greeting-calendar/settings): customer limits, scheduler and delivery values, alert thresholds; validated and audited in the database.
+- [x] Schedule change history, message instead of recipient/occasion in admin lists, paid / free / opened-only split, bounded history cleanup.
+- [ ] Waits on the owner: connect an email service, create the every-minute schedule, switch scheduler and delivery on; functional verification (nothing was exercised).
+- [ ] Waits on the owner's answer: keep or remove the older example page /admin/calendar-settings (now carries a notice).

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, AlertTriangle, BarChart3, BellOff, History, KeyRound, RefreshCw, ShieldCheck, Users } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, BellOff, History, KeyRound, RefreshCw, Settings, ShieldCheck, Users } from "lucide-react";
 import { deliveryState, schedulerState, type CalGrantRow, type CalMonitor, type CalSystemState } from "@/lib/greeting-calendar/admin-model";
 import {
   loadCalendarGrantsFn, loadCalendarMonitorFn, loadCalendarStatsFn, loadMyCalendarAdminRights, setCalendarGrantFn,
@@ -49,6 +49,7 @@ export function CalendarAdminHome() {
           <Link to="/admin/greeting-calendar/unacknowledged"><NavCard icon={<BellOff className={icon} />} title={t("nav_unacknowledged")} text={t("nav_unacknowledged_text")} /></Link>
           <Link to="/admin/greeting-calendar/notifications"><NavCard icon={<History className={icon} />} title={t("nav_notifications")} text={t("nav_notifications_text")} /></Link>
           <Link to="/admin/greeting-calendar/access"><NavCard icon={<KeyRound className={icon} />} title={t("nav_access")} text={t("nav_access_text")} /></Link>
+          <Link to="/admin/greeting-calendar/settings"><NavCard icon={<Settings className={icon} />} title={t("nav_settings")} text={t("nav_settings_text")} /></Link>
         </nav>
       )}
       {rights?.superAdmin && <Permissions t={t} />}
@@ -122,7 +123,11 @@ export function CalendarStatisticsPage({ search, setSearch }: PageProps) {
             <section className="space-y-2">
               <h2 className={heading}>{t("stats_now")}</h2>
               <div className={tiles}>
-                <Link to="/admin/greeting-calendar/customers" search={{ view: "customers" }}><Tile label={t("st_customers")} value={s.customers} /></Link>
+                <Link to="/admin/greeting-calendar/customers" search={{ view: "customers" }}>
+                  <Tile label={t("st_customers")} value={s.customers} note={`${t("st_opened_only")}: ${s.opened_only}`} />
+                </Link>
+                <Tile label={t("st_access_paid")} value={s.access_paid} />
+                <Tile label={t("st_access_free")} value={s.access_free} note={`${t("st_access_expired")}: ${s.access_expired}`} />
                 <Link to="/admin/greeting-calendar/customers" search={{ view: "events" }}>
                   <Tile label={t("st_events")} value={s.events_total} note={`${t("st_events_new")}: ${s.events_new}`} />
                 </Link>

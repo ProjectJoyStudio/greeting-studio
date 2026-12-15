@@ -12,6 +12,7 @@ import type {
 type State = {
   price: number; months: number; activated_at: string | null; expires_at: string | null; active: boolean; can_renew: boolean;
   auto_renew: boolean; consent_valid: boolean; renewal_error: string | null;
+  activations_enabled: boolean; message_max: number; max_events: number;
 };
 type Outcome = { ok: boolean; error?: string };
 // The database arguments are nullable; the generated types call them plain values.
@@ -24,6 +25,7 @@ export async function calendarAccess(userId: string): Promise<CalendarAccess> {
   return {
     price: s.price, months: s.months, activatedAt: s.activated_at, expiresAt: s.expires_at, active: s.active, canRenew: s.can_renew,
     autoRenew: s.auto_renew, consentValid: s.consent_valid, renewalError: s.renewal_error,
+    activationsEnabled: s.activations_enabled, messageMax: s.message_max, maxEvents: s.max_events,
   };
 }
 
@@ -34,7 +36,7 @@ export async function loadCalendarAccess(userId: string): Promise<CalendarAccess
   return calendarAccess(userId);
 }
 
-const ERRORS: readonly CalendarAccessError[] = ["terms_changed", "insufficient_credits", "too_early", "no_access"];
+const ERRORS: readonly CalendarAccessError[] = ["terms_changed", "insufficient_credits", "too_early", "no_access", "activations_closed"];
 async function answer(userId: string, call: { data: unknown; error: unknown }): Promise<CalendarAccessResult> {
   const outcome = call.error ? null : (call.data as Outcome | null);
   const access = await calendarAccess(userId).catch(() => null);

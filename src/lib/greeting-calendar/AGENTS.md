@@ -35,3 +35,14 @@
 - A paid automatic renewal needs consent_price and consent_months equal to the current terms; a terms change never edits customers' access rows or consents. Free terms never read or change the wallet. Nothing here ever buys credits.
 - greeting_calendar_reminders_allowed = access not expired. The scheduler marks an expired customer's event day not_eligible and moves on; the event trigger refuses customer changes without access but never blocks the scheduler's own bookkeeping or deletion.
 - access.functions.ts is the second place that uses server rights: the customer id always comes from the session. The "Access and Renewal" admin page (prices, credit transactions) is for is_full_admin only, not for the calendar view permission; saving terms runs as the administrator so the database checks the role and writes admin_audit_log.
+
+## Settings and final integration (stage 5, /admin/greeting-calendar/settings)
+
+- Every editable calendar setting is a column of the one-row greeting_calendar_reminder_config; the database functions read it at run time. Never hard-code a limit, batch size or threshold that has a column there, and never add a second settings table or page.
+- Settings are changed only by greeting_calendar_save_settings, called as the administrator (is_full_admin, version check, ranges, conflict rules, admin_audit_log with previous and new values). settings-model.ts repeats the ranges and conflict rules for the form only; change both together. email_provider and site_url are not editable there.
+- Email delivery cannot be saved as on while no adapter is registered in email-provider.server.ts (and the database refuses it while email_provider is 'none'). The per-minute schedule is created only by the owner's order, never from this page.
+- Lowered limits (max_events, message_max) are checked only on insert or when the text changes; they never remove or shorten stored events. activations_enabled closes first activations only, never renewals.
+- greeting_calendar_schedule_changes is written only by the event and timezone triggers and has no update or delete path (service_role holds SELECT only). Nothing is backfilled into it.
+- Retention: greeting_calendar_history_cleanup runs inside the scheduler pass, at most once an hour, one bounded batch; it removes only closed occurrences older than history_retention_months that no event points to and that have no waiting reminder. NULL (the default) deletes nothing.
+- Alert thresholds only create incidents (scheduler_inactive, queue_delay, queue_growing, delivery_failures) through greeting_calendar_note_incident; no external alert is sent until the owner approves a channel.
+- Admin lists show the customer's text through calText (message, falling back to the earlier occasion and recipient).
