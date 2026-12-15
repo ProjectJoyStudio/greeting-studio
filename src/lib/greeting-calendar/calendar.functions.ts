@@ -3,19 +3,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  CALENDAR_NAME_MAX, CALENDAR_OCCASION_MAX,
-  type CalendarAckResult, type CalendarData, type CalendarEvent, type CalendarGreetingKind, type CalendarGreetingOption, type CalendarSaveError, type CalendarWriteResult,
-} from "./model";
+import { CALENDAR_MESSAGE_MAX, type CalendarAckResult, type CalendarData, type CalendarEvent, type CalendarSaveError, type CalendarWriteResult } from "./model";
 
 const timezone = z.string().min(1).max(64).regex(/^[A-Za-z0-9_+\-/]+$/);
-const KINDS = ["card", "live_card", "video"] as const;
 const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
-const short = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 
 function writeError(message: string): CalendarSaveError {
   if (message.includes("calendar_event_limit")) return "limit";
-  if (message.includes("calendar_greeting_not_owned")) return "greeting";
+  if (message.includes("calendar_access_required")) return "access";
   if (message.includes("calendar_timezone")) return "timezone";
   return "failed";
 }
@@ -40,66 +35,45 @@ export const loadGreetingCalendarFn = createServerFn({ method: "POST" })
       await db.from("greeting_calendar_preferences").update({ language: data.language }).eq("user_id", uid);
     }
 
-    const [events, cards, live, videos] = await Promise.all([
-      db.from("greeting_calendar_events")
-        .select("id, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, greeting_kind, greeting_id, current_occurrence_id")
-        .eq("user_id", uid).order("reminder_date").order("id").limit(500),
-      db.from("user_greeting_cards").select("id, title, greeting_text, created_at")
-        .eq("user_id", uid).is("deleted_at", null).is("permanently_deleted_at", null).order("created_at", { ascending: false }).limit(30),
-      db.from("live_greeting_cards").select("id, prompt, created_at")
-        .eq("user_id", uid).is("deleted_at", null).is("permanently_deleted_at", null).order("created_at", { ascending: false }).limit(30),
-      db.from("pvg_projects").select("id, recipient_name, occasion, created_at")
-        .eq("user_id", uid).is("deleted_at", null).eq("permanently_deleted", false).order("created_at", { ascending: false }).limit(30),
-    ]);
+    const events = await db.from("greeting_calendar_events")
+      .select("id, message, recipient_name, occasion, reminder_date, reminder_time, repeats_annually, current_occurrence_id")
+      .eq("user_id", uid).order("reminder_date").order("id").limit(500);
     if (events.error) return { ok: false };
 
-    const greetings: CalendarGreetingOption[] = [
-      ...(cards.data ?? []).map((r) => ({ kind: "card" as const, id: r.id, label: short(r.title) || short(r.greeting_text), createdAt: r.created_at })),
-      ...(live.data ?? []).map((r) => ({ kind: "live_card" as const, id: r.id, label: short(r.prompt), createdAt: r.created_at })),
-      ...(videos.data ?? []).map((r) => ({ kind: "video" as const, id: r.id, label: short([r.recipient_name, r.occasion].filter(Boolean).join(" — ")), createdAt: r.created_at })),
-    ];
     const list: CalendarEvent[] = (events.data ?? []).map((r) => ({
       id: r.id,
-      recipientName: r.recipient_name,
-      occasion: r.occasion,
+      message: r.message ?? `${r.occasion} — ${r.recipient_name}`,
       date: r.reminder_date,
       time: r.reminder_time.slice(0, 5),
       annual: r.repeats_annually,
-      greeting: r.greeting_id && KINDS.includes(r.greeting_kind as CalendarGreetingKind)
-        ? { kind: r.greeting_kind as CalendarGreetingKind, id: r.greeting_id }
-        : null,
       remindersActive: r.current_occurrence_id !== null,
     }));
-    return { ok: true, timezone: pref.timezone, timezoneSource: pref.timezone_source === "manual" ? "manual" : "device", events: list, greetings };
+    return { ok: true, timezone: pref.timezone, timezoneSource: pref.timezone_source === "manual" ? "manual" : "device", events: list };
   });
 
 const eventInput = z.object({
   id: z.string().uuid().nullable(),
-  recipientName: z.string().trim().min(1).max(CALENDAR_NAME_MAX),
-  occasion: z.string().trim().min(1).max(CALENDAR_OCCASION_MAX),
+  message: z.string().trim().min(1).max(CALENDAR_MESSAGE_MAX),
   date: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   annual: z.boolean(),
-  greeting: z.object({ kind: z.enum(KINDS), id: z.string().uuid() }).nullable(),
 });
 
 export const saveGreetingCalendarEventFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => eventInput.parse(input))
   .handler(async ({ data, context }): Promise<CalendarWriteResult> => {
-    const fields = {
-      recipient_name: data.recipientName,
-      occasion: data.occasion,
-      reminder_date: data.date,
-      reminder_time: data.time,
-      repeats_annually: data.annual,
-      greeting_kind: data.greeting?.kind ?? null,
-      greeting_id: data.greeting?.id ?? null,
-    };
+    // Only the event's own four fields are written; an existing greeting link and the earlier
+    // recipient and occasion of an old event are left to the database.
+    const fields = { message: data.message, reminder_date: data.date, reminder_time: data.time, repeats_annually: data.annual };
     const table = context.supabase.from("greeting_calendar_events");
     const result = data.id
       ? await table.update(fields).eq("id", data.id).eq("user_id", context.userId).select("id")
-      : await table.insert({ ...fields, user_id: context.userId }).select("id");
+      : await table.insert({
+          ...fields, user_id: context.userId,
+          // Earlier required fields, kept filled for history and the admin lists.
+          recipient_name: "—", occasion: data.message.replace(/\s+/g, " ").slice(0, 120).trim(),
+        }).select("id");
     if (result.error) return { ok: false, code: writeError(result.error.message) };
     if (!result.data?.length) return { ok: false, code: "not_found" };
     return { ok: true };

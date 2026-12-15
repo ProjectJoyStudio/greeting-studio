@@ -101,6 +101,7 @@ import { Route as AdminCatalogTaxonomyRouteImport } from './routes/admin.catalog
 import { Route as AdminCatalogTranslationsRouteImport } from './routes/admin.catalog.translations'
 import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.upload'
 import { Route as AdminGreetingCalendarIndexRouteImport } from './routes/admin.greeting-calendar.index'
+import { Route as AdminGreetingCalendarAccessRouteImport } from './routes/admin.greeting-calendar.access'
 import { Route as AdminGreetingCalendarFailuresRouteImport } from './routes/admin.greeting-calendar.failures'
 import { Route as AdminGreetingCalendarMonitoringRouteImport } from './routes/admin.greeting-calendar.monitoring'
 import { Route as AdminGreetingCalendarNotificationsRouteImport } from './routes/admin.greeting-calendar.notifications'
@@ -603,6 +604,12 @@ const AdminGreetingCalendarIndexRoute =
     path: '/greeting-calendar/',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminGreetingCalendarAccessRoute =
+  AdminGreetingCalendarAccessRouteImport.update({
+    id: '/greeting-calendar/access',
+    path: '/greeting-calendar/access',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminGreetingCalendarFailuresRoute =
   AdminGreetingCalendarFailuresRouteImport.update({
     id: '/greeting-calendar/failures',
@@ -917,6 +924,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
@@ -1045,6 +1053,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
@@ -1178,6 +1187,7 @@ export interface FileRoutesById {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
   '/admin/greeting-calendar/notifications': typeof AdminGreetingCalendarNotificationsRoute
@@ -1312,6 +1322,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
@@ -1440,6 +1451,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
@@ -1572,6 +1584,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
     | '/admin/greeting-calendar/notifications'
@@ -2315,6 +2328,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGreetingCalendarIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/greeting-calendar/access': {
+      id: '/admin/greeting-calendar/access'
+      path: '/greeting-calendar/access'
+      fullPath: '/admin/greeting-calendar/access'
+      preLoaderRoute: typeof AdminGreetingCalendarAccessRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/greeting-calendar/failures': {
       id: '/admin/greeting-calendar/failures'
       path: '/greeting-calendar/failures'
@@ -2666,6 +2686,7 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminGreetingCalendarAccessRoute: typeof AdminGreetingCalendarAccessRoute
   AdminGreetingCalendarFailuresRoute: typeof AdminGreetingCalendarFailuresRoute
   AdminGreetingCalendarMonitoringRoute: typeof AdminGreetingCalendarMonitoringRoute
   AdminGreetingCalendarNotificationsRoute: typeof AdminGreetingCalendarNotificationsRoute
@@ -2715,6 +2736,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminGreetingCalendarAccessRoute: AdminGreetingCalendarAccessRoute,
   AdminGreetingCalendarFailuresRoute: AdminGreetingCalendarFailuresRoute,
   AdminGreetingCalendarMonitoringRoute: AdminGreetingCalendarMonitoringRoute,
   AdminGreetingCalendarNotificationsRoute:

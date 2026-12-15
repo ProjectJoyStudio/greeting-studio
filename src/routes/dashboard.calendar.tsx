@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BellOff, CalendarDays, ChevronLeft, ChevronRight, Info, Plus, Repeat } from "lucide-react";
+import { BellOff, CalendarDays, ChevronLeft, ChevronRight, Info, KeyRound, Plus, Repeat } from "lucide-react";
 
 import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -10,13 +10,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth/AuthContext";
+import type { CalendarAccess, CalendarAccessError } from "@/lib/greeting-calendar/access-model";
+import { activateCalendarAccessFn, loadCalendarAccessFn, setCalendarAutoRenewFn } from "@/lib/greeting-calendar/access.functions";
 import {
   acknowledgeGreetingCalendarEventFn, deleteGreetingCalendarEventFn, loadGreetingCalendarFn, saveGreetingCalendarEventFn, setGreetingCalendarTimezoneFn,
 } from "@/lib/greeting-calendar/calendar.functions";
 import {
-  CALENDAR_NAME_MAX, CALENDAR_OCCASION_MAX, daysInMonth, nextOccurrence, occurrenceInYear, partsOf, todayIn, ymd,
-  type CalendarData, type CalendarEvent, type CalendarGreetingOption, type CalendarSaveError,
+  CALENDAR_MESSAGE_MAX, daysInMonth, nextOccurrence, occurrenceInYear, partsOf, todayIn, ymd,
+  type CalendarData, type CalendarEvent, type CalendarSaveError,
 } from "@/lib/greeting-calendar/model";
 import { useI18n } from "@/lib/i18n";
 
@@ -38,6 +41,7 @@ export const Route = createFileRoute("/dashboard/calendar")({
 });
 
 const QUERY_KEY = ["greeting-calendar"];
+const ACCESS_KEY = ["greeting-calendar-access"];
 type Loaded = Extract<CalendarData, { ok: true }>;
 type Editing = { event: CalendarEvent | null; date: string };
 
@@ -61,6 +65,15 @@ function GreetingCalendarPage() {
     retry: false,
   });
   const failed = calendar.isError || calendar.data?.ok === false;
+  const loadAccess = useServerFn(loadCalendarAccessFn);
+  const access = useQuery({
+    queryKey: ACCESS_KEY,
+    queryFn: () => loadAccess(),
+    enabled: isAuthenticated,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const accessData = access.data?.ok ? access.data.access : null;
 
   return (
     <div>
@@ -83,7 +96,21 @@ function GreetingCalendarPage() {
           </button>
         </div>
       ) : calendar.data?.ok ? (
-        <CalendarBoard data={calendar.data} />
+        <div className="space-y-6">
+          {accessData ? (
+            <AccessCard access={accessData} />
+          ) : access.isPending ? (
+            <div className="h-24 animate-pulse rounded-3xl border border-border/60 bg-card/50" aria-busy="true" />
+          ) : (
+            <div role="alert" className="rounded-2xl border border-destructive/40 bg-card/70 p-4 text-sm text-foreground">
+              <span>{t("calendar_access_load_error")}</span>{" "}
+              <button type="button" onClick={() => void access.refetch()} className="font-medium underline underline-offset-4">
+                {t("calendar_retry")}
+              </button>
+            </div>
+          )}
+          <CalendarBoard data={calendar.data} canEdit={accessData?.active ?? false} />
+        </div>
       ) : (
         <div className="h-80 animate-pulse rounded-3xl border border-border/60 bg-card/50" aria-busy="true" />
       )}
@@ -91,7 +118,7 @@ function GreetingCalendarPage() {
   );
 }
 
-function CalendarBoard({ data }: { data: Loaded }) {
+function CalendarBoard({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const { t, lang } = useI18n();
   const today = todayIn(data.timezone);
   const [view, setView] = useState(() => ({ y: partsOf(today).y, m: partsOf(today).m }));
@@ -183,7 +210,7 @@ function CalendarBoard({ data }: { data: Loaded }) {
                 <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
                   {events.slice(0, 2).map((event) => (
                     <span key={event.id} className="truncate rounded-md bg-primary/15 px-1.5 py-0.5 text-left text-[11px] leading-tight text-foreground">
-                      {event.recipientName}
+                      {event.message}
                     </span>
                   ))}
                   {events.length > 2 && <span className="text-left text-[11px] text-muted-foreground">+{events.length - 2}</span>}
@@ -196,7 +223,7 @@ function CalendarBoard({ data }: { data: Loaded }) {
         <div className="mt-5 border-t border-border/60 pt-4">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
             <h3 className="truncate text-sm font-medium text-foreground">{selectedShown ? longDate(selected) : monthTitle}</h3>
-            <Button type="button" size="sm" onClick={() => setEditing({ event: null, date: selectedShown ? selected : ymd(view.y, view.m, 1) })}>
+            <Button type="button" size="sm" disabled={!canEdit} onClick={() => setEditing({ event: null, date: selectedShown ? selected : ymd(view.y, view.m, 1) })}>
               <Plus className="h-4 w-4" />
               <span>{t("calendar_add")}</span>
             </Button>
@@ -240,13 +267,128 @@ function CalendarBoard({ data }: { data: Loaded }) {
             <EventForm
               key={editing.event?.id ?? `new-${editing.date}`}
               editing={editing}
-              greetings={data.greetings}
               onDone={() => setEditing(null)}
             />
           )}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+const ACCESS_ERROR: Record<CalendarAccessError, string> = {
+  terms_changed: "calendar_access_err_terms",
+  insufficient_credits: "calendar_access_err_credits",
+  too_early: "calendar_access_err_failed",
+  no_access: "calendar_access_err_failed",
+  failed: "calendar_access_err_failed",
+};
+
+// Calendar access: activation, renewal and the automatic-renewal consent. The price and
+// duration shown are the ones sent back with the request; the server refuses any other.
+function AccessCard({ access }: { access: CalendarAccess }) {
+  const { t, lang } = useI18n();
+  const client = useQueryClient();
+  const activate = useServerFn(activateCalendarAccessFn);
+  const setAuto = useServerFn(setCalendarAutoRenewFn);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  // One key per intended activation, so a repeated click or retry is never charged twice.
+  const [requestKey, setRequestKey] = useState<string | null>(null);
+  useEffect(() => { setRequestKey(crypto.randomUUID()); }, []);
+
+  const duration = (() => {
+    try {
+      return new Intl.NumberFormat(lang, { style: "unit", unit: "month", unitDisplay: "long" }).format(access.months);
+    } catch {
+      return String(access.months);
+    }
+  })();
+  const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso)) : "");
+  const fill = (key: string) => t(key).replace("{price}", String(access.price)).replace("{duration}", duration).replace("{date}", day(access.expiresAt));
+  const free = access.price === 0;
+  const has = access.expiresAt !== null;
+
+  const run = async (call: () => Promise<{ ok: true } | { ok: false; code: CalendarAccessError }>, after?: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    setErrorKey(null);
+    try {
+      const result = await call();
+      if (result.ok) after?.();
+      else setErrorKey(ACCESS_ERROR[result.code]);
+    } catch {
+      setErrorKey("calendar_access_err_failed");
+    } finally {
+      await Promise.all([client.invalidateQueries({ queryKey: ACCESS_KEY }), client.invalidateQueries({ queryKey: QUERY_KEY })]);
+      setBusy(false);
+    }
+  };
+  const grant = () => {
+    if (!requestKey) return;
+    void run(() => activate({ data: { price: access.price, months: access.months, key: requestKey } }), () => setRequestKey(crypto.randomUUID()));
+  };
+  const autoOn = () => {
+    if (!consent) return;
+    void run(() => setAuto({ data: { enabled: true, consent: true, price: access.price, months: access.months } }), () => setConsent(false));
+  };
+  const autoOff = () => void run(() => setAuto({ data: { enabled: false } }));
+
+  return (
+    <section className="rounded-3xl border border-border/60 bg-card/70 p-4 backdrop-blur sm:p-6">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-foreground">
+        <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span>{t("calendar_access_title")}</span>
+      </h2>
+      <p className={`mt-2 text-sm ${has && !access.active ? "text-destructive" : "text-foreground"}`}>
+        <span>{fill(!has ? "calendar_access_none" : access.active ? "calendar_access_active" : "calendar_access_expired")}</span>
+      </p>
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">{t("calendar_access_price")}</dt>
+          <dd className="font-medium text-foreground"><span>{free ? t("calendar_access_free") : String(access.price)}</span></dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">{t("calendar_access_duration")}</dt>
+          <dd className="font-medium text-foreground"><span>{duration}</span></dd>
+        </div>
+      </dl>
+      <div className={access.canRenew ? "mt-4" : "hidden"}>
+        <Button type="button" className="min-h-11 whitespace-normal" disabled={busy || !requestKey} onClick={grant}>
+          <span>{fill(has ? (free ? "calendar_access_renew_free" : "calendar_access_renew_paid") : (free ? "calendar_access_activate_free" : "calendar_access_activate_paid"))}</span>
+        </Button>
+      </div>
+
+      <div className={has ? "mt-5 border-t border-border/60 pt-4" : "hidden"}>
+        <h3 className="text-sm font-medium text-foreground">{t("calendar_access_auto_title")}</h3>
+        <p className={access.autoRenew && access.consentValid ? "mt-2 text-sm text-foreground" : "hidden"}>
+          <span>{t("calendar_access_auto_on")}</span>{" "}
+          <span>{fill(free ? "calendar_access_auto_terms_free" : "calendar_access_auto_terms_paid")}</span>
+        </p>
+        <p role="alert" className={access.autoRenew && !access.consentValid ? "mt-2 text-sm text-destructive" : "hidden"}>
+          <span>{t("calendar_access_auto_stale")}</span>
+        </p>
+        <p className={access.autoRenew && access.renewalError ? "mt-2 text-sm text-destructive" : "hidden"}>
+          <span>{t(access.renewalError === "insufficient_credits" ? "calendar_access_renewal_credits" : "calendar_access_renewal_failed")}</span>
+        </p>
+        <div className={access.autoRenew && access.consentValid ? "hidden" : "mt-3 space-y-3"}>
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} />
+            <span>{fill(free ? "calendar_access_auto_consent_free" : "calendar_access_auto_consent_paid")}</span>
+          </label>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 whitespace-normal" disabled={busy || !consent} onClick={autoOn}>
+            <span>{t("calendar_access_auto_on_btn")}</span>
+          </Button>
+        </div>
+        <div className={access.autoRenew ? "mt-3" : "hidden"}>
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={busy} onClick={autoOff}>
+            <span>{t("calendar_access_auto_off_btn")}</span>
+          </Button>
+        </div>
+      </div>
+      <p role="alert" className={errorKey ? "mt-3 text-sm text-destructive" : "hidden"}><span>{errorKey ? t(errorKey) : ""}</span></p>
+    </section>
   );
 }
 
@@ -280,8 +422,7 @@ function EventRow({ event, dateLabel, onOpen }: { event: CalendarEvent; dateLabe
         className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-secondary"
       >
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium text-foreground">{event.recipientName}</span>
-          <span className="block truncate text-xs text-muted-foreground">{event.occasion}</span>
+          <span className="block truncate text-sm font-medium text-foreground">{event.message}</span>
           {dateLabel && <span className="block truncate text-xs text-muted-foreground">{dateLabel}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -373,30 +514,25 @@ function TimezoneCard({ data }: { data: Loaded }) {
 
 const ERROR_KEY: Record<CalendarSaveError, string> = {
   limit: "calendar_err_limit",
-  greeting: "calendar_err_greeting",
+  access: "calendar_err_access",
   not_found: "calendar_err_not_found",
   timezone: "calendar_err_failed",
   failed: "calendar_err_failed",
 };
 
-function EventForm({ editing, greetings, onDone }: { editing: Editing; greetings: CalendarGreetingOption[]; onDone: () => void }) {
-  const { t, lang } = useI18n();
+function EventForm({ editing, onDone }: { editing: Editing; onDone: () => void }) {
+  const { t } = useI18n();
   const client = useQueryClient();
   const save = useServerFn(saveGreetingCalendarEventFn);
   const remove = useServerFn(deleteGreetingCalendarEventFn);
   const event = editing.event;
-  const [name, setName] = useState(event?.recipientName ?? "");
-  const [occasion, setOccasion] = useState(event?.occasion ?? "");
+  const [message, setMessage] = useState(event?.message ?? "");
   const [date, setDate] = useState(editing.date);
   const [time, setTime] = useState(event?.time ?? "09:00");
   const [annual, setAnnual] = useState(event?.annual ?? false);
-  const [greeting, setGreeting] = useState(event?.greeting ? `${event.greeting.kind}:${event.greeting.id}` : "");
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const created = (iso: string) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
-  const linkedMissing = Boolean(greeting) && !greetings.some((g) => `${g.kind}:${g.id}` === greeting);
 
   const finish = async (run: () => Promise<{ ok: true } | { ok: false; code: CalendarSaveError }>) => {
     if (busy) return;
@@ -416,14 +552,12 @@ function EventForm({ editing, greetings, onDone }: { editing: Editing; greetings
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !occasion.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}/.test(time)) {
+    if (!message.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}/.test(time)) {
       setErrorKey("calendar_err_required");
       return;
     }
-    const [kind, id] = greeting.split(":");
-    const ref = (kind === "card" || kind === "live_card" || kind === "video") && id ? { kind, id } : null;
     void finish(() => save({
-      data: { id: event?.id ?? null, recipientName: name.trim(), occasion: occasion.trim(), date, time: time.slice(0, 5), annual, greeting: ref },
+      data: { id: event?.id ?? null, message: message.trim(), date, time: time.slice(0, 5), annual },
     }));
   };
 
@@ -435,12 +569,9 @@ function EventForm({ editing, greetings, onDone }: { editing: Editing; greetings
       </DialogHeader>
 
       <div className="space-y-1.5">
-        <Label htmlFor="calendar-name">{t("calendar_f_name")}</Label>
-        <Input id="calendar-name" value={name} maxLength={CALENDAR_NAME_MAX} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="calendar-occasion">{t("calendar_f_occasion")}</Label>
-        <Input id="calendar-occasion" value={occasion} maxLength={CALENDAR_OCCASION_MAX} onChange={(e) => setOccasion(e.target.value)} autoComplete="off" />
+        <Label htmlFor="calendar-message">{t("calendar_f_message")}</Label>
+        <Textarea id="calendar-message" rows={3} value={message} maxLength={CALENDAR_MESSAGE_MAX} onChange={(e) => setMessage(e.target.value)} />
+        <p className="text-xs text-muted-foreground">{t("calendar_f_message_hint")}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -456,24 +587,6 @@ function EventForm({ editing, greetings, onDone }: { editing: Editing; greetings
         <Label htmlFor="calendar-annual" className="min-w-0">{t("calendar_f_annual")}</Label>
         <Switch id="calendar-annual" checked={annual} onCheckedChange={setAnnual} />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="calendar-greeting">{t("calendar_f_greeting")}</Label>
-        <select
-          id="calendar-greeting"
-          value={greeting}
-          onChange={(e) => setGreeting(e.target.value)}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-        >
-          <option value="">{t("calendar_f_greeting_none")}</option>
-          {linkedMissing && <option value={greeting}>{t("calendar_greeting_linked")}</option>}
-          {greetings.map((g) => (
-            <option key={`${g.kind}:${g.id}`} value={`${g.kind}:${g.id}`}>
-              {`${t(`calendar_kind_${g.kind}`)} · ${g.label ? `${g.label} · ` : ""}${created(g.createdAt)}`}
-            </option>
-          ))}
-        </select>
-      </div>
-
       <p className="rounded-xl bg-secondary px-3 py-2 text-xs text-muted-foreground">{t("calendar_manual_note")}</p>
       <p role="alert" className={errorKey ? "text-sm text-destructive" : "hidden"}>{errorKey ? t(errorKey) : ""}</p>
 

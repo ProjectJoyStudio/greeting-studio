@@ -3394,6 +3394,150 @@ export type Database = {
           },
         ]
       }
+      greeting_calendar_access: {
+        Row: {
+          activated_at: string
+          auto_renew: boolean
+          consent_at: string | null
+          consent_months: number | null
+          consent_price: number | null
+          consent_withdrawn_at: string | null
+          created_at: string
+          duration_months: number
+          expires_at: string
+          price_credits: number
+          renewal_attempt_at: string | null
+          renewal_error: string | null
+          renewal_failures: number
+          renewed_at: string | null
+          terms_version: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at: string
+          auto_renew?: boolean
+          consent_at?: string | null
+          consent_months?: number | null
+          consent_price?: number | null
+          consent_withdrawn_at?: string | null
+          created_at?: string
+          duration_months: number
+          expires_at: string
+          price_credits: number
+          renewal_attempt_at?: string | null
+          renewal_error?: string | null
+          renewal_failures?: number
+          renewed_at?: string | null
+          terms_version: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activated_at?: string
+          auto_renew?: boolean
+          consent_at?: string | null
+          consent_months?: number | null
+          consent_price?: number | null
+          consent_withdrawn_at?: string | null
+          created_at?: string
+          duration_months?: number
+          expires_at?: string
+          price_credits?: number
+          renewal_attempt_at?: string | null
+          renewal_error?: string | null
+          renewal_failures?: number
+          renewed_at?: string | null
+          terms_version?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_access_periods: {
+        Row: {
+          attempts: number
+          created_at: string
+          duration_months: number
+          ends_at: string | null
+          failure_reason: string | null
+          id: string
+          initiated_by: string
+          kind: string
+          price_credits: number
+          request_key: string
+          starts_at: string | null
+          status: string
+          terms_version: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          duration_months: number
+          ends_at?: string | null
+          failure_reason?: string | null
+          id?: string
+          initiated_by: string
+          kind: string
+          price_credits: number
+          request_key: string
+          starts_at?: string | null
+          status: string
+          terms_version: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          duration_months?: number
+          ends_at?: string | null
+          failure_reason?: string | null
+          id?: string
+          initiated_by?: string
+          kind?: string
+          price_credits?: number
+          request_key?: string
+          starts_at?: string | null
+          status?: string
+          terms_version?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_access_terms: {
+        Row: {
+          duration_months: number
+          id: boolean
+          price_credits: number
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          duration_months?: number
+          id?: boolean
+          price_credits?: number
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          duration_months?: number
+          id?: boolean
+          price_credits?: number
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       greeting_calendar_events: {
         Row: {
           acknowledged_at: string | null
@@ -3404,6 +3548,7 @@ export type Database = {
           handled_through: string | null
           id: string
           last_reminder_at: string | null
+          message: string | null
           next_reminder_at: string | null
           occasion: string
           recipient_name: string
@@ -3425,6 +3570,7 @@ export type Database = {
           handled_through?: string | null
           id?: string
           last_reminder_at?: string | null
+          message?: string | null
           next_reminder_at?: string | null
           occasion: string
           recipient_name: string
@@ -3445,6 +3591,7 @@ export type Database = {
           handled_through?: string | null
           id?: string
           last_reminder_at?: string | null
+          message?: string | null
           next_reminder_at?: string | null
           occasion?: string
           recipient_name?: string
@@ -3612,6 +3759,7 @@ export type Database = {
           id: string
           last_slot: number
           last_submitted_at: string | null
+          message: string | null
           missed_count: number
           occasion: string
           occurrence_date: string
@@ -3636,6 +3784,7 @@ export type Database = {
           id?: string
           last_slot?: number
           last_submitted_at?: string | null
+          message?: string | null
           missed_count?: number
           occasion: string
           occurrence_date: string
@@ -3659,6 +3808,7 @@ export type Database = {
           id?: string
           last_slot?: number
           last_submitted_at?: string | null
+          message?: string | null
           missed_count?: number
           occasion?: string
           occurrence_date?: string
@@ -10536,6 +10686,51 @@ export type Database = {
         Args: { _design: string }
         Returns: string
       }
+      greeting_calendar_access_admin_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      greeting_calendar_access_grant: {
+        Args: {
+          _by: string
+          _key: string
+          _quoted_months: number
+          _quoted_price: number
+          _user: string
+        }
+        Returns: Json
+      }
+      greeting_calendar_access_note_failure: {
+        Args: {
+          _by: string
+          _key: string
+          _kind: string
+          _months: number
+          _price: number
+          _reason: string
+          _user: string
+          _version: number
+        }
+        Returns: undefined
+      }
+      greeting_calendar_access_renew_due: {
+        Args: { _limit: number; _user?: string }
+        Returns: number
+      }
+      greeting_calendar_access_save_terms: {
+        Args: { _months: number; _price: number }
+        Returns: Json
+      }
+      greeting_calendar_access_set_auto_renew: {
+        Args: {
+          _enabled: boolean
+          _quoted_months: number
+          _quoted_price: number
+          _user: string
+        }
+        Returns: Json
+      }
+      greeting_calendar_access_state: { Args: { _user: string }; Returns: Json }
       greeting_calendar_ack_occurrence: {
         Args: { _occ: string; _user?: string; _via: string }
         Returns: string

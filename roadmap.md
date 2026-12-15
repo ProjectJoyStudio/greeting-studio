@@ -296,9 +296,13 @@
 - [x] Scheduler, notification queue, history, incidents and monitoring data in the database; worker callback; reminder email in six languages; acknowledgement in the calendar and by confirmed email link.
 - [ ] Waits on the owner: an email sending domain (none is set up), then the provider adapter, the every-minute schedule (1,440 runs a day) and switching scheduler and delivery on.
 - [ ] Not run by request: tests, Preview check, any reminder, email or acknowledgement. Nothing of this stage was exercised.
-- [ ] Later orders: paid calendar access.
 
 # Greeting Calendar administration (2026-12-15, order 17, stage 3 of 5)
 - [x] Admin section /admin/greeting-calendar: landing cards and six read-only pages, customer / event / event-day history pages, one staff permission, database summaries and indexes.
 - [ ] Not run by request: tests, Preview check. The pages have never been opened and the database has no reminder history yet.
-- [ ] Later orders: payment and renewal management (order 18), editable calendar settings (order 19).
+- [ ] Later orders: editable calendar settings (order 19).
+
+# Greeting Calendar simplified form and access (2026-12-15, order 18, stage 4 of 5)
+- [x] Event form reduced to message, date, time, annual repeat; reminder email uses the message; calendar access with configurable price and duration, consented automatic renewal, admin page "Access and Renewal".
+- [ ] Not run by request: tests, Preview check, any activation, renewal or deduction. Nothing of this stage was exercised.
+- [ ] Automatic renewals run only when the customer opens the calendar or with the reminder schedule, which waits on the owner (order 16).

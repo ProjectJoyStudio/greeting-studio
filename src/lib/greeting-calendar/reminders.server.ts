@@ -27,7 +27,7 @@ export type ReminderRunSummary = {
   scheduled: number; recovered: number; claimed: number; submitted: number; failed: number; skipped: number;
 };
 
-async function deliver(job: Job, provider: ReminderEmailProvider, siteUrl: string, secret: string): Promise<"submitted" | "failed" | "skipped"> {
+async function deliver(job: Job, reminderText: string, provider: ReminderEmailProvider, siteUrl: string, secret: string): Promise<"submitted" | "failed" | "skipped"> {
   // Last check right before submission: acknowledged, edited, deleted or expired reminders stop here.
   const go = await supabaseAdmin.rpc("greeting_calendar_confirm_send", { _id: job.id, _lease: job.lease });
   if (go.error) throw new Error(go.error.message);
@@ -35,8 +35,7 @@ async function deliver(job: Job, provider: ReminderEmailProvider, siteUrl: strin
 
   const message = buildReminderEmail({
     language: job.language,
-    recipientName: job.recipient_name,
-    occasion: job.occasion,
+    message: reminderText,
     occurrenceDate: job.occurrence_date,
     scheduledFor: job.scheduled_for,
     timezone: job.timezone,
@@ -71,6 +70,9 @@ export async function runReminderCycle(workerId: string): Promise<ReminderRunSum
     await supabaseAdmin.rpc("greeting_calendar_run_result", { _ok: ok, _error: orNull(error), _stats: { claimed: summary.claimed, submitted: summary.submitted, failed: summary.failed, skipped: summary.skipped } });
   };
   try {
+    // Consented automatic access renewals that are due; the database decides and charges at most once.
+    const renewals = await supabaseAdmin.rpc("greeting_calendar_access_renew_due", { _limit: 50 });
+    if (renewals.error) console.error("Greeting Calendar: automatic access renewals could not run.", renewals.error.message);
     const tick = await supabaseAdmin.rpc("greeting_calendar_tick", { _worker: workerId });
     if (tick.error) throw new Error(tick.error.message);
     const cfg = tick.data as unknown as Tick;
@@ -95,6 +97,10 @@ export async function runReminderCycle(workerId: string): Promise<ReminderRunSum
       const jobs = (batch.data as unknown as Job[] | null) ?? [];
       if (jobs.length === 0) break;
       summary.claimed += jobs.length;
+      // The customer's reminder text as it is now, one read for the whole batch.
+      const texts = await supabaseAdmin.from("greeting_calendar_events").select("current_occurrence_id, message")
+        .in("current_occurrence_id", jobs.map((job) => job.occurrence_id));
+      const messageOf = new Map((texts.data ?? []).map((row) => [row.current_occurrence_id, row.message]));
       let next = 0;
       const lane = async () => {
         while (next < jobs.length) {
@@ -102,7 +108,8 @@ export async function runReminderCycle(workerId: string): Promise<ReminderRunSum
           next += 1;
           if (!job) continue;
           // One failed reminder must not stop the others; its lease expires and the scheduler recovers it.
-          const outcome = await deliver(job, provider, siteUrl, secret).catch(() => "failed" as const);
+          const message = messageOf.get(job.occurrence_id) ?? `${job.occasion} — ${job.recipient_name}`;
+          const outcome = await deliver(job, message, provider, siteUrl, secret).catch(() => "failed" as const);
           summary[outcome] += 1;
         }
       };
@@ -118,7 +125,7 @@ export async function runReminderCycle(workerId: string): Promise<ReminderRunSum
 
 export type AckView =
   | { state: "invalid" }
-  | { state: "active" | "acknowledged" | "closed"; recipientName: string; occasion: string; date: string };
+  | { state: "active" | "acknowledged" | "closed"; message: string; date: string };
 export type AckResult = "acknowledged" | "already" | "closed" | "invalid";
 
 /** What the acknowledgement page shows. Reading it changes nothing. */
@@ -127,10 +134,10 @@ export async function loadAcknowledgement(token: string): Promise<AckView> {
   const occurrenceId = secret ? readAckToken(token, secret) : null;
   if (!occurrenceId) return { state: "invalid" };
   const { data } = await supabaseAdmin.from("greeting_calendar_occurrences")
-    .select("status, recipient_name, occasion, occurrence_date").eq("id", occurrenceId).maybeSingle();
+    .select("status, message, recipient_name, occasion, occurrence_date").eq("id", occurrenceId).maybeSingle();
   if (!data) return { state: "invalid" };
   const state = data.status === "active" ? "active" : data.status === "acknowledged" ? "acknowledged" : "closed";
-  return { state, recipientName: data.recipient_name, occasion: data.occasion, date: data.occurrence_date };
+  return { state, message: data.message ?? `${data.occasion} — ${data.recipient_name}`, date: data.occurrence_date };
 }
 
 /** The explicit confirmation from the page. Repeating it is harmless. */

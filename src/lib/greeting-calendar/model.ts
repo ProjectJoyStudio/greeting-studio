@@ -1,30 +1,24 @@
-// Greeting Calendar (stage 1): client-safe types and date helpers. Dates are plain
+// Greeting Calendar: client-safe types and date helpers. Dates are plain
 // "YYYY-MM-DD" strings and times "HH:MM" in the customer's calendar timezone; the
 // database alone turns them into the moment of the next reminder.
-export const CALENDAR_NAME_MAX = 80;
-export const CALENDAR_OCCASION_MAX = 120;
-
-export type CalendarGreetingKind = "card" | "live_card" | "video";
-export type CalendarGreetingRef = { kind: CalendarGreetingKind; id: string };
-export type CalendarGreetingOption = CalendarGreetingRef & { label: string; createdAt: string };
+export const CALENDAR_MESSAGE_MAX = 500;
 
 export type CalendarEvent = {
   id: string;
-  recipientName: string;
-  occasion: string;
+  /** The customer's own reminder text. */
+  message: string;
   date: string;
   time: string;
   annual: boolean;
-  greeting: CalendarGreetingRef | null;
   /** Hourly reminders for this event are running today and can be stopped by acknowledging. */
   remindersActive: boolean;
 };
 
 export type CalendarData =
-  | { ok: true; timezone: string; timezoneSource: "device" | "manual"; events: CalendarEvent[]; greetings: CalendarGreetingOption[] }
+  | { ok: true; timezone: string; timezoneSource: "device" | "manual"; events: CalendarEvent[] }
   | { ok: false };
 
-export type CalendarSaveError = "limit" | "greeting" | "not_found" | "timezone" | "failed";
+export type CalendarSaveError = "limit" | "access" | "not_found" | "timezone" | "failed";
 export type CalendarAckResult = "acknowledged" | "already" | "closed" | "none" | "failed";
 export type CalendarWriteResult = { ok: true } | { ok: false; code: CalendarSaveError };
 

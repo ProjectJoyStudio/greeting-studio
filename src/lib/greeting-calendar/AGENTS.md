@@ -6,6 +6,7 @@
 - Customers write only the event's own fields (column grants); next_reminder_at, acknowledged_at, last_reminder_at, reminder_count, current_occurrence_id, handled_through and schedule_set_at belong to the reminder scheduler and are written with server rights only.
 - A linked greeting is a reference (kind + id) checked by the trigger to belong to the same customer; it never copies files and never changes that greeting's storage or retention. A reference whose greeting was later removed is shown as unavailable, not deleted.
 - Customer server functions (calendar.functions.ts) run as the signed-in customer (requireSupabaseAuth + context.supabase), never with the admin client.
+- An event's text is `message` (order 18). recipient_name, occasion and the greeting link are deprecated: never offered to customers, never dropped; the event trigger keeps the two text columns filled for history and the admin lists.
 
 ## Reminders (stage 2)
 
@@ -26,3 +27,11 @@
 - An occurrence is "affected by a technical failure" when failed_count > 0, missed_count > 0 or status = 'missed' (same rule in SQL, the partial index and occurrenceAffected). It is never reported as customer inactivity; "completed_unacknowledged" never claims the email was read or ignored.
 - Monitoring states come from schedulerState/deliveryState (admin-model.ts): switched off, or on but never run, is never "operational". Delivery without a provider report is shown as "not reported", never as delivered.
 - Filters, tabs and pages live in the URL through readCalSearch/mergeCalSearch, shared by all calendar admin routes.
+
+## Access and renewal (stage 4)
+
+- greeting_calendar_access_terms (one row) is the only source of the access price and duration. Every activation, renewal and consent compares the terms the caller was shown with it in the database and refuses a difference; never pass a price from the browser as the amount to charge.
+- Access is granted only by greeting_calendar_access_grant (service-only, advisory lock per customer, one completed period per request key, unique credit transaction per period). Credits go through credit_wallets and credit_transactions (source 'greeting_calendar_access', reference_id = period id); greeting_calendar_access_periods records terms and outcomes, never amounts moved — it is not a ledger.
+- A paid automatic renewal needs consent_price and consent_months equal to the current terms; a terms change never edits customers' access rows or consents. Free terms never read or change the wallet. Nothing here ever buys credits.
+- greeting_calendar_reminders_allowed = access not expired. The scheduler marks an expired customer's event day not_eligible and moves on; the event trigger refuses customer changes without access but never blocks the scheduler's own bookkeeping or deletion.
+- access.functions.ts is the second place that uses server rights: the customer id always comes from the session. The "Access and Renewal" admin page (prices, credit transactions) is for is_full_admin only, not for the calendar view permission; saving terms runs as the administrator so the database checks the role and writes admin_audit_log.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, AlertTriangle, BarChart3, BellOff, History, RefreshCw, ShieldCheck, Users } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, BellOff, History, KeyRound, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import { deliveryState, schedulerState, type CalGrantRow, type CalMonitor, type CalSystemState } from "@/lib/greeting-calendar/admin-model";
 import {
   loadCalendarGrantsFn, loadCalendarMonitorFn, loadCalendarStatsFn, loadMyCalendarAdminRights, setCalendarGrantFn,
@@ -48,6 +48,7 @@ export function CalendarAdminHome() {
           <Link to="/admin/greeting-calendar/failures"><NavCard icon={<AlertTriangle className={icon} />} title={t("nav_failures")} text={t("nav_failures_text")} /></Link>
           <Link to="/admin/greeting-calendar/unacknowledged"><NavCard icon={<BellOff className={icon} />} title={t("nav_unacknowledged")} text={t("nav_unacknowledged_text")} /></Link>
           <Link to="/admin/greeting-calendar/notifications"><NavCard icon={<History className={icon} />} title={t("nav_notifications")} text={t("nav_notifications_text")} /></Link>
+          <Link to="/admin/greeting-calendar/access"><NavCard icon={<KeyRound className={icon} />} title={t("nav_access")} text={t("nav_access_text")} /></Link>
         </nav>
       )}
       {rights?.superAdmin && <Permissions t={t} />}

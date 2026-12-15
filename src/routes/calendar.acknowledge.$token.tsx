@@ -98,8 +98,7 @@ function AckPage() {
     <Frame>
       <h1 className="font-display text-xl font-semibold text-foreground"><span>{t("calendar_ack_page_title")}</span></h1>
       <div className="mt-4 rounded-2xl border border-border/60 bg-background/60 px-4 py-3">
-        <p className="truncate text-sm font-medium text-foreground">{view.recipientName}</p>
-        <p className="truncate text-sm text-muted-foreground">{view.occasion}</p>
+        <p className="whitespace-pre-line break-words text-sm font-medium text-foreground">{view.message}</p>
         <p className="text-sm text-muted-foreground">{dateLabel}</p>
       </div>
       <div className="mt-4 space-y-4">

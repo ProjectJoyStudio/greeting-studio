@@ -1,11 +1,11 @@
 // The reminder email in the six site languages. Pure: no secrets, no I/O.
-// The customer's own words (recipient name, occasion) are inserted as written, never translated.
+// The customer's own reminder text is inserted as written, never translated.
 export type ReminderLang = "en" | "ru" | "uk" | "pl" | "de" | "fr";
 
 export type ReminderEmailInput = {
   language: string;
-  recipientName: string;
-  occasion: string;
+  /** The customer's own reminder text. */
+  message: string;
   occurrenceDate: string; // YYYY-MM-DD, the customer's calendar day
   scheduledFor: string; // ISO moment of this reminder
   timezone: string;
@@ -14,15 +14,15 @@ export type ReminderEmailInput = {
 };
 
 type Copy = {
-  subject: string; title: string; intro: string; recipient: string; occasion: string; date: string; time: string;
+  subject: string; title: string; intro: string; message: string; date: string; time: string;
   manual: string; repeat: string; ack: string; ackNote: string; open: string; footer: string;
 };
 
 const COPY: Record<ReminderLang, Copy> = {
   en: {
-    subject: "Reminder: {occasion} — {name}", title: "Greeting Calendar reminder",
+    subject: "Reminder: {message}", title: "Greeting Calendar reminder",
     intro: "This is a reminder from your Project Joy Greeting Calendar.",
-    recipient: "Recipient", occasion: "Occasion", date: "Date", time: "This reminder",
+    message: "Your reminder", date: "Date", time: "This reminder",
     manual: "Greetings are never sent automatically. Please send your greeting yourself.",
     repeat: "This reminder repeats every hour until you acknowledge it or until the end of this day in your calendar timezone.",
     ack: "Acknowledged — stop reminders",
@@ -30,9 +30,9 @@ const COPY: Record<ReminderLang, Copy> = {
     open: "Open my Greeting Calendar", footer: "You receive this email because you added this event to your Greeting Calendar at Project Joy.",
   },
   ru: {
-    subject: "Напоминание: {occasion} — {name}", title: "Напоминание из Календаря поздравлений",
+    subject: "Напоминание: {message}", title: "Напоминание из Календаря поздравлений",
     intro: "Это напоминание из вашего Календаря поздравлений Project Joy.",
-    recipient: "Получатель", occasion: "Повод", date: "Дата", time: "Это напоминание",
+    message: "Ваше напоминание", date: "Дата", time: "Это напоминание",
     manual: "Поздравления никогда не отправляются автоматически. Пожалуйста, отправьте поздравление сами.",
     repeat: "Напоминание повторяется каждый час, пока вы его не подтвердите, или до конца этого дня в часовом поясе вашего календаря.",
     ack: "Подтверждаю — остановить напоминания",
@@ -40,9 +40,9 @@ const COPY: Record<ReminderLang, Copy> = {
     open: "Открыть мой Календарь поздравлений", footer: "Вы получили это письмо, потому что добавили это событие в Календарь поздравлений Project Joy.",
   },
   uk: {
-    subject: "Нагадування: {occasion} — {name}", title: "Нагадування з Календаря привітань",
+    subject: "Нагадування: {message}", title: "Нагадування з Календаря привітань",
     intro: "Це нагадування з вашого Календаря привітань Project Joy.",
-    recipient: "Отримувач", occasion: "Привід", date: "Дата", time: "Це нагадування",
+    message: "Ваше нагадування", date: "Дата", time: "Це нагадування",
     manual: "Привітання ніколи не надсилаються автоматично. Будь ласка, надішліть привітання самостійно.",
     repeat: "Нагадування повторюється щогодини, доки ви його не підтвердите, або до кінця цього дня в часовому поясі вашого календаря.",
     ack: "Підтверджую — зупинити нагадування",
@@ -50,9 +50,9 @@ const COPY: Record<ReminderLang, Copy> = {
     open: "Відкрити мій Календар привітань", footer: "Ви отримали цей лист, бо додали цю подію до Календаря привітань Project Joy.",
   },
   pl: {
-    subject: "Przypomnienie: {occasion} — {name}", title: "Przypomnienie z Kalendarza życzeń",
+    subject: "Przypomnienie: {message}", title: "Przypomnienie z Kalendarza życzeń",
     intro: "To przypomnienie z Twojego Kalendarza życzeń Project Joy.",
-    recipient: "Odbiorca", occasion: "Okazja", date: "Data", time: "To przypomnienie",
+    message: "Twoje przypomnienie", date: "Data", time: "To przypomnienie",
     manual: "Życzenia nigdy nie są wysyłane automatycznie. Wyślij życzenia samodzielnie.",
     repeat: "Przypomnienie powtarza się co godzinę, dopóki go nie potwierdzisz, albo do końca tego dnia w strefie czasowej Twojego kalendarza.",
     ack: "Potwierdzam — zatrzymaj przypomnienia",
@@ -60,9 +60,9 @@ const COPY: Record<ReminderLang, Copy> = {
     open: "Otwórz mój Kalendarz życzeń", footer: "Otrzymujesz tę wiadomość, ponieważ to wydarzenie zostało dodane do Twojego Kalendarza życzeń w Project Joy.",
   },
   de: {
-    subject: "Erinnerung: {occasion} — {name}", title: "Erinnerung aus dem Grußkalender",
+    subject: "Erinnerung: {message}", title: "Erinnerung aus dem Grußkalender",
     intro: "Dies ist eine Erinnerung aus Ihrem Project Joy Grußkalender.",
-    recipient: "Empfänger", occasion: "Anlass", date: "Datum", time: "Diese Erinnerung",
+    message: "Ihre Erinnerung", date: "Datum", time: "Diese Erinnerung",
     manual: "Grüße werden nie automatisch versendet. Bitte senden Sie Ihren Gruß selbst.",
     repeat: "Diese Erinnerung wiederholt sich stündlich, bis Sie sie bestätigen oder bis zum Ende dieses Tages in der Zeitzone Ihres Kalenders.",
     ack: "Bestätigt — Erinnerungen stoppen",
@@ -70,9 +70,9 @@ const COPY: Record<ReminderLang, Copy> = {
     open: "Meinen Grußkalender öffnen", footer: "Sie erhalten diese E-Mail, weil Sie dieses Ereignis in Ihren Grußkalender bei Project Joy eingetragen haben.",
   },
   fr: {
-    subject: "Rappel : {occasion} — {name}", title: "Rappel du Calendrier des vœux",
+    subject: "Rappel : {message}", title: "Rappel du Calendrier des vœux",
     intro: "Ceci est un rappel de votre Calendrier des vœux Project Joy.",
-    recipient: "Destinataire", occasion: "Occasion", date: "Date", time: "Ce rappel",
+    message: "Votre rappel", date: "Date", time: "Ce rappel",
     manual: "Les vœux ne sont jamais envoyés automatiquement. Veuillez envoyer vos vœux vous-même.",
     repeat: "Ce rappel se répète toutes les heures jusqu'à ce que vous le confirmiez ou jusqu'à la fin de cette journée dans le fuseau horaire de votre calendrier.",
     ack: "Confirmé — arrêter les rappels",
@@ -106,15 +106,14 @@ function timeLabel(lang: string, iso: string, timezone: string): string {
 export function buildReminderEmail(input: ReminderEmailInput): { subject: string; html: string; text: string; language: ReminderLang } {
   const language: ReminderLang = isLang(input.language) ? input.language : "en";
   const c = COPY[language];
-  const name = oneLine(input.recipientName);
-  const occasion = oneLine(input.occasion);
+  const message = input.message.trim();
   const date = dateLabel(language, input.occurrenceDate);
   const time = timeLabel(language, input.scheduledFor, input.timezone);
-  const subject = `Project Joy — ${c.subject.replace("{occasion}", occasion).replace("{name}", name)}`.slice(0, 200);
+  const subject = `Project Joy — ${c.subject.replace("{message}", oneLine(message))}`.slice(0, 200);
 
   const text = [
     `Project Joy — ${c.title}`, "", c.intro, "",
-    `${c.recipient}: ${name}`, `${c.occasion}: ${occasion}`, `${c.date}: ${date}`, `${c.time}: ${time}`, "",
+    `${c.message}:`, message, "", `${c.date}: ${date}`, `${c.time}: ${time}`, "",
     c.manual, c.repeat, "",
     `${c.ack}: ${input.acknowledgeUrl}`, c.ackNote, "",
     `${c.open}: ${input.calendarUrl}`, "", c.footer,
@@ -127,7 +126,9 @@ export function buildReminderEmail(input: ReminderEmailInput): { subject: string
 <p style="margin:0 0 4px;font-size:18px;font-weight:700;color:#b45309">Project Joy</p>
 <h1 style="margin:0 0 16px;font-size:20px">${esc(c.title)}</h1>
 <p style="margin:0 0 16px;font-size:14px">${esc(c.intro)}</p>
-<table role="presentation" style="border-collapse:collapse;margin:0 0 16px">${row(c.recipient, name)}${row(c.occasion, occasion)}${row(c.date, date)}${row(c.time, time)}</table>
+<p style="margin:0 0 4px;color:#6b7280;font-size:14px">${esc(c.message)}</p>
+<p style="margin:0 0 16px;font-size:16px;font-weight:600;white-space:pre-line">${esc(message)}</p>
+<table role="presentation" style="border-collapse:collapse;margin:0 0 16px">${row(c.date, date)}${row(c.time, time)}</table>
 <p style="margin:0 0 8px;font-size:14px">${esc(c.manual)}</p>
 <p style="margin:0 0 20px;font-size:14px">${esc(c.repeat)}</p>
 <p style="margin:0 0 12px"><a href="${esc(input.acknowledgeUrl)}" style="display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:12px 20px;border-radius:8px">${esc(c.ack)}</a></p>
