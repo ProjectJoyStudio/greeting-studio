@@ -44,7 +44,6 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminActivityLogRouteImport } from './routes/admin.activity-log'
 import { Route as AdminAnnouncementTickerRouteImport } from './routes/admin.announcement-ticker'
 import { Route as AdminAuditLogRouteImport } from './routes/admin.audit-log'
-import { Route as AdminCalendarSettingsRouteImport } from './routes/admin.calendar-settings'
 import { Route as AdminCatalogRouteImport } from './routes/admin.catalog'
 import { Route as AdminCreditPackagesRouteImport } from './routes/admin.credit-packages'
 import { Route as AdminDeletedCardsRouteImport } from './routes/admin.deleted-cards'
@@ -315,11 +314,6 @@ const AdminAnnouncementTickerRoute = AdminAnnouncementTickerRouteImport.update({
 const AdminAuditLogRoute = AdminAuditLogRouteImport.update({
   id: '/audit-log',
   path: '/audit-log',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminCalendarSettingsRoute = AdminCalendarSettingsRouteImport.update({
-  id: '/calendar-settings',
-  path: '/calendar-settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminCatalogRoute = AdminCatalogRouteImport.update({
@@ -875,7 +869,6 @@ export interface FileRoutesByFullPath {
   '/admin/activity-log': typeof AdminActivityLogRoute
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
-  '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
   '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
@@ -1007,7 +1000,6 @@ export interface FileRoutesByTo {
   '/admin/activity-log': typeof AdminActivityLogRoute
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
-  '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
@@ -1140,7 +1132,6 @@ export interface FileRoutesById {
   '/admin/activity-log': typeof AdminActivityLogRoute
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
-  '/admin/calendar-settings': typeof AdminCalendarSettingsRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
   '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
@@ -1276,7 +1267,6 @@ export interface FileRouteTypes {
     | '/admin/activity-log'
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
-    | '/admin/calendar-settings'
     | '/admin/catalog'
     | '/admin/credit-packages'
     | '/admin/deleted-cards'
@@ -1408,7 +1398,6 @@ export interface FileRouteTypes {
     | '/admin/activity-log'
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
-    | '/admin/calendar-settings'
     | '/admin/credit-packages'
     | '/admin/deleted-cards'
     | '/admin/deleted-live-cards'
@@ -1540,7 +1529,6 @@ export interface FileRouteTypes {
     | '/admin/activity-log'
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
-    | '/admin/calendar-settings'
     | '/admin/catalog'
     | '/admin/credit-packages'
     | '/admin/deleted-cards'
@@ -1940,13 +1928,6 @@ declare module '@tanstack/react-router' {
       path: '/audit-log'
       fullPath: '/admin/audit-log'
       preLoaderRoute: typeof AdminAuditLogRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/calendar-settings': {
-      id: '/admin/calendar-settings'
-      path: '/calendar-settings'
-      fullPath: '/admin/calendar-settings'
-      preLoaderRoute: typeof AdminCalendarSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/catalog': {
@@ -2676,7 +2657,6 @@ interface AdminRouteChildren {
   AdminActivityLogRoute: typeof AdminActivityLogRoute
   AdminAnnouncementTickerRoute: typeof AdminAnnouncementTickerRoute
   AdminAuditLogRoute: typeof AdminAuditLogRoute
-  AdminCalendarSettingsRoute: typeof AdminCalendarSettingsRoute
   AdminCatalogRoute: typeof AdminCatalogRouteWithChildren
   AdminCreditPackagesRoute: typeof AdminCreditPackagesRoute
   AdminDeletedCardsRoute: typeof AdminDeletedCardsRoute
@@ -2727,7 +2707,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminActivityLogRoute: AdminActivityLogRoute,
   AdminAnnouncementTickerRoute: AdminAnnouncementTickerRoute,
   AdminAuditLogRoute: AdminAuditLogRoute,
-  AdminCalendarSettingsRoute: AdminCalendarSettingsRoute,
   AdminCatalogRoute: AdminCatalogRouteWithChildren,
   AdminCreditPackagesRoute: AdminCreditPackagesRoute,
   AdminDeletedCardsRoute: AdminDeletedCardsRoute,

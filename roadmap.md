@@ -311,4 +311,4 @@
 - [x] "Calendar Settings" page (/admin/greeting-calendar/settings): customer limits, scheduler and delivery values, alert thresholds; validated and audited in the database.
 - [x] Schedule change history, message instead of recipient/occasion in admin lists, paid / free / opened-only split, bounded history cleanup.
 - [ ] Waits on the owner: connect an email service, create the every-minute schedule, switch scheduler and delivery on; functional verification (nothing was exercised).
-- [ ] Waits on the owner's answer: keep or remove the older example page /admin/calendar-settings (now carries a notice).
+- [x] Older example page /admin/calendar-settings removed (page, menu entry, translations, data module); only /admin/greeting-calendar/settings remains.
