@@ -3394,6 +3394,86 @@ export type Database = {
           },
         ]
       }
+      greeting_calendar_events: {
+        Row: {
+          acknowledged_at: string | null
+          created_at: string
+          greeting_id: string | null
+          greeting_kind: string | null
+          id: string
+          last_reminder_at: string | null
+          next_reminder_at: string | null
+          occasion: string
+          recipient_name: string
+          reminder_count: number
+          reminder_date: string
+          reminder_time: string
+          repeats_annually: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string | null
+          created_at?: string
+          greeting_id?: string | null
+          greeting_kind?: string | null
+          id?: string
+          last_reminder_at?: string | null
+          next_reminder_at?: string | null
+          occasion: string
+          recipient_name: string
+          reminder_count?: number
+          reminder_date: string
+          reminder_time: string
+          repeats_annually?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          created_at?: string
+          greeting_id?: string | null
+          greeting_kind?: string | null
+          id?: string
+          last_reminder_at?: string | null
+          next_reminder_at?: string | null
+          occasion?: string
+          recipient_name?: string
+          reminder_count?: number
+          reminder_date?: string
+          reminder_time?: string
+          repeats_annually?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      greeting_calendar_preferences: {
+        Row: {
+          created_at: string
+          timezone: string
+          timezone_source: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          timezone: string
+          timezone_source?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          timezone?: string
+          timezone_source?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       hero_showcase_cards: {
         Row: {
           alt_text: string | null
@@ -10078,6 +10158,10 @@ export type Database = {
       }
       gift_card_set_default_design: {
         Args: { _design: string }
+        Returns: string
+      }
+      greeting_calendar_next_reminder: {
+        Args: { _annual: boolean; _date: string; _time: string; _tz: string }
         Returns: string
       }
       has_role: {

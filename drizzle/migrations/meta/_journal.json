@@ -827,6 +827,13 @@
       "when": 1797258718208,
       "tag": "0117_gift_card_redemption",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797327791502,
+      "tag": "0118_greeting_calendar_stage1",
+      "breakpoints": true
     }
   ]
 }

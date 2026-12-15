@@ -14,6 +14,7 @@ import {
   Mic,
   BookOpen,
   Gift,
+  CalendarDays,
 } from "lucide-react";
 
 import { Header } from "@/components/site/Header";
@@ -31,6 +32,7 @@ const items = [
   { to: "/dashboard/voices", key: "nav_my_voices", icon: Mic },
   { to: "/dashboard/memory-books", key: "nav_my_memory_books", icon: BookOpen },
   { to: "/dashboard/gifts", key: "nav_my_gifts", icon: Gift },
+  { to: "/dashboard/calendar", key: "nav_calendar", icon: CalendarDays },
   { to: "/dashboard/settings", key: "nav_settings", icon: Settings },
   { to: "/dashboard/notifications", key: "nav_notifications", icon: Bell },
   { to: "/dashboard/credits", key: "nav_credits", icon: Coins },

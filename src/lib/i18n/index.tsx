@@ -57,6 +57,7 @@ import { MEMORY_BOOK_RECOVERY } from "./locales/memory-book-recovery";
 import { MEMORY_BOOK_AUTO_RENEWAL } from "./locales/memory-book-auto-renewal";
 import { PRODUCT_PRICING_I18N } from "./locales/product-pricing";
 import { GIFT_CARD_I18N } from "./locales/gift-card";
+import { GREETING_CALENDAR_I18N } from "./locales/greeting-calendar";
 import { CM_DICT } from "@/lib/admin/catalog-mgmt/i18n";
 
 export { LANGS };
@@ -110,6 +111,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.en,
     ...PRODUCT_PRICING_I18N.en,
     ...GIFT_CARD_I18N.en,
+    ...GREETING_CALENDAR_I18N.en,
     ...MEMORY_BOOK_RECOVERY.en,
   },
   ru: {
@@ -157,6 +159,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.ru,
     ...PRODUCT_PRICING_I18N.ru,
     ...GIFT_CARD_I18N.ru,
+    ...GREETING_CALENDAR_I18N.ru,
     ...MEMORY_BOOK_RECOVERY.ru,
   },
   de: {
@@ -204,6 +207,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.de,
     ...PRODUCT_PRICING_I18N.de,
     ...GIFT_CARD_I18N.de,
+    ...GREETING_CALENDAR_I18N.de,
     ...MEMORY_BOOK_RECOVERY.de,
   },
   uk: {
@@ -251,6 +255,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.uk,
     ...PRODUCT_PRICING_I18N.uk,
     ...GIFT_CARD_I18N.uk,
+    ...GREETING_CALENDAR_I18N.uk,
     ...MEMORY_BOOK_RECOVERY.uk,
   },
   fr: {
@@ -298,6 +303,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.fr,
     ...PRODUCT_PRICING_I18N.fr,
     ...GIFT_CARD_I18N.fr,
+    ...GREETING_CALENDAR_I18N.fr,
     ...MEMORY_BOOK_RECOVERY.fr,
   },
   pl: {
@@ -345,6 +351,7 @@ const DICTS: Record<Lang, Dict> = {
     ...MEMORY_BOOK_AUTO_RENEWAL.pl,
     ...PRODUCT_PRICING_I18N.pl,
     ...GIFT_CARD_I18N.pl,
+    ...GREETING_CALENDAR_I18N.pl,
     ...MEMORY_BOOK_RECOVERY.pl,
   },
 };

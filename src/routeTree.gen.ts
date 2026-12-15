@@ -77,6 +77,7 @@ import { Route as CSlugRouteImport } from './routes/c.$slug'
 import { Route as CatalogIndexRouteImport } from './routes/catalog.index'
 import { Route as CatalogCategoryRouteImport } from './routes/catalog.$category'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
+import { Route as DashboardCalendarRouteImport } from './routes/dashboard.calendar'
 import { Route as DashboardCardsRouteImport } from './routes/dashboard.cards'
 import { Route as DashboardCreditsRouteImport } from './routes/dashboard.credits'
 import { Route as DashboardFavoritesRouteImport } from './routes/dashboard.favorites'
@@ -468,6 +469,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardCalendarRoute = DashboardCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardCardsRoute = DashboardCardsRouteImport.update({
   id: '/cards',
   path: '/cards',
@@ -802,6 +808,7 @@ export interface FileRoutesByFullPath {
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
   '/catalog/$category': typeof CatalogCategoryRoute
+  '/dashboard/calendar': typeof DashboardCalendarRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
@@ -918,6 +925,7 @@ export interface FileRoutesByTo {
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
   '/catalog/$category': typeof CatalogCategoryRoute
+  '/dashboard/calendar': typeof DashboardCalendarRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
@@ -1037,6 +1045,7 @@ export interface FileRoutesById {
   '/admin/your-credits': typeof AdminYourCreditsRoute
   '/c/$slug': typeof CSlugRoute
   '/catalog/$category': typeof CatalogCategoryRoute
+  '/dashboard/calendar': typeof DashboardCalendarRoute
   '/dashboard/cards': typeof DashboardCardsRoute
   '/dashboard/credits': typeof DashboardCreditsRoute
   '/dashboard/favorites': typeof DashboardFavoritesRoute
@@ -1158,6 +1167,7 @@ export interface FileRouteTypes {
     | '/admin/your-credits'
     | '/c/$slug'
     | '/catalog/$category'
+    | '/dashboard/calendar'
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
@@ -1274,6 +1284,7 @@ export interface FileRouteTypes {
     | '/admin/your-credits'
     | '/c/$slug'
     | '/catalog/$category'
+    | '/dashboard/calendar'
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
@@ -1392,6 +1403,7 @@ export interface FileRouteTypes {
     | '/admin/your-credits'
     | '/c/$slug'
     | '/catalog/$category'
+    | '/dashboard/calendar'
     | '/dashboard/cards'
     | '/dashboard/credits'
     | '/dashboard/favorites'
@@ -1978,6 +1990,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/calendar': {
+      id: '/dashboard/calendar'
+      path: '/calendar'
+      fullPath: '/dashboard/calendar'
+      preLoaderRoute: typeof DashboardCalendarRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/cards': {
       id: '/dashboard/cards'
       path: '/cards'
@@ -2470,6 +2489,7 @@ const DashboardMemoryBooksRouteWithChildren =
   DashboardMemoryBooksRoute._addFileChildren(DashboardMemoryBooksRouteChildren)
 
 interface DashboardRouteChildren {
+  DashboardCalendarRoute: typeof DashboardCalendarRoute
   DashboardCardsRoute: typeof DashboardCardsRoute
   DashboardCreditsRoute: typeof DashboardCreditsRoute
   DashboardFavoritesRoute: typeof DashboardFavoritesRoute
@@ -2486,6 +2506,7 @@ interface DashboardRouteChildren {
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardCalendarRoute: DashboardCalendarRoute,
   DashboardCardsRoute: DashboardCardsRoute,
   DashboardCreditsRoute: DashboardCreditsRoute,
   DashboardFavoritesRoute: DashboardFavoritesRoute,
