@@ -9216,6 +9216,272 @@ export type Database = {
         }
         Relationships: []
       }
+      support_attachments: {
+        Row: {
+          bucket: string | null
+          client_key: string
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          message_id: string
+          object_path: string | null
+          owner_user_id: string
+          request_id: string
+          sha256: string | null
+          size_bytes: number
+          status: string
+          stored_at: string | null
+          uploaded_by_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string | null
+          client_key: string
+          content_type: string
+          created_at?: string
+          file_name: string
+          id?: string
+          message_id: string
+          object_path?: string | null
+          owner_user_id: string
+          request_id: string
+          sha256?: string | null
+          size_bytes?: number
+          status?: string
+          stored_at?: string | null
+          uploaded_by_type?: string
+        }
+        Update: {
+          bucket?: string | null
+          client_key?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          message_id?: string
+          object_path?: string | null
+          owner_user_id?: string
+          request_id?: string
+          sha256?: string | null
+          size_bytes?: number
+          status?: string
+          stored_at?: string | null
+          uploaded_by_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_attachments_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "support_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_attachments_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_messages: {
+        Row: {
+          author_id: string | null
+          author_type: string
+          body: string
+          client_key: string
+          created_at: string
+          id: string
+          internal: boolean
+          language: string | null
+          meta: NonNullable<Json>
+          request_id: string
+          seq: number
+          translations: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          author_type: string
+          body?: string
+          client_key: string
+          created_at?: string
+          id?: string
+          internal?: boolean
+          language?: string | null
+          meta?: NonNullable<Json>
+          request_id: string
+          seq?: never
+          translations?: Json | null
+        }
+        Update: {
+          author_id?: string | null
+          author_type?: string
+          body?: string
+          client_key?: string
+          created_at?: string
+          id?: string
+          internal?: boolean
+          language?: string | null
+          meta?: NonNullable<Json>
+          request_id?: string
+          seq?: never
+          translations?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_requests: {
+        Row: {
+          assigned_at: string | null
+          assigned_to: string | null
+          category: string | null
+          closed_at: string | null
+          closed_by_type: string | null
+          create_key: string
+          created_at: string
+          customer_last_read_at: string | null
+          customer_unread_count: number
+          delete_after: string | null
+          error_reference: string | null
+          generation_id: string | null
+          id: string
+          language: string
+          last_author_type: string
+          last_message_at: string
+          last_message_preview: string | null
+          message_count: number
+          order_id: string | null
+          page_path: string | null
+          priority: string
+          project_id: string | null
+          reference: string
+          retention_hold: boolean
+          section: string | null
+          staff_unread_count: number
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_at?: string | null
+          assigned_to?: string | null
+          category?: string | null
+          closed_at?: string | null
+          closed_by_type?: string | null
+          create_key: string
+          created_at?: string
+          customer_last_read_at?: string | null
+          customer_unread_count?: number
+          delete_after?: string | null
+          error_reference?: string | null
+          generation_id?: string | null
+          id?: string
+          language?: string
+          last_author_type?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          message_count?: number
+          order_id?: string | null
+          page_path?: string | null
+          priority?: string
+          project_id?: string | null
+          reference?: string
+          retention_hold?: boolean
+          section?: string | null
+          staff_unread_count?: number
+          status?: string
+          subject: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string | null
+          assigned_to?: string | null
+          category?: string | null
+          closed_at?: string | null
+          closed_by_type?: string | null
+          create_key?: string
+          created_at?: string
+          customer_last_read_at?: string | null
+          customer_unread_count?: number
+          delete_after?: string | null
+          error_reference?: string | null
+          generation_id?: string | null
+          id?: string
+          language?: string
+          last_author_type?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          message_count?: number
+          order_id?: string | null
+          page_path?: string | null
+          priority?: string
+          project_id?: string | null
+          reference?: string
+          retention_hold?: boolean
+          section?: string | null
+          staff_unread_count?: number
+          status?: string
+          subject?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      support_status_history: {
+        Row: {
+          actor_id: string | null
+          actor_type: string
+          created_at: string
+          from_status: string | null
+          id: string
+          note: string | null
+          request_id: string
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          actor_type: string
+          created_at?: string
+          from_status?: string | null
+          id?: string
+          note?: string | null
+          request_id: string
+          to_status: string
+        }
+        Update: {
+          actor_id?: string | null
+          actor_type?: string
+          created_at?: string
+          from_status?: string | null
+          id?: string
+          note?: string | null
+          request_id?: string
+          to_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_status_history_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tariff_settings: {
         Row: {
           created_at: string
@@ -11389,6 +11655,30 @@ export type Database = {
           bytes: number
           objects: number
         }[]
+      }
+      support_clean: { Args: { _max: number; _value: string }; Returns: string }
+      support_create_request: {
+        Args: {
+          _body: string
+          _context: Json
+          _key: string
+          _language: string
+          _subject: string
+          _with_files?: boolean
+        }
+        Returns: Json
+      }
+      support_mark_read: { Args: { _request: string }; Returns: undefined }
+      support_resolve_request: { Args: { _request: string }; Returns: string }
+      support_send_message: {
+        Args: {
+          _body: string
+          _key: string
+          _language: string
+          _request: string
+          _with_files?: boolean
+        }
+        Returns: Json
       }
       touch_generator_queue_jobs: {
         Args: { p_job_keys: string[] }

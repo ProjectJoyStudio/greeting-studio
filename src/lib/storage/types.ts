@@ -15,7 +15,8 @@ export type StorageProduct =
   | "standard-card"
   | "live-card"
   | "personal-video-greeting"
-  | "memory-book";
+  | "memory-book"
+  | "support";
 
 /** The Project Joy owned (non-customer) asset families. */
 export type SystemAssetCategory =

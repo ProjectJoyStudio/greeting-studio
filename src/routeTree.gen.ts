@@ -87,6 +87,7 @@ import { Route as DashboardNotificationsRouteImport } from './routes/dashboard.n
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard.orders'
 import { Route as DashboardProfileRouteImport } from './routes/dashboard.profile'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard.settings'
+import { Route as DashboardSupportRouteImport } from './routes/dashboard.support'
 import { Route as DashboardVideoGreetingsRouteImport } from './routes/dashboard.video-greetings'
 import { Route as DashboardVoicesRouteImport } from './routes/dashboard.voices'
 import { Route as GiftTokenRouteImport } from './routes/gift.$token'
@@ -532,6 +533,11 @@ const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardSupportRoute = DashboardSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardVideoGreetingsRoute = DashboardVideoGreetingsRouteImport.update({
   id: '/video-greetings',
   path: '/video-greetings',
@@ -910,6 +916,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/profile': typeof DashboardProfileRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/support': typeof DashboardSupportRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
   '/gift/$token': typeof GiftTokenRoute
@@ -1039,6 +1046,7 @@ export interface FileRoutesByTo {
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/profile': typeof DashboardProfileRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/support': typeof DashboardSupportRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
   '/gift/$token': typeof GiftTokenRoute
@@ -1173,6 +1181,7 @@ export interface FileRoutesById {
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/profile': typeof DashboardProfileRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/support': typeof DashboardSupportRoute
   '/dashboard/video-greetings': typeof DashboardVideoGreetingsRoute
   '/dashboard/voices': typeof DashboardVoicesRoute
   '/gift/$token': typeof GiftTokenRoute
@@ -1308,6 +1317,7 @@ export interface FileRouteTypes {
     | '/dashboard/orders'
     | '/dashboard/profile'
     | '/dashboard/settings'
+    | '/dashboard/support'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
     | '/gift/$token'
@@ -1437,6 +1447,7 @@ export interface FileRouteTypes {
     | '/dashboard/orders'
     | '/dashboard/profile'
     | '/dashboard/settings'
+    | '/dashboard/support'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
     | '/gift/$token'
@@ -1570,6 +1581,7 @@ export interface FileRouteTypes {
     | '/dashboard/orders'
     | '/dashboard/profile'
     | '/dashboard/settings'
+    | '/dashboard/support'
     | '/dashboard/video-greetings'
     | '/dashboard/voices'
     | '/gift/$token'
@@ -2231,6 +2243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/support': {
+      id: '/dashboard/support'
+      path: '/support'
+      fullPath: '/dashboard/support'
+      preLoaderRoute: typeof DashboardSupportRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/video-greetings': {
       id: '/dashboard/video-greetings'
       path: '/video-greetings'
@@ -2802,6 +2821,7 @@ interface DashboardRouteChildren {
   DashboardOrdersRoute: typeof DashboardOrdersRoute
   DashboardProfileRoute: typeof DashboardProfileRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
+  DashboardSupportRoute: typeof DashboardSupportRoute
   DashboardVideoGreetingsRoute: typeof DashboardVideoGreetingsRoute
   DashboardVoicesRoute: typeof DashboardVoicesRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
@@ -2819,6 +2839,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardOrdersRoute: DashboardOrdersRoute,
   DashboardProfileRoute: DashboardProfileRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,
+  DashboardSupportRoute: DashboardSupportRoute,
   DashboardVideoGreetingsRoute: DashboardVideoGreetingsRoute,
   DashboardVoicesRoute: DashboardVoicesRoute,
   DashboardIndexRoute: DashboardIndexRoute,

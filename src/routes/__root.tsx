@@ -19,6 +19,8 @@ import { AuthProvider } from "../lib/auth/AuthContext";
 import { AdminRoleProvider } from "../lib/admin/role";
 import { EconomyProvider } from "../lib/admin/economy";
 import { Toaster } from "../components/ui/sonner";
+import { SupportWidget } from "../components/support/SupportWidget";
+import { rememberSupportError } from "../lib/support/model";
 
 function NotFoundComponent() {
   const { t } = useI18n();
@@ -47,6 +49,8 @@ function ErrorComponent({ error: caughtError, reset }: ErrorComponentProps) {
   const router = useRouter();
   const [errorId] = useState(() => newErrorId());
   useEffect(() => {
+    // Kept for this tab, so a support request opened afterwards carries the reference.
+    rememberSupportError(errorId);
     logCatastrophicError({
       errorId,
       source: "react-root-boundary",
@@ -161,6 +165,7 @@ function RootComponent() {
             <EconomyProvider>
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
+              <SupportWidget />
               <Toaster position="top-center" richColors />
             </EconomyProvider>
           </AdminRoleProvider>

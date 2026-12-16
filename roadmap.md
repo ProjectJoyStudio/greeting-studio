@@ -1,3 +1,9 @@
+# Customer support, stage 1 of 8 (2026-12-16, order 20)
+- [x] Floating support button on the customer-facing site and a Support section in the dashboard: own requests with reference numbers, messages, attachments, statuses, unread counters, request context; six languages
+- [x] Database foundation (requests, messages, attachments, status history) with own-rows access, duplicate protection and private attachment storage; nothing is deleted automatically
+- [ ] Not verified at runtime (no tests, Preview checks, requests, messages or uploads, as requested)
+- [ ] Order №21: nobody can see or answer requests yet; replies appear only after the conversation is reopened or the tab is refocused (no live updates); support files are not listed in the unified customer file search
+
 # Password recovery (2026-12-14, order 12)
 - [x] "Forgot password" sends the recovery link, "new password" page saves it only for a session opened from a recovery link; neutral answer for any address; validated return path (gift page) kept through the e-mail link
 - [ ] Not verified at runtime (no tests, e-mails, accounts or redemptions, as requested); the recovery e-mail itself uses the standard sender and template
