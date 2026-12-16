@@ -32,6 +32,7 @@ import {
   Activity,
   MessageSquareText,
   CalendarClock,
+  LifeBuoy,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -45,6 +46,8 @@ import { gc } from "@/components/admin/gift-cards/i18n";
 import { loadMyGiftDesignRights } from "@/lib/gift-cards/gift-cards.functions";
 import { gcal } from "@/components/admin/greeting-calendar/i18n";
 import { loadMyCalendarAdminRights } from "@/lib/greeting-calendar/admin.functions";
+import { cs } from "@/components/admin/customer-support/i18n";
+import { loadMySupportAdminRights } from "@/lib/support/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -197,6 +200,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setCalendarEntry(false); });
     return () => { active = false; };
   }, [role, myCalendarRights]);
+  // Customer Support: Admin and Super Admin, decided on the server.
+  const mySupportRights = useServerFn(loadMySupportAdminRights);
+  const [supportEntry, setSupportEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "admin" && role !== "super_admin") { setSupportEntry(false); return; }
+    let active = true;
+    void mySupportRights()
+      .then((rights) => { if (active) setSupportEntry(rights.allowed); })
+      .catch(() => { if (active) setSupportEntry(false); });
+    return () => { active = false; };
+  }, [role, mySupportRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
@@ -303,6 +317,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <CalendarClock className="h-4 w-4" />
               <span>{gcal(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {supportEntry && (
+            <Link
+              to="/admin/customer-support"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/customer-support")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <LifeBuoy className="h-4 w-4" />
+              <span>{cs(lang as Lang, "title")}</span>
             </Link>
           )}
           {generatorEntry && (

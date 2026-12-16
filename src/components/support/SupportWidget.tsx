@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { LifeBuoy, X } from "lucide-react";
 
@@ -13,24 +13,40 @@ import { SUPPORT_KEYS, SupportCenter } from "./SupportCenter";
 // page: the customer's current page stays loaded underneath, so unsaved work is kept.
 // Once opened, the panel stays mounted while hidden, so a half-written message survives
 // closing the panel and moving between pages.
+//
+// The button can be dragged up and down along the edge and remembers its place, so it
+// never has to cover a control of an editor; on phones it starts higher and smaller.
+
+const POSITION_KEY = "pj_support_button_bottom";
+const MIN_BOTTOM = 12;
 
 /** Pages that belong to staff or to people viewing a shared book, not to the customer's own work. */
 function hiddenOn(pathname: string): boolean {
   return pathname.startsWith("/admin") || pathname.startsWith("/memory-book/share") || pathname === "/dashboard/support";
 }
 
+const clampBottom = (value: number) => Math.min(Math.max(value, MIN_BOTTOM), Math.max(MIN_BOTTOM, window.innerHeight - 72));
+
 export function SupportWidget() {
   const { t } = useI18n();
   const { isAuthenticated, status } = useAuth();
+  const client = useQueryClient();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [embedded, setEmbedded] = useState(false);
+  const [bottom, setBottom] = useState<number | null>(null);
+  const drag = useRef<{ startY: number; startBottom: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
   const hidden = hiddenOn(pathname) || embedded;
 
   useEffect(() => {
     // A site page shown inside the admin design preview is not a customer session.
     try { setEmbedded(window.parent !== window && window.parent.location.pathname.startsWith("/admin")); } catch { setEmbedded(false); }
+    try {
+      const saved = Number(window.localStorage.getItem(POSITION_KEY));
+      if (Number.isFinite(saved) && saved > 0) setBottom(clampBottom(saved));
+    } catch { /* storage unavailable */ }
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -47,7 +63,39 @@ export function SupportWidget() {
     staleTime: 60_000,
     retry: false,
   });
+  // While the panel is closed nothing is subscribed; the counter is refreshed when the
+  // customer moves to another page or returns to the tab, at most once a minute.
+  useEffect(() => {
+    if (isAuthenticated && !hidden) void client.refetchQueries({ queryKey: SUPPORT_KEYS.unread, stale: true });
+  }, [pathname, isAuthenticated, hidden, client]);
   const count = isAuthenticated ? (unread.data?.unread ?? 0) : 0;
+
+  const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    const current = bottom ?? window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
+    drag.current = { startY: event.clientY, startBottom: current, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    if (!state) return;
+    const delta = event.clientY - state.startY;
+    if (!state.moved && Math.abs(delta) < 8) return;
+    state.moved = true;
+    setBottom(clampBottom(state.startBottom - delta));
+  };
+  const onPointerUp = () => {
+    const state = drag.current;
+    drag.current = null;
+    if (!state?.moved) return;
+    dragged.current = true;
+    try { if (bottom !== null) window.localStorage.setItem(POSITION_KEY, String(Math.round(bottom))); } catch { /* storage unavailable */ }
+  };
+  const onClick = () => {
+    // The click that ends a drag only places the button.
+    if (dragged.current) { dragged.current = false; return; }
+    setMounted(true);
+    setOpen((value) => !value);
+  };
 
   if (hidden) return null;
   return (
@@ -71,7 +119,7 @@ export function SupportWidget() {
         </header>
         <div className="flex min-h-0 flex-1 flex-col p-4">
           {isAuthenticated ? (
-            mounted ? <SupportCenter /> : null
+            mounted ? <SupportCenter active={open} /> : null
           ) : status === "loading" ? (
             <div className="h-20 animate-pulse rounded-2xl border border-border/60 bg-card/50" aria-busy="true" />
           ) : (
@@ -87,10 +135,10 @@ export function SupportWidget() {
 
       <button
         type="button"
-        onClick={() => { setMounted(true); setOpen((value) => !value); }}
-        aria-label={t(open ? "support_close" : "support_open")} aria-expanded={open}
-        className="fixed right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground shadow-warm transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        style={{ bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}
+        onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        aria-label={t(open ? "support_close" : "support_open")} aria-expanded={open} title={t("support_move_hint")}
+        className={`fixed right-3 z-40 grid h-11 w-11 touch-none place-items-center rounded-full bg-primary text-primary-foreground shadow-warm transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-4 sm:h-12 sm:w-12 ${bottom === null ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-4" : ""}`}
+        {...(bottom === null ? {} : { style: { bottom: `${bottom}px` } })}
       >
         <LifeBuoy className="h-5 w-5" aria-hidden="true" />
         <span className={count > 0 ? "absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold text-destructive-foreground" : "hidden"}>

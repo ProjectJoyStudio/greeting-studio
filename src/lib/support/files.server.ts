@@ -18,7 +18,8 @@ async function admin() {
  * Repeating the call with the same key returns the same attachment.
  */
 export async function storeSupportAttachment(args: {
-  userId: string; requestId: string; messageId: string; clientKey: string; file: File;
+  /** The customer the request belongs to; the file always lives in that customer's folder. */
+  ownerId: string; uploadedBy: "customer" | "operator"; requestId: string; messageId: string; clientKey: string; file: File;
 }): Promise<SupportUploadResult> {
   if (args.file.size <= 0 || args.file.size > SUPPORT_FILE_BYTES_MAX) return { ok: false, code: "size" };
   const bytes = new Uint8Array(await args.file.arrayBuffer());
@@ -39,14 +40,14 @@ export async function storeSupportAttachment(args: {
   let id = found.data?.id ?? null;
   if (!id) {
     const created = await db.from("support_attachments").insert({
-      request_id: args.requestId, message_id: args.messageId, owner_user_id: args.userId,
+      request_id: args.requestId, message_id: args.messageId, owner_user_id: args.ownerId, uploaded_by_type: args.uploadedBy,
       file_name: name, content_type: kind.type, client_key: args.clientKey,
     }).select("id").single();
     if (created.error) return { ok: false, code: created.error.message.includes("support_too_many_files") ? "limit" : "failed" };
     id = created.data.id;
   }
 
-  const key = userKey(args.userId, "support", args.requestId, args.messageId, `${id}.${kind.ext}`);
+  const key = userKey(args.ownerId, "support", args.requestId, args.messageId, `${id}.${kind.ext}`);
   try {
     if (!(await primary.put(key, bytes as unknown as BodyInit, kind.type))) throw new Error("write_failed");
     const info = await primary.head(key);
@@ -71,10 +72,14 @@ export async function storeSupportAttachment(args: {
   }
 }
 
-/** A five-minute private link to an attachment the caller has already proven to be the customer's own. */
-export async function supportAttachmentUrl(attachmentId: string, userId: string): Promise<string | null> {
-  const row = await (await admin()).from("support_attachments").select("bucket, object_path")
-    .eq("id", attachmentId).eq("owner_user_id", userId).eq("status", "stored").maybeSingle();
+/**
+ * A five-minute private link to an attachment. For a customer the owner is always given;
+ * null is only for support staff, after their rights were checked.
+ */
+export async function supportAttachmentUrl(attachmentId: string, ownerId: string | null): Promise<string | null> {
+  let query = (await admin()).from("support_attachments").select("bucket, object_path").eq("id", attachmentId).eq("status", "stored");
+  if (ownerId) query = query.eq("owner_user_id", ownerId);
+  const row = await query.maybeSingle();
   if (!row.data) return null;
   return signedCustomerUrl(row.data.bucket, row.data.object_path, 300);
 }

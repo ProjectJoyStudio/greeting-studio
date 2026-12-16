@@ -9353,6 +9353,7 @@ export type Database = {
           customer_unread_count: number
           delete_after: string | null
           error_reference: string | null
+          first_response_at: string | null
           generation_id: string | null
           id: string
           language: string
@@ -9386,6 +9387,7 @@ export type Database = {
           customer_unread_count?: number
           delete_after?: string | null
           error_reference?: string | null
+          first_response_at?: string | null
           generation_id?: string | null
           id?: string
           language?: string
@@ -9418,6 +9420,7 @@ export type Database = {
           customer_unread_count?: number
           delete_after?: string | null
           error_reference?: string | null
+          first_response_at?: string | null
           generation_id?: string | null
           id?: string
           language?: string
@@ -11656,6 +11659,36 @@ export type Database = {
           objects: number
         }[]
       }
+      support_admin_customers: {
+        Args: {
+          _limit: number
+          _offset: number
+          _reference: string
+          _user: string
+        }
+        Returns: Json
+      }
+      support_admin_mark_read: {
+        Args: { _request: string }
+        Returns: undefined
+      }
+      support_admin_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      support_admin_send_message: {
+        Args: {
+          _body: string
+          _key: string
+          _request: string
+          _with_files?: boolean
+        }
+        Returns: Json
+      }
+      support_admin_set_status: {
+        Args: { _request: string; _status: string }
+        Returns: string
+      }
       support_clean: { Args: { _max: number; _value: string }; Returns: string }
       support_create_request: {
         Args: {
@@ -11680,6 +11713,7 @@ export type Database = {
         }
         Returns: Json
       }
+      support_staff: { Args: { _user: string }; Returns: boolean }
       touch_generator_queue_jobs: {
         Args: { p_job_keys: string[] }
         Returns: number

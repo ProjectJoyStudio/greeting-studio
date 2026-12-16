@@ -1,8 +1,14 @@
+# Customer support, stage 2 of 8 (2026-12-16, order 21)
+- [x] Admin section "Customer Support": landing page, Customer Requests, request page (conversation, reply with files, status, history), Customer Search, individual customer page, Support History; Admin and Super Admin only, checked on the server
+- [x] Live updates in both directions through database change signals on support requests, with a 20-second reload fallback; support button movable and raised on phones
+- [ ] Not verified at runtime (no tests, Preview checks, requests, messages or attachments, as requested) — including whether the live connection opens in this project
+- [ ] Order №22: individual operator permissions (extend support_staff), assignment; staff unread counter is shared by all staff; no unread indicator in the admin menu
+
 # Customer support, stage 1 of 8 (2026-12-16, order 20)
 - [x] Floating support button on the customer-facing site and a Support section in the dashboard: own requests with reference numbers, messages, attachments, statuses, unread counters, request context; six languages
 - [x] Database foundation (requests, messages, attachments, status history) with own-rows access, duplicate protection and private attachment storage; nothing is deleted automatically
 - [ ] Not verified at runtime (no tests, Preview checks, requests, messages or uploads, as requested)
-- [ ] Order №21: nobody can see or answer requests yet; replies appear only after the conversation is reopened or the tab is refocused (no live updates); support files are not listed in the unified customer file search
+- [ ] Support files are not listed in the unified customer file search
 
 # Password recovery (2026-12-14, order 12)
 - [x] "Forgot password" sends the recovery link, "new password" page saves it only for a session opened from a recovery link; neutral answer for any address; validated return path (gift page) kept through the e-mail link

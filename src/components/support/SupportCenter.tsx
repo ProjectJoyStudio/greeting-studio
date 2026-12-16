@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n";
+import { useSupportLive } from "@/lib/support/live";
 import {
   recentSupportError, supportContextFor, SUPPORT_BODY_MAX, SUPPORT_FILE_ACCEPT, SUPPORT_FILE_BYTES_MAX, SUPPORT_FILES_MAX, SUPPORT_SUBJECT_MAX,
   type SupportAttachment, type SupportMessage, type SupportScope, type SupportStatus, type SupportSummary,
@@ -44,7 +46,7 @@ const STATUS_STYLE: Record<SupportStatus, string> = {
   closed: "bg-secondary text-muted-foreground",
 };
 
-function StatusBadge({ status }: { status: SupportStatus }) {
+export function StatusBadge({ status }: { status: SupportStatus }) {
   const { t } = useI18n();
   return (
     <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}>
@@ -63,7 +65,7 @@ function useWhen() {
 const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /** Chosen files with the same limits the server enforces. */
-function useFilePicker() {
+export function useFilePicker() {
   const { t } = useI18n();
   const [picked, setPicked] = useState<Picked[]>([]);
   const add = (list: FileList | null) => {
@@ -81,8 +83,8 @@ function useFilePicker() {
 }
 
 /** Uploads files to one message and returns those that were not stored. */
-function useUploader() {
-  const upload = useServerFn(uploadSupportAttachmentFn);
+export function useUploader(uploadFn: typeof uploadSupportAttachmentFn = uploadSupportAttachmentFn) {
+  const upload = useServerFn(uploadFn);
   const { t } = useI18n();
   return async (messageId: string, files: Picked[]): Promise<Picked[]> => {
     const failed: Picked[] = [];
@@ -104,7 +106,7 @@ function useUploader() {
   };
 }
 
-function FilePickerRow({ picker, disabled }: { picker: ReturnType<typeof useFilePicker>; disabled: boolean }) {
+export function FilePickerRow({ picker, disabled }: { picker: ReturnType<typeof useFilePicker>; disabled: boolean }) {
   const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -134,7 +136,7 @@ function FilePickerRow({ picker, disabled }: { picker: ReturnType<typeof useFile
   );
 }
 
-function sendErrorText(t: (key: string) => string, code: string): string {
+export function sendErrorText(t: (key: string) => string, code: string): string {
   if (code === "invalid") return t("support_err_invalid");
   if (code === "closed") return t("support_closed_note");
   return t("support_err_send");
@@ -151,6 +153,7 @@ function RequestList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.ok && last.hasMore ? pages.reduce((total, page) => total + (page.ok ? page.items.length : 0), 0) : undefined),
     retry: false,
+    refetchOnWindowFocus: false,
   });
   const pages = list.data?.pages ?? [];
   const failed = list.isError || pages.some((page) => !page.ok);
@@ -312,9 +315,11 @@ function NewRequest({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
   );
 }
 
-function AttachmentLink({ file }: { file: SupportAttachment }) {
+type UrlFn = typeof supportAttachmentUrlFn;
+
+function AttachmentLink({ file, urlFn = supportAttachmentUrlFn }: { file: SupportAttachment; urlFn?: UrlFn }) {
   const { t } = useI18n();
-  const getUrl = useServerFn(supportAttachmentUrlFn);
+  const getUrl = useServerFn(urlFn);
   const open = async () => {
     // Opened during the click, so the browser does not block the new tab.
     const tab = window.open("", "_blank");
@@ -337,21 +342,26 @@ function AttachmentLink({ file }: { file: SupportAttachment }) {
   );
 }
 
-function MessageBubble({ message }: { message: SupportMessage }) {
+/** One message. `viewer` says whose side of the conversation is shown on the right. */
+export function MessageBubble({ message, viewer = "customer", urlFn, customerLabel }: {
+  message: SupportMessage; viewer?: "customer" | "operator"; urlFn?: UrlFn; customerLabel?: string;
+}) {
   const { t } = useI18n();
   const when = useWhen();
-  const mine = message.author === "customer";
-  const author = mine ? t("support_you") : message.author === "system" ? t("support_system") : t("support_team");
+  const mine = message.author === viewer;
+  const author = message.author === "customer" ? (viewer === "customer" ? t("support_you") : (customerLabel ?? t("support_you")))
+    : message.author === "system" ? t("support_system") : t("support_team");
   return (
     <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary/15 text-foreground" : "border border-border/60 bg-card text-foreground"}`}>
         <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
           <span className="font-medium">{author}</span>
           <span>{when(message.createdAt)}</span>
+          <span className={message.authorId && message.author !== "customer" ? "break-all font-mono text-[10px]" : "hidden"}>{message.authorId ?? ""}</span>
         </div>
         <p className={message.body ? "whitespace-pre-wrap break-words" : "hidden"}>{message.body}</p>
         <div className={message.attachments.length ? "mt-2 space-y-1" : "hidden"}>
-          {message.attachments.map((file) => <AttachmentLink key={file.id} file={file} />)}
+          {message.attachments.map((file) => <AttachmentLink key={file.id} file={file} {...(urlFn ? { urlFn } : {})} />)}
         </div>
       </div>
     </li>
@@ -375,7 +385,7 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
   const key = useRef<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  const detail = useQuery({ queryKey: SUPPORT_KEYS.request(id), queryFn: () => load({ data: { id } }), retry: false });
+  const detail = useQuery({ queryKey: SUPPORT_KEYS.request(id), queryFn: () => load({ data: { id } }), retry: false, refetchOnWindowFocus: false });
   const request = detail.data?.ok ? detail.data.request : null;
   const messages = [...(earlier?.messages ?? []), ...(request?.messages ?? [])];
   const hasEarlier = earlier ? earlier.hasEarlier : (request?.hasEarlier ?? false);
@@ -530,8 +540,22 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
   );
 }
 
-export function SupportCenter({ initialRequestId }: { initialRequestId?: string }) {
+/**
+ * `active` is false while the floating panel is closed: nothing is subscribed or
+ * reloaded then, and everything is reloaded once when the panel is opened again.
+ */
+export function SupportCenter({ initialRequestId, active = true }: { initialRequestId?: string; active?: boolean }) {
   const [view, setView] = useState<View>(initialRequestId ? { name: "request", id: initialRequestId } : { name: "list" });
+  const client = useQueryClient();
+  const { user } = useAuth();
+  const reload = () => { void client.invalidateQueries({ queryKey: SUPPORT_KEYS.all }); };
+  // Replies, status changes and unread counters arrive without a manual refresh.
+  useSupportLive(user ? `user_id=eq.${user.id}` : null, active && user !== null, reload);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) reload();
+    wasActive.current = active;
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   if (view.name === "new") {
     return <NewRequest onBack={() => setView({ name: "list" })} onCreated={(id, retry) => setView(retry ? { name: "request", id, retry } : { name: "request", id })} />;
   }

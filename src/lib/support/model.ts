@@ -33,6 +33,8 @@ export interface SupportMessage {
   body: string;
   createdAt: string;
   attachments: SupportAttachment[];
+  /** Only in the administration: who wrote the message. Never sent to customers. */
+  authorId?: string | null;
 }
 export interface SupportDetail extends SupportSummary {
   section: string | null;

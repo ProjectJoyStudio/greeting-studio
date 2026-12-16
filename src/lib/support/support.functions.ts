@@ -5,9 +5,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  isSupportStatus, SUPPORT_ACTIVE, SUPPORT_BODY_MAX, SUPPORT_DONE, SUPPORT_MESSAGES_PAGE, SUPPORT_PAGE_SIZE, SUPPORT_SUBJECT_MAX,
-  type SupportAttachment, type SupportAuthor, type SupportDetailResult, type SupportEarlierResult, type SupportListResult,
-  type SupportMessage, type SupportSendError, type SupportSendResult, type SupportSummary, type SupportUploadResult,
+  isSupportStatus, SUPPORT_ACTIVE, SUPPORT_BODY_MAX, SUPPORT_DONE, SUPPORT_PAGE_SIZE, SUPPORT_SUBJECT_MAX,
+  type SupportDetailResult, type SupportEarlierResult, type SupportListResult,
+  type SupportSendError, type SupportSendResult, type SupportSummary, type SupportUploadResult,
 } from "./model";
 
 const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
@@ -44,37 +44,6 @@ export const listSupportRequestsFn = createServerFn({ method: "POST" })
     return { ok: true, items: list.slice(0, SUPPORT_PAGE_SIZE).map(summary), hasMore: list.length > SUPPORT_PAGE_SIZE };
   });
 
-type Db = { from: (table: "support_messages" | "support_attachments") => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** One page of a conversation, newest last, with the files of those messages. */
-async function messagesPage(db: Db, requestId: string, before: number | null): Promise<{ messages: SupportMessage[]; hasEarlier: boolean } | null> {
-  let query = db.from("support_messages").select("id, seq, author_type, body, created_at")
-    .eq("request_id", requestId).eq("internal", false).order("seq", { ascending: false }).limit(SUPPORT_MESSAGES_PAGE + 1);
-  if (before !== null) query = query.lt("seq", before);
-  const rows = await query;
-  if (rows.error) return null;
-  const all = (rows.data ?? []) as Array<{ id: string; seq: number; author_type: string; body: string; created_at: string }>;
-  const page = all.slice(0, SUPPORT_MESSAGES_PAGE).reverse();
-  const files = new Map<string, SupportAttachment[]>();
-  if (page.length) {
-    const found = await db.from("support_attachments").select("id, message_id, file_name, content_type, size_bytes")
-      .in("message_id", page.map((m) => m.id)).eq("status", "stored").order("created_at");
-    if (found.error) return null;
-    for (const f of (found.data ?? []) as Array<{ id: string; message_id: string; file_name: string; content_type: string; size_bytes: number }>) {
-      const list = files.get(f.message_id) ?? [];
-      list.push({ id: f.id, name: f.file_name, type: f.content_type, size: Number(f.size_bytes) });
-      files.set(f.message_id, list);
-    }
-  }
-  return {
-    hasEarlier: all.length > SUPPORT_MESSAGES_PAGE,
-    messages: page.map((m) => ({
-      id: m.id, seq: Number(m.seq), author: m.author_type as SupportAuthor, body: m.body, createdAt: m.created_at,
-      attachments: files.get(m.id) ?? [],
-    })),
-  };
-}
-
 export const loadSupportRequestFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
@@ -84,7 +53,8 @@ export const loadSupportRequestFn = createServerFn({ method: "POST" })
       .eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (found.error) return { ok: false, code: "failed" };
     if (!found.data) return { ok: false, code: "not_found" };
-    const page = await messagesPage(db as unknown as Db, data.id, null);
+    const { supportMessagesPage } = await import("./messages.server");
+    const page = await supportMessagesPage(db, data.id, null);
     if (!page) return { ok: false, code: "failed" };
     // Opening the conversation is what marks its messages as read.
     if (found.data.customer_unread_count > 0) await db.rpc("support_mark_read", { _request: data.id });
@@ -98,7 +68,8 @@ export const loadEarlierSupportMessagesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ id: z.string().uuid(), before: z.number().int().positive() }).parse(input))
   .handler(async ({ data, context }): Promise<SupportEarlierResult> => {
-    const page = await messagesPage(context.supabase as unknown as Db, data.id, data.before);
+    const { supportMessagesPage } = await import("./messages.server");
+    const page = await supportMessagesPage(context.supabase, data.id, data.before);
     return page ? { ok: true, ...page } : { ok: false };
   });
 
@@ -176,14 +147,14 @@ export const uploadSupportAttachmentFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }): Promise<SupportUploadResult> => {
     // Read as the customer: only an own, customer-written message in an own request passes.
-    const message = await context.supabase.from("support_messages").select("id, request_id, author_type, author_id").eq("id", data.messageId).maybeSingle();
-    if (!message.data || message.data.author_type !== "customer" || message.data.author_id !== context.userId) return { ok: false, code: "failed" };
+    const message = await context.supabase.from("support_messages").select("id, request_id, author_type").eq("id", data.messageId).maybeSingle();
+    if (!message.data || message.data.author_type !== "customer") return { ok: false, code: "failed" };
     const request = await context.supabase.from("support_requests").select("id, status")
       .eq("id", message.data.request_id).eq("user_id", context.userId).maybeSingle();
     if (!request.data) return { ok: false, code: "failed" };
     if (request.data.status === "closed") return { ok: false, code: "closed" };
     const { storeSupportAttachment } = await import("./files.server");
-    return storeSupportAttachment({ userId: context.userId, requestId: request.data.id, messageId: data.messageId, clientKey: data.key, file: data.file });
+    return storeSupportAttachment({ ownerId: context.userId, uploadedBy: "customer", requestId: request.data.id, messageId: data.messageId, clientKey: data.key, file: data.file });
   });
 
 export const supportAttachmentUrlFn = createServerFn({ method: "POST" })
