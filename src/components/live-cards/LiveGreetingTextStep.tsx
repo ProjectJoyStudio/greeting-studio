@@ -55,6 +55,7 @@ import {
 import { musicUrl } from "@/lib/music/library";
 import { MUSIC_FADE_IN_SECONDS, MUSIC_FADE_OUT_SECONDS } from "@/lib/music/types";
 import { useI18n } from "@/lib/i18n";
+import { applyTextAssist, textAssistState, useAssistEditor } from "@/lib/support/assist";
 
 const RATIO_CLASS: Record<string, string> = {
   "1:1": "aspect-square",
@@ -143,6 +144,13 @@ export function LiveGreetingEditor({
     dirty.current = true;
     setState((s) => ({ ...s, design: { ...s.design, ...next } }));
   }, []);
+
+  // Joint assistance: a change the customer allowed a support specialist to propose goes
+  // through the same patches as the customer's own input, so it is shown and saved as a draft.
+  useAssistEditor("live_card", ready && !finalUrl ? animationId : null, {
+    read: () => textAssistState(state.text, state.design),
+    apply: (field, value) => applyTextAssist(field, value, 2000, { text: (text) => patch({ text }), design: patchDesign }),
+  });
 
   // A greeting text finished in the background while this card was closed
   // comes back once, after the saved draft is loaded; text already in the

@@ -116,7 +116,7 @@ export function safeSupportPage(pathname: string): string {
     .slice(0, 300) || "/";
 }
 
-const PROJECT_KEYS = ["project", "projectId", "book", "bookId", "card", "draft"];
+const PROJECT_KEYS = ["project", "projectId", "book", "bookId", "card", "cardId", "draft"];
 const ORDER_KEYS = ["order", "orderId"];
 const GENERATION_KEYS = ["generation", "job", "animation", "animationId", "material", "variant"];
 

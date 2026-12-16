@@ -5,7 +5,7 @@ import type { SupAssignment, SupPriority, SupRequestRights } from "./operators-m
 export type SupportAdminRights = { allowed: boolean };
 export type SupResult<T> = { ok: true; data: T } | { ok: false; code: SupCode };
 export type SupCode = "forbidden" | "unavailable" | "closed" | "invalid" | "not_found"
-  | "taken" | "limit" | "not_assigned" | "not_operator" | "no_account" | "target";
+  | "taken" | "limit" | "not_assigned" | "not_operator" | "no_account" | "target" | "disabled" | "not_open";
 export type SupPage<T> = { rows: T[]; total: number; page: number; pageSize: number };
 export const SUP_PAGE_SIZE = 25;
 
@@ -21,6 +21,8 @@ export function supCodeOf(message: string): SupCode {
   if (message.includes("support_not_operator")) return "not_operator";
   if (message.includes("support_no_account")) return "no_account";
   if (message.includes("support_target")) return "target";
+  if (message.includes("support_disabled")) return "disabled";
+  if (message.includes("support_not_open")) return "not_open";
   return "unavailable";
 }
 

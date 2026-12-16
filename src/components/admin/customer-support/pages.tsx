@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Headset, History, Inbox, Languages, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
+import { ArrowLeft, Handshake, Headset, History, Inbox, Languages, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
@@ -40,7 +40,7 @@ export function supErrorText(t: Tr, code: SupCode): string {
   const key: Record<SupCode, string> = {
     forbidden: "forbidden", unavailable: "action_failed", closed: "closed_note", invalid: "err_invalid", not_found: "not_found",
     taken: "err_taken", limit: "err_limit", not_assigned: "err_not_assigned", not_operator: "err_not_operator",
-    no_account: "err_no_account", target: "err_target",
+    no_account: "err_no_account", target: "err_target", disabled: "as_off", not_open: "as_editor_closed",
   };
   return t(key[code]);
 }
@@ -237,6 +237,9 @@ export function SupportAdminHome() {
         {all && <Link to="/admin/customer-support/history"><NavCard icon={<History className={icon} />} title={t("nav_history")} text={t("nav_history_text")} /></Link>}
         {desk.superAdmin && (
           <Link to="/admin/customer-support/operators"><NavCard icon={<UsersRound className={icon} />} title={t("nav_operators")} text={t("nav_operators_text")} /></Link>
+        )}
+        {desk.admin && (
+          <Link to="/admin/customer-support/assistance"><NavCard icon={<Handshake className={icon} />} title={t("nav_assist")} text={t("nav_assist_text")} /></Link>
         )}
         {desk.admin && (
           <Link to="/admin/customer-support/translation"><NavCard icon={<Languages className={icon} />} title={t("nav_translation")} text={t("nav_translation_text")} /></Link>

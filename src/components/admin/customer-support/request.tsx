@@ -24,6 +24,7 @@ import { SUP_PRIORITIES, type SupPriority } from "@/lib/support/operators-model"
 import { useSupportLive } from "@/lib/support/live";
 import { useSupportTranslations } from "@/lib/support/translate";
 import { SUPPORT_BODY_MAX, type SupportMessage, type SupportStatus } from "@/lib/support/model";
+import { RequestAssist } from "./assist";
 import { sectionName } from "./i18n";
 import { Back, Frame, HistoryLine, Loaded, SUP_QUERY, UserLink, supErrorText, useSup, useSupQuery } from "./pages";
 
@@ -254,6 +255,8 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                     onClick={() => void run(() => assign({ data: { id: requestId, to: null } }))}><span>{t("to_queue")}</span></Button>
                 </div>
               </section>
+
+              <RequestAssist requestId={requestId} isAdmin={Boolean(desk?.admin)} />
 
               <section className={r.rights.chat ? card : "hidden"}>
                 <h2 className="text-sm font-semibold text-foreground">{t("collab")}</h2>

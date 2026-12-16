@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
+import { useAssistEditor } from "@/lib/support/assist";
 import { useCreditBalance, useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { creditWord } from "@/lib/credits/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -154,6 +155,20 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
       window.removeEventListener("pagehide", persist);
     };
   }, [recipientName, occasion, description, project, readOnly, save]);
+
+  // Joint assistance: a text the customer allowed a support specialist to propose goes into
+  // the same fields the customer types in, and the saving above stores it.
+  useAssistEditor("video_greeting", project && !readOnly ? project.id : null, {
+    read: () => ({ recipient: recipientName, occasion, scene: description }),
+    apply: (field, value) => {
+      if (typeof value !== "string") return false;
+      if (field === "recipient") setRecipientName(value.slice(0, 120));
+      else if (field === "occasion") setOccasion(value.slice(0, 120));
+      else if (field === "scene") setDescription(value.slice(0, 4000));
+      else return false;
+      return true;
+    },
+  });
 
   // One writer at a time, so two devices never overwrite each other.
   const takeOver = () => {

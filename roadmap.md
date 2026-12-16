@@ -1,3 +1,10 @@
+# Customer support, stage 6 of 8 (2026-12-16, order 25)
+- [x] "Joint Customer Assistance" permission (Super Admin grant only, not implied by an admin role); request from a support conversation, customer consent window, active bar with "Stop Assistance", automatic ending (time, absence, withdrawn permission, switched off)
+- [x] Permitted changes in all four editors, applied by the customer's own open editor: card and Live Card greeting text and its look; video greeting recipient, occasion, scene description, greeting text; Memory Book text of the open page and its look
+- [x] "Joint Customer Assistance" administration page: switch, session length, sessions, action history, immediate termination
+- [ ] Joint assistance is switched off until the owner authorizes activation
+- [ ] Not verified at runtime (no tests, Preview checks, accounts, projects, sessions or credit transactions, as requested)
+
 # Customer support, stage 5 of 8 (2026-12-16, order 24)
 - [x] Automatic translation through the existing DeepL connection for customer conversations, the internal chat and internal notes: working language per employee, customer language for replies, stored and reused translations, "Show original / Show translation", protected links and references, limits, retries and pauses
 - [x] "Translation Settings" page (Admin and Super Admin): switches, limits, connection state, usage, optional price for cost estimates; changes in the administrative audit log

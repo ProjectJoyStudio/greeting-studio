@@ -9258,6 +9258,247 @@ export type Database = {
           },
         ]
       }
+      support_assist_actions: {
+        Row: {
+          base: Json | null
+          client_key: string
+          created_at: string
+          field: string
+          id: string
+          operator_id: string
+          resolved_at: string | null
+          seq: number
+          session_id: string
+          status: string
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          base?: Json | null
+          client_key: string
+          created_at?: string
+          field: string
+          id?: string
+          operator_id: string
+          resolved_at?: string | null
+          seq?: never
+          session_id: string
+          status?: string
+          value: NonNullable<Json>
+        }
+        Update: {
+          base?: Json | null
+          client_key?: string
+          created_at?: string
+          field?: string
+          id?: string
+          operator_id?: string
+          resolved_at?: string | null
+          seq?: never
+          session_id?: string
+          status?: string
+          value?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_assist_actions_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "support_assist_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_assist_events: {
+        Row: {
+          actor_id: string | null
+          actor_type: string
+          created_at: string
+          detail: NonNullable<Json>
+          id: number
+          kind: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          actor_type: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          id?: never
+          kind: string
+          session_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          actor_type?: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          id?: never
+          kind?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_assist_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "support_assist_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_assist_sessions: {
+        Row: {
+          client_key: string
+          consent_at: string | null
+          customer_id: string
+          customer_seen_at: string | null
+          delete_after: string | null
+          duration_minutes: number
+          editor_seen_at: string | null
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
+          expires_at: string | null
+          id: string
+          operator_id: string
+          operator_name: string
+          product: string
+          project_id: string
+          project_state: NonNullable<Json>
+          purpose: string
+          request_expires_at: string
+          request_id: string
+          requested_at: string
+          retention_hold: boolean
+          started_at: string | null
+          state_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_key: string
+          consent_at?: string | null
+          customer_id: string
+          customer_seen_at?: string | null
+          delete_after?: string | null
+          duration_minutes: number
+          editor_seen_at?: string | null
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          expires_at?: string | null
+          id?: string
+          operator_id: string
+          operator_name: string
+          product: string
+          project_id: string
+          project_state?: NonNullable<Json>
+          purpose: string
+          request_expires_at: string
+          request_id: string
+          requested_at?: string
+          retention_hold?: boolean
+          started_at?: string | null
+          state_at?: string | null
+          status?: string
+        }
+        Update: {
+          client_key?: string
+          consent_at?: string | null
+          customer_id?: string
+          customer_seen_at?: string | null
+          delete_after?: string | null
+          duration_minutes?: number
+          editor_seen_at?: string | null
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          expires_at?: string | null
+          id?: string
+          operator_id?: string
+          operator_name?: string
+          product?: string
+          project_id?: string
+          project_state?: NonNullable<Json>
+          purpose?: string
+          request_expires_at?: string
+          request_id?: string
+          requested_at?: string
+          retention_hold?: boolean
+          started_at?: string | null
+          state_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_assist_sessions_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_assist_settings: {
+        Row: {
+          duration_minutes: number
+          enabled: boolean
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          duration_minutes?: number
+          enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          duration_minutes?: number
+          enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      support_assist_signals: {
+        Row: {
+          customer_id: string
+          operator_id: string
+          rev: number
+          session_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          customer_id: string
+          operator_id: string
+          rev?: number
+          session_id: string
+          updated_at?: string
+        }
+        Update: {
+          customer_id?: string
+          operator_id?: string
+          rev?: number
+          session_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_assist_signals_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "support_assist_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_attachments: {
         Row: {
           bucket: string | null
@@ -12330,6 +12571,104 @@ export type Database = {
       support_assign_request: {
         Args: { _request: string; _to: string }
         Returns: string
+      }
+      support_assist_ack: {
+        Args: { _action: string; _applied: boolean; _session: string }
+        Returns: Json
+      }
+      support_assist_act: {
+        Args: {
+          _base: Json
+          _field: string
+          _key: string
+          _session: string
+          _value: Json
+        }
+        Returns: Json
+      }
+      support_assist_check: {
+        Args: { _session: string }
+        Returns: {
+          client_key: string
+          consent_at: string | null
+          customer_id: string
+          customer_seen_at: string | null
+          delete_after: string | null
+          duration_minutes: number
+          editor_seen_at: string | null
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
+          expires_at: string | null
+          id: string
+          operator_id: string
+          operator_name: string
+          product: string
+          project_id: string
+          project_state: NonNullable<Json>
+          purpose: string
+          request_expires_at: string
+          request_id: string
+          requested_at: string
+          retention_hold: boolean
+          started_at: string | null
+          state_at: string | null
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_assist_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      support_assist_close: {
+        Args: {
+          _actor: string
+          _actor_type: string
+          _reason: string
+          _session: string
+        }
+        Returns: undefined
+      }
+      support_assist_decide: {
+        Args: { _accept: boolean; _session: string }
+        Returns: Json
+      }
+      support_assist_end: { Args: { _session: string }; Returns: Json }
+      support_assist_log: {
+        Args: {
+          _actor: string
+          _actor_type: string
+          _detail: Json
+          _kind: string
+          _session: string
+        }
+        Returns: undefined
+      }
+      support_assist_mine: { Args: Record<PropertyKey, never>; Returns: Json }
+      support_assist_presence: {
+        Args: { _session: string; _state: Json }
+        Returns: Json
+      }
+      support_assist_request: {
+        Args: {
+          _key: string
+          _project: string
+          _purpose: string
+          _request: string
+        }
+        Returns: Json
+      }
+      support_assist_ring: { Args: { _session: string }; Returns: undefined }
+      support_assist_settings_save: {
+        Args: { _enabled: boolean; _minutes: number }
+        Returns: undefined
+      }
+      support_assist_terminate: { Args: { _session: string }; Returns: Json }
+      support_assist_valid: {
+        Args: { _field: string; _product: string; _value: Json }
+        Returns: boolean
       }
       support_auto_assign: { Args: { _request: string }; Returns: string }
       support_auto_assign_queue: { Args: { _limit?: number }; Returns: number }

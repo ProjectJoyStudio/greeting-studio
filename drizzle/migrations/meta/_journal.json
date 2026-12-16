@@ -897,6 +897,13 @@
       "when": 1797413405026,
       "tag": "0127_customer_support_stage5_translation",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797415369088,
+      "tag": "0128_customer_support_stage6_assistance",
+      "breakpoints": true
     }
   ]
 }

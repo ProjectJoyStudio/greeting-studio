@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
+import { useAssistEditor } from "@/lib/support/assist";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 import { getProductPrices } from "@/lib/pricing/products.functions";
 import { creditWord } from "@/lib/credits/i18n";
@@ -134,6 +135,16 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
     setMusic(project.music);
     setAction(project.actionDescription);
   }, [project]);
+
+  // Joint assistance: only the greeting text can be proposed by a support specialist here.
+  useAssistEditor("video_greeting", project && loaded.current && !readOnly ? project.id : null, {
+    read: () => ({ greeting }),
+    apply: (field, value) => {
+      if (field !== "greeting" || typeof value !== "string") return false;
+      setGreeting(value.slice(0, 2000));
+      return true;
+    },
+  });
 
   // Everything the person changes is stored quietly in their draft.
   const persist = useCallback(() => {

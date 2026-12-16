@@ -9,6 +9,8 @@ import { hexToRgba } from "@/components/greeting-card/CardPreview";
 import { TextStylePanel } from "@/components/greeting-card/TextStylePanel";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n";
+import { applyTextAssist, textAssistState, useAssistEditor } from "@/lib/support/assist";
+import { assistFieldKind, assistFieldPage } from "@/lib/support/assist-model";
 import { finishedVideoMaterials, type MemoryBookMaterial } from "@/lib/memory-book/materials";
 import { loadMemoryBookMaterials } from "@/lib/memory-book/materials.functions";
 import type { CardTextDesign } from "@/lib/greeting-card/types";
@@ -382,6 +384,20 @@ export function MemoryBookPageEditor({
   );
 
   useEffect(() => () => (timer.current ? clearTimeout(timer.current) : undefined), []);
+
+  // Joint assistance: a support specialist may propose the text of the page the customer
+  // has open and its look. It is stored exactly like the customer's own change.
+  useAssistEditor("memory_book", ready ? bookId : null, {
+    read: () => textAssistState(page.text, page.textDesign, `p${index}.`),
+    apply: (field, value) => {
+      const kind = assistFieldKind("memory_book", field);
+      if (!kind || assistFieldPage(field) !== index) return false;
+      return applyTextAssist(kind, value, 4000, {
+        text: (text) => persist({ ...page, text }),
+        design: (patch) => persist({ ...page, textDesign: clampTextDesign({ ...page.textDesign, ...patch }) }),
+      });
+    },
+  });
 
   if (!ready) {
     return (

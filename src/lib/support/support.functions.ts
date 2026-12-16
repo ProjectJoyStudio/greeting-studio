@@ -9,6 +9,7 @@ import {
   type SupportDetailResult, type SupportEarlierResult, type SupportListResult,
   type SupportSendError, type SupportSendResult, type SupportSummary, type SupportUploadResult,
 } from "./model";
+import { assistMineOf, type AssistMine } from "./assist-model";
 
 const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
 const SUMMARY = "id, reference, subject, status, last_message_at, last_message_preview, customer_unread_count, created_at";
@@ -83,10 +84,12 @@ export const loadEarlierSupportMessagesFn = createServerFn({ method: "POST" })
 
 export const supportUnreadFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ unread: number }> => {
+  .handler(async ({ context }): Promise<{ unread: number; assist: AssistMine[] }> => {
     const rows = await context.supabase.from("support_requests").select("customer_unread_count")
       .eq("user_id", context.userId).gt("customer_unread_count", 0).limit(200);
-    return { unread: (rows.data ?? []).reduce((total, row) => total + row.customer_unread_count, 0) };
+    // Joint assistance questions and sessions of this customer travel with the same light request.
+    const assist = await context.supabase.rpc("support_assist_mine");
+    return { unread: (rows.data ?? []).reduce((total, row) => total + row.customer_unread_count, 0), assist: assistMineOf(assist.error ? null : assist.data) };
   });
 
 const contextInput = z.object({

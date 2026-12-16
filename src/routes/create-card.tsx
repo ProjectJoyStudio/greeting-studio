@@ -20,6 +20,7 @@ import { CardFileShareDialog } from "@/components/greeting-card/CardFileShareDia
 import { CardMusicPanel } from "@/components/greeting-card/CardMusicPanel";
 import { VariantViewer } from "@/components/greeting-card/VariantViewer";
 import { useI18n } from "@/lib/i18n";
+import { applyTextAssist, textAssistState, useAssistEditor } from "@/lib/support/assist";
 import { useAuth } from "@/lib/auth/AuthContext";
 import {
   composeGreetingFromKeywords,
@@ -454,6 +455,13 @@ function CreateCardPage() {
     return () => { window.removeEventListener("beforeunload", warn); saveDraftNow(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Joint assistance: a change the customer allowed a support specialist to propose lands in
+  // this editor's own state, so it is shown at once and stored by the saving above.
+  useAssistEditor("create_card", card && user && stage !== "done" && hydrated.current.has(card.id) ? card.id : null, {
+    read: () => textAssistState(greeting, design),
+    apply: (field, value) => applyTextAssist(field, value, 2000, { text: setGreeting, design: (patch) => setDesign((d) => ({ ...d, ...patch })) }),
+  });
 
   /** Deliberately starting a new card: nothing of the old one travels along. */
   function startNewCard() {

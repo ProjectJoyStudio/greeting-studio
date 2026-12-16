@@ -1,4 +1,4 @@
-# Customer support (stages 1–5 of 8)
+# Customer support (stages 1–6 of 8)
 
 - One support system for every product. A request belongs to one customer (existing User ID) and has a reference `SUP-<number>` from a database sequence.
 - Customers never write the support tables. Reads run as the signed-in customer (own-rows policies, column grants hide staff fields and storage paths); writes go only through support_create_request, support_send_message, support_mark_read and support_resolve_request, which take the customer from the session. Never pass a user ID from the browser.
@@ -53,3 +53,15 @@
 - The DeepL call is deeplTranslateDetect in src/lib/translation/deepl.server.ts (same key); the catalog engine order and its backup AI engine are not used here. Failures back off (1 min, 10 min, 1 h, then daily) and pause translation, never communication.
 - Settings, limits and the optional price are changed only through support_translation_settings_save (is_full_admin, written to admin_audit_log). Costs are shown only from the price an administrator entered.
 - Internal notes update live through support_note_signals (no text; notes permission plus the right to open the request).
+
+## Joint customer assistance (stage 6)
+
+- No impersonation and no staff access to projects. An operator never reads or writes a customer's project: nothing in assist.server.ts / assist.functions.ts touches a product table, and no staff client or policy may be added for it. A proposed change (support_assist_actions) is applied only by the customer's own open editor through useAssistEditor, and that editor's ordinary saving stores it.
+- `joint_assistance` is the one permission an administrative role does not imply: `support_can` grants it only from an operator record. Keep that exception when touching support_can or support_desk_state.
+- The only permitted changes are in assist-model.ts (assistValueOk) and, identically, in the database (support_assist_valid). Add a field in both, plus the editor adapter; never a paid, destructive, sharing, file or account action.
+- A change is applied only when the field still holds the value the operator saw (`base`); otherwise it is recorded as a conflict and the customer's input stays.
+- Every write is a checked database function run as the caller. support_assist_check ends a session lazily (time limit, 60 s without the customer's heartbeat, withdrawn permission, switched off); a function that called it returns a status instead of raising when the session was ended there, or the ending would be rolled back.
+- Consent: support_assist_decide by the signed-in customer; a longer session is a new question. Off by default (support_assist_settings); only is_full_admin changes it (audit log).
+- History (support_assist_events) cannot be updated or deleted; sessions and actions cannot be deleted. Removal is reserved for Order №27 (`app.support_retention`).
+- Customer side: AssistanceBar (mounted once in __root.tsx) shows the question and the permanent Stop bar. The customer's sessions travel with supportUnreadFn; nothing is subscribed and no heartbeat runs unless the customer has an open question or session.
+

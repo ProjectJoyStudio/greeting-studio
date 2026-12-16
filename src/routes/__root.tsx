@@ -20,6 +20,7 @@ import { AdminRoleProvider } from "../lib/admin/role";
 import { EconomyProvider } from "../lib/admin/economy";
 import { Toaster } from "../components/ui/sonner";
 import { SupportWidget } from "../components/support/SupportWidget";
+import { AssistanceBar } from "../components/support/AssistanceBar";
 import { rememberSupportError } from "../lib/support/model";
 
 function NotFoundComponent() {
@@ -164,6 +165,7 @@ function RootComponent() {
           <AdminRoleProvider>
             <EconomyProvider>
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <AssistanceBar />
               <Outlet />
               <SupportWidget />
               <Toaster position="top-center" richColors />

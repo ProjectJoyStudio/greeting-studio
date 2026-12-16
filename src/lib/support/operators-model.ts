@@ -7,6 +7,8 @@ export const SUP_PERMS = [
   "transfer_requests", "change_priority_status", "close_reopen", "manage_assignments",
   // Stage 4: history of every customer (not only the operator's own), internal chat, internal request notes.
   "view_all_customers", "internal_chat", "internal_notes",
+  // Stage 6: joint customer assistance. Unlike the others it is never implied by an administrative role.
+  "joint_assistance",
 ] as const;
 export type SupPerm = (typeof SUP_PERMS)[number];
 
