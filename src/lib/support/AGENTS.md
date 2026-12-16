@@ -1,4 +1,4 @@
-# Customer support (stages 1–2 of 8)
+# Customer support (stages 1–3 of 8)
 
 - One support system for every product. A request belongs to one customer (existing User ID) and has a reference `SUP-<number>` from a database sequence.
 - Customers never write the support tables. Reads run as the signed-in customer (own-rows policies, column grants hide staff fields and storage paths); writes go only through support_create_request, support_send_message, support_mark_read and support_resolve_request, which take the customer from the session. Never pass a user ID from the browser.
@@ -12,10 +12,21 @@
 
 ## Administration and live updates (stage 2, /admin/customer-support)
 
-- `public.support_staff(uuid)` is the single rule for who may work with support (now Admin and Super Admin). The server check (requireSupportStaff), the staff database functions and the live-update policy all call it; Order №22 adds operator permissions there, not in the pages.
-- admin.server.ts reads with server rights after requireSupportStaff and never writes. Replies, status changes and staff read marks run as the administrator (context.supabase.rpc) so the database checks the role again and records the author in support_messages.author_id / support_status_history.actor_id.
-- A staff reply sets the request to waiting_customer; a customer reply sets it back to open; "new" means open with first_response_at empty. Staff unread is one counter per request, shared by all staff.
+- Rights are individual (stage 3). `support_can(user, permission)` is the one rule: Admin and Super Admin hold every permission, an active operator (support_operators) only the ones granted, and nothing without `view_requests`. `support_staff` = may view; `support_sees_all` = administrator or `manage_assignments`; `support_can_open(user, request)` = sees all, assigned to the user, unassigned within the user's products, or `view_customer_history`. The server check (requireSupport), the staff database functions and the live-update policy all call these; never decide a right in a page.
+- admin.server.ts and operators.server.ts read with server rights after requireSupport and never write. Replies, status, priority, accept, transfer, assign, availability, read marks and operator management run as the staff member (context.supabase.rpc) so the database checks the permission again and records the author.
+- A staff reply sets the request to waiting_customer; a customer reply sets it back to open; "new" means open with first_response_at empty. Staff unread is individual: customer_message_count on the request minus the reader's own support_request_reads.seen_count (staff_unread_count is deprecated).
 - Staff attachments are stored in the request owner's folder (ownerId = the request's customer), so the customer's own-rows rule shows them. Staff links are issued only after the staff check.
 - Customers never receive a staff member's ID (author_id is not granted to browsers; it is added to messages only for staff).
 - Live updates (live.ts): only support_requests is published; every message, status change and read mark updates that row. A signal is only a reason to reload from the server. Subscribe through useSupportLive, never at component scope; it is off while the customer panel is closed, waits while the tab is hidden, reloads once after a reconnect and falls back to a 20-second reload when the connection cannot be opened. Do not publish support_messages or subscribe without a reason to reload.
 - The individual customer page shows only support data, the profile name/language/status and the status of projects named in that customer's requests, looked up with the customer's own ID. No email, payment or wallet data.
+
+## Operators, permissions and assignment (stage 3)
+
+- Only a Super Admin appoints, changes or deactivates operators and changes support settings (support_operator_save, support_settings_save; every change is kept in support_operator_events). Operators are never deleted. A job title grants nothing and appointing never touches user_roles.
+- A new permission for a later support feature is added to `support_perms()` and SUP_PERMS, then checked with `support_can`.
+- An operator without an admin role works at /admin/customer-support in SupportStaffShell (admin.tsx); AdminLayout and every other admin address stay closed to them. The shared pages take their links and controls from the viewer's rights (useSupportDesk, request.rights).
+- Assignment changes only through support_set_assignee, which writes support_assignments (accepted, manual, auto, transfer, unassigned, released, priority). Accepting locks the request row, so two operators cannot take the same request. Lock order: request, then operator.
+- Limit of simultaneous requests (open, in_progress, waiting_customer): personal max_active or support_settings.default_max_active. It applies to accepting, answering a free request, transfers and automatic assignment; manual assignment by an administrator may exceed it.
+- Automatic assignment (off by default) picks the least loaded operator who is active, Online, seen within presence_seconds, may answer, works with the request's product and is below the limit; otherwise the request stays unassigned. It runs when a request is created, when an operator goes Online or reconnects, when settings switch it on and when a deactivated operator's requests are released. A failure there never blocks the customer.
+- Presence is a heartbeat, not a connection: loadSupportDeskFn with present=true (an open support page, once a minute while the tab is visible) updates last_seen_at. Do not add a presence channel.
+- Product sections are shown with sectionName (customer-support/i18n.ts); add a new section code to SUP_SECTIONS and its `sec_` text.

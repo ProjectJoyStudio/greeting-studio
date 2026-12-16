@@ -140,6 +140,10 @@ import { Route as AdminCatalogVariantsIdRouteImport } from './routes/admin.catal
 import { Route as AdminCatalogVariantsNewRouteImport } from './routes/admin.catalog.variants.new'
 import { Route as AdminCustomerSupportCustomersIndexRouteImport } from './routes/admin.customer-support.customers.index'
 import { Route as AdminCustomerSupportCustomersUserIdRouteImport } from './routes/admin.customer-support.customers.$userId'
+import { Route as AdminCustomerSupportDeskIndexRouteImport } from './routes/admin.customer-support.desk.index'
+import { Route as AdminCustomerSupportDeskQueueRouteImport } from './routes/admin.customer-support.desk.$queue'
+import { Route as AdminCustomerSupportOperatorsIndexRouteImport } from './routes/admin.customer-support.operators.index'
+import { Route as AdminCustomerSupportOperatorsUserIdRouteImport } from './routes/admin.customer-support.operators.$userId'
 import { Route as AdminCustomerSupportRequestsIndexRouteImport } from './routes/admin.customer-support.requests.index'
 import { Route as AdminCustomerSupportRequestsRequestIdRouteImport } from './routes/admin.customer-support.requests.$requestId'
 import { Route as AdminGreetingCalendarCustomersIndexRouteImport } from './routes/admin.greeting-calendar.customers.index'
@@ -839,6 +843,30 @@ const AdminCustomerSupportCustomersUserIdRoute =
     path: '/customer-support/customers/$userId',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminCustomerSupportDeskIndexRoute =
+  AdminCustomerSupportDeskIndexRouteImport.update({
+    id: '/customer-support/desk/',
+    path: '/customer-support/desk/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminCustomerSupportDeskQueueRoute =
+  AdminCustomerSupportDeskQueueRouteImport.update({
+    id: '/customer-support/desk/$queue',
+    path: '/customer-support/desk/$queue',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminCustomerSupportOperatorsIndexRoute =
+  AdminCustomerSupportOperatorsIndexRouteImport.update({
+    id: '/customer-support/operators/',
+    path: '/customer-support/operators/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminCustomerSupportOperatorsUserIdRoute =
+  AdminCustomerSupportOperatorsUserIdRouteImport.update({
+    id: '/customer-support/operators/$userId',
+    path: '/customer-support/operators/$userId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminCustomerSupportRequestsIndexRoute =
   AdminCustomerSupportRequestsIndexRouteImport.update({
     id: '/customer-support/requests/',
@@ -1012,6 +1040,8 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
+  '/admin/customer-support/desk/$queue': typeof AdminCustomerSupportDeskQueueRoute
+  '/admin/customer-support/operators/$userId': typeof AdminCustomerSupportOperatorsUserIdRoute
   '/admin/customer-support/requests/$requestId': typeof AdminCustomerSupportRequestsRequestIdRoute
   '/admin/greeting-calendar/customers/$userId': typeof AdminGreetingCalendarCustomersUserIdRoute
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
@@ -1019,6 +1049,8 @@ export interface FileRoutesByFullPath {
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
   '/admin/customer-support/customers/': typeof AdminCustomerSupportCustomersIndexRoute
+  '/admin/customer-support/desk/': typeof AdminCustomerSupportDeskIndexRoute
+  '/admin/customer-support/operators/': typeof AdminCustomerSupportOperatorsIndexRoute
   '/admin/customer-support/requests/': typeof AdminCustomerSupportRequestsIndexRoute
   '/admin/greeting-calendar/customers/': typeof AdminGreetingCalendarCustomersIndexRoute
 }
@@ -1148,6 +1180,8 @@ export interface FileRoutesByTo {
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
+  '/admin/customer-support/desk/$queue': typeof AdminCustomerSupportDeskQueueRoute
+  '/admin/customer-support/operators/$userId': typeof AdminCustomerSupportOperatorsUserIdRoute
   '/admin/customer-support/requests/$requestId': typeof AdminCustomerSupportRequestsRequestIdRoute
   '/admin/greeting-calendar/customers/$userId': typeof AdminGreetingCalendarCustomersUserIdRoute
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
@@ -1155,6 +1189,8 @@ export interface FileRoutesByTo {
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants': typeof AdminCatalogVariantsIndexRoute
   '/admin/customer-support/customers': typeof AdminCustomerSupportCustomersIndexRoute
+  '/admin/customer-support/desk': typeof AdminCustomerSupportDeskIndexRoute
+  '/admin/customer-support/operators': typeof AdminCustomerSupportOperatorsIndexRoute
   '/admin/customer-support/requests': typeof AdminCustomerSupportRequestsIndexRoute
   '/admin/greeting-calendar/customers': typeof AdminGreetingCalendarCustomersIndexRoute
 }
@@ -1289,6 +1325,8 @@ export interface FileRoutesById {
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
+  '/admin/customer-support/desk/$queue': typeof AdminCustomerSupportDeskQueueRoute
+  '/admin/customer-support/operators/$userId': typeof AdminCustomerSupportOperatorsUserIdRoute
   '/admin/customer-support/requests/$requestId': typeof AdminCustomerSupportRequestsRequestIdRoute
   '/admin/greeting-calendar/customers/$userId': typeof AdminGreetingCalendarCustomersUserIdRoute
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
@@ -1296,6 +1334,8 @@ export interface FileRoutesById {
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
   '/admin/customer-support/customers/': typeof AdminCustomerSupportCustomersIndexRoute
+  '/admin/customer-support/desk/': typeof AdminCustomerSupportDeskIndexRoute
+  '/admin/customer-support/operators/': typeof AdminCustomerSupportOperatorsIndexRoute
   '/admin/customer-support/requests/': typeof AdminCustomerSupportRequestsIndexRoute
   '/admin/greeting-calendar/customers/': typeof AdminGreetingCalendarCustomersIndexRoute
 }
@@ -1431,6 +1471,8 @@ export interface FileRouteTypes {
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
     | '/admin/customer-support/customers/$userId'
+    | '/admin/customer-support/desk/$queue'
+    | '/admin/customer-support/operators/$userId'
     | '/admin/customer-support/requests/$requestId'
     | '/admin/greeting-calendar/customers/$userId'
     | '/admin/greeting-calendar/events/$eventId'
@@ -1438,6 +1480,8 @@ export interface FileRouteTypes {
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
     | '/admin/customer-support/customers/'
+    | '/admin/customer-support/desk/'
+    | '/admin/customer-support/operators/'
     | '/admin/customer-support/requests/'
     | '/admin/greeting-calendar/customers/'
   fileRoutesByTo: FileRoutesByTo
@@ -1567,6 +1611,8 @@ export interface FileRouteTypes {
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
     | '/admin/customer-support/customers/$userId'
+    | '/admin/customer-support/desk/$queue'
+    | '/admin/customer-support/operators/$userId'
     | '/admin/customer-support/requests/$requestId'
     | '/admin/greeting-calendar/customers/$userId'
     | '/admin/greeting-calendar/events/$eventId'
@@ -1574,6 +1620,8 @@ export interface FileRouteTypes {
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants'
     | '/admin/customer-support/customers'
+    | '/admin/customer-support/desk'
+    | '/admin/customer-support/operators'
     | '/admin/customer-support/requests'
     | '/admin/greeting-calendar/customers'
   id:
@@ -1707,6 +1755,8 @@ export interface FileRouteTypes {
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
     | '/admin/customer-support/customers/$userId'
+    | '/admin/customer-support/desk/$queue'
+    | '/admin/customer-support/operators/$userId'
     | '/admin/customer-support/requests/$requestId'
     | '/admin/greeting-calendar/customers/$userId'
     | '/admin/greeting-calendar/events/$eventId'
@@ -1714,6 +1764,8 @@ export interface FileRouteTypes {
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
     | '/admin/customer-support/customers/'
+    | '/admin/customer-support/desk/'
+    | '/admin/customer-support/operators/'
     | '/admin/customer-support/requests/'
     | '/admin/greeting-calendar/customers/'
   fileRoutesById: FileRoutesById
@@ -2692,6 +2744,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCustomerSupportCustomersUserIdRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/customer-support/desk/': {
+      id: '/admin/customer-support/desk/'
+      path: '/customer-support/desk'
+      fullPath: '/admin/customer-support/desk/'
+      preLoaderRoute: typeof AdminCustomerSupportDeskIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/customer-support/desk/$queue': {
+      id: '/admin/customer-support/desk/$queue'
+      path: '/customer-support/desk/$queue'
+      fullPath: '/admin/customer-support/desk/$queue'
+      preLoaderRoute: typeof AdminCustomerSupportDeskQueueRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/customer-support/operators/': {
+      id: '/admin/customer-support/operators/'
+      path: '/customer-support/operators'
+      fullPath: '/admin/customer-support/operators/'
+      preLoaderRoute: typeof AdminCustomerSupportOperatorsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/customer-support/operators/$userId': {
+      id: '/admin/customer-support/operators/$userId'
+      path: '/customer-support/operators/$userId'
+      fullPath: '/admin/customer-support/operators/$userId'
+      preLoaderRoute: typeof AdminCustomerSupportOperatorsUserIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/customer-support/requests/': {
       id: '/admin/customer-support/requests/'
       path: '/customer-support/requests'
@@ -2839,11 +2919,15 @@ interface AdminRouteChildren {
   AdminGreetingCalendarIndexRoute: typeof AdminGreetingCalendarIndexRoute
   AdminVoiceSettingsIndexRoute: typeof AdminVoiceSettingsIndexRoute
   AdminCustomerSupportCustomersUserIdRoute: typeof AdminCustomerSupportCustomersUserIdRoute
+  AdminCustomerSupportDeskQueueRoute: typeof AdminCustomerSupportDeskQueueRoute
+  AdminCustomerSupportOperatorsUserIdRoute: typeof AdminCustomerSupportOperatorsUserIdRoute
   AdminCustomerSupportRequestsRequestIdRoute: typeof AdminCustomerSupportRequestsRequestIdRoute
   AdminGreetingCalendarCustomersUserIdRoute: typeof AdminGreetingCalendarCustomersUserIdRoute
   AdminGreetingCalendarEventsEventIdRoute: typeof AdminGreetingCalendarEventsEventIdRoute
   AdminGreetingCalendarOccurrencesOccurrenceIdRoute: typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   AdminCustomerSupportCustomersIndexRoute: typeof AdminCustomerSupportCustomersIndexRoute
+  AdminCustomerSupportDeskIndexRoute: typeof AdminCustomerSupportDeskIndexRoute
+  AdminCustomerSupportOperatorsIndexRoute: typeof AdminCustomerSupportOperatorsIndexRoute
   AdminCustomerSupportRequestsIndexRoute: typeof AdminCustomerSupportRequestsIndexRoute
   AdminGreetingCalendarCustomersIndexRoute: typeof AdminGreetingCalendarCustomersIndexRoute
 }
@@ -2898,6 +2982,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminVoiceSettingsIndexRoute: AdminVoiceSettingsIndexRoute,
   AdminCustomerSupportCustomersUserIdRoute:
     AdminCustomerSupportCustomersUserIdRoute,
+  AdminCustomerSupportDeskQueueRoute: AdminCustomerSupportDeskQueueRoute,
+  AdminCustomerSupportOperatorsUserIdRoute:
+    AdminCustomerSupportOperatorsUserIdRoute,
   AdminCustomerSupportRequestsRequestIdRoute:
     AdminCustomerSupportRequestsRequestIdRoute,
   AdminGreetingCalendarCustomersUserIdRoute:
@@ -2908,6 +2995,9 @@ const AdminRouteChildren: AdminRouteChildren = {
     AdminGreetingCalendarOccurrencesOccurrenceIdRoute,
   AdminCustomerSupportCustomersIndexRoute:
     AdminCustomerSupportCustomersIndexRoute,
+  AdminCustomerSupportDeskIndexRoute: AdminCustomerSupportDeskIndexRoute,
+  AdminCustomerSupportOperatorsIndexRoute:
+    AdminCustomerSupportOperatorsIndexRoute,
   AdminCustomerSupportRequestsIndexRoute:
     AdminCustomerSupportRequestsIndexRoute,
   AdminGreetingCalendarCustomersIndexRoute:

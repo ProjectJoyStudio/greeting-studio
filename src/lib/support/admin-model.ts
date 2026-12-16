@@ -1,8 +1,11 @@
 // Customer support administration (stage 2): browser-safe types and URL state.
 import { isSupportStatus, type SupportMessage, type SupportStatus } from "./model";
+import type { SupAssignment, SupPriority, SupRequestRights } from "./operators-model";
 
 export type SupportAdminRights = { allowed: boolean };
-export type SupResult<T> = { ok: true; data: T } | { ok: false; code: "forbidden" | "unavailable" | "closed" | "invalid" | "not_found" };
+export type SupResult<T> = { ok: true; data: T } | { ok: false; code: SupCode };
+export type SupCode = "forbidden" | "unavailable" | "closed" | "invalid" | "not_found"
+  | "taken" | "limit" | "not_assigned" | "not_operator" | "no_account" | "target";
 export type SupPage<T> = { rows: T[]; total: number; page: number; pageSize: number };
 export const SUP_PAGE_SIZE = 25;
 
@@ -46,22 +49,28 @@ export function parseSupportQuery(q: string | undefined): { user: string | null;
 export interface SupRequestRow {
   id: string; reference: string; userId: string; subject: string; status: SupportStatus; language: string;
   section: string | null; page: string | null; projectId: string | null; orderId: string | null; generationId: string | null; errorReference: string | null;
+  /** Customer messages this viewer has not opened yet (individual, not shared between staff). */
   messageCount: number; staffUnread: number; lastMessageAt: string; lastAuthor: string; preview: string;
   createdAt: string; firstResponseAt: string | null; closedAt: string | null; closedBy: string | null;
+  assignedTo: string | null; assigneeName: string | null; priority: SupPriority;
 }
 export interface SupHistoryRow {
   id: string; requestId: string; reference: string | null; userId: string | null;
   from: string | null; to: string; actorType: string; actorId: string | null; at: string;
 }
-export interface SupRequestDetail extends SupRequestRow { messages: SupportMessage[]; hasEarlier: boolean; history: SupHistoryRow[] }
-export interface SupOverview { fresh: number; active: number; waiting: number; done: number; unread: number }
+export interface SupRequestDetail extends SupRequestRow {
+  messages: SupportMessage[]; hasEarlier: boolean; history: SupHistoryRow[];
+  assignments: SupAssignment[]; rights: SupRequestRights; viewerId: string;
+}
+export interface SupOverview { fresh: number; active: number; waiting: number; done: number; unread: number; unassigned: number }
 export interface SupCustomerRow { userId: string; requests: number; active: number; unread: number; lastAt: string; language: string | null }
 export interface SupProject { id: string; section: string; status: string | null; createdAt: string | null; deleted: boolean; found: boolean }
 export interface SupCustomer {
   userId: string;
   profile: { displayName: string | null; language: string | null; accountStatus: string | null; registeredAt: string | null } | null;
   requests: SupPage<SupRequestRow>;
-  projects: SupProject[];
+  /** null = the viewer has no permission to see related project information. */
+  projects: SupProject[] | null;
 }
 
 export const supStatus = (value: unknown): SupportStatus => (isSupportStatus(value) ? value : "open");
@@ -69,3 +78,6 @@ export const supStatus = (value: unknown): SupportStatus => (isSupportStatus(val
 export function supAdminHead(title: string) {
   return { meta: [{ title: `${title} — Project Joy Admin` }, { name: "robots", content: "noindex" }] };
 }
+
+/** Query-cache prefix of every support administration read; invalidating it refreshes lists, counters and rights together. */
+export const SUP_QUERY_KEY = "customer-support-admin";

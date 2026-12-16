@@ -876,6 +876,13 @@
       "when": 1797407695979,
       "tag": "0124_customer_support_stage2_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797409173644,
+      "tag": "0125_customer_support_stage3_operators",
+      "breakpoints": true
     }
   ]
 }

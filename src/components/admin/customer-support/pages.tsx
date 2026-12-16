@@ -5,23 +5,25 @@ import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, History, Inbox, UserSearch } from "lucide-react";
+import { ArrowLeft, Headset, History, Inbox, UserSearch, UsersRound } from "lucide-react";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  SUP_FILTERS, type SupFilter, type SupHistoryRow, type SupPatch, type SupRequestRow, type SupResult, type SupSearch,
+  SUP_FILTERS, SUP_QUERY_KEY, type SupCode, type SupFilter, type SupHistoryRow, type SupPatch, type SupRequestRow, type SupResult, type SupSearch,
 } from "@/lib/support/admin-model";
 import {
   listSupportAdminRequestsFn, listSupportCustomersFn, listSupportHistoryFn, loadSupportCustomerFn, loadSupportOverviewFn,
 } from "@/lib/support/admin.functions";
+import { useSupportDesk } from "@/lib/support/desk";
 import { useSupportLive } from "@/lib/support/live";
-import { cs } from "./i18n";
+import { deskCan, deskTakes } from "@/lib/support/operators-model";
+import { cs, sectionName } from "./i18n";
 
 export type Tr = (key: string) => string;
 export type SupPageProps = { search: SupSearch; setSearch: (patch: SupPatch) => void };
-export const SUP_QUERY = "customer-support-admin";
+export const SUP_QUERY = SUP_QUERY_KEY;
 
 export function useSup(): { t: Tr; lang: Lang } {
   const { lang } = useI18n();
@@ -29,11 +31,23 @@ export function useSup(): { t: Tr; lang: Lang } {
   return { t, lang: lang as Lang };
 }
 
+/** What a refused support action means, in the viewer's language. */
+export function supErrorText(t: Tr, code: SupCode): string {
+  const key: Record<SupCode, string> = {
+    forbidden: "forbidden", unavailable: "action_failed", closed: "closed_note", invalid: "err_invalid", not_found: "not_found",
+    taken: "err_taken", limit: "err_limit", not_assigned: "err_not_assigned", not_operator: "err_not_operator",
+    no_account: "err_no_account", target: "err_target",
+  };
+  return t(key[code]);
+}
+
 const backClass = "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground";
-export function Back({ to, t }: { to: "home" | "requests" | "customers"; t: Tr }) {
+export function Back({ to, t }: { to: "home" | "requests" | "customers" | "desk" | "operators"; t: Tr }) {
   const label = <><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> <span>{t(`back_${to}`)}</span></>;
   if (to === "requests") return <Link to="/admin/customer-support/requests" className={backClass}>{label}</Link>;
   if (to === "customers") return <Link to="/admin/customer-support/customers" className={backClass}>{label}</Link>;
+  if (to === "desk") return <Link to="/admin/customer-support/desk/$queue" params={{ queue: "mine" }} className={backClass}>{label}</Link>;
+  if (to === "operators") return <Link to="/admin/customer-support/operators" className={backClass}>{label}</Link>;
   return <Link to="/admin/customer-support" className={backClass}>{label}</Link>;
 }
 
@@ -53,8 +67,8 @@ export function Frame({ title, intro, back, actions, children }: { title: string
   );
 }
 
-export function useSupQuery<T>(key: readonly unknown[], run: () => Promise<SupResult<T>>) {
-  return useQuery({ queryKey: [SUP_QUERY, ...key], queryFn: run, staleTime: 10_000, retry: false });
+export function useSupQuery<T>(key: readonly unknown[], run: () => Promise<SupResult<T>>, enabled = true) {
+  return useQuery({ queryKey: [SUP_QUERY, ...key], queryFn: run, staleTime: 10_000, retry: false, enabled });
 }
 
 export function Loaded<T>({ q, t, children }: { q: UseQueryResult<SupResult<T>>; t: Tr; children: (data: T) => ReactNode }) {
@@ -109,8 +123,9 @@ export function RequestRow({ r, t, lang, showUser = true }: { r: SupRequestRow; 
         <Link to="/admin/customer-support/requests/$requestId" params={{ requestId: r.id }} className={`min-w-0 break-words text-sm font-medium ${link}`}>
           {r.reference} · {r.subject}
         </Link>
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {r.staffUnread > 0 && <Badge tone="bad">{r.staffUnread} {t("unread")}</Badge>}
+          {r.priority !== "normal" && <Badge tone={r.priority === "low" ? "muted" : "warn"}>{t(`pr_${r.priority}`)}</Badge>}
           <StatusBadge status={r.status} />
         </span>
       </div>
@@ -121,7 +136,8 @@ export function RequestRow({ r, t, lang, showUser = true }: { r: SupRequestRow; 
         <F label={t("created")}>{fmt(r.createdAt, lang) ?? none}</F>
         <F label={t("messages")}>{r.messageCount}</F>
         <F label={t("language")}>{r.language.toUpperCase()}</F>
-        <F label={t("section")}>{r.section ?? none}</F>
+        <F label={t("section")}>{sectionName(lang, r.section) ?? none}</F>
+        <F label={t("assignee")}>{r.assignedTo ? (r.assigneeName ?? <Id value={r.assignedTo} />) : t("unassigned")}</F>
         {r.projectId && <F label={t("project")}><Id value={r.projectId} /></F>}
         {r.orderId && <F label={t("order")}><Id value={r.orderId} /></F>}
         {r.generationId && <F label={t("generation")}><Id value={r.generationId} /></F>}
@@ -131,32 +147,42 @@ export function RequestRow({ r, t, lang, showUser = true }: { r: SupRequestRow; 
   );
 }
 
+/** Landing page. What it offers follows the viewer's own rights; every page behind it is checked again on the server. */
 export function SupportAdminHome() {
   const { t } = useSup();
+  const desk = useSupportDesk(true).data;
   const load = useServerFn(loadSupportOverviewFn);
-  const q = useSupQuery(["overview"], () => load());
+  const all = Boolean(desk?.seesAll);
+  const q = useSupQuery(["overview"], () => load(), all);
   const icon = "h-5 w-5";
-  const nav = (to: ReactNode) => to;
+  const o = q.data?.ok ? q.data.data : null;
+  if (!desk) return <Frame title={t("title")}><p className={hint}>{t("loading")}</p></Frame>;
+  if (!desk.staff) return <Frame title={t("title")}><p role="alert" className={`${card} text-sm text-destructive`}>{t("forbidden")}</p></Frame>;
   return (
     <Frame title={t("title")} intro={t("intro")}>
-      <Loaded q={q} t={t}>
-        {(o) => (
-          <>
-            <div className={tiles}>
-              <Tile label={t("ov_new")} value={o.fresh} {...(o.fresh > 0 ? { tone: "warn" as const } : {})} />
-              <Tile label={t("ov_unread")} value={o.unread} {...(o.unread > 0 ? { tone: "warn" as const } : {})} />
-              <Tile label={t("ov_active")} value={o.active} />
-              <Tile label={t("ov_waiting")} value={o.waiting} />
-              <Tile label={t("ov_done")} value={o.done} />
-            </div>
-            <nav aria-label={t("title")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {nav(<Link to="/admin/customer-support/requests"><NavCard icon={<Inbox className={icon} />} title={t("nav_requests")} text={t("nav_requests_text")} /></Link>)}
-              {nav(<Link to="/admin/customer-support/customers"><NavCard icon={<UserSearch className={icon} />} title={t("nav_customers")} text={t("nav_customers_text")} /></Link>)}
-              {nav(<Link to="/admin/customer-support/history"><NavCard icon={<History className={icon} />} title={t("nav_history")} text={t("nav_history_text")} /></Link>)}
-            </nav>
-          </>
+      <div className={tiles}>
+        <Tile label={t("q_new")} value={desk.counts.fresh} {...(desk.counts.fresh > 0 ? { tone: "warn" as const } : {})} />
+        {deskTakes(desk) && <Tile label={t("q_mine")} value={desk.counts.mine} />}
+        {deskTakes(desk) && <Tile label={t("unread_mine")} value={desk.counts.unread} {...(desk.counts.unread > 0 ? { tone: "warn" as const } : {})} />}
+        {o && <Tile label={t("ov_new")} value={o.fresh} {...(o.fresh > 0 ? { tone: "warn" as const } : {})} />}
+        {o && <Tile label={t("ov_unread")} value={o.unread} {...(o.unread > 0 ? { tone: "warn" as const } : {})} />}
+        {o && <Tile label={t("ov_active")} value={o.active} />}
+        {o && <Tile label={t("ov_waiting")} value={o.waiting} />}
+        {o && <Tile label={t("ov_done")} value={o.done} />}
+      </div>
+      <nav aria-label={t("title")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Link to="/admin/customer-support/desk/$queue" params={{ queue: deskTakes(desk) ? "mine" : "new" }}>
+          <NavCard icon={<Headset className={icon} />} title={t("nav_desk")} text={t("nav_desk_text")} />
+        </Link>
+        {all && <Link to="/admin/customer-support/requests"><NavCard icon={<Inbox className={icon} />} title={t("nav_requests")} text={t("nav_requests_text")} /></Link>}
+        {deskCan(desk, "view_customer_history") && (
+          <Link to="/admin/customer-support/customers"><NavCard icon={<UserSearch className={icon} />} title={t("nav_customers")} text={t("nav_customers_text")} /></Link>
         )}
-      </Loaded>
+        {all && <Link to="/admin/customer-support/history"><NavCard icon={<History className={icon} />} title={t("nav_history")} text={t("nav_history_text")} /></Link>}
+        {desk.superAdmin && (
+          <Link to="/admin/customer-support/operators"><NavCard icon={<UsersRound className={icon} />} title={t("nav_operators")} text={t("nav_operators_text")} /></Link>
+        )}
+      </nav>
     </Frame>
   );
 }
@@ -275,13 +301,14 @@ export function SupportCustomerPage({ userId, search, setSearch }: SupPageProps 
             </section>
             <section className={card}>
               <h2 className="text-sm font-semibold text-foreground">{t("projects")}</h2>
-              {c.projects.length === 0 ? <p className={`${hint} mt-2`}>{t("projects_empty")}</p> : (
+              {c.projects === null ? <p className={`${hint} mt-2`}>{t("no_projects_perm")}</p>
+                : c.projects.length === 0 ? <p className={`${hint} mt-2`}>{t("projects_empty")}</p> : (
                 <ul className="mt-2 space-y-2">
                   {c.projects.map((p) => (
                     <li key={p.id} className="rounded-lg border border-border/60 bg-background/60 px-3 py-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Id value={p.id} />
-                        <Badge tone="muted">{p.section}</Badge>
+                        <Badge tone="muted">{sectionName(lang, p.section) ?? p.section}</Badge>
                         {p.deleted && <Badge tone="warn">{t("proj_deleted")}</Badge>}
                       </div>
                       <p className={`${hint} mt-1`}>

@@ -9216,6 +9216,48 @@ export type Database = {
         }
         Relationships: []
       }
+      support_assignments: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          detail: string | null
+          from_operator: string | null
+          id: string
+          kind: string
+          request_id: string
+          to_operator: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          detail?: string | null
+          from_operator?: string | null
+          id?: string
+          kind: string
+          request_id: string
+          to_operator?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          detail?: string | null
+          from_operator?: string | null
+          id?: string
+          kind?: string
+          request_id?: string
+          to_operator?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_assignments_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_attachments: {
         Row: {
           bucket: string | null
@@ -9340,6 +9382,122 @@ export type Database = {
           },
         ]
       }
+      support_operator_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: NonNullable<Json>
+          id: string
+          operator_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          operator_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          operator_id?: string | null
+        }
+        Relationships: []
+      }
+      support_operators: {
+        Row: {
+          active: boolean
+          availability: string
+          created_at: string
+          created_by: string | null
+          deactivated_at: string | null
+          display_name: string
+          employee_name: string
+          job_title: string | null
+          last_assigned_at: string | null
+          last_seen_at: string | null
+          max_active: number | null
+          permissions: string[]
+          products: string[]
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          availability?: string
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          display_name: string
+          employee_name: string
+          job_title?: string | null
+          last_assigned_at?: string | null
+          last_seen_at?: string | null
+          max_active?: number | null
+          permissions?: string[]
+          products?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          availability?: string
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          display_name?: string
+          employee_name?: string
+          job_title?: string | null
+          last_assigned_at?: string | null
+          last_seen_at?: string | null
+          max_active?: number | null
+          permissions?: string[]
+          products?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      support_request_reads: {
+        Row: {
+          read_at: string
+          request_id: string
+          seen_count: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          read_at?: string
+          request_id: string
+          seen_count?: number
+          user_id: string
+        }
+        Update: {
+          read_at?: string
+          request_id?: string
+          seen_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_request_reads_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_requests: {
         Row: {
           assigned_at: string | null
@@ -9350,6 +9508,7 @@ export type Database = {
           create_key: string
           created_at: string
           customer_last_read_at: string | null
+          customer_message_count: number
           customer_unread_count: number
           delete_after: string | null
           error_reference: string | null
@@ -9384,6 +9543,7 @@ export type Database = {
           create_key: string
           created_at?: string
           customer_last_read_at?: string | null
+          customer_message_count?: number
           customer_unread_count?: number
           delete_after?: string | null
           error_reference?: string | null
@@ -9417,6 +9577,7 @@ export type Database = {
           create_key?: string
           created_at?: string
           customer_last_read_at?: string | null
+          customer_message_count?: number
           customer_unread_count?: number
           delete_after?: string | null
           error_reference?: string | null
@@ -9440,6 +9601,34 @@ export type Database = {
           subject?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      support_settings: {
+        Row: {
+          auto_assign: boolean
+          default_max_active: number
+          id: boolean
+          presence_seconds: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          auto_assign?: boolean
+          default_max_active?: number
+          id?: boolean
+          presence_seconds?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          auto_assign?: boolean
+          default_max_active?: number
+          id?: boolean
+          presence_seconds?: number
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -11659,6 +11848,7 @@ export type Database = {
           objects: number
         }[]
       }
+      support_accept_request: { Args: { _request: string }; Returns: string }
       support_admin_customers: {
         Args: {
           _limit: number
@@ -11685,9 +11875,24 @@ export type Database = {
         }
         Returns: Json
       }
+      support_admin_set_priority: {
+        Args: { _priority: string; _request: string }
+        Returns: string
+      }
       support_admin_set_status: {
         Args: { _request: string; _status: string }
         Returns: string
+      }
+      support_assign_request: {
+        Args: { _request: string; _to: string }
+        Returns: string
+      }
+      support_auto_assign: { Args: { _request: string }; Returns: string }
+      support_auto_assign_queue: { Args: { _limit?: number }; Returns: number }
+      support_can: { Args: { _perm: string; _user: string }; Returns: boolean }
+      support_can_open: {
+        Args: { _request: string; _user: string }
+        Returns: boolean
       }
       support_clean: { Args: { _max: number; _value: string }; Returns: string }
       support_create_request: {
@@ -11701,8 +11906,43 @@ export type Database = {
         }
         Returns: Json
       }
+      support_desk_state: {
+        Args: { _present: boolean; _user: string }
+        Returns: Json
+      }
+      support_handles: {
+        Args: { _assigned: string; _user: string }
+        Returns: boolean
+      }
+      support_in_scope: {
+        Args: { _section: string; _user: string }
+        Returns: boolean
+      }
       support_mark_read: { Args: { _request: string }; Returns: undefined }
+      support_operator_eligible: { Args: { _user: string }; Returns: boolean }
+      support_operator_limit: { Args: { _user: string }; Returns: number }
+      support_operator_load: { Args: { _user: string }; Returns: number }
+      support_operator_save: {
+        Args: {
+          _active: boolean
+          _display_name: string
+          _employee_name: string
+          _job_title: string
+          _max_active: number
+          _permissions: string[]
+          _products: string[]
+          _user: string
+        }
+        Returns: Json
+      }
+      support_operators_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      support_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
+      support_products: { Args: { _user: string }; Returns: string[] }
       support_resolve_request: { Args: { _request: string }; Returns: string }
+      support_sees_all: { Args: { _user: string }; Returns: boolean }
       support_send_message: {
         Args: {
           _body: string
@@ -11713,7 +11953,37 @@ export type Database = {
         }
         Returns: Json
       }
+      support_set_assignee: {
+        Args: {
+          _actor: string
+          _from: string
+          _kind: string
+          _request: string
+          _to: string
+        }
+        Returns: undefined
+      }
+      support_set_availability: { Args: { _status: string }; Returns: string }
+      support_settings_save: {
+        Args: { _auto_assign: boolean; _default_max: number }
+        Returns: undefined
+      }
       support_staff: { Args: { _user: string }; Returns: boolean }
+      support_staff_customers: {
+        Args: {
+          _limit: number
+          _offset: number
+          _reference: string
+          _user: string
+          _viewer: string
+        }
+        Returns: Json
+      }
+      support_staff_overview: { Args: { _viewer: string }; Returns: Json }
+      support_transfer_request: {
+        Args: { _request: string; _to: string }
+        Returns: string
+      }
       touch_generator_queue_jobs: {
         Args: { p_job_keys: string[] }
         Returns: number

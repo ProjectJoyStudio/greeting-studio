@@ -47,7 +47,8 @@ import { loadMyGiftDesignRights } from "@/lib/gift-cards/gift-cards.functions";
 import { gcal } from "@/components/admin/greeting-calendar/i18n";
 import { loadMyCalendarAdminRights } from "@/lib/greeting-calendar/admin.functions";
 import { cs } from "@/components/admin/customer-support/i18n";
-import { loadMySupportAdminRights } from "@/lib/support/admin.functions";
+import { useSupportDesk } from "@/lib/support/desk";
+import { deskAttention } from "@/lib/support/operators-model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
@@ -200,18 +201,12 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setCalendarEntry(false); });
     return () => { active = false; };
   }, [role, myCalendarRights]);
-  // Customer Support: Admin and Super Admin, decided on the server.
-  const mySupportRights = useServerFn(loadMySupportAdminRights);
-  const [supportEntry, setSupportEntry] = useState(false);
-  useEffect(() => {
-    if (role !== "admin" && role !== "super_admin") { setSupportEntry(false); return; }
-    let active = true;
-    void mySupportRights()
-      .then((rights) => { if (active) setSupportEntry(rights.allowed); })
-      .catch(() => { if (active) setSupportEntry(false); });
-    return () => { active = false; };
-  }, [role, mySupportRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Customer Support: administrators and operators with individual permissions, decided on
+  // the server. The same light request brings the personal counters for the menu indicator.
+  const supportDesk = useSupportDesk(pathname.startsWith("/admin/customer-support"), Boolean(role)).data;
+  const supportEntry = Boolean(supportDesk?.staff);
+  const supportAttention = deskAttention(supportDesk);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -330,6 +325,12 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <LifeBuoy className="h-4 w-4" />
               <span>{cs(lang as Lang, "title")}</span>
+              <span
+                className={supportAttention > 0 ? "ml-auto rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-medium leading-none text-white" : "hidden"}
+                aria-label={cs(lang as Lang, "unread_mine")}
+              >
+                {supportAttention}
+              </span>
             </Link>
           )}
           {generatorEntry && (

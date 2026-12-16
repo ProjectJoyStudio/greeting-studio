@@ -1,8 +1,14 @@
+# Customer support, stage 3 of 8 (2026-12-16, order 22)
+- [x] "Operators and Permissions" (Super Admin): appoint from existing accounts, names, job title, eight individual permissions, products, personal limit, deactivation with kept history; automatic assignment switch and default limit
+- [x] Operator workspace for staff without an admin role: new available, my requests, awaiting customer, transferred, completed; availability statuses, workload, individual unread counters, menu indicator
+- [x] Assignment: atomic acceptance, manual assignment, transfer, automatic assignment (off), priorities, full assignment history; localized product names
+- [ ] Not verified at runtime (no tests, Preview checks, operators, requests or messages, as requested)
+- [ ] Operators have no link to the workspace in the customer site; they open /admin/customer-support directly
+
 # Customer support, stage 2 of 8 (2026-12-16, order 21)
 - [x] Admin section "Customer Support": landing page, Customer Requests, request page (conversation, reply with files, status, history), Customer Search, individual customer page, Support History; Admin and Super Admin only, checked on the server
 - [x] Live updates in both directions through database change signals on support requests, with a 20-second reload fallback; support button movable and raised on phones
 - [ ] Not verified at runtime (no tests, Preview checks, requests, messages or attachments, as requested) — including whether the live connection opens in this project
-- [ ] Order №22: individual operator permissions (extend support_staff), assignment; staff unread counter is shared by all staff; no unread indicator in the admin menu
 
 # Customer support, stage 1 of 8 (2026-12-16, order 20)
 - [x] Floating support button on the customer-facing site and a Support section in the dashboard: own requests with reference numbers, messages, attachments, statuses, unread counters, request context; six languages

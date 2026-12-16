@@ -1,5 +1,6 @@
-// Customer Support administration: one request on its own page — details, the whole
-// conversation, a reply form with attachments, status changes and the status history.
+// Customer Support administration: one request on its own page — details, assignment,
+// the whole conversation, a reply form with attachments, status and priority changes
+// and both histories. Controls follow the viewer's rights; the database checks each action.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -10,14 +11,18 @@ import { FilePickerRow, MessageBubble, StatusBadge, useFilePicker, useUploader }
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n";
-import { SUP_STATUSES } from "@/lib/support/admin-model";
+import { SUP_STATUSES, type SupResult } from "@/lib/support/admin-model";
 import {
-  loadSupportAdminEarlierFn, loadSupportAdminRequestFn, sendSupportAdminMessageFn, setSupportAdminStatusFn,
-  supportAdminAttachmentUrlFn, uploadSupportAdminAttachmentFn,
+  acceptSupportRequestFn, assignSupportRequestFn, listSupportOperatorChoicesFn, loadSupportAdminEarlierFn, loadSupportAdminRequestFn,
+  sendSupportAdminMessageFn, setSupportAdminStatusFn, setSupportPriorityFn, supportAdminAttachmentUrlFn, transferSupportRequestFn,
+  uploadSupportAdminAttachmentFn,
 } from "@/lib/support/admin.functions";
+import { useSupportDesk } from "@/lib/support/desk";
+import { SUP_PRIORITIES, type SupPriority } from "@/lib/support/operators-model";
 import { useSupportLive } from "@/lib/support/live";
 import { SUPPORT_BODY_MAX, type SupportMessage, type SupportStatus } from "@/lib/support/model";
-import { Back, Frame, HistoryLine, Loaded, SUP_QUERY, UserLink, useSup, useSupQuery } from "./pages";
+import { sectionName } from "./i18n";
+import { Back, Frame, HistoryLine, Loaded, SUP_QUERY, UserLink, supErrorText, useSup, useSupQuery } from "./pages";
 
 type Picked = { key: string; file: File };
 
@@ -29,6 +34,13 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   const loadEarlier = useServerFn(loadSupportAdminEarlierFn);
   const send = useServerFn(sendSupportAdminMessageFn);
   const setStatus = useServerFn(setSupportAdminStatusFn);
+  const setPriority = useServerFn(setSupportPriorityFn);
+  const accept = useServerFn(acceptSupportRequestFn);
+  const transfer = useServerFn(transferSupportRequestFn);
+  const assign = useServerFn(assignSupportRequestFn);
+  const loadChoices = useServerFn(listSupportOperatorChoicesFn);
+  const desk = useSupportDesk(true).data;
+  const [target, setTarget] = useState("");
   const uploadAll = useUploader(uploadSupportAdminAttachmentFn as unknown as Parameters<typeof useUploader>[0]);
   const urlFn = supportAdminAttachmentUrlFn as unknown as NonNullable<Parameters<typeof MessageBubble>[0]["urlFn"]>;
   const picker = useFilePicker();
@@ -45,6 +57,9 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   // The customer's messages and status changes arrive without a manual refresh.
   const live = useSupportLive(`id=eq.${requestId}`, true, () => void q.refetch());
   const request = q.data?.ok ? q.data.data : null;
+  const choosing = Boolean(request && (request.rights.transfer || request.rights.assign));
+  const choices = useSupQuery(["operator-choices"], () => loadChoices(), choosing);
+  const operators = choices.data?.ok ? choices.data.data : [];
   const lastId = request?.messages.at(-1)?.id;
   useEffect(() => { if (lastId) end.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
 
@@ -55,7 +70,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
     try {
       key.current ??= crypto.randomUUID();
       const result = await send({ data: { requestId, key: key.current, body, withFiles: picker.picked.length > 0 } });
-      if (!result.ok) { toast.error(result.code === "closed" ? t("closed_note") : result.code === "forbidden" ? t("forbidden") : site("support_err_send")); return; }
+      if (!result.ok) { toast.error(result.code === "unavailable" ? site("support_err_send") : supErrorText(t, result.code)); refresh(); return; }
       const failed = await uploadAll(result.data.messageId, picker.picked);
       key.current = null;
       setBody("");
@@ -76,16 +91,21 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
     } finally { setBusy(false); }
   };
 
-  const applyStatus = async (status: SupportStatus) => {
+  /** One checked action; a refusal is explained and the page shows the real state again. */
+  const run = async (call: () => Promise<SupResult<unknown>>) => {
     if (busy) return;
     setBusy(true);
     try {
-      const result = await setStatus({ data: { id: requestId, status } });
-      if (!result.ok) toast.error(result.code === "forbidden" ? t("forbidden") : t("status_failed"));
+      const result = await call();
+      if (!result.ok) toast.error(supErrorText(t, result.code));
+    } catch { toast.error(t("action_failed")); } finally {
+      setBusy(false);
       setNextStatus("");
+      setTarget("");
       refresh();
-    } catch { toast.error(t("status_failed")); } finally { setBusy(false); }
+    }
   };
+  const applyStatus = (status: SupportStatus) => run(() => setStatus({ data: { id: requestId, status } }));
 
   const showEarlier = async (first: SupportMessage | undefined) => {
     if (!first || busy) return;
@@ -101,7 +121,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   return (
     <Frame
       title={request ? `${request.reference} · ${request.subject}` : t("nav_requests")}
-      back={<Back to="requests" t={t} />}
+      back={<Back to={desk && !desk.seesAll ? "desk" : "requests"} t={t} />}
       actions={<Badge tone={live ? "good" : "muted"}>{t(live ? "live_on" : "live_off")}</Badge>}
     >
       <Loaded q={q} t={t}>
@@ -109,6 +129,11 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
           const messages = [...(earlier?.messages ?? []), ...r.messages];
           const hasEarlier = earlier ? earlier.hasEarlier : r.hasEarlier;
           const closed = r.status === "closed";
+          const wasDone = r.status === "resolved" || closed;
+          // Closing and reopening is one permission, other status changes another.
+          const statuses = SUP_STATUSES.filter((status) => status !== r.status
+            && ((wasDone || status === "resolved" || status === "closed") ? r.rights.close : r.rights.status));
+          const others = operators.filter((o) => o.userId !== r.assignedTo);
           return (
             <>
               <section className={card}>
@@ -117,9 +142,9 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                   <StatusBadge status={r.status} />
                 </div>
                 <Fields>
-                  <F label={t("user_id")}><UserLink userId={r.userId} /></F>
+                  <F label={t("user_id")}>{r.rights.customer ? <UserLink userId={r.userId} /> : <Id value={r.userId} />}</F>
                   <F label={t("language")}>{r.language.toUpperCase()}</F>
-                  <F label={t("section")}>{r.section ?? none}</F>
+                  <F label={t("section")}>{sectionName(lang, r.section) ?? none}</F>
                   <F label={t("page_path")}>{r.page ?? none}</F>
                   <F label={t("project")}>{r.projectId ? <Id value={r.projectId} /> : none}</F>
                   <F label={t("order")}>{r.orderId ? <Id value={r.orderId} /> : none}</F>
@@ -130,17 +155,53 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                   <F label={t("last_activity")}>{fmt(r.lastMessageAt, lang) ?? none}</F>
                   <F label={t("messages")}>{r.messageCount}</F>
                 </Fields>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className={statuses.length ? "mt-3 flex flex-wrap items-center gap-2" : "hidden"}>
                   <label className={hint} htmlFor="support-status">{t("status_change")}</label>
                   <select id="support-status" className={field} value={nextStatus} disabled={busy} onChange={(event) => setNextStatus(event.target.value as SupportStatus | "")}>
                     <option value="">{site(`support_status_${r.status}`)}</option>
-                    {SUP_STATUSES.filter((status) => status !== r.status).map((status) => (
+                    {statuses.map((status) => (
                       <option key={status} value={status}>{site(`support_status_${status}`)}</option>
                     ))}
                   </select>
                   <Button type="button" size="sm" variant="outline" disabled={busy || nextStatus === ""} onClick={() => { if (nextStatus) void applyStatus(nextStatus); }}>
                     <span>{t("status_apply")}</span>
                   </Button>
+                </div>
+              </section>
+
+              <section className={card}>
+                <h2 className="text-sm font-semibold text-foreground">{t("assignment")}</h2>
+                <Fields>
+                  <F label={t("assignee")}>{r.assignedTo ? (r.assigneeName ?? <Id value={r.assignedTo} />) : t("unassigned")}</F>
+                  <F label={t("priority")}>{t(`pr_${r.priority}`)}</F>
+                </Fields>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" className={r.rights.accept ? "" : "hidden"} disabled={busy} onClick={() => void run(() => accept({ data: { id: requestId } }))}>
+                    <span>{t("accept")}</span>
+                  </Button>
+                  <span className={r.rights.priority ? "flex flex-wrap items-center gap-2" : "hidden"}>
+                    <label className={hint} htmlFor="support-priority">{t("priority")}</label>
+                    <select id="support-priority" className={field} value={r.priority} disabled={busy}
+                      onChange={(event) => { const priority = event.target.value as SupPriority; void run(() => setPriority({ data: { id: requestId, priority } })); }}>
+                      {SUP_PRIORITIES.map((priority) => <option key={priority} value={priority}>{t(`pr_${priority}`)}</option>)}
+                    </select>
+                  </span>
+                </div>
+                <div className={choosing ? "mt-3 flex flex-wrap items-center gap-2" : "hidden"}>
+                  <select className={`${field} min-w-0 max-w-full`} aria-label={t("choose_operator")} value={target} disabled={busy} onChange={(event) => setTarget(event.target.value)}>
+                    <option value="">{t("choose_operator")}</option>
+                    {others.map((o) => (
+                      <option key={o.userId} value={o.userId}>
+                        {`${o.displayName}${o.jobTitle ? `, ${o.jobTitle}` : ""} · ${t(`av_${o.availability}`)}${o.availability !== "offline" && !o.connected ? ` (${t("av_disconnected")})` : ""} · ${o.assigned}/${o.limit}`}
+                      </option>
+                    ))}
+                  </select>
+                  <Button type="button" size="sm" variant="outline" className={r.rights.transfer && !r.rights.assign ? "" : "hidden"} disabled={busy || !target}
+                    onClick={() => void run(() => transfer({ data: { id: requestId, to: target } }))}><span>{t("transfer")}</span></Button>
+                  <Button type="button" size="sm" variant="outline" className={r.rights.assign ? "" : "hidden"} disabled={busy || !target}
+                    onClick={() => void run(() => assign({ data: { id: requestId, to: target } }))}><span>{t("assign")}</span></Button>
+                  <Button type="button" size="sm" variant="ghost" className={r.rights.assign && r.assignedTo ? "" : "hidden"} disabled={busy}
+                    onClick={() => void run(() => assign({ data: { id: requestId, to: null } }))}><span>{t("to_queue")}</span></Button>
                 </div>
               </section>
 
@@ -167,8 +228,10 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                 {closed ? (
                   <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
                     <span>{t("closed_note")}</span>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void applyStatus("open")}><span>{t("reopen")}</span></Button>
+                    <Button type="button" size="sm" variant="outline" className={r.rights.close ? "" : "hidden"} disabled={busy} onClick={() => void applyStatus("open")}><span>{t("reopen")}</span></Button>
                   </div>
+                ) : !r.rights.answer ? (
+                  <p className="mt-3 rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">{t("read_only")}</p>
                 ) : (
                   <form onSubmit={(event) => void submit(event)} className="mt-3 space-y-2">
                     <Textarea
@@ -176,12 +239,34 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                       onChange={(event) => setBody(event.target.value)}
                     />
                     <FilePickerRow picker={picker} disabled={busy} />
+                    <p className={!r.assignedTo && r.rights.accept ? hint : "hidden"}>{t("answer_accepts")}</p>
                     <Button type="submit" size="sm" disabled={busy}>
                       <Loader2 className={busy ? "h-4 w-4 animate-spin" : "hidden"} aria-hidden="true" />
                       <Send className={busy ? "hidden" : "h-4 w-4"} aria-hidden="true" />
                       <span>{site("support_send")}</span>
                     </Button>
                   </form>
+                )}
+              </section>
+
+              <section className={card}>
+                <h2 className="text-sm font-semibold text-foreground">{t("assign_history")}</h2>
+                {r.assignments.length === 0 ? <p className={`${hint} mt-2`}>{t("assign_history_empty")}</p> : (
+                  <ul className="mt-2 space-y-2">
+                    {r.assignments.map((a) => (
+                      <li key={a.id} className="rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-sm">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-foreground">
+                            {a.kind === "priority"
+                              ? `${t("k_priority")}: ${(a.detail ?? "").split(">").map((p) => t(`pr_${p}`)).join(" → ")}`
+                              : `${t(`k_${a.kind}`)}: ${a.from ? (a.fromName ?? a.from) : t("unassigned")} → ${a.to ? (a.toName ?? a.to) : t("unassigned")}`}
+                          </span>
+                          <span className={hint}>{fmt(a.at, lang)}</span>
+                        </div>
+                        <p className={`${hint} mt-0.5`}>{t("by")} {a.actorId ? (a.actorName ?? a.actorId) : t("system_actor")}</p>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </section>
 
