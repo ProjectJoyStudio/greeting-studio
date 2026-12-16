@@ -9223,6 +9223,7 @@ export type Database = {
           chars_in: number
           chars_out: number
           cost: number | null
+          cost_source: string | null
           created_at: string
           error_code: string | null
           finished_at: string | null
@@ -9245,6 +9246,7 @@ export type Database = {
           chars_in?: number
           chars_out?: number
           cost?: number | null
+          cost_source?: string | null
           created_at?: string
           error_code?: string | null
           finished_at?: string | null
@@ -9266,6 +9268,7 @@ export type Database = {
           chars_in?: number
           chars_out?: number
           cost?: number | null
+          cost_source?: string | null
           created_at?: string
           error_code?: string | null
           finished_at?: string | null
@@ -9301,6 +9304,7 @@ export type Database = {
       support_ai_settings: {
         Row: {
           customer_enabled: boolean
+          daily_budget: number | null
           daily_limit: number
           enabled: boolean
           id: boolean
@@ -9310,6 +9314,7 @@ export type Database = {
           max_concurrent: number
           max_context_chars: number
           max_reply_chars: number
+          monthly_budget: number | null
           monthly_limit: number
           operator_enabled: boolean
           pause_reason: string | null
@@ -9322,6 +9327,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           customer_enabled?: boolean
+          daily_budget?: number | null
           daily_limit?: number
           enabled?: boolean
           id?: boolean
@@ -9331,6 +9337,7 @@ export type Database = {
           max_concurrent?: number
           max_context_chars?: number
           max_reply_chars?: number
+          monthly_budget?: number | null
           monthly_limit?: number
           operator_enabled?: boolean
           pause_reason?: string | null
@@ -9342,6 +9349,7 @@ export type Database = {
         }
         Update: {
           customer_enabled?: boolean
+          daily_budget?: number | null
           daily_limit?: number
           enabled?: boolean
           id?: boolean
@@ -9351,6 +9359,7 @@ export type Database = {
           max_concurrent?: number
           max_context_chars?: number
           max_reply_chars?: number
+          monthly_budget?: number | null
           monthly_limit?: number
           operator_enabled?: boolean
           pause_reason?: string | null
@@ -9871,6 +9880,7 @@ export type Database = {
           chat_id: string
           client_key: string
           created_at: string
+          expired_at: string | null
           id: string
           kind: string
           request_id: string | null
@@ -9884,6 +9894,7 @@ export type Database = {
           chat_id: string
           client_key: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           kind?: string
           request_id?: string | null
@@ -9896,6 +9907,7 @@ export type Database = {
           chat_id?: string
           client_key?: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           kind?: string
           request_id?: string | null
@@ -9952,6 +9964,83 @@ export type Database = {
           last_message_at?: string | null
           message_count?: number
           retention_hold?: boolean
+        }
+        Relationships: []
+      }
+      support_cleanup_files: {
+        Row: {
+          attachment_id: string
+          attempts: number
+          created_at: string
+          finished_at: string | null
+          id: string
+          kind: string
+          last_error: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          object_path: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attachment_id: string
+          attempts?: number
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          kind: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          object_path: string
+          status?: string
+        }
+        Update: {
+          attachment_id?: string
+          attempts?: number
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          last_error?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          object_path?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      support_cleanup_runs: {
+        Row: {
+          counts: NonNullable<Json>
+          error: string | null
+          files_deleted: number
+          files_failed: number
+          finished_at: string | null
+          id: string
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          counts?: NonNullable<Json>
+          error?: string | null
+          files_deleted?: number
+          files_failed?: number
+          finished_at?: string | null
+          id?: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          counts?: NonNullable<Json>
+          error?: string | null
+          files_deleted?: number
+          files_failed?: number
+          finished_at?: string | null
+          id?: string
+          started_at?: string
+          status?: string
         }
         Relationships: []
       }
@@ -10082,6 +10171,7 @@ export type Database = {
           body: string
           client_key: string
           created_at: string
+          expired_at: string | null
           id: string
           internal: boolean
           language: string | null
@@ -10098,6 +10188,7 @@ export type Database = {
           body?: string
           client_key: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           internal?: boolean
           language?: string | null
@@ -10113,6 +10204,7 @@ export type Database = {
           body?: string
           client_key?: string
           created_at?: string
+          expired_at?: string | null
           id?: string
           internal?: boolean
           language?: string | null
@@ -10130,6 +10222,64 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      support_monitor_settings: {
+        Row: {
+          alert_errors: boolean
+          alert_failures: boolean
+          alert_no_operators: boolean
+          alert_spending: boolean
+          alert_unanswered: boolean
+          alert_workload: boolean
+          cleanup_batch: number
+          cleanup_enabled: boolean
+          email_enabled: boolean
+          email_to: string | null
+          id: boolean
+          overdue_minutes: number
+          spend_warn_percent: number
+          updated_at: string
+          updated_by: string | null
+          workload_threshold: number
+        }
+        ComputedFields: never
+        Insert: {
+          alert_errors?: boolean
+          alert_failures?: boolean
+          alert_no_operators?: boolean
+          alert_spending?: boolean
+          alert_unanswered?: boolean
+          alert_workload?: boolean
+          cleanup_batch?: number
+          cleanup_enabled?: boolean
+          email_enabled?: boolean
+          email_to?: string | null
+          id?: boolean
+          overdue_minutes?: number
+          spend_warn_percent?: number
+          updated_at?: string
+          updated_by?: string | null
+          workload_threshold?: number
+        }
+        Update: {
+          alert_errors?: boolean
+          alert_failures?: boolean
+          alert_no_operators?: boolean
+          alert_spending?: boolean
+          alert_unanswered?: boolean
+          alert_workload?: boolean
+          cleanup_batch?: number
+          cleanup_enabled?: boolean
+          email_enabled?: boolean
+          email_to?: string | null
+          id?: boolean
+          overdue_minutes?: number
+          spend_warn_percent?: number
+          updated_at?: string
+          updated_by?: string | null
+          workload_threshold?: number
+        }
+        Relationships: []
       }
       support_note_signals: {
         Row: {
@@ -10283,6 +10433,51 @@ export type Database = {
         }
         Relationships: []
       }
+      support_ratings: {
+        Row: {
+          ai_only: boolean
+          comment: string | null
+          created_at: string
+          current: boolean
+          id: string
+          operator_id: string | null
+          rating: number
+          request_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_only?: boolean
+          comment?: string | null
+          created_at?: string
+          current?: boolean
+          id?: string
+          operator_id?: string | null
+          rating: number
+          request_id: string
+          user_id: string
+        }
+        Update: {
+          ai_only?: boolean
+          comment?: string | null
+          created_at?: string
+          current?: boolean
+          id?: string
+          operator_id?: string | null
+          rating?: number
+          request_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ratings_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_request_reads: {
         Row: {
           read_at: string
@@ -10324,6 +10519,7 @@ export type Database = {
           category: string | null
           closed_at: string | null
           closed_by_type: string | null
+          content_expired_at: string | null
           create_key: string
           created_at: string
           customer_last_read_at: string | null
@@ -10345,6 +10541,8 @@ export type Database = {
           project_id: string | null
           reference: string
           retention_hold: boolean
+          retention_hold_at: string | null
+          retention_hold_by: string | null
           section: string | null
           staff_unread_count: number
           status: string
@@ -10363,6 +10561,7 @@ export type Database = {
           category?: string | null
           closed_at?: string | null
           closed_by_type?: string | null
+          content_expired_at?: string | null
           create_key: string
           created_at?: string
           customer_last_read_at?: string | null
@@ -10384,6 +10583,8 @@ export type Database = {
           project_id?: string | null
           reference?: string
           retention_hold?: boolean
+          retention_hold_at?: string | null
+          retention_hold_by?: string | null
           section?: string | null
           staff_unread_count?: number
           status?: string
@@ -10401,6 +10602,7 @@ export type Database = {
           category?: string | null
           closed_at?: string | null
           closed_by_type?: string | null
+          content_expired_at?: string | null
           create_key?: string
           created_at?: string
           customer_last_read_at?: string | null
@@ -10422,12 +10624,36 @@ export type Database = {
           project_id?: string | null
           reference?: string
           retention_hold?: boolean
+          retention_hold_at?: string | null
+          retention_hold_by?: string | null
           section?: string | null
           staff_unread_count?: number
           status?: string
           subject?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      support_retention_settings: {
+        Row: {
+          category: string
+          days: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          days?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          category?: string
+          days?: number | null
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -12836,6 +13062,10 @@ export type Database = {
         }[]
       }
       support_accept_request: { Args: { _request: string }; Returns: string }
+      support_action_log: {
+        Args: { _limit: number; _offset: number; _source: string }
+        Returns: Json
+      }
       support_add_note: {
         Args: { _body: string; _key: string; _request: string }
         Returns: string
@@ -12874,9 +13104,23 @@ export type Database = {
         Args: { _request: string; _status: string }
         Returns: string
       }
+      support_ai_budget_save: {
+        Args: { _daily: number; _monthly: number }
+        Returns: undefined
+      }
       support_ai_claim: {
         Args: { _actor: string; _kind: string; _request: string }
         Returns: Json
+      }
+      support_ai_cost: {
+        Args: {
+          _chars_out: number
+          _cost: number
+          _run: string
+          _tokens_in: number
+          _tokens_out: number
+        }
+        Returns: undefined
       }
       support_ai_finish: {
         Args: {
@@ -12896,6 +13140,8 @@ export type Database = {
         Returns: boolean
       }
       support_ai_on: { Args: Record<PropertyKey, never>; Returns: boolean }
+      support_ai_pending: { Args: { _limit: number }; Returns: string[] }
+      support_ai_reap: { Args: Record<PropertyKey, never>; Returns: number }
       support_ai_request_human: { Args: { _request: string }; Returns: string }
       support_ai_settings_save: {
         Args: {
@@ -12917,8 +13163,10 @@ export type Database = {
         Args: { _chars_in: number; _run: string }
         Returns: string
       }
+      support_ai_spending: { Args: Record<PropertyKey, never>; Returns: Json }
       support_ai_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       support_ai_unanswered_review: { Args: { _id: string }; Returns: number }
+      support_alerts: { Args: Record<PropertyKey, never>; Returns: Json }
       support_assign_request: {
         Args: { _request: string; _to: string }
         Returns: string
@@ -13055,6 +13303,21 @@ export type Database = {
       }
       support_chat_unread: { Args: { _viewer: string }; Returns: number }
       support_clean: { Args: { _max: number; _value: string }; Returns: string }
+      support_cleanup_batch: { Args: { _limit: number }; Returns: Json }
+      support_cleanup_file_done: {
+        Args: { _error: string; _id: string; _ok: boolean }
+        Returns: undefined
+      }
+      support_cleanup_files_claim: { Args: { _limit: number }; Returns: Json }
+      support_cleanup_finish: {
+        Args: {
+          _deleted: number
+          _error: string
+          _failed: number
+          _run: string
+        }
+        Returns: undefined
+      }
       support_create_request: {
         Args: {
           _body: string
@@ -13098,6 +13361,8 @@ export type Database = {
         Returns: string
       }
       support_mark_read: { Args: { _request: string }; Returns: undefined }
+      support_monitor: { Args: Record<PropertyKey, never>; Returns: Json }
+      support_now_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       support_operator_eligible: { Args: { _user: string }; Returns: boolean }
       support_operator_limit: { Args: { _user: string }; Returns: number }
       support_operator_load: { Args: { _user: string }; Returns: number }
@@ -13114,13 +13379,35 @@ export type Database = {
         }
         Returns: Json
       }
+      support_operator_stats: {
+        Args: { _from: string; _operator?: string; _to: string }
+        Returns: Json
+      }
       support_operators_overview: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
       support_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
       support_products: { Args: { _user: string }; Returns: string[] }
+      support_rate_request: {
+        Args: { _comment: string; _rating: number; _request: string }
+        Returns: undefined
+      }
       support_resolve_request: { Args: { _request: string }; Returns: string }
+      support_retention_hold: {
+        Args: { _hold: boolean; _request: string }
+        Returns: undefined
+      }
+      support_satisfaction: {
+        Args: {
+          _from: string
+          _limit: number
+          _offset: number
+          _operator: string
+          _to: string
+        }
+        Returns: Json
+      }
       support_sees_all: { Args: { _user: string }; Returns: boolean }
       support_send_message: {
         Args: {
@@ -13170,6 +13457,11 @@ export type Database = {
         Returns: Json
       }
       support_staff_overview: { Args: { _viewer: string }; Returns: Json }
+      support_stage8_settings_save: {
+        Args: { _confirm: boolean; _retention: Json; _settings: Json }
+        Returns: undefined
+      }
+      support_stats: { Args: { _from: string; _to: string }; Returns: Json }
       support_transfer_request: {
         Args: { _request: string; _to: string }
         Returns: string

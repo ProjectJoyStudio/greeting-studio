@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supCodeOf, type SupPage, type SupResult } from "./admin-model";
 import {
-  AI_LIMITS, KB_BODY_MAX, KB_KEYWORDS_MAX, KB_KINDS, KB_TITLE_MAX, KB_TOPIC_MAX,
+  AI_BUDGET_MAX, AI_LIMITS, KB_BODY_MAX, KB_KEYWORDS_MAX, KB_KINDS, KB_TITLE_MAX, KB_TOPIC_MAX,
   type AiAssistResult, type AiPage, type KbArticle, type KbDetail, type KbHit,
 } from "./ai-model";
 import { isSupportLang, SUPPORT_LANGS } from "./model";
@@ -161,6 +161,21 @@ export const saveSupportAiFn = createServerFn({ method: "POST" })
         _daily: data.dailyLimit, _monthly: data.monthlyLimit, _concurrent: data.maxConcurrent, _context: data.maxContext, _reply: data.maxReply,
         _price: data.price as number, _currency: (data.price === null ? null : data.currency) as string, _resume: data.resume,
       });
+      if (result.error) throw new Error(result.error.message);
+      return { ok: true, data: { saved: true } };
+    } catch (err) { return failed(err); }
+  });
+
+/** Daily and monthly money limits of the support AI (null = none). Saved as the administrator; recorded in the audit log. */
+export const saveSupportAiBudgetFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({
+    daily: z.number().positive().max(AI_BUDGET_MAX.daily).nullable(), monthly: z.number().positive().max(AI_BUDGET_MAX.monthly).nullable(),
+  }).parse(input))
+  .handler(async ({ data, context }): Promise<SupResult<{ saved: true }>> => {
+    try {
+      await (await import("./admin.server")).requireSupport(context.userId, "admin");
+      const result = await context.supabase.rpc("support_ai_budget_save", { _daily: data.daily as number, _monthly: data.monthly as number });
       if (result.error) throw new Error(result.error.message);
       return { ok: true, data: { saved: true } };
     } catch (err) { return failed(err); }

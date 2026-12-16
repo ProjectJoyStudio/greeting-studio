@@ -281,11 +281,17 @@ export interface AiSettings {
   maxContext: number; maxReply: number;
   /** Price of one million characters, entered by an administrator; null = costs are not estimated. */
   price: number | null; currency: string | null;
+  /** Money limits per day / calendar month (UTC) in that currency; null = none. With a limit and no price, paid requests stop. */
+  dailyBudget: number | null; monthlyBudget: number | null;
 }
+/** Recorded cost of paid requests; "reported" is the part a provider reported itself, the rest is an estimate. */
+export interface AiSpending { day: number; dayReported: number; month: number; monthReported: number }
+export const AI_BUDGET_MAX = { daily: 100_000_000, monthly: 1_000_000_000 } as const;
 export interface AiGeneratorState { key: string; provider: string; model: string; inService: boolean }
 export interface AiUnanswered { id: string; requestId: string; reference: string | null; reason: string; question: string; language: string | null; section: string | null; at: string; reviewedAt: string | null }
 export interface AiPage {
   settings: AiSettings;
+  spending: AiSpending;
   generators: { primary: AiGeneratorState | null; backup: AiGeneratorState | null; autoFailover: boolean };
   state: { lastSuccessAt: string | null; lastErrorAt: string | null; lastErrorCode: string | null; pausedUntil: string | null; pauseReason: string | null };
   usage: Record<AiPeriod, AiUsage>;

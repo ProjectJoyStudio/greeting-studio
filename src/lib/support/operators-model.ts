@@ -11,6 +11,8 @@ export const SUP_PERMS = [
   "joint_assistance",
   // Stage 7: AI-assisted replies (suggestions, summaries, knowledge search) and managing the knowledge base.
   "ai_replies", "knowledge_base",
+  // Stage 8: statistics, live monitoring, operator performance, customer satisfaction and alerts.
+  "view_statistics",
 ] as const;
 export type SupPerm = (typeof SUP_PERMS)[number];
 

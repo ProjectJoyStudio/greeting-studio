@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useRouterState } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, CheckCircle2, FileText, Loader2, Paperclip, Plus, Send, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, Loader2, Paperclip, Plus, Send, Star, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,8 @@ import {
   recentSupportError, supportContextFor, SUPPORT_BODY_MAX, SUPPORT_FILE_ACCEPT, SUPPORT_FILE_BYTES_MAX, SUPPORT_FILES_MAX, SUPPORT_SUBJECT_MAX,
   type SupportAttachment, type SupportMessage, type SupportScope, type SupportStatus, type SupportSummary, type SupportTranslation,
 } from "@/lib/support/model";
+import { rateSupportRequestFn } from "@/lib/support/stats.functions";
+import { RATING_COMMENT_MAX, type SupportRating } from "@/lib/support/stats-model";
 import { useSupportTranslations } from "@/lib/support/translate";
 import {
   createSupportRequestFn, listSupportRequestsFn, loadEarlierSupportMessagesFn, loadSupportRequestFn, resolveSupportRequestFn,
@@ -394,13 +396,69 @@ export function MessageBubble({ message, viewer = "customer", urlFn, customerLab
           <span>{when(message.createdAt)}</span>
           <span className={message.authorId && message.author !== "customer" ? "break-all font-mono text-[10px]" : "hidden"}>{message.authorId ?? ""}</span>
         </div>
-        <TranslatedBody body={message.body} translation={message.translation} />
+        {message.expired
+          ? <p className="text-xs italic text-muted-foreground"><span>{t("support_expired")}</span></p>
+          : <TranslatedBody body={message.body} translation={message.translation} />}
         {children}
         <div className={message.attachments.length ? "mt-2 space-y-1" : "hidden"}>
           {message.attachments.map((file) => <AttachmentLink key={file.id} file={file} {...(urlFn ? { urlFn } : {})} />)}
         </div>
       </div>
     </li>
+  );
+}
+
+/**
+ * Optional rating of a completed request: one to five and a short comment. Nothing is asked
+ * for and nothing is sent unless the customer chooses to; a rating can be given again later,
+ * and every one of them is kept.
+ */
+function RatingBox({ requestId, rating, onSaved }: { requestId: string; rating: SupportRating | null; onSaved: () => void }) {
+  const { t } = useI18n();
+  const rate = useServerFn(rateSupportRequestFn);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(0);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const shown = rating && !editing;
+  const stars = shown ? rating.rating : value;
+  const submit = async () => {
+    if (busy || value < 1) return;
+    setBusy(true);
+    try {
+      const result = await rate({ data: { requestId, rating: value, comment } });
+      if (!result.ok) { toast.error(t("support_err_send")); return; }
+      toast.success(t("support_rate_thanks"));
+      setEditing(false);
+      setValue(0);
+      setComment("");
+      onSaved();
+    } catch { toast.error(t("support_err_send")); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border border-border/60 bg-card/70 px-3 py-2">
+      <p className="text-xs font-medium text-foreground"><span>{t(shown ? "support_rate_yours" : "support_rate_title")}</span></p>
+      <div className="flex items-center gap-1" role="group" aria-label={t("support_rate_title")}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" disabled={busy || Boolean(shown)} aria-pressed={stars >= n} aria-label={`${n} / 5`} onClick={() => setValue(n)}
+            className="rounded p-0.5 text-muted-foreground transition hover:text-primary disabled:hover:text-muted-foreground">
+            <Star className={stars >= n ? "h-5 w-5 fill-primary text-primary" : "h-5 w-5"} aria-hidden="true" />
+          </button>
+        ))}
+        <button type="button" className={shown ? "ml-2 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground" : "hidden"} onClick={() => setEditing(true)}>
+          <span>{t("support_rate_change")}</span>
+        </button>
+      </div>
+      <p className={shown && rating.comment ? "whitespace-pre-wrap break-words text-xs text-muted-foreground" : "hidden"}>{shown ? rating.comment ?? "" : ""}</p>
+      <div className={shown ? "hidden" : "space-y-2"}>
+        <Textarea value={comment} maxLength={RATING_COMMENT_MAX} rows={2} placeholder={t("support_rate_comment_ph")} aria-label={t("support_rate_comment_ph")} disabled={busy}
+          onChange={(event) => setComment(event.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={busy || value < 1} onClick={() => void submit()}><span>{t("support_rate_send")}</span></Button>
+          <span className="text-xs text-muted-foreground">{t("support_rate_hint")}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -593,6 +651,8 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
       <p className={request.ai.state === "handed_over" && !closed && !resolved && !messages.some((m) => m.author === "operator") ? "rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground" : "hidden"}>
         <span>{t("support_ai_handed")}</span>
       </p>
+
+      {(closed || resolved) && <RatingBox requestId={id} rating={request.rating} onSaved={refresh} />}
 
       <div role="alert" className={retry ? "rounded-xl border border-destructive/40 bg-card/70 px-3 py-2 text-xs text-foreground" : "hidden"}>
         <span>{t("support_err_upload")}</span>{" "}

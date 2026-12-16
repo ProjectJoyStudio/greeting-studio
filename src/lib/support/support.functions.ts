@@ -67,11 +67,14 @@ export const loadSupportRequestFn = createServerFn({ method: "POST" })
     // Whether the AI assistant answers here, or a person took over (and why).
     const aiOn = await db.rpc("support_ai_on");
     const aiState = aiStateOf(found.data.ai_state);
+    // The customer's own latest rating (own-rows rule); a request that was never rated has none.
+    const rated = await db.from("support_ratings").select("rating, comment, created_at").eq("request_id", data.id).eq("current", true).maybeSingle();
     return {
       ok: true,
       request: {
         ...summary(found.data), unread: 0, section: found.data.section, errorReference: found.data.error_reference, ...page, messages,
         ai: { on: !aiOn.error && aiOn.data === true, state: aiState, reason: aiState === "handed_over" ? aiReasonOf(found.data.ai_handover_reason) : null },
+        rating: rated.data ? { rating: Number(rated.data.rating), comment: rated.data.comment ?? null, at: rated.data.created_at } : null,
       },
     };
   });
@@ -91,16 +94,19 @@ export const loadEarlierSupportMessagesFn = createServerFn({ method: "POST" })
 
 export const supportUnreadFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ unread: number; assist: AssistMine[]; assistOn: boolean }> => {
+  .handler(async ({ context }): Promise<{ unread: number; assist: AssistMine[]; assistOn: boolean; active: boolean }> => {
     const rows = await context.supabase.from("support_requests").select("customer_unread_count")
       .eq("user_id", context.userId).gt("customer_unread_count", 0).limit(200);
     // Joint assistance questions and sessions of this customer travel with the same light request.
     const assist = await context.supabase.rpc("support_assist_mine");
     // Whether it is switched on decides if the page listens for a new question at all.
     const on = await context.supabase.rpc("support_assist_on");
+    // With an unfinished request the closed support button listens for a reply; without one it stays silent.
+    const open = await context.supabase.from("support_requests").select("id").eq("user_id", context.userId).in("status", SUPPORT_ACTIVE).limit(1);
     return {
       unread: (rows.data ?? []).reduce((total, row) => total + row.customer_unread_count, 0),
       assist: assistMineOf(assist.error ? null : assist.data), assistOn: !on.error && on.data === true,
+      active: !open.error && (open.data ?? []).length > 0,
     };
   });
 

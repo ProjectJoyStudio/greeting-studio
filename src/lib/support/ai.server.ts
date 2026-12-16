@@ -74,7 +74,22 @@ async function configured(): Promise<boolean> {
 /** One paid request through the existing writing engine: Primary first, Backup only after a confirmed failure, each asked once. */
 async function ask(prompt: AiPrompt, runId: string): Promise<string> {
   const { completeText } = await import("@/lib/ai/text-engine.server");
-  return completeText({ functionId: SUPPORT_AI_FUNCTION, system: prompt.system, user: prompt.user, jobId: runId, scope: "support" }, engineKeys());
+  let usage: import("@/lib/ai/text-engine.server").TextUsage = {};
+  let answer: string | null = null;
+  try {
+    answer = await completeText({
+      functionId: SUPPORT_AI_FUNCTION, system: prompt.system, user: prompt.user, jobId: runId, scope: "support",
+      onUsage: (reported) => { usage = reported; },
+    }, engineKeys());
+    return answer;
+  } finally {
+    // What the provider reported (tokens, cost) is recorded as reported; otherwise the cost is an
+    // estimate from the characters really used and the price an administrator entered.
+    const saved = await (await service()).rpc("support_ai_cost", {
+      _run: runId, _chars_out: answer?.length ?? 0, _tokens_in: usage.tokensIn ?? null, _tokens_out: usage.tokensOut ?? null, _cost: usage.cost ?? null,
+    });
+    if (saved.error) console.error("Customer support AI: the cost of a request could not be recorded.", saved.error);
+  }
 }
 
 type Claim = {
@@ -134,7 +149,8 @@ export async function answerCustomer(requestId: string): Promise<AiCustomerOutco
 
     const prompt = customerPrompt({ language, maxReply, maxContext, section: c.section ?? null, knowledge: relevant, turns });
     const spend = await db.rpc("support_ai_spend", { _run: run, _chars_in: prompt.system.length + prompt.user.length });
-    if (spend.error || spend.data !== "ok") return await finish("handover", spend.data === "limit" ? "limit" : "ai_unavailable", null, null, 0, null);
+    // A money limit without a price stops paid requests exactly like a reached limit.
+    if (spend.error || spend.data !== "ok") return await finish("handover", spend.data === "limit" || spend.data === "no_price" ? "limit" : "ai_unavailable", null, null, 0, null);
     let raw: string;
     try {
       raw = await ask(prompt, run);
@@ -188,7 +204,7 @@ export async function assistOperator(userId: string, requestId: string, kind: Ai
     const spend = await db.rpc("support_ai_spend", { _run: run, _chars_in: prompt.system.length + prompt.user.length });
     if (spend.error || spend.data !== "ok") {
       await finish(false, 0, null);
-      return { ok: false, code: spend.data === "limit" ? "limit" : spend.data === "busy" ? "busy" : spend.data === "off" ? "off" : "unavailable" };
+      return { ok: false, code: spend.data === "limit" || spend.data === "no_price" ? "limit" : spend.data === "busy" ? "busy" : spend.data === "off" ? "off" : "unavailable" };
     }
     let raw: string;
     try {
@@ -287,10 +303,11 @@ async function generatorState(key: string | null): Promise<AiGeneratorState | nu
 export async function loadAiPage(): Promise<AiPage> {
   const db = await service();
   const row = await db.from("support_ai_settings")
-    .select("enabled, customer_enabled, operator_enabled, daily_limit, monthly_limit, max_concurrent, max_context_chars, max_reply_chars, price_per_million, price_currency, paused_until, pause_reason, last_success_at, last_error_at, last_error_code")
+    .select("enabled, customer_enabled, operator_enabled, daily_limit, monthly_limit, max_concurrent, max_context_chars, max_reply_chars, price_per_million, price_currency, daily_budget, monthly_budget, paused_until, pause_reason, last_success_at, last_error_at, last_error_code")
     .maybeSingle();
   const stats = await db.rpc("support_ai_stats");
-  if (row.error || !row.data || stats.error || !stats.data) throw new Error("unavailable");
+  const spent = await db.rpc("support_ai_spending");
+  if (row.error || !row.data || stats.error || !stats.data || spent.error || !spent.data) throw new Error("unavailable");
   const s = row.data;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const data = stats.data as any;
@@ -330,6 +347,13 @@ export async function loadAiPage(): Promise<AiPage> {
       dailyLimit: Number(s.daily_limit), monthlyLimit: Number(s.monthly_limit), maxConcurrent: Number(s.max_concurrent),
       maxContext: Number(s.max_context_chars), maxReply: Number(s.max_reply_chars),
       price: numberOrNull(s.price_per_million), currency: s.price_currency ?? null,
+      dailyBudget: numberOrNull(s.daily_budget), monthlyBudget: numberOrNull(s.monthly_budget),
+    },
+    spending: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      day: Number((spent.data as any).day ?? 0), dayReported: Number((spent.data as any).day_reported ?? 0),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      month: Number((spent.data as any).month ?? 0), monthReported: Number((spent.data as any).month_reported ?? 0),
     },
     generators,
     state: {

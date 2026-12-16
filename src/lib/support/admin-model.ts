@@ -29,7 +29,10 @@ export function supCodeOf(message: string): SupCode {
 
 /** new = open and not yet answered by staff. */
 export const SUP_FILTERS = ["new", "active", "waiting", "done", "all"] as const;
-export type SupFilter = (typeof SUP_FILTERS)[number];
+/** Filters opened from a statistics counter; the request list shows one only while it is selected. */
+export const SUP_EXTRA_FILTERS = ["unanswered", "overdue", "processing", "unassigned", "ai_resolved", "ai_escalated"] as const;
+export const SUP_ALL_FILTERS = [...SUP_FILTERS, ...SUP_EXTRA_FILTERS] as const;
+export type SupFilter = (typeof SUP_ALL_FILTERS)[number];
 export const SUP_STATUSES: SupportStatus[] = ["open", "in_progress", "waiting_customer", "resolved", "closed"];
 
 export type SupSearch = { filter?: string; q?: string; page?: number };
@@ -40,7 +43,7 @@ export const SUP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export function readSupSearch(search: Record<string, unknown>): SupSearch {
   const out: SupSearch = {};
   const filter = search["filter"];
-  if (typeof filter === "string" && (SUP_FILTERS as readonly string[]).includes(filter)) out.filter = filter;
+  if (typeof filter === "string" && (SUP_ALL_FILTERS as readonly string[]).includes(filter)) out.filter = filter;
   const q = search["q"];
   if (typeof q === "string" && QUERY.test(q.trim())) out.q = q.trim();
   const page = Number(search["page"]);
@@ -73,6 +76,8 @@ export interface SupRequestRow {
   assignedTo: string | null; assigneeName: string | null; priority: SupPriority;
   /** The AI assistant on this request: answering, or handed over to people (with the reason). */
   aiState: AiState; aiReason: AiReason | null;
+  /** Stage 8: protected from cleanup by an administrator / its conversation text was removed after its retention period. */
+  held: boolean; contentExpired: boolean;
 }
 export interface SupHistoryRow {
   id: string; requestId: string; reference: string | null; userId: string | null;

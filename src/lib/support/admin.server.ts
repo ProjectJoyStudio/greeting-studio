@@ -68,9 +68,10 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
 /**
  * all = every request (administrators, operators managing assignments); history = the customer
  * list; customer = one customer's support page (own customers, or every customer with the
- * separate permission); chat = the internal staff chat; admin = Admin or Super Admin (translation settings).
+ * separate permission); chat = the internal staff chat; admin = Admin or Super Admin (settings);
+ * stats = statistics, monitoring, performance, satisfaction and alerts (the individual permission).
  */
-export type SupportNeed = "staff" | "all" | "history" | "super" | "admin" | "chat" | { open: string } | { customer: string };
+export type SupportNeed = "staff" | "all" | "history" | "super" | "admin" | "chat" | "stats" | { open: string } | { customer: string };
 
 export async function requireSupport(userId: string, need: SupportNeed): Promise<SupDesk> {
   const desk = await supportDesk(userId);
@@ -82,6 +83,7 @@ export async function requireSupport(userId: string, need: SupportNeed): Promise
   else if (need === "all") ok = desk.seesAll;
   else if (need === "history") ok = desk.seesAll || deskCan(desk, "view_customer_history") || deskCan(desk, "view_all_customers");
   else if (need === "chat") ok = deskCan(desk, "internal_chat");
+  else if (need === "stats") ok = deskCan(desk, "view_statistics");
   else if ("customer" in need) ok = await customerPermitted(userId, need.customer);
   else {
     const { data, error } = await (await service()).rpc("support_can_open", { _user: userId, _request: need.open });
@@ -104,7 +106,7 @@ const fail = (what: string, error: unknown): never => {
 
 const REQUEST = "id, reference, user_id, subject, status, language, section, page_path, project_id, order_id, generation_id, error_reference, "
   + "message_count, customer_message_count, last_message_at, last_author_type, last_message_preview, created_at, first_response_at, closed_at, closed_by_type, "
-  + "assigned_to, priority, ai_state, ai_handover_reason, support_request_reads(seen_count)";
+  + "assigned_to, priority, ai_state, ai_handover_reason, retention_hold, content_expired_at, support_request_reads(seen_count)";
 /** Limits the embedded read marks to the viewer's own, so "unread" is individual. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seenBy = (query: any, viewer: string) => query.eq("support_request_reads.user_id", viewer);
@@ -118,6 +120,7 @@ const requestRow = (r: any): SupRequestRow => ({
   preview: r.last_message_preview ?? "", createdAt: r.created_at, firstResponseAt: r.first_response_at, closedAt: r.closed_at, closedBy: r.closed_by_type,
   assignedTo: r.assigned_to ?? null, assigneeName: null, priority: supPriority(r.priority),
   aiState: aiStateOf(r.ai_state), aiReason: r.ai_state === "handed_over" ? aiReasonOf(r.ai_handover_reason) : null,
+  held: r.retention_hold === true, contentExpired: Boolean(r.content_expired_at),
 });
 
 /** Display names of operators; an account that is not an operator has none. */
@@ -143,6 +146,8 @@ async function paged<T>(what: string, query: any, page: number, map: (row: any) 
 }
 const empty = <T>(page: number): SupPage<T> => ({ rows: [], total: 0, page, pageSize: SUP_PAGE_SIZE });
 
+const ACTIVE = ["open", "in_progress", "waiting_customer"];
+
 export async function supportOverview(viewer: string): Promise<SupOverview> {
   const { data, error } = await (await service()).rpc("support_staff_overview", { _viewer: viewer });
   if (error || !data) fail("overview", error);
@@ -157,13 +162,22 @@ export async function listSupportRequests(viewer: string, filter: SupFilter, q: 
   else if (filter === "active") query = query.in("status", ["open", "in_progress"]);
   else if (filter === "waiting") query = query.eq("status", "waiting_customer");
   else if (filter === "done") query = query.in("status", ["resolved", "closed"]);
+  // The same definitions as the statistics counters that link here (support_now_counts).
+  else if (filter === "unanswered" || filter === "overdue") {
+    query = query.in("status", ["open", "in_progress"]).eq("last_author_type", "customer");
+    if (filter === "overdue") {
+      const set = await (await service()).from("support_monitor_settings").select("overdue_minutes").maybeSingle();
+      query = query.lt("last_message_at", new Date(Date.now() - Number(set.data?.overdue_minutes ?? 60) * 60_000).toISOString());
+    }
+  } else if (filter === "processing") query = query.in("status", ["open", "in_progress"]).not("assigned_to", "is", null);
+  else if (filter === "unassigned") query = query.in("status", ACTIVE).is("assigned_to", null).or("ai_state.neq.active,last_author_type.neq.assistant");
+  else if (filter === "ai_resolved") query = query.in("status", ["resolved", "closed"]).eq("ai_state", "active");
+  else if (filter === "ai_escalated") query = query.eq("ai_state", "handed_over");
   if (userId) query = query.eq("user_id", userId);
   if (search.user) query = query.eq("user_id", search.user);
   if (search.reference) query = query.eq("reference", search.reference);
   return named(await paged("requests", query.order("last_message_at", { ascending: false }).order("id", { ascending: false }), page, requestRow));
 }
-
-const ACTIVE = ["open", "in_progress", "waiting_customer"];
 
 /** One page of the operator workspace: free requests of the caller's products, or the caller's own. */
 export async function listDeskRequests(viewer: string, desk: SupDesk, queue: Exclude<SupQueue, "transferred">, page: number): Promise<SupPage<SupRequestRow>> {

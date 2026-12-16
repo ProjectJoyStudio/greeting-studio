@@ -5,7 +5,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { SUP_FILTERS, supCodeOf, type SupResult } from "./admin-model";
+import { SUP_ALL_FILTERS, supCodeOf, type SupResult } from "./admin-model";
 import { NO_DESK, SUP_AVAILABILITY, SUP_PERMS, SUP_PRIORITIES, SUP_QUEUES, SUP_DISPLAY_MAX, SUP_LIMIT_MAX, SUP_NAME_MAX, type SupDesk } from "./operators-model";
 import type { SupportNeed } from "./admin.server";
 import { SUPPORT_BODY_MAX, type SupportUploadResult } from "./model";
@@ -53,7 +53,7 @@ export const loadSupportOverviewFn = createServerFn({ method: "POST" })
 
 export const listSupportAdminRequestsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ filter: z.enum(SUP_FILTERS), q, page }).parse(input))
+  .inputValidator((input) => z.object({ filter: z.enum(SUP_ALL_FILTERS), q, page }).parse(input))
   .handler(async ({ data, context }) => guarded(context.userId, "all", (lib) => lib.listSupportRequests(context.userId, data.filter, data.q, data.page)));
 
 export const loadSupportAdminRequestFn = createServerFn({ method: "POST" })

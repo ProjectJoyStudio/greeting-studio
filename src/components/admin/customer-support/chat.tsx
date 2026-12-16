@@ -278,6 +278,7 @@ export function SupportChatPage({ chatId }: { chatId: string }) {
                       id: m.id, seq: m.seq, author: m.mine ? "operator" : "customer", body: m.body, createdAt: m.createdAt, attachments: m.attachments,
                       ...(m.mine ? { authorName: t("chat_you") } : {}),
                       ...(translation ? { translation } : {}),
+                      ...(m.expired ? { expired: true } : {}),
                     };
                     return (
                       <MessageBubble key={m.id} message={shown} viewer="operator" urlFn={urlFn} customerLabel={name}>

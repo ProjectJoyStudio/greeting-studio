@@ -128,3 +128,27 @@ export async function deeplTranslateDetect(
   }
   return out;
 }
+
+/**
+ * Characters used and allowed in the current billing period of the DeepL account, as DeepL
+ * reports them for the whole account (every Project Joy feature that translates shares it).
+ * null when DeepL reports no limit. Free of charge; nothing is translated.
+ */
+export async function deeplUsage(): Promise<{ used: number; limit: number } | null> {
+  const key = process.env.DEEPL_API_KEY;
+  if (!key) throw new TranslationError("not_configured", "DeepL API key is not configured.");
+  let res: Response;
+  try {
+    res = await fetch(endpoint(key).replace("/v2/translate", "/v2/usage"), {
+      headers: { Authorization: `DeepL-Auth-Key ${key}` }, signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new TranslationError("network", "Could not reach the translation service.");
+  }
+  if (res.status === 401 || res.status === 403) throw new TranslationError("not_configured", "The translation service rejected the credentials.");
+  if (!res.ok) throw new TranslationError("unavailable", `Usage request failed (${res.status}).`);
+  const json = (await res.json().catch(() => null)) as { character_count?: unknown; character_limit?: unknown } | null;
+  const used = Number(json?.character_count);
+  const limit = Number(json?.character_limit);
+  return Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? { used, limit } : null;
+}

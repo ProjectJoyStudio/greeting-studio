@@ -12,9 +12,9 @@ import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Tile, card, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { Button } from "@/components/ui/button";
-import { loadSupportAiFn, reviewSupportAiFn, saveSupportAiFn, supportAiAssistFn, supportKbFindFn } from "@/lib/support/ai.functions";
+import { loadSupportAiFn, reviewSupportAiFn, saveSupportAiBudgetFn, saveSupportAiFn, supportAiAssistFn, supportKbFindFn } from "@/lib/support/ai.functions";
 import {
-  AI_LIMITS, AI_PERIODS, aiCost,
+  AI_BUDGET_MAX, AI_LIMITS, AI_PERIODS, aiCost,
   type AiAssistKind, type AiAssistResult, type AiGeneratorState, type AiPage, type AiSettings, type KbHit,
 } from "@/lib/support/ai-model";
 import { sectionName } from "./i18n";
@@ -63,6 +63,67 @@ function Generator({ label, g, t }: { label: string; g: AiGeneratorState | null;
         </span>
       ) : t("ai_gen_none")}
     </F>
+  );
+}
+
+/**
+ * Daily and monthly money limits. The cost of a request is what the provider reported or,
+ * without that, an estimate from the entered price; with a limit and no price, paid requests
+ * wait until a price is entered. Customers are never charged.
+ */
+function Budget({ page, t }: { page: AiPage; t: Tr }) {
+  const client = useQueryClient();
+  const save = useServerFn(saveSupportAiBudgetFn);
+  const s = page.settings;
+  const [daily, setDaily] = useState(s.dailyBudget === null ? "" : String(s.dailyBudget));
+  const [monthly, setMonthly] = useState(s.monthlyBudget === null ? "" : String(s.monthlyBudget));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDaily(s.dailyBudget === null ? "" : String(s.dailyBudget)); setMonthly(s.monthlyBudget === null ? "" : String(s.monthlyBudget)); }, [s.dailyBudget, s.monthlyBudget]);
+  const amount = (text: string, max: number): number | null | undefined => {
+    if (!text.trim()) return null;
+    const value = Number(text.replace(",", "."));
+    return Number.isFinite(value) && value > 0 && value <= max ? value : undefined;
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    const day = amount(daily, AI_BUDGET_MAX.daily);
+    const month = amount(monthly, AI_BUDGET_MAX.monthly);
+    if (day === undefined || month === undefined) { toast.error(t("err_invalid")); return; }
+    setBusy(true);
+    try {
+      const result = await save({ data: { daily: day, monthly: month } });
+      if (result.ok) toast.success(t("saved")); else toast.error(supErrorText(t, result.code));
+    } catch { toast.error(t("action_failed")); } finally { setBusy(false); void client.invalidateQueries({ queryKey: [SUP_QUERY] }); }
+  };
+  const currency = s.currency ?? "";
+  const spent = (total: number, reported: number, limit: number | null) =>
+    `${total.toFixed(2)} ${currency}${limit === null ? "" : ` ${t("of")} ${limit.toFixed(2)} ${currency}`} · ${t("st_cost_reported")}: ${reported.toFixed(2)} · ${t("st_cost_estimated")}: ${(total - reported).toFixed(2)}`;
+  const blocked = s.price === null && (s.dailyBudget !== null || s.monthlyBudget !== null);
+  return (
+    <form className={`${card} space-y-3`} onSubmit={(event) => void submit(event)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold text-foreground">{t("ai_budget")}</h2>
+        {blocked && <Badge tone="bad">{t("ai_budget_blocked")}</Badge>}
+      </div>
+      <p role="alert" className={blocked ? "text-sm text-destructive" : "hidden"}>{t("ai_budget_no_price")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-sm text-foreground" htmlFor="ai-budget-daily">
+          <span className="block">{t("ai_budget_daily")}{currency ? `, ${currency}` : ""}</span>
+          <input id="ai-budget-daily" inputMode="decimal" className={`${field} w-full`} value={daily} disabled={busy} placeholder={t("tr_no_limit")} onChange={(event) => setDaily(event.target.value)} />
+        </label>
+        <label className="space-y-1 text-sm text-foreground" htmlFor="ai-budget-monthly">
+          <span className="block">{t("ai_budget_monthly")}{currency ? `, ${currency}` : ""}</span>
+          <input id="ai-budget-monthly" inputMode="decimal" className={`${field} w-full`} value={monthly} disabled={busy} placeholder={t("tr_no_limit")} onChange={(event) => setMonthly(event.target.value)} />
+        </label>
+      </div>
+      <Fields>
+        <F label={t("ai_spent_today")}>{s.price === null && page.spending.day === 0 ? t("ai_no_data") : spent(page.spending.day, page.spending.dayReported, s.dailyBudget)}</F>
+        <F label={t("ai_spent_month")}>{s.price === null && page.spending.month === 0 ? t("ai_no_data") : spent(page.spending.month, page.spending.monthReported, s.monthlyBudget)}</F>
+      </Fields>
+      <p className={hint}>{t("ai_budget_hint")}</p>
+      <Button type="submit" size="sm" disabled={busy}><span>{t("save")}</span></Button>
+    </form>
   );
 }
 
@@ -175,6 +236,8 @@ function Management({ page, t }: { page: AiPage; t: Tr }) {
         <Button type="submit" size="sm" disabled={busy}><span>{t("save")}</span></Button>
         <p className={hint}>{t("tr_audit")}</p>
       </form>
+
+      <Budget page={page} t={t} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-foreground">{t("ai_results")}</h2>

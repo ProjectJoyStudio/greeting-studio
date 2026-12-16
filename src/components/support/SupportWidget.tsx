@@ -6,6 +6,7 @@ import { LifeBuoy, X } from "lucide-react";
 
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n";
+import { useSupportLive } from "@/lib/support/live";
 import { supportUnreadFn } from "@/lib/support/support.functions";
 import { SUPPORT_KEYS, SupportCenter } from "./SupportCenter";
 
@@ -29,7 +30,7 @@ const clampBottom = (value: number) => Math.min(Math.max(value, MIN_BOTTOM), Mat
 
 export function SupportWidget() {
   const { t } = useI18n();
-  const { isAuthenticated, status } = useAuth();
+  const { isAuthenticated, status, user } = useAuth();
   const client = useQueryClient();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [open, setOpen] = useState(false);
@@ -68,6 +69,14 @@ export function SupportWidget() {
   useEffect(() => {
     if (isAuthenticated && !hidden) void client.refetchQueries({ queryKey: SUPPORT_KEYS.unread, stale: true });
   }, [pathname, isAuthenticated, hidden, client]);
+  // While the panel is closed and the customer has an unfinished request, one small signal per
+  // change of an own request refreshes the counter, so a reply shows on the button at once.
+  // Without an unfinished request nothing is subscribed; the open panel listens for itself.
+  useSupportLive(
+    user ? `user_id=eq.${user.id}` : null,
+    isAuthenticated && user !== null && !hidden && !open && unread.data?.active === true,
+    () => { void client.invalidateQueries({ queryKey: SUPPORT_KEYS.unread }); },
+  );
   const count = isAuthenticated ? (unread.data?.unread ?? 0) : 0;
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {

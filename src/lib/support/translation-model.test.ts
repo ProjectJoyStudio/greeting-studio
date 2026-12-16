@@ -34,4 +34,12 @@ describe("support translation rules", () => {
     expect(estimatedCost(250_000, null)).toBeNull();
     expect(estimatedCost(250_000, 20)).toBe(5);
   });
+  it("tells Russian and Ukrainian apart by their own letters", () => {
+    // A Ukrainian message from a customer whose site language is Russian, read in Russian.
+    expect(needsTranslation("Дякую, але мій проєкт не відкривається", "ru", "ru")).toBe(true);
+    // A Russian message declared as Ukrainian, read in Russian: nothing is sent.
+    expect(needsTranslation("Это мой первый вопрос, объясните", "uk", "ru")).toBe(false);
+    // No distinguishing letters: the declared language decides as before.
+    expect(needsTranslation("Привет", "ru", "ru")).toBe(false);
+  });
 });

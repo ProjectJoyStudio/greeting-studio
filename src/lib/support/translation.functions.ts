@@ -69,6 +69,22 @@ export const loadSupportTranslationFn = createServerFn({ method: "POST" })
     }
   });
 
+/**
+ * The DeepL account's own quota, asked from DeepL only when an administrator presses the
+ * button (never automatically). The figures cover the whole account, not only support.
+ */
+export const checkSupportDeeplQuotaFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SupResult<{ used: number; limit: number } | null>> => {
+    try {
+      await (await import("./admin.server")).requireSupport(context.userId, "admin");
+      const { deeplUsage } = await import("@/lib/translation/deepl.server");
+      return { ok: true, data: await deeplUsage() };
+    } catch (err) {
+      return { ok: false, code: supCodeOf(err instanceof Error ? err.message : "") };
+    }
+  });
+
 /** Saved as the administrator: the database checks the role again and writes the change to the administrative audit log. */
 export const saveSupportTranslationFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

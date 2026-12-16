@@ -8,7 +8,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Badge, F, Fields, Tile, card, field, fmt, hint, tiles } from "@/components/admin/greeting-calendar/shared";
 import { Button } from "@/components/ui/button";
-import { loadSupportTranslationFn, saveSupportTranslationFn } from "@/lib/support/translation.functions";
+import { checkSupportDeeplQuotaFn, loadSupportTranslationFn, saveSupportTranslationFn } from "@/lib/support/translation.functions";
 import {
   estimatedCost, TR_AREAS, TR_DAILY_MAX, TR_LIMIT_MIN, TR_MONTHLY_MAX, TR_PERIODS,
   type SupTranslationPage, type SupTranslationSettings,
@@ -44,6 +44,17 @@ function Settings({ page, t }: { page: SupTranslationPage; t: Tr }) {
   const save = useServerFn(saveSupportTranslationFn);
   const [form, setForm] = useState<Form>(() => formOf(page.settings));
   const [busy, setBusy] = useState(false);
+  const checkQuota = useServerFn(checkSupportDeeplQuotaFn);
+  // undefined = not asked yet; null = DeepL reports no limit.
+  const [quota, setQuota] = useState<{ used: number; limit: number } | null | undefined>(undefined);
+  const askQuota = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await checkQuota();
+      if (result.ok) setQuota(result.data); else toast.error(supErrorText(t, result.code));
+    } catch { toast.error(t("action_failed")); } finally { setBusy(false); }
+  };
   const stored = JSON.stringify(page.settings);
   useEffect(() => { setForm(formOf(JSON.parse(stored) as SupTranslationSettings)); }, [stored]);
   const set = (patch: Partial<Form>) => setForm((prev) => ({ ...prev, ...patch }));
@@ -97,6 +108,13 @@ function Settings({ page, t }: { page: SupTranslationPage; t: Tr }) {
           <F label={t("tr_stored")}>{number(page.stored)}</F>
         </Fields>
         <p className={`${hint} mt-2`}>{t("tr_connection_hint")}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={busy || !c.configured} onClick={() => void askQuota()}><span>{t("tr_quota_check")}</span></Button>
+          <span className={quota === undefined ? "hidden" : "text-sm text-foreground"}>
+            {quota ? `${quota.used.toLocaleString(lang)} ${t("of")} ${quota.limit.toLocaleString(lang)}` : t("tr_quota_none")}
+          </span>
+        </div>
+        <p className={`${hint} mt-1`}>{t("tr_quota_hint")}</p>
         <Button type="button" size="sm" variant="outline" className={c.pausedUntil ? "mt-3" : "hidden"} disabled={busy} onClick={() => void submit(true)}>
           <span>{t("tr_resume")}</span>
         </Button>

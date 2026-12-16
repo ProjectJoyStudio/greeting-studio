@@ -2,6 +2,7 @@
 // floating support button, the dashboard section and the server functions.
 
 import type { AiCustomerState } from "./ai-model";
+import type { SupportRating } from "./stats-model";
 
 export type SupportStatus = "open" | "in_progress" | "waiting_customer" | "resolved" | "closed";
 export const SUPPORT_ACTIVE: SupportStatus[] = ["open", "in_progress", "waiting_customer"];
@@ -52,6 +53,8 @@ export interface SupportMessage {
   authorId?: string | null;
   /** The public display name of the operator who wrote it (or of a colleague in the internal chat). Never an identifier. */
   authorName?: string;
+  /** The text was removed after its retention period; the message stays in place so the conversation keeps its order. */
+  expired?: boolean;
   /** Present only when the reader's language differs from the message's and translation is on. */
   translation?: SupportTranslation;
 }
@@ -62,6 +65,8 @@ export interface SupportDetail extends SupportSummary {
   hasEarlier: boolean;
   /** The AI support assistant on this request (stage 7). */
   ai: AiCustomerState;
+  /** The customer's own latest rating of this request (stage 8); null = not rated. */
+  rating: SupportRating | null;
 }
 
 export type SupportListResult = { ok: true; items: SupportSummary[]; hasMore: boolean } | { ok: false };

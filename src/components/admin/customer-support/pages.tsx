@@ -5,14 +5,17 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, BookOpen, Handshake, Headset, History, Inbox, Languages, MessagesSquare, Sparkles, UserSearch, UsersRound } from "lucide-react";
+import {
+  Activity, ArrowLeft, BarChart3, BellRing, BookOpen, Gauge, Handshake, Headset, History, Inbox, Languages, ListChecks, MessagesSquare, Settings2, Smile, Sparkles,
+  UserSearch, UsersRound,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  SUP_FILTERS, SUP_QUERY_KEY, type SupCode, type SupFilter, type SupHistoryRow, type SupPatch, type SupRequestRow, type SupResult, type SupSearch,
+  SUP_ALL_FILTERS, SUP_FILTERS, SUP_QUERY_KEY, type SupCode, type SupFilter, type SupHistoryRow, type SupPatch, type SupRequestRow, type SupResult, type SupSearch,
 } from "@/lib/support/admin-model";
 import {
   listSupportAdminRequestsFn, listSupportCustomersFn, listSupportHistoryFn, loadSupportCustomerFn, loadSupportOverviewFn,
@@ -21,6 +24,7 @@ import { useSupportDesk } from "@/lib/support/desk";
 import { useSupportLive } from "@/lib/support/live";
 import { SUPPORT_LANGS, type SupportLang } from "@/lib/support/model";
 import { deskCan, deskTakes } from "@/lib/support/operators-model";
+import { loadSupportAlertsFn } from "@/lib/support/stats.functions";
 import { setSupportLanguageFn } from "@/lib/support/translation.functions";
 import { SUPPORT_LANG_NAMES } from "@/lib/support/translation-model";
 import { cs, sectionName } from "./i18n";
@@ -46,13 +50,14 @@ export function supErrorText(t: Tr, code: SupCode): string {
 }
 
 const backClass = "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground";
-export function Back({ to, t }: { to: "home" | "requests" | "customers" | "desk" | "operators" | "chat"; t: Tr }) {
+export function Back({ to, t }: { to: "home" | "requests" | "customers" | "desk" | "operators" | "chat" | "performance"; t: Tr }) {
   const label = <><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> <span>{t(`back_${to}`)}</span></>;
   if (to === "requests") return <Link to="/admin/customer-support/requests" className={backClass}>{label}</Link>;
   if (to === "customers") return <Link to="/admin/customer-support/customers" className={backClass}>{label}</Link>;
   if (to === "desk") return <Link to="/admin/customer-support/desk/$queue" params={{ queue: "mine" }} className={backClass}>{label}</Link>;
   if (to === "operators") return <Link to="/admin/customer-support/operators" className={backClass}>{label}</Link>;
   if (to === "chat") return <Link to="/admin/customer-support/chat" className={backClass}>{label}</Link>;
+  if (to === "performance") return <Link to="/admin/customer-support/performance" className={backClass}>{label}</Link>;
   return <Link to="/admin/customer-support" className={backClass}>{label}</Link>;
 }
 
@@ -206,6 +211,10 @@ export function SupportAdminHome() {
   };
   const all = Boolean(desk?.seesAll);
   const q = useSupQuery(["overview"], () => load(), all);
+  // Alerts are computed when this page is opened; nothing polls for them in the background.
+  const loadAlerts = useServerFn(loadSupportAlertsFn);
+  const alerts = useSupQuery(["alerts"], () => loadAlerts(), deskCan(desk, "view_statistics"));
+  const alertCount = alerts.data?.ok ? alerts.data.data.alerts.length : 0;
   const icon = "h-5 w-5";
   const o = q.data?.ok ? q.data.data : null;
   if (!desk) return <Frame title={t("title")}><p className={hint}>{t("loading")}</p></Frame>;
@@ -252,6 +261,26 @@ export function SupportAdminHome() {
           <Link to="/admin/customer-support/ai"><NavCard icon={<Sparkles className={icon} />} title={t("nav_ai")} text={t("nav_ai_text")} count={desk.counts.ai} /></Link>
         )}
       </nav>
+      <nav aria-label={t("nav_control")} className={deskCan(desk, "view_statistics") || desk.admin ? "space-y-2" : "hidden"}>
+        <h2 className="text-sm font-semibold text-foreground">{t("nav_control")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {deskCan(desk, "view_statistics") && (
+            <>
+              <Link to="/admin/customer-support/statistics"><NavCard icon={<BarChart3 className={icon} />} title={t("nav_stats")} text={t("nav_stats_text")} /></Link>
+              <Link to="/admin/customer-support/monitoring"><NavCard icon={<Activity className={icon} />} title={t("nav_monitor")} text={t("nav_monitor_text")} /></Link>
+              <Link to="/admin/customer-support/performance"><NavCard icon={<Gauge className={icon} />} title={t("nav_performance")} text={t("nav_performance_text")} /></Link>
+              <Link to="/admin/customer-support/satisfaction"><NavCard icon={<Smile className={icon} />} title={t("nav_satisfaction")} text={t("nav_satisfaction_text")} /></Link>
+              <Link to="/admin/customer-support/alerts"><NavCard icon={<BellRing className={icon} />} title={t("nav_alerts")} text={t("nav_alerts_text")} count={alertCount} /></Link>
+            </>
+          )}
+          {desk.admin && (
+            <>
+              <Link to="/admin/customer-support/actions"><NavCard icon={<ListChecks className={icon} />} title={t("nav_actions")} text={t("nav_actions_text")} /></Link>
+              <Link to="/admin/customer-support/settings"><NavCard icon={<Settings2 className={icon} />} title={t("nav_settings")} text={t("nav_settings_text")} /></Link>
+            </>
+          )}
+        </div>
+      </nav>
       <section className={card}>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="support-working-language" className="text-sm font-semibold text-foreground">{t("tr_my_language")}</label>
@@ -280,7 +309,7 @@ function NavCard({ icon, title, text, count = 0 }: { icon: ReactNode; title: str
 }
 
 const filterOf = (search: SupSearch): SupFilter =>
-  (SUP_FILTERS as readonly string[]).includes(search.filter ?? "") ? (search.filter as SupFilter) : (search.q ? "all" : "active");
+  (SUP_ALL_FILTERS as readonly string[]).includes(search.filter ?? "") ? (search.filter as SupFilter) : (search.q ? "all" : "active");
 
 export function SupportRequestsPage({ search, setSearch }: SupPageProps) {
   const { t, lang } = useSup();
@@ -293,7 +322,8 @@ export function SupportRequestsPage({ search, setSearch }: SupPageProps) {
   return (
     <Frame title={t("nav_requests")} back={<Back to="home" t={t} />} actions={<Badge tone={live ? "good" : "muted"}>{t(live ? "live_on" : "live_off")}</Badge>}>
       <div className="flex flex-wrap items-center gap-1.5">
-        {SUP_FILTERS.map((value) => (
+        {/* A filter opened from a statistics counter is shown only while it is selected. */}
+        {[...SUP_FILTERS, ...((SUP_FILTERS as readonly string[]).includes(filter) ? [] : [filter])].map((value) => (
           <button key={value} type="button" aria-pressed={filter === value} className={chip(filter === value)} onClick={() => setSearch({ filter: value, page: undefined })}>
             {t(`f_${value}`)}
           </button>

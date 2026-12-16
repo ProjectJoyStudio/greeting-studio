@@ -31,6 +31,8 @@ export interface ChatMessage {
   id: string; seq: number; mine: boolean; authorName: string | null; body: string; kind: ChatKind; createdAt: string;
   attachments: SupportAttachment[]; request: ChatRequestRef | null;
   translation?: SupportTranslation;
+  /** The text was removed after its retention period. */
+  expired?: boolean;
 }
 export interface ChatDetail { chat: ChatSummary; messages: ChatMessage[]; hasEarlier: boolean }
 export interface ChatHome { chats: ChatSummary[] }

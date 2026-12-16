@@ -367,3 +367,9 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Schedule change history, message instead of recipient/occasion in admin lists, paid / free / opened-only split, bounded history cleanup.
 - [ ] Waits on the owner: connect an email service, create the every-minute schedule, switch scheduler and delivery on; functional verification (nothing was exercised).
 - [x] Older example page /admin/calendar-settings removed (page, menu entry, translations, data module); only /admin/greeting-calendar/settings remains.
+
+# Customer support, stage 8 of 8: monitoring, administrative control and retention (2026-12-16, order 27)
+- [x] Seven pages (statistics, live monitoring, operator performance with individual pages, satisfaction, alerts, action history, settings and retention), customer ratings, AI money limits with recorded costs, background continuation of AI answers, lighter unread updates, Russian/Ukrainian distinction, retention settings and the cleanup mechanism.
+- [ ] Not run by request: tests, Preview check, any rating, AI request, translation, DeepL quota check or cleanup. Nothing of this stage was exercised.
+- [ ] Waits on the owner: authorization of automatic cleanup (locked off in the database) and of email notifications (no email service connected); a schedule for /api/public/support-maintenance (every minute = 1,440 runs a day) when the AI assistant or cleanup is activated; confirmation of the default thresholds (overdue 60 minutes, workload 20 requests, warning at 80%).
+- [ ] Not built: protection of a single internal staff conversation from cleanup on a page; sending alert emails.

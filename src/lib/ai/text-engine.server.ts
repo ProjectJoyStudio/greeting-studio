@@ -25,7 +25,12 @@ export interface TextRequest {
   jobId?: string;
   /** Who asks (user, order, book); kept for diagnostics, never an identity. */
   scope?: string;
+  /** Receives what the provider itself reported for the request (tokens, cost), when it reports anything. */
+  onUsage?: (usage: TextUsage) => void;
 }
+
+/** Figures a provider reported; a field it did not report is absent. */
+export interface TextUsage { tokensIn?: number; tokensOut?: number; cost?: number }
 
 /** Why a writing engine could not answer; lets a screen show its own message. */
 export type TextFailure =
@@ -81,10 +86,20 @@ async function viaLovable(model: string, req: TextRequest): Promise<string> {
     const body = await res.text().catch(() => "");
     throw new TextEngineError(failureOf(res.status, body), `Writing service responded ${res.status}. ${body.slice(0, 300)}`, res.status);
   }
-  const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
+  const json = (await res.json().catch(() => null)) as {
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown };
+  } | null;
   if (!json) throw new TextEngineError("provider_error", "Writing service sent an unreadable answer.", res.status);
   const text = json.choices?.[0]?.message?.content?.trim();
   if (!text) throw new TextEngineError("empty_result", "Writing service returned no text.", res.status);
+  if (req.onUsage && json.usage) {
+    const whole = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
+    const tokensIn = whole(json.usage.prompt_tokens);
+    const tokensOut = whole(json.usage.completion_tokens);
+    const cost = whole(json.usage.cost);
+    req.onUsage({ ...(tokensIn === undefined ? {} : { tokensIn }), ...(tokensOut === undefined ? {} : { tokensOut }), ...(cost === undefined ? {} : { cost }) });
+  }
   return text;
 }
 

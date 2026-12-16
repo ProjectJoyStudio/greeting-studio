@@ -38,16 +38,35 @@ export function restoreText(xml: string, tokens: string[]): string | null {
 const CYRILLIC: readonly string[] = ["ru", "uk"];
 
 /**
+ * Russian or Ukrainian, told apart by the letters only one of them uses (і ї є ґ against
+ * ы э ъ ё). null when the text has none of them or has both, so nothing is decided by guessing.
+ */
+export function cyrillicLanguage(text: string): "ru" | "uk" | null {
+  const uk = (text.match(/[іїєґІЇЄҐ]/g) ?? []).length;
+  const ru = (text.match(/[ыэъёЫЭЪЁ]/g) ?? []).length;
+  if (uk > 0 && ru === 0) return "uk";
+  if (ru > 0 && uk === 0) return "ru";
+  return null;
+}
+
+/**
  * Whether a text is worth sending for translation. `declared` is the language its author
  * works in. Nothing is sent when there are no words, or when the author's and the reader's
  * languages match and the alphabet fits that language; a text written in the other alphabet
- * is sent anyway, and the service detects its real language.
+ * is sent anyway, and the service detects its real language. Between Russian and Ukrainian
+ * the letters decide before the declared language: a Ukrainian text of a customer whose site
+ * is in Russian is translated for a Russian-reading employee, and a text already in the
+ * reader's language is not sent at all.
  */
 export function needsTranslation(text: string, declared: string | null, target: string): boolean {
   const words = text.replace(PROTECTED, " ");
   const cyrillic = (words.match(/[\u0400-\u04FF]/g) ?? []).length;
   const latin = (words.match(/[A-Za-z\u00C0-\u024F]/g) ?? []).length;
   if (cyrillic + latin === 0) return false;
+  if (CYRILLIC.includes(target) && cyrillic > latin) {
+    const actual = cyrillicLanguage(words);
+    if (actual) return actual !== target;
+  }
   if (!declared || declared !== target) return true;
   return CYRILLIC.includes(target) ? latin > cyrillic : cyrillic > latin;
 }

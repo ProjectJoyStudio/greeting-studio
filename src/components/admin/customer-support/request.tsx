@@ -22,6 +22,7 @@ import { addSupportNoteFn, searchSupportStaffFn, shareSupportRequestFn } from "@
 import { useSupportDesk } from "@/lib/support/desk";
 import { SUP_PRIORITIES, deskCan, type SupPriority } from "@/lib/support/operators-model";
 import { useSupportLive } from "@/lib/support/live";
+import { setSupportRetentionHoldFn } from "@/lib/support/stats.functions";
 import { useSupportTranslations } from "@/lib/support/translate";
 import { SUPPORT_BODY_MAX, type SupportMessage, type SupportStatus } from "@/lib/support/model";
 import { RequestAi } from "./ai";
@@ -44,6 +45,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   const transfer = useServerFn(transferSupportRequestFn);
   const assign = useServerFn(assignSupportRequestFn);
   const loadChoices = useServerFn(listSupportOperatorChoicesFn);
+  const setHold = useServerFn(setSupportRetentionHoldFn);
   const desk = useSupportDesk(true).data;
   const [target, setTarget] = useState("");
   const uploadAll = useUploader(uploadSupportAdminAttachmentFn as unknown as Parameters<typeof useUploader>[0]);
@@ -193,6 +195,8 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                   <h2 className="text-sm font-semibold text-foreground">{t("context")}</h2>
                   <StatusBadge status={r.status} />
                   {r.aiState !== "none" && <Badge tone={r.aiState === "active" ? "good" : "muted"}>{t(r.aiState === "active" ? "ai_badge_active" : "ai_badge_handed")}</Badge>}
+                  {r.held && <Badge tone="warn">{t("ret_held")}</Badge>}
+                  {r.contentExpired && <Badge tone="muted">{t("ret_expired")}</Badge>}
                 </div>
                 <Fields>
                   <F label={t("user_id")}>{r.rights.customer ? <UserLink userId={r.userId} /> : <Id value={r.userId} />}</F>
@@ -221,6 +225,17 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                     <span>{t("status_apply")}</span>
                   </Button>
                 </div>
+              </section>
+
+              <section className={desk?.admin ? card : "hidden"}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-foreground">{t("ret_protection")}</h2>
+                  <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={busy}
+                    onClick={() => void run(() => setHold({ data: { requestId, hold: !r.held } }))}>
+                    <span>{t(r.held ? "ret_unhold" : "ret_hold")}</span>
+                  </Button>
+                </div>
+                <p className={`${hint} mt-1`}>{t(r.held ? "ret_held_hint" : "ret_hold_hint")}</p>
               </section>
 
               <section className={card}>

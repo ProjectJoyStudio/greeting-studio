@@ -69,13 +69,13 @@ async function requestRefs(viewer: string, desk: SupDesk, ids: string[]): Promis
 
 async function messagesPage(viewer: string, desk: SupDesk, chatId: string, before: number | null): Promise<{ messages: ChatMessage[]; hasEarlier: boolean }> {
   const db = await service();
-  let query = db.from("support_chat_messages").select("id, seq, author_id, author_name, body, kind, request_id, created_at")
+  let query = db.from("support_chat_messages").select("id, seq, author_id, author_name, body, kind, request_id, created_at, expired_at")
     .eq("chat_id", chatId).order("seq", { ascending: false }).limit(SUPPORT_MESSAGES_PAGE + 1);
   if (before !== null) query = query.lt("seq", before);
   const rows = await query;
   if (rows.error) throw new Error("unavailable");
   const all = (rows.data ?? []) as Array<{
-    id: string; seq: number; author_id: string; author_name: string | null; body: string; kind: string; request_id: string | null; created_at: string;
+    id: string; seq: number; author_id: string; author_name: string | null; body: string; kind: string; request_id: string | null; created_at: string; expired_at: string | null;
   }>;
   const page = all.slice(0, SUPPORT_MESSAGES_PAGE).reverse();
   const files = new Map<string, SupportAttachment[]>();
@@ -99,6 +99,7 @@ async function messagesPage(viewer: string, desk: SupDesk, chatId: string, befor
       kind: (m.kind === "request" || m.kind === "assist" ? m.kind : "text") as ChatKind, createdAt: m.created_at,
       attachments: files.get(m.id) ?? [], request: m.request_id ? refs.get(m.request_id) ?? null : null,
       ...(translated.has(m.id) ? { translation: translated.get(m.id)! } : {}),
+      ...(m.expired_at ? { expired: true } : {}),
     })),
   };
 }

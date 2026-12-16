@@ -9,12 +9,12 @@ type Db = { from: (table: any) => any };
 export async function supportMessagesPage(
   db: Db, requestId: string, before: number | null, options: { staff?: boolean } = {},
 ): Promise<{ messages: SupportMessage[]; hasEarlier: boolean } | null> {
-  let query = db.from("support_messages").select(options.staff ? "id, seq, author_type, author_id, author_name, body, created_at" : "id, seq, author_type, author_name, body, created_at")
+  let query = db.from("support_messages").select(options.staff ? "id, seq, author_type, author_id, author_name, body, created_at, expired_at" : "id, seq, author_type, author_name, body, created_at, expired_at")
     .eq("request_id", requestId).eq("internal", false).order("seq", { ascending: false }).limit(SUPPORT_MESSAGES_PAGE + 1);
   if (before !== null) query = query.lt("seq", before);
   const rows = await query;
   if (rows.error) return null;
-  const all = (rows.data ?? []) as Array<{ id: string; seq: number; author_type: string; author_id?: string | null; author_name?: string | null; body: string; created_at: string }>;
+  const all = (rows.data ?? []) as Array<{ id: string; seq: number; author_type: string; author_id?: string | null; author_name?: string | null; body: string; created_at: string; expired_at?: string | null }>;
   const page = all.slice(0, SUPPORT_MESSAGES_PAGE).reverse();
   const files = new Map<string, SupportAttachment[]>();
   if (page.length) {
@@ -33,6 +33,7 @@ export async function supportMessagesPage(
       id: m.id, seq: Number(m.seq), author: m.author_type as SupportAuthor, body: m.body, createdAt: m.created_at,
       attachments: files.get(m.id) ?? [],
       ...(m.author_name ? { authorName: m.author_name } : {}),
+      ...(m.expired_at ? { expired: true } : {}),
       ...(options.staff ? { authorId: m.author_id ?? null } : {}),
     })),
   };
