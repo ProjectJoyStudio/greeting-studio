@@ -8,12 +8,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supCodeOf, type SupResult } from "./admin-model";
 import {
-  ASSIST_MINUTES_MAX, ASSIST_MINUTES_MIN, ASSIST_PRODUCTS, ASSIST_PURPOSE_MAX, assistValueOk, cleanAssistState,
-  type AssistBeat, type AssistPending, type AssistValue,
+  ASSIST_JSON_MAX, ASSIST_MINUTES_MAX, ASSIST_MINUTES_MIN, ASSIST_PRODUCTS, NO_ASSIST_PROJECT, ASSIST_PURPOSE_MAX, assistValueOk, cleanAssistState,
+  type AssistBeat, type AssistPending, type AssistProjectInfo, type AssistValue,
 } from "./assist-model";
 
 const id = z.string().uuid();
-const amount = z.union([z.string().max(4000), z.number().finite()]);
+const amount = z.union([z.string().max(ASSIST_JSON_MAX), z.number().finite(), z.boolean()]);
 
 async function guarded<T>(run: () => Promise<T>): Promise<SupResult<T>> {
   try { return { ok: true, data: await run() }; } catch (err) { return { ok: false, code: supCodeOf(err instanceof Error ? err.message : "") }; }
@@ -54,7 +54,7 @@ export const assistPresenceFn = createServerFn({ method: "POST" })
     const actions: AssistPending[] = [];
     for (const a of row.actions ?? []) {
       if (!assistValueOk(data.product, a.field, a.value)) continue;
-      actions.push({ id: a.id, field: a.field, value: a.value, base: typeof a.base === "string" || typeof a.base === "number" ? a.base : null });
+      actions.push({ id: a.id, field: a.field, value: a.value, base: typeof a.base === "string" || typeof a.base === "number" || typeof a.base === "boolean" ? a.base : null });
     }
     return { status: "active", expiresAt: row.expires_at ?? null, actions };
   });
@@ -107,6 +107,22 @@ export const sendAssistActionFn = createServerFn({ method: "POST" })
       _session: data.id, _key: data.key, _field: data.field, _value: data.value as AssistValue, _base: data.base as AssistValue,
     })) as { status?: string; reason?: string | null } | null;
     return { active: row?.status === "active", reason: row?.reason ?? null };
+  }));
+
+/**
+ * Names of what the project of the operator's own running session already has (artwork
+ * variants, photos, decorations, library music), for the preview and the choices offered.
+ * Recorded once in the session history. Files themselves are served only by the
+ * assist-media route, checked again on every request.
+ */
+export const loadAssistProjectFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id }).parse(input))
+  .handler(async ({ data, context }) => guarded(async (): Promise<AssistProjectInfo> => {
+    const viewed = await context.supabase.rpc("support_assist_viewed", { _session: data.id });
+    if (viewed.error) throw new Error(viewed.error.message);
+    if ((viewed.data as { status?: string } | null)?.status !== "active") return NO_ASSIST_PROJECT;
+    return (await import("./assist-media.server")).assistProjectInfo(context.userId, data.id);
   }));
 
 // ---- Administration: Admin and Super Admin ----

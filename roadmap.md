@@ -1,3 +1,11 @@
+# Joint customer assistance, completion (2026-12-16, order 25.1)
+- [x] Live project preview for the operator of a running session in all four editors, from the customer's open editor, with pictures served only while the session runs
+- [x] More permitted changes: full text look, card artwork variant, library music and volume (Live Cards, video greeting), video greeting action text and sound levels, Memory Book page layout, photo placement, frame and decorations
+- [x] Consent question delivered at once on the customer's open page; sign-out ends the session at once; preview opening recorded in the session history
+- [ ] Not supported: Create Card music, Memory Book music and page backgrounds, video greeting length, voices, scene choice and photos, cover/leaf designs, dragging in the preview
+- [ ] Joint assistance is switched off until the owner authorizes activation
+- [ ] Not verified at runtime (no tests, Preview checks, accounts, projects, sessions or credit transactions, as requested)
+
 # Customer support, stage 6 of 8 (2026-12-16, order 25)
 - [x] "Joint Customer Assistance" permission (Super Admin grant only, not implied by an admin role); request from a support conversation, customer consent window, active bar with "Stop Assistance", automatic ending (time, absence, withdrawn permission, switched off)
 - [x] Permitted changes in all four editors, applied by the customer's own open editor: card and Live Card greeting text and its look; video greeting recipient, occasion, scene description, greeting text; Memory Book text of the open page and its look

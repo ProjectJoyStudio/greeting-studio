@@ -159,7 +159,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   // Joint assistance: a text the customer allowed a support specialist to propose goes into
   // the same fields the customer types in, and the saving above stores it.
   useAssistEditor("video_greeting", project && !readOnly ? project.id : null, {
-    read: () => ({ recipient: recipientName, occasion, scene: description }),
+    read: () => ({ recipient: recipientName, occasion, scene: description, selectedScene: project?.selectedSceneId ?? "" }),
     apply: (field, value) => {
       if (typeof value !== "string") return false;
       if (field === "recipient") setRecipientName(value.slice(0, 120));

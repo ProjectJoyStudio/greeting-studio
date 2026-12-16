@@ -1,8 +1,8 @@
 // Joint customer assistance, server side: reads for the operator's request page and for
 // the administration. Reads use server rights only after the caller's own rights were
-// checked (requireSupport). Nothing here writes to a session and nothing here ever reads
-// or writes a customer's project: an operator sees only the few fields the customer's own
-// open editor reported, and only of their own session.
+// checked (requireSupport). Nothing here writes to a session or to a customer's project.
+// An operator sees the fields the customer's own open editor reported, only of their own
+// session; the project's pictures are read in assist-media.server.ts, only while it runs.
 import { SUP_PAGE_SIZE } from "./admin-model";
 import { operatorNames } from "./admin.server";
 import {
@@ -33,7 +33,7 @@ const sessionRow = (s: any): AssistSession => ({
   status: s.status, reason: s.end_reason ?? null, requestedAt: s.requested_at, consentAt: s.consent_at ?? null, startedAt: s.started_at ?? null,
   expiresAt: s.expires_at ?? null, endedAt: s.ended_at ?? null,
 });
-const value = (raw: unknown): AssistValue | null => (typeof raw === "string" || typeof raw === "number" ? raw : null);
+const value = (raw: unknown): AssistValue | null => (typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean" ? raw : null);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const actionRow = (a: any): AssistAction => ({
   id: a.id, field: a.field, value: value(a.value) ?? "", base: value(a.base), status: a.status, operatorId: a.operator_id, at: a.created_at, resolvedAt: a.resolved_at ?? null,

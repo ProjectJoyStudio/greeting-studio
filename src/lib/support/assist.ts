@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth/AuthContext";
-import type { CardTextDesign } from "@/lib/greeting-card/types";
+import { CARD_FONTS, type CardTextDesign } from "@/lib/greeting-card/types";
 import { useI18n } from "@/lib/i18n";
 import { ackAssistFn, assistPresenceFn } from "./assist.functions";
 import { sameAssistValue, type AssistProduct, type AssistState, type AssistValue } from "./assist-model";
@@ -37,8 +37,8 @@ export const useAssistAttached = (): string | null => useSyncExternalStore(subsc
 export interface AssistAdapter {
   /** The permitted fields as the editor shows them now, unsaved input included. */
   read: () => AssistState;
-  /** Puts one value into the editor's own state. False = this editor cannot take it now. */
-  apply: (field: string, value: AssistValue) => boolean;
+  /** Puts one value into the editor's own state, through the editor's own functions and limits. False = this editor cannot take it now. */
+  apply: (field: string, value: AssistValue) => boolean | Promise<boolean>;
 }
 
 const BEAT_MS = 20_000;
@@ -46,15 +46,17 @@ const BEAT_MS = 20_000;
 /**
  * Connects an open product editor to a running assistance session for exactly this
  * project. Does nothing — no request, no subscription — unless the customer accepted such
- * a session. Pass `projectId` null while the editor is not ready or the project is finished.
+ * a session. Pass `projectId` null while the editor is not ready or the project is finished;
+ * a card passes the IDs of all its artwork variants, because the session names one of them.
  */
-export function useAssistEditor(product: AssistProduct, projectId: string | null | undefined, adapter: AssistAdapter): void {
+export function useAssistEditor(product: AssistProduct, projectId: string | readonly string[] | null | undefined, adapter: AssistAdapter): void {
   const { isAuthenticated } = useAuth();
   const { t } = useI18n();
   const client = useQueryClient();
   const pulse = useSupportPulse(isAuthenticated);
-  const sessionId = (projectId && isAuthenticated
-    ? pulse.data?.assist.find((s) => s.status === "active" && s.product === product && s.projectId === projectId)?.id : null) ?? null;
+  const ids = typeof projectId === "string" ? [projectId] : projectId ?? [];
+  const sessionId = (ids.length > 0 && isAuthenticated
+    ? pulse.data?.assist.find((s) => s.status === "active" && s.product === product && ids.includes(s.projectId))?.id : null) ?? null;
   const beat = useServerFn(assistPresenceFn);
   const ack = useServerFn(ackAssistFn);
   const latest = useRef({ adapter, beat, ack, t, client });
@@ -89,8 +91,10 @@ export function useAssistEditor(product: AssistProduct, projectId: string | null
           let applied = decided.get(action.id);
           if (applied === undefined) {
             const current = latest.current.adapter.read()[action.field];
-            applied = current !== undefined && action.base !== null && sameAssistValue(current, action.base)
-              && latest.current.adapter.apply(action.field, action.value);
+            applied = false;
+            if (current !== undefined && action.base !== null && sameAssistValue(current, action.base)) {
+              try { applied = await latest.current.adapter.apply(action.field, action.value); } catch { applied = false; }
+            }
             decided.set(action.id, applied);
             if (applied) { toast(latest.current.t("assist_changed")); again = true; }
           }
@@ -124,24 +128,34 @@ export function useAssistEditor(product: AssistProduct, projectId: string | null
 /** The permitted fields of a text with the shared Project Joy text design. `prefix` names a Memory Book page ("p3."). */
 export function textAssistState(text: string, design: CardTextDesign, prefix = ""): AssistState {
   return {
-    [`${prefix}text`]: text, [`${prefix}fontSize`]: design.fontSize, [`${prefix}color`]: design.color,
+    [`${prefix}text`]: text, [`${prefix}fontFamily`]: design.fontFamily, [`${prefix}fontSize`]: design.fontSize, [`${prefix}color`]: design.color,
     [`${prefix}x`]: design.x, [`${prefix}y`]: design.y, [`${prefix}width`]: design.width, [`${prefix}align`]: design.align,
+    [`${prefix}shadow`]: design.shadow, [`${prefix}outline`]: design.outline, [`${prefix}outlineColor`]: design.outlineColor,
+    [`${prefix}background`]: design.background, [`${prefix}backgroundColor`]: design.backgroundColor, [`${prefix}backgroundOpacity`]: design.backgroundOpacity,
   };
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** Applies one permitted change of a text or its look through the editor's own setters, within the editor's own limits. */
+/** Applies one permitted change of a text or its look through the editor's own setters, within the limits of the editor's own controls. */
 export function applyTextAssist(
   kind: string, value: AssistValue, textMax: number,
   set: { text: (text: string) => void; design: (patch: Partial<CardTextDesign>) => void },
 ): boolean {
   if (kind === "text") { if (typeof value !== "string") return false; set.text(value.slice(0, textMax)); return true; }
-  if (kind === "color") { if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) return false; set.design({ color: value }); return true; }
+  if (kind === "color" || kind === "outlineColor" || kind === "backgroundColor") {
+    if (typeof value !== "string" || !HEX.test(value)) return false;
+    set.design({ [kind]: value });
+    return true;
+  }
   if (kind === "align") { if (value !== "left" && value !== "center" && value !== "right") return false; set.design({ align: value }); return true; }
+  if (kind === "fontFamily") { if (typeof value !== "string" || !CARD_FONTS.some((font) => font.value === value)) return false; set.design({ fontFamily: value }); return true; }
+  if (kind === "shadow" || kind === "outline" || kind === "background") { if (typeof value !== "boolean") return false; set.design({ [kind]: value }); return true; }
   if (typeof value !== "number" || !Number.isFinite(value)) return false;
   if (kind === "fontSize") { set.design({ fontSize: clamp(value, 2, 14) }); return true; }
-  if (kind === "x" || kind === "y") { set.design({ [kind]: clamp(value, 0, 100) }); return true; }
-  if (kind === "width") { set.design({ width: clamp(value, 10, 100) }); return true; }
+  if (kind === "x" || kind === "y") { set.design({ [kind]: clamp(value, 5, 95) }); return true; }
+  if (kind === "width") { set.design({ width: clamp(value, 20, 95) }); return true; }
+  if (kind === "backgroundOpacity") { set.design({ backgroundOpacity: clamp(value, 0, 1) }); return true; }
   return false;
 }

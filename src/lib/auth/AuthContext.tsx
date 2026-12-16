@@ -102,6 +102,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
       },
       signOut: async () => {
+        // Joint assistance: signing out withdraws the customer's consent at once (never blocks the sign-out).
+        try {
+          await Promise.race([supabase.rpc("support_assist_logout"), new Promise((resolve) => setTimeout(resolve, 2500))]);
+        } catch { /* the presence timeout ends the session */ }
         await supabase.auth.signOut();
       },
       passwordRecovery,

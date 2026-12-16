@@ -55,9 +55,12 @@ export function AssistanceBar() {
   const refresh = () => { void client.invalidateQueries({ queryKey: ASSIST_PULSE_KEY }); };
   // Presence from any page. While an editor with the project is open, the editor reports instead.
   const editorReports = activeId !== null && attached === activeId;
-  // The customer hears only their own sessions, and only while one is open. An open editor
-  // listens itself and learns the end of the session from its own heartbeat.
-  useSupportLive(user ? `customer_id=eq.${user.id}` : null, sessions.length > 0 && user !== null && !editorReports, refresh, "support_assist_signals");
+  // The customer hears only their own sessions: a new question arrives at once on whatever
+  // page is open, without opening support, while joint assistance is switched on. With an
+  // open editor attached only new questions are heard here, because the editor listens to
+  // its own session and learns its end from its own heartbeat.
+  const listening = !off && user !== null && (sessions.length > 0 || pulse.data?.assistOn === true);
+  useSupportLive(user ? `customer_id=eq.${user.id}` : null, listening, refresh, "support_assist_signals", editorReports);
   useEffect(() => {
     if (!activeId || !activeProduct || editorReports) return;
     let stopped = false;

@@ -12646,7 +12646,9 @@ export type Database = {
         }
         Returns: undefined
       }
+      support_assist_logout: { Args: Record<PropertyKey, never>; Returns: Json }
       support_assist_mine: { Args: Record<PropertyKey, never>; Returns: Json }
+      support_assist_on: { Args: Record<PropertyKey, never>; Returns: boolean }
       support_assist_presence: {
         Args: { _session: string; _state: Json }
         Returns: Json
@@ -12670,6 +12672,7 @@ export type Database = {
         Args: { _field: string; _product: string; _value: Json }
         Returns: boolean
       }
+      support_assist_viewed: { Args: { _session: string }; Returns: Json }
       support_auto_assign: { Args: { _request: string }; Returns: string }
       support_auto_assign_queue: { Args: { _limit?: number }; Returns: number }
       support_can: { Args: { _perm: string; _user: string }; Returns: boolean }

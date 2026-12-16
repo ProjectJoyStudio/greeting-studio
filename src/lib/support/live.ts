@@ -22,7 +22,11 @@ const FALLBACK_MS = 20_000;
  */
 export type SupportLiveTable = "support_requests" | "support_desk_signals" | "support_chats" | "support_note_signals" | "support_assist_signals";
 
-export function useSupportLive(filter: string | null, enabled: boolean, onChange: () => void, table: SupportLiveTable = "support_requests"): boolean {
+export function useSupportLive(
+  filter: string | null, enabled: boolean, onChange: () => void, table: SupportLiveTable = "support_requests",
+  /** Hear only new rows (a new joint assistance question), not every change of an existing one. */
+  insertsOnly = false,
+): boolean {
   const [live, setLive] = useState(false);
   const handler = useRef(onChange);
   handler.current = onChange;
@@ -43,10 +47,10 @@ export function useSupportLive(filter: string | null, enabled: boolean, onChange
       if (!document.hidden && missed) { missed = false; ring(); }
     };
     const options = { schema: "public", table, ...(filter ? { filter } : {}) };
-    const channel = supabase
+    const base = supabase
       .channel(`support-${table}-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "INSERT", ...options }, ring)
-      .on("postgres_changes", { event: "UPDATE", ...options }, ring)
+      .on("postgres_changes", { event: "INSERT", ...options }, ring);
+    const channel = (insertsOnly ? base : base.on("postgres_changes", { event: "UPDATE", ...options }, ring))
       .subscribe((status) => {
         connected = status === "SUBSCRIBED";
         setLive(connected);
@@ -64,7 +68,7 @@ export function useSupportLive(filter: string | null, enabled: boolean, onChange
       if (timer) clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
-  }, [filter, enabled, table]);
+  }, [filter, enabled, table, insertsOnly]);
 
   return live;
 }

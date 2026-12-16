@@ -56,12 +56,17 @@
 
 ## Joint customer assistance (stage 6)
 
-- No impersonation and no staff access to projects. An operator never reads or writes a customer's project: nothing in assist.server.ts / assist.functions.ts touches a product table, and no staff client or policy may be added for it. A proposed change (support_assist_actions) is applied only by the customer's own open editor through useAssistEditor, and that editor's ordinary saving stores it.
+- No impersonation and no staff writes to projects. A proposed change (support_assist_actions) is applied only by the customer's own open editor through useAssistEditor (its adapter uses the editor's own functions and limits), and that editor's ordinary saving stores it. No staff client or policy for a product table may be added.
+- The only staff read of a project is assist-media.server.ts (order 25.1): the session's own operator, only while support_assist_check says it is active (re-checked on every call), only the session's project looked up with the customer's ID. Files are streamed by /api/support/assist-media (Bearer) and never returned as storage addresses, so nothing stays usable after the session ends; the operator page keeps them in memory and drops them (dropAssistMedia).
+- The preview composition is what the customer's editor reports (project_state), not the saved rows, so both sides see the same unsaved state. Fields that are only shown are listed as read-only in assist-model.ts and can never be proposed.
+- Never add to the permitted list: the video greeting length (it changes the price), voices, uploads, generated or uploaded music, page improvement, packs, final rendering, delivery or sharing.
+- One adapter per open editor: two useAssistEditor hooks on one screen would overwrite each other's report.
 - `joint_assistance` is the one permission an administrative role does not imply: `support_can` grants it only from an operator record. Keep that exception when touching support_can or support_desk_state.
 - The only permitted changes are in assist-model.ts (assistValueOk) and, identically, in the database (support_assist_valid). Add a field in both, plus the editor adapter; never a paid, destructive, sharing, file or account action.
 - A change is applied only when the field still holds the value the operator saw (`base`); otherwise it is recorded as a conflict and the customer's input stays.
 - Every write is a checked database function run as the caller. support_assist_check ends a session lazily (time limit, 60 s without the customer's heartbeat, withdrawn permission, switched off); a function that called it returns a status instead of raising when the session was ended there, or the ending would be rolled back.
 - Consent: support_assist_decide by the signed-in customer; a longer session is a new question. Off by default (support_assist_settings); only is_full_admin changes it (audit log).
 - History (support_assist_events) cannot be updated or deleted; sessions and actions cannot be deleted. Removal is reserved for Order №27 (`app.support_retention`).
-- Customer side: AssistanceBar (mounted once in __root.tsx) shows the question and the permanent Stop bar. The customer's sessions travel with supportUnreadFn; nothing is subscribed and no heartbeat runs unless the customer has an open question or session.
+- Customer side: AssistanceBar (mounted once in __root.tsx) shows the question and the permanent Stop bar. The customer's sessions travel with supportUnreadFn. While joint assistance is switched on (assistOn) a signed-in customer page listens for its own support_assist_signals rows, so a question appears at once; while it is off nothing is subscribed. No heartbeat runs without an active session.
+- Signing out calls support_assist_logout before the session is dropped (AuthContext); the 60-second presence timeout is only the fallback.
 

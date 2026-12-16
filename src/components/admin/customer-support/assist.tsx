@@ -1,8 +1,9 @@
 // Joint Customer Assistance, staff side: the operator's panel on a request page and the
 // administration pages (list with the switch and session length, one session with its
-// history). The operator works under their own account and never opens the customer's
-// project: the panel shows the few fields the customer's open editor reports and sends
-// proposed changes, which that editor applies. Every action is checked in the database.
+// history). The operator works under their own account and never writes to the customer's
+// project: the panel shows the live preview and the fields the customer's open editor
+// reports and sends proposed changes, which that editor applies. Every action is checked
+// in the database.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,12 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { SUP_UUID, type SupCode, type SupResult } from "@/lib/support/admin-model";
 import {
-  endAssistFn, loadAssistAdminFn, loadAssistSessionFn, loadRequestAssistFn, requestAssistFn, saveAssistSettingsFn, sendAssistActionFn, terminateAssistFn,
+  endAssistFn, loadAssistAdminFn, loadAssistProjectFn, loadAssistSessionFn, loadRequestAssistFn, requestAssistFn, saveAssistSettingsFn, sendAssistActionFn, terminateAssistFn,
 } from "@/lib/support/assist.functions";
 import {
-  ASSIST_MINUTES_MAX, ASSIST_MINUTES_MIN, ASSIST_PURPOSE_MAX, assistFieldKind, assistFieldPage, assistValueOk, sameAssistValue,
-  type AssistAction, type AssistProduct, type AssistSession, type AssistValue, type AssistWork,
+  ASSIST_MINUTES_MAX, ASSIST_MINUTES_MIN, ASSIST_PURPOSE_MAX, ASSIST_VOLUMES, NO_ASSIST_PROJECT, assistFieldKind, assistFieldPage, assistValueOk, sameAssistValue,
+  type AssistAction, type AssistProduct, type AssistProjectInfo, type AssistSession, type AssistValue, type AssistWork,
 } from "@/lib/support/assist-model";
+import { CARD_FONTS } from "@/lib/greeting-card/types";
+import { MEMORY_BOOK_LAYOUTS } from "@/lib/memory-book/pages";
+import { AssistPreview, DecorationsEditor, FrameEditor, SlotsEditor, dropAssistMedia } from "./assist-preview";
 import { useSupportLive } from "@/lib/support/live";
 import { sectionName } from "./i18n";
 import { Back, Frame, Loaded, SUP_QUERY, UserLink, supErrorText, useSup, useSupQuery, type SupPageProps, type Tr } from "./pages";
@@ -33,7 +37,17 @@ function fieldLabel(t: Tr, product: AssistProduct, name: string): string {
   const where = page === null ? "" : `${page === 0 ? t("as_cover_front") : page === -1 ? t("as_cover_back") : `${t("as_page")} ${page}`} · `;
   return `${where}${t(`as_f_${kind}`)}`;
 }
-const shown = (value: AssistValue | null): string => (value === null ? "" : typeof value === "number" ? String(value) : value.length > 200 ? `${value.slice(0, 200)}…` : value);
+const shown = (value: AssistValue | null): string => (value === null ? "" : typeof value !== "string" ? String(value) : value.length > 200 ? `${value.slice(0, 200)}…` : value);
+
+/** The order the permitted fields are offered in. */
+const ORDER = [
+  "recipient", "occasion", "scene", "greeting", "action", "text", "fontFamily", "fontSize", "color", "align", "x", "y", "width",
+  "shadow", "outline", "outlineColor", "background", "backgroundColor", "backgroundOpacity", "layout", "slots", "frame", "decorations",
+  "music", "musicVolume", "voiceLevel", "musicLevel",
+];
+const LONG = ["text", "scene", "greeting", "action"];
+const COLORS = ["color", "outlineColor", "backgroundColor"];
+const LEVELS = ["backgroundOpacity", "voiceLevel", "musicLevel"];
 const statusTone = (status: string): "good" | "warn" | "muted" => (status === "active" ? "good" : status === "pending" ? "warn" : "muted");
 
 function SessionState({ s, t }: { s: AssistSession; t: Tr }) {
@@ -46,36 +60,66 @@ function SessionState({ s, t }: { s: AssistSession; t: Tr }) {
 }
 
 /** One permitted field: the value in the customer's editor and a proposed new value. */
-function FieldEditor({ session, name, value, busy, onSend }: {
-  session: AssistWork; name: string; value: AssistValue; busy: boolean; onSend: (field: string, next: AssistValue, base: AssistValue) => void;
+function FieldEditor({ session, info, name, value, busy, onSend }: {
+  session: AssistWork; info: AssistProjectInfo; name: string; value: AssistValue; busy: boolean; onSend: (field: string, next: AssistValue, base: AssistValue) => void;
 }) {
   const { t } = useSup();
   const kind = assistFieldKind(session.product, name) ?? "";
   const [draft, setDraft] = useState(String(value));
   // The customer's own change replaces an untouched proposal, so the operator always starts from what the customer sees.
   useEffect(() => { setDraft(String(value)); }, [value]);
-  const numeric = typeof value === "number";
-  const next: AssistValue = numeric ? Number(draft.replace(",", ".")) : draft;
+  const next: AssistValue = typeof value === "number" ? Number(draft.replace(",", ".")) : typeof value === "boolean" ? draft === "true" : draft;
   const usable = assistValueOk(session.product, name, next) && !sameAssistValue(next, value);
   const id = `assist-${name}`;
-  const long = kind === "text" || kind === "scene" || kind === "greeting";
+  const title = fieldLabel(t, session.product, name);
+  const pick = (options: Array<{ value: string; label: string; off?: boolean }>, locked = false) => (
+    <select id={id} className={`${field} min-w-0 flex-1 basis-48`} value={draft} disabled={busy || locked} onChange={(event) => setDraft(event.target.value)}>
+      {options.map((o) => <option key={o.value} value={o.value} disabled={o.off === true}>{o.label}</option>)}
+    </select>
+  );
+  if (kind === "variant") return null; // chosen in the preview
+  if (kind === "slots") {
+    const layoutId = session.state[name.replace(/slots$/, "layout")];
+    return <SlotsEditor title={title} name={name} value={String(value)} layoutId={typeof layoutId === "string" ? layoutId : ""} info={info} busy={busy} propose={onSend} t={t} />;
+  }
+  if (kind === "frame") return <FrameEditor title={title} name={name} value={String(value)} busy={busy} propose={onSend} t={t} />;
+  if (kind === "decorations") return <DecorationsEditor title={title} name={name} value={String(value)} info={info} busy={busy} propose={onSend} t={t} />;
+  let control;
+  if (LONG.includes(kind)) control = <Textarea id={id} rows={3} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 basis-64" />;
+  else if (typeof value === "boolean") control = <input id={id} type="checkbox" className="h-4 w-4" checked={draft === "true"} disabled={busy} onChange={(event) => setDraft(String(event.target.checked))} />;
+  else if (kind === "align") control = pick(["left", "center", "right"].map((a) => ({ value: a, label: t(`as_al_${a}`) })));
+  else if (kind === "musicVolume") control = pick(ASSIST_VOLUMES.map((v) => ({ value: v, label: t(`as_vol_${v}`) })));
+  else if (kind === "fontFamily") {
+    control = pick([
+      ...(CARD_FONTS.some((f) => f.value === value) ? [] : [{ value: String(value), label: String(value), off: true }]),
+      ...CARD_FONTS.map((f) => ({ value: f.value, label: f.label })),
+    ]);
+  } else if (kind === "layout") {
+    control = pick([
+      ...(value === "" ? [{ value: "", label: t("as_none"), off: true }] : []),
+      ...MEMORY_BOOK_LAYOUTS.map((l) => ({
+        value: l.id, label: `${t("as_photos")}: ${l.count} (${MEMORY_BOOK_LAYOUTS.filter((o) => o.count === l.count).indexOf(l) + 1})`,
+      })),
+    ]);
+  } else if (kind === "music") {
+    // The customer's own uploaded music is never replaced from here; a generated song may be swapped for library music or none.
+    const own = value === "upload" || value === "generated";
+    control = pick([
+      ...(own ? [{ value: String(value), label: t(value === "upload" ? "as_music_upload" : "as_music_generated"), off: true }] : []),
+      { value: "", label: t("as_none") },
+      ...info.tracks.map((track) => ({ value: track.id, label: track.title })),
+      ...(typeof value === "string" && value && !own && !info.tracks.some((track) => track.id === value) ? [{ value, label: t("as_f_music"), off: true }] : []),
+    ], value === "upload");
+  } else if (COLORS.includes(kind)) control = <input id={id} type="color" className="h-9 w-14 rounded-md border border-border/60 bg-background" value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} />;
+  else if (typeof value === "number") {
+    const level = LEVELS.includes(kind);
+    control = <input id={id} type="number" min={0} max={level ? 1 : 100} step={level ? 0.05 : 0.25} className={`${field} w-28`} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} />;
+  } else control = <input id={id} className={`${field} min-w-0 flex-1 basis-64`} value={draft} maxLength={120} disabled={busy} onChange={(event) => setDraft(event.target.value)} />;
   return (
     <li className="rounded-lg border border-border/60 bg-background/60 p-3">
-      <label htmlFor={id} className="text-xs font-medium text-foreground">{fieldLabel(t, session.product, name)}</label>
+      <label htmlFor={id} className="text-xs font-medium text-foreground">{title}</label>
       <div className="mt-2 flex flex-wrap items-end gap-2">
-        {long ? (
-          <Textarea id={id} rows={3} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 basis-64" />
-        ) : kind === "align" ? (
-          <select id={id} className={field} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)}>
-            {["left", "center", "right"].map((a) => <option key={a} value={a}>{t(`as_al_${a}`)}</option>)}
-          </select>
-        ) : kind === "color" ? (
-          <input id={id} type="color" className="h-9 w-14 rounded-md border border-border/60 bg-background" value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} />
-        ) : numeric ? (
-          <input id={id} type="number" min={0} max={100} step={0.25} className={`${field} w-28`} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} />
-        ) : (
-          <input id={id} className={`${field} min-w-0 flex-1 basis-64`} value={draft} maxLength={120} disabled={busy} onChange={(event) => setDraft(event.target.value)} />
-        )}
+        {control}
         <Button type="button" size="sm" variant="outline" disabled={busy || !usable} onClick={() => onSend(name, next, value)}><span>{t("as_apply")}</span></Button>
       </div>
     </li>
@@ -87,6 +131,7 @@ export function RequestAssist({ requestId, isAdmin }: { requestId: string; isAdm
   const { t, lang } = useSup();
   const client = useQueryClient();
   const load = useServerFn(loadRequestAssistFn);
+  const loadProject = useServerFn(loadAssistProjectFn);
   const ask = useServerFn(requestAssistFn);
   const sendAction = useServerFn(sendAssistActionFn);
   const end = useServerFn(endAssistFn);
@@ -103,6 +148,15 @@ export function RequestAssist({ requestId, isAdmin }: { requestId: string; isAdm
   const refresh = () => { void client.invalidateQueries({ queryKey: [SUP_QUERY, "assist"] }); };
   // The operator of the session hears the customer's answer, the reported fields and applied changes.
   useSupportLive(open ? `session_id=eq.${open.id}` : null, Boolean(open?.mine), () => void q.refetch(), "support_assist_signals");
+  // Names of what the project already has, for the preview and the choices; read only while the operator's own session runs.
+  const working = open?.mine === true && open.status === "active" ? open.id : null;
+  const projectInfo = useSupQuery(["assist-project", working ?? "none"], () => loadProject({ data: { id: working ?? "" } }), working !== null);
+  const info = working !== null && projectInfo.data?.ok ? projectInfo.data.data : NO_ASSIST_PROJECT;
+  // Pictures of the project are held only while the session runs.
+  useEffect(() => {
+    if (!working) return;
+    return () => dropAssistMedia(working);
+  }, [working]);
   // Presence and the time limit end a session without a signal, so an open one is re-read while the tab is visible.
   const watching = Boolean(open?.mine);
   useEffect(() => {
@@ -142,7 +196,10 @@ export function RequestAssist({ requestId, isAdmin }: { requestId: string; isAdm
 
   if (!data || (!data.canRequest && !open && data.earlier.length === 0)) return null;
   const minutesLeft = open?.expiresAt ? Math.max(0, Math.ceil((new Date(open.expiresAt).getTime() - now) / 60_000)) : null;
-  const fields = open ? Object.entries(open.state).sort(([a], [b]) => a.localeCompare(b)) : [];
+  // Only what may be changed is offered; the rest of the report is drawn in the preview.
+  const product = open?.product ?? null;
+  const rank = (name: string) => (product ? ORDER.indexOf(assistFieldKind(product, name) ?? "") : -1);
+  const fields = open && product ? Object.entries(open.state).filter(([name]) => assistFieldKind(product, name) !== null).sort(([a], [b]) => rank(a) - rank(b)) : [];
   return (
     <section className={card}>
       <div className="flex flex-wrap items-center gap-2">
@@ -193,8 +250,9 @@ export function RequestAssist({ requestId, isAdmin }: { requestId: string; isAdm
                 <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void stop()}><span>{t("as_stop")}</span></Button>
               </div>
               {!open.editorOpen && <p className={hint}>{t("as_editor_closed")}</p>}
+              {open.editorOpen && <AssistPreview session={open} info={info} busy={busy} propose={propose} t={t} />}
               <ul className="space-y-2">
-                {fields.map(([name, value]) => <FieldEditor key={name} session={open} name={name} value={value} busy={busy} onSend={propose} />)}
+                {fields.map(([name, value]) => <FieldEditor key={name} session={open} info={info} name={name} value={value} busy={busy} onSend={propose} />)}
               </ul>
             </>
           )}

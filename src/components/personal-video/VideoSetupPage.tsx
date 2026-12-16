@@ -33,6 +33,7 @@ import { MusicPanel } from "@/components/personal-video/MusicPanel";
 import { SoundPanel } from "@/components/personal-video/SoundPanel";
 import { FinalVideoPanel } from "@/components/personal-video/FinalVideoPanel";
 import { DEFAULT_MUSIC_SETTINGS, type PvgMusicSettings } from "@/lib/music/types";
+import { fetchActiveTracks } from "@/lib/music/library";
 import type { SaveState } from "@/lib/personal-video/order";
 import { composePvgGreeting, savePvgVideoSetup } from "@/lib/personal-video/video-setup.functions";
 import {
@@ -136,13 +137,39 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
     setAction(project.actionDescription);
   }, [project]);
 
-  // Joint assistance: only the greeting text can be proposed by a support specialist here.
+  // Joint assistance: texts, library music and the two sound levels. The length of the film
+  // (it changes the price), voices, uploads and everything that generates stay with the customer.
   useAssistEditor("video_greeting", project && loaded.current && !readOnly ? project.id : null, {
-    read: () => ({ greeting }),
-    apply: (field, value) => {
-      if (field !== "greeting" || typeof value !== "string") return false;
-      setGreeting(value.slice(0, 2000));
-      return true;
+    read: () => ({
+      greeting, action,
+      music: music.mode === "library" ? music.trackId ?? "" : music.mode === "upload" ? "upload" : "",
+      voiceLevel: music.voiceVolume, musicLevel: music.musicVolume,
+    }),
+    apply: async (field, value) => {
+      if (field === "greeting" && typeof value === "string") { setGreeting(value.slice(0, 4000)); return true; }
+      if (field === "action" && typeof value === "string") { setAction(value.slice(0, 2000)); return true; }
+      if ((field === "voiceLevel" || field === "musicLevel") && typeof value === "number" && Number.isFinite(value)) {
+        const level = Math.min(1, Math.max(0, value));
+        setMusic((m) => ({ ...m, ...(field === "voiceLevel" ? { voiceVolume: level } : { musicVolume: level }) }));
+        return true;
+      }
+      if (field === "music" && typeof value === "string") {
+        // The customer's own uploaded music is never replaced from outside.
+        if (music.mode === "upload") return false;
+        if (value === "") {
+          setMusic((m) => ({ ...DEFAULT_MUSIC_SETTINGS, volume: m.volume, voiceVolume: m.voiceVolume, musicVolume: m.musicVolume, mode: "none" }));
+          return true;
+        }
+        const track = (await fetchActiveTracks()).find((item) => item.id === value);
+        if (!track) return false;
+        setMusic((m) => (m.mode === "upload" ? m : {
+          ...m, mode: "library", trackId: track.id, trackTitle: track.title, trackCategory: track.category,
+          trackBucket: track.storageBucket, trackPath: track.storagePath,
+          uploadBucket: null, uploadPath: null, uploadName: "", uploadDurationSeconds: 0,
+        }));
+        return true;
+      }
+      return false;
     },
   });
 

@@ -458,9 +458,21 @@ function CreateCardPage() {
 
   // Joint assistance: a change the customer allowed a support specialist to propose lands in
   // this editor's own state, so it is shown at once and stored by the saving above.
-  useAssistEditor("create_card", card && user && stage !== "done" && hydrated.current.has(card.id) ? card.id : null, {
-    read: () => textAssistState(greeting, design),
-    apply: (field, value) => applyTextAssist(field, value, 2000, { text: setGreeting, design: (patch) => setDesign((d) => ({ ...d, ...patch })) }),
+  // The session names one artwork variant of this card; choosing another existing variant stays inside it.
+  const assistIds = card && user && stage !== "done" && hydrated.current.has(card.id)
+    ? Array.from(new Set([card.id, ...variants.map((v) => v.id)])) : null;
+  useAssistEditor("create_card", assistIds, {
+    read: () => ({ ...textAssistState(greeting, design), ...(card ? { variant: card.id } : {}) }),
+    apply: (field, value) => {
+      if (field === "variant") {
+        // Only an artwork variant this card already has; nothing is generated.
+        const chosen = variants.find((v) => v.id === value);
+        if (!chosen) return false;
+        chooseVariant(chosen);
+        return true;
+      }
+      return applyTextAssist(field, value, 4000, { text: setGreeting, design: (patch) => setDesign((d) => ({ ...d, ...patch })) });
+    },
   });
 
   /** Deliberately starting a new card: nothing of the old one travels along. */

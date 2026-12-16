@@ -128,6 +128,7 @@ import { Route as ApiPublicPurgeDeletedCardsRouteImport } from './routes/api/pub
 import { Route as ApiPublicPvgProviderCallbackRouteImport } from './routes/api/public/pvg-provider-callback'
 import { Route as ApiPublicPvgReconcileRouteImport } from './routes/api/public/pvg-reconcile'
 import { Route as ApiPublicVoicePreviewsMaintainRouteImport } from './routes/api/public/voice-previews-maintain'
+import { Route as ApiSupportAssistMediaRouteImport } from './routes/api/support/assist-media'
 import { Route as CalendarAcknowledgeTokenRouteImport } from './routes/calendar.acknowledge.$token'
 import { Route as DashboardMemoryBooksIndexRouteImport } from './routes/dashboard.memory-books.index'
 import { Route as DashboardMemoryBooksCompletedRouteImport } from './routes/dashboard.memory-books.completed'
@@ -779,6 +780,11 @@ const ApiPublicVoicePreviewsMaintainRoute =
     path: '/api/public/voice-previews-maintain',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiSupportAssistMediaRoute = ApiSupportAssistMediaRouteImport.update({
+  id: '/api/support/assist-media',
+  path: '/api/support/assist-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CalendarAcknowledgeTokenRoute =
   CalendarAcknowledgeTokenRouteImport.update({
     id: '/acknowledge/$token',
@@ -1061,6 +1067,7 @@ export interface FileRoutesByFullPath {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
@@ -1206,6 +1213,7 @@ export interface FileRoutesByTo {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
@@ -1356,6 +1364,7 @@ export interface FileRoutesById {
   '/api/public/pvg-provider-callback': typeof ApiPublicPvgProviderCallbackRoute
   '/api/public/pvg-reconcile': typeof ApiPublicPvgReconcileRoute
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
+  '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
@@ -1507,6 +1516,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
@@ -1652,6 +1662,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
@@ -1801,6 +1812,7 @@ export interface FileRouteTypes {
     | '/api/public/pvg-provider-callback'
     | '/api/public/pvg-reconcile'
     | '/api/public/voice-previews-maintain'
+    | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
@@ -1886,6 +1898,7 @@ export interface RootRouteChildren {
   ApiPublicPvgProviderCallbackRoute: typeof ApiPublicPvgProviderCallbackRoute
   ApiPublicPvgReconcileRoute: typeof ApiPublicPvgReconcileRoute
   ApiPublicVoicePreviewsMaintainRoute: typeof ApiPublicVoicePreviewsMaintainRoute
+  ApiSupportAssistMediaRoute: typeof ApiSupportAssistMediaRoute
   MemoryBookShareTokenRoute: typeof MemoryBookShareTokenRoute
   ApiPublicGiftCardImageTokenRoute: typeof ApiPublicGiftCardImageTokenRoute
 }
@@ -2725,6 +2738,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicVoicePreviewsMaintainRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/support/assist-media': {
+      id: '/api/support/assist-media'
+      path: '/api/support/assist-media'
+      fullPath: '/api/support/assist-media'
+      preLoaderRoute: typeof ApiSupportAssistMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/calendar/acknowledge/$token': {
       id: '/calendar/acknowledge/$token'
       path: '/acknowledge/$token'
@@ -3240,6 +3260,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicPvgProviderCallbackRoute: ApiPublicPvgProviderCallbackRoute,
   ApiPublicPvgReconcileRoute: ApiPublicPvgReconcileRoute,
   ApiPublicVoicePreviewsMaintainRoute: ApiPublicVoicePreviewsMaintainRoute,
+  ApiSupportAssistMediaRoute: ApiSupportAssistMediaRoute,
   MemoryBookShareTokenRoute: MemoryBookShareTokenRoute,
   ApiPublicGiftCardImageTokenRoute: ApiPublicGiftCardImageTokenRoute,
 }

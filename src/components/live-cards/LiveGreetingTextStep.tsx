@@ -52,8 +52,8 @@ import {
   normalizeLiveCardMusic,
   type LiveCardMusic,
 } from "@/lib/live-cards/types";
-import { musicUrl } from "@/lib/music/library";
-import { MUSIC_FADE_IN_SECONDS, MUSIC_FADE_OUT_SECONDS } from "@/lib/music/types";
+import { fetchActiveTracks, musicUrl } from "@/lib/music/library";
+import { MUSIC_FADE_IN_SECONDS, MUSIC_FADE_OUT_SECONDS, MUSIC_VOLUME_GAIN } from "@/lib/music/types";
 import { useI18n } from "@/lib/i18n";
 import { applyTextAssist, textAssistState, useAssistEditor } from "@/lib/support/assist";
 
@@ -148,8 +148,31 @@ export function LiveGreetingEditor({
   // Joint assistance: a change the customer allowed a support specialist to propose goes
   // through the same patches as the customer's own input, so it is shown and saved as a draft.
   useAssistEditor("live_card", ready && !finalUrl ? animationId : null, {
-    read: () => textAssistState(state.text, state.design),
-    apply: (field, value) => applyTextAssist(field, value, 2000, { text: (text) => patch({ text }), design: patchDesign }),
+    read: () => ({
+      ...textAssistState(state.text, state.design),
+      music: state.music.mode === "library" ? state.music.trackId ?? "" : state.music.mode === "generated" ? "generated" : "",
+      musicVolume: state.music.volume,
+    }),
+    apply: async (field, value) => {
+      const music = latest.current.music;
+      if (field === "musicVolume") {
+        if (music.mode === "none" || (value !== "quiet" && value !== "medium" && value !== "louder")) return false;
+        patch({ music: { ...music, volume: value, gain: MUSIC_VOLUME_GAIN[value] } });
+        return true;
+      }
+      if (field === "music") {
+        // Only "no music" or a track of the shared library, exactly as the music panel sets it. Nothing is generated or deleted.
+        if (value === "") {
+          patch({ music: { ...music, mode: "none", trackId: null, trackTitle: "", trackBucket: null, trackPath: null } });
+          return true;
+        }
+        const track = (await fetchActiveTracks()).find((item) => item.id === value);
+        if (!track) return false;
+        patch({ music: { ...latest.current.music, mode: "library", trackId: track.id, trackTitle: track.title, trackBucket: track.storageBucket, trackPath: track.storagePath } });
+        return true;
+      }
+      return applyTextAssist(field, value, 2000, { text: (text) => patch({ text }), design: patchDesign });
+    },
   });
 
   // A greeting text finished in the background while this card was closed

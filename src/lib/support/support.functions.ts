@@ -84,12 +84,17 @@ export const loadEarlierSupportMessagesFn = createServerFn({ method: "POST" })
 
 export const supportUnreadFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ unread: number; assist: AssistMine[] }> => {
+  .handler(async ({ context }): Promise<{ unread: number; assist: AssistMine[]; assistOn: boolean }> => {
     const rows = await context.supabase.from("support_requests").select("customer_unread_count")
       .eq("user_id", context.userId).gt("customer_unread_count", 0).limit(200);
     // Joint assistance questions and sessions of this customer travel with the same light request.
     const assist = await context.supabase.rpc("support_assist_mine");
-    return { unread: (rows.data ?? []).reduce((total, row) => total + row.customer_unread_count, 0), assist: assistMineOf(assist.error ? null : assist.data) };
+    // Whether it is switched on decides if the page listens for a new question at all.
+    const on = await context.supabase.rpc("support_assist_on");
+    return {
+      unread: (rows.data ?? []).reduce((total, row) => total + row.customer_unread_count, 0),
+      assist: assistMineOf(assist.error ? null : assist.data), assistOn: !on.error && on.data === true,
+    };
   });
 
 const contextInput = z.object({
