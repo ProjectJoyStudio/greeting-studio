@@ -1,11 +1,11 @@
-# Customer support (stages 1–4 of 8)
+# Customer support (stages 1–5 of 8)
 
 - One support system for every product. A request belongs to one customer (existing User ID) and has a reference `SUP-<number>` from a database sequence.
 - Customers never write the support tables. Reads run as the signed-in customer (own-rows policies, column grants hide staff fields and storage paths); writes go only through support_create_request, support_send_message, support_mark_read and support_resolve_request, which take the customer from the session. Never pass a user ID from the browser.
 - Every create/send carries a client key kept until the call succeeds; the database returns the existing row for a repeated key. Keep that when changing the forms — it is the duplicate protection.
 - Attachments: files.server.ts only. The type is decided from the file's content (detectSupportFile), never from its name or the browser's type; 10 MB and 5 files per message (also a database trigger). The record is inserted before the file is written, the file goes to private R2 (B2 reserve) under users/<user>/support/<request>/<message>/, and customers get a five-minute signed link only after an own-row check. Never return object paths to the browser.
 - Request context (model.ts supportContextFor) stores the section, a page path without query string and with long opaque segments removed, known project/order/generation IDs and a PJ- error reference. Never add tokens, passwords, payment data or free browser details.
-- The `internal` column of support_messages and `translations`, category, retention_hold and delete_after are prepared for later orders and unused; internal notes live in their own table (stage 4). Nothing deletes support history; retention is Order №27.
+- The `internal` column of support_messages, category, retention_hold and delete_after are prepared for later orders and unused (`translations` is deprecated: stage 5 stores translations in support_translations); internal notes live in their own table (stage 4). Nothing deletes support history; retention is Order №27.
 - Customers can mark a request resolved; a new message reopens it. `closed` is set by staff and final for the customer; staff can reopen it.
 - Operator replies are written only by a signed-in administrator through support_admin_send_message. Never show a simulated, AI or system reply.
 - The floating button (SupportWidget, mounted once in __root.tsx) is an overlay, hidden on /admin, shared Memory Book viewing and the dashboard Support page. Texts sit in their own <span> and icons are hidden with a class instead of being removed, because browser page translation breaks conditional text nodes.
@@ -42,3 +42,14 @@
 - Unread internal messages: support_chats.message_count minus the reader's support_chat_members.seen_count. For the team chat a member row is only a read mark.
 - Customers see the operator's public display name from support_messages.author_name (filled by a trigger when the reply is written); author_id stays hidden from browsers.
 - Nothing deletes chats or notes; support_chats.retention_hold and delete_after are for Order №27.
+
+## Automatic translation (stage 5)
+
+- The original text is never changed. Translations live in support_translations, one per original (message / chat / note) and target language, closed to browsers; they are attached to a read only after that read was authorized (translation.server.ts) and reused by every reader of that language.
+- Loading never calls DeepL. It returns stored translations and queues missing ones; the page then calls translateSupportFn (useSupportTranslations), which checks the reader's right, claims waiting rows in the database (support_translation_claim: serialized, leased, limit-checked) and makes one request. Do not translate inside a load or a send.
+- The target is the reader's language: a customer's current site language (replies only), a staff member's working language (support_staff_languages, else the account language) for everything they did not write. Staff targets never come from the browser.
+- Nothing is sent when translation is off for the area, paused, over the daily/monthly limit, or when needsTranslation says the languages match (translation-model.ts). Internal texts are translated only into languages somebody actually reads.
+- Links, e-mails, SUP- references, PJ- error codes and UUIDs are wrapped by protectText; a translation that lost one is discarded. Only message text goes to DeepL.
+- The DeepL call is deeplTranslateDetect in src/lib/translation/deepl.server.ts (same key); the catalog engine order and its backup AI engine are not used here. Failures back off (1 min, 10 min, 1 h, then daily) and pause translation, never communication.
+- Settings, limits and the optional price are changed only through support_translation_settings_save (is_full_admin, written to admin_audit_log). Costs are shown only from the price an administrator entered.
+- Internal notes update live through support_note_signals (no text; notes permission plus the right to open the request).

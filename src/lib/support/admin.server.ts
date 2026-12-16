@@ -47,6 +47,7 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
         connected: o.connected === true, load: Number(o.load ?? 0), limit: Number(o.limit ?? 0),
       } : null,
       autoAssign: d.auto_assign === true, defaultMax: Number(d.default_max ?? 5),
+      language: await (await import("./translation.server")).staffLanguage(userId),
       counts: {
         fresh: Number(c.fresh ?? 0), mine: Number(c.mine ?? 0), waiting: Number(c.waiting ?? 0), done: Number(c.done ?? 0),
         transferred: Number(c.transferred ?? 0), unread: Number(c.unread ?? 0), chat: 0,
@@ -66,15 +67,16 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
 /**
  * all = every request (administrators, operators managing assignments); history = the customer
  * list; customer = one customer's support page (own customers, or every customer with the
- * separate permission); chat = the internal staff chat.
+ * separate permission); chat = the internal staff chat; admin = Admin or Super Admin (translation settings).
  */
-export type SupportNeed = "staff" | "all" | "history" | "super" | "chat" | { open: string } | { customer: string };
+export type SupportNeed = "staff" | "all" | "history" | "super" | "admin" | "chat" | { open: string } | { customer: string };
 
 export async function requireSupport(userId: string, need: SupportNeed): Promise<SupDesk> {
   const desk = await supportDesk(userId);
   let ok = false;
   if (need === "super") ok = desk.superAdmin;
   else if (!desk.staff) ok = false;
+  else if (need === "admin") ok = desk.admin;
   else if (need === "staff") ok = true;
   else if (need === "all") ok = desk.seesAll;
   else if (need === "history") ok = desk.seesAll || deskCan(desk, "view_customer_history") || deskCan(desk, "view_all_customers");
@@ -268,16 +270,20 @@ export async function loadSupportRequest(viewer: string, desk: SupDesk, id: stri
     notes = ((listed.data ?? []) as Array<{ id: string; author_id: string; author_name: string | null; body: string; created_at: string }>)
       .map((n) => ({ id: n.id, authorId: n.author_id, authorName: n.author_name, body: n.body, at: n.created_at }));
   }
+  const translate = await import("./translation.server");
+  if (notes) notes = await translate.translateNotes(viewer, id, notes);
   return {
-    ...row, ...page, history: ((history.data ?? []) as unknown[]).map(historyRow), notes,
+    ...row, ...page, messages: await translate.translateRequestMessages({ staff: viewer }, id, page.messages), history: ((history.data ?? []) as unknown[]).map(historyRow), notes,
     assignments: await requestAssignments(id), rights: requestRights(viewer, desk, row, await customerPermitted(viewer, row.userId)), viewerId: viewer,
   };
 }
 
-export async function earlierSupportMessages(id: string, before: number): Promise<{ messages: SupportMessage[]; hasEarlier: boolean }> {
+export async function earlierSupportMessages(viewer: string, id: string, before: number): Promise<{ messages: SupportMessage[]; hasEarlier: boolean }> {
   const { supportMessagesPage } = await import("./messages.server");
   const page = await supportMessagesPage(await service(), id, before, { staff: true });
-  return page ?? fail("messages", null);
+  if (!page) return fail("messages", null);
+  const { translateRequestMessages } = await import("./translation.server");
+  return { ...page, messages: await translateRequestMessages({ staff: viewer }, id, page.messages) };
 }
 
 /** The customer a request belongs to, for storing a staff attachment in that customer's folder. Only the author of the reply may add files to it. */

@@ -1,5 +1,7 @@
 // Customer support, stage 3: operators, individual permissions, availability and
 // assignment. Browser-safe types and lists; the database decides every right.
+import type { SupportLang } from "./model";
+
 export const SUP_PERMS = [
   "view_requests", "answer_requests", "view_customer_history", "view_customer_projects",
   "transfer_requests", "change_priority_status", "close_reopen", "manage_assignments",
@@ -44,11 +46,13 @@ export interface SupDesk {
   } | null;
   autoAssign: boolean;
   defaultMax: number;
+  /** The language this employee reads support messages in (stage 5). */
+  language: SupportLang;
   /** chat = unread internal staff messages. */
   counts: { fresh: number; mine: number; waiting: number; done: number; transferred: number; unread: number; chat: number };
 }
 export const NO_DESK: SupDesk = {
-  staff: false, admin: false, superAdmin: false, seesAll: false, permissions: [], operator: null, autoAssign: false, defaultMax: 5,
+  staff: false, admin: false, superAdmin: false, seesAll: false, permissions: [], operator: null, autoAssign: false, defaultMax: 5, language: "en",
   counts: { fresh: 0, mine: 0, waiting: 0, done: 0, transferred: 0, unread: 0, chat: 0 },
 };
 export const deskCan = (desk: SupDesk | null | undefined, perm: SupPerm): boolean => Boolean(desk?.staff && desk.permissions.includes(perm));

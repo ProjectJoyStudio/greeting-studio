@@ -21,6 +21,7 @@ import {
 } from "@/lib/support/chat.functions";
 import { CHAT_SEARCH_MAX, type ChatMessage, type ChatPerson, type ChatSummary } from "@/lib/support/chat-model";
 import { SUPPORT_BODY_MAX, type SupportMessage } from "@/lib/support/model";
+import { useSupportTranslations } from "@/lib/support/translate";
 import { Back, Frame, Loaded, SUP_QUERY, supErrorText, useSup, useSupQuery, type Tr } from "./pages";
 
 type Picked = { key: string; file: File };
@@ -32,6 +33,8 @@ function Presence({ person, t }: { person: ChatPerson; t: Tr }) {
   return <Badge tone={tone}>{t(`av_${person.availability}`)}{away ? ` (${t("av_disconnected")})` : ""}</Badge>;
 }
 const personName = (person: ChatPerson | null, t: Tr): string => person?.name ?? t("chat_admin");
+/** The job title; an administrator without one is shown as "Administrator". */
+const personTitle = (person: ChatPerson | null, t: Tr): string => person?.jobTitle ?? (person?.admin && person.name ? t("chat_admin") : "");
 const chatTitle = (chat: ChatSummary, t: Tr): string => (chat.kind === "team" ? t("chat_team") : personName(chat.other, t));
 
 export function SupportChatHomePage() {
@@ -83,7 +86,7 @@ export function SupportChatHomePage() {
                         <Link to="/admin/customer-support/chat/$chatId" params={{ chatId: c.id }} className={`${card} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 transition hover:border-primary/60`}>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-foreground">{personName(c.other, t)}</span>
-                            <span className={`${hint} block truncate`}>{c.other?.jobTitle ?? ""}{c.lastAt ? `${c.other?.jobTitle ? " · " : ""}${fmt(c.lastAt, lang)}` : ""}</span>
+                            <span className={`${hint} block truncate`}>{personTitle(c.other, t)}{c.lastAt ? `${personTitle(c.other, t) ? " · " : ""}${fmt(c.lastAt, lang)}` : ""}</span>
                           </span>
                           <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                             <span className={c.unread > 0 ? "" : "hidden"}><Badge tone="bad">{c.unread > 99 ? "99+" : c.unread} {t("unread")}</Badge></span>
@@ -115,7 +118,7 @@ export function SupportChatHomePage() {
                   <li key={p.userId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-foreground">{personName(p, t)}</span>
-                      <span className={`${hint} block truncate`}>{p.jobTitle ?? ""}</span>
+                      <span className={`${hint} block truncate`}>{personTitle(p, t)}</span>
                     </span>
                     <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                       <Presence person={p} t={t} />
@@ -183,6 +186,8 @@ export function SupportChatPage({ chatId }: { chatId: string }) {
   const detail = q.data?.ok ? q.data.data : null;
   const lastId = detail?.messages.at(-1)?.id;
   useEffect(() => { if (lastId) end.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
+  // Colleagues' messages in this employee's working language: only languages that are actually read are ever translated.
+  const translated = useSupportTranslations({ kind: "chat", scopeId: chatId, as: "staff" }, [...(earlier?.messages ?? []), ...(detail?.messages ?? [])]);
 
   /** Sends the typed text, optionally as a shared request reference or a request for help. */
   const post = async (mode: "text" | "share" | "assist") => {
@@ -254,7 +259,7 @@ export function SupportChatPage({ chatId }: { chatId: string }) {
             <section className={card}>
               <p className={`${hint} flex flex-wrap items-center gap-1.5`}>
                 <MessagesSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{d.chat.kind === "team" ? t("chat_team_text") : (other?.jobTitle ?? "")}</span>
+                <span>{d.chat.kind === "team" ? t("chat_team_text") : personTitle(other, t)}</span>
                 <span>{t("notes_hint")}</span>
               </p>
               <p role="status" className={other && !other.reachable ? "mt-2 rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground" : "hidden"}>{t("chat_unreachable")}</p>
@@ -268,9 +273,11 @@ export function SupportChatPage({ chatId }: { chatId: string }) {
                 <ul className="space-y-2">
                   {messages.map((m) => {
                     const name = m.authorName ?? t("chat_admin");
+                    const translation = translated(m).translation;
                     const shown: SupportMessage = {
                       id: m.id, seq: m.seq, author: m.mine ? "operator" : "customer", body: m.body, createdAt: m.createdAt, attachments: m.attachments,
                       ...(m.mine ? { authorName: t("chat_you") } : {}),
+                      ...(translation ? { translation } : {}),
                     };
                     return (
                       <MessageBubble key={m.id} message={shown} viewer="operator" urlFn={urlFn} customerLabel={name}>

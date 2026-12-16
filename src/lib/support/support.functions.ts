@@ -5,7 +5,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  isSupportStatus, SUPPORT_ACTIVE, SUPPORT_BODY_MAX, SUPPORT_DONE, SUPPORT_PAGE_SIZE, SUPPORT_SUBJECT_MAX,
+  isSupportLang, isSupportStatus, SUPPORT_ACTIVE, SUPPORT_BODY_MAX, SUPPORT_DONE, SUPPORT_PAGE_SIZE, SUPPORT_SUBJECT_MAX,
   type SupportDetailResult, type SupportEarlierResult, type SupportListResult,
   type SupportSendError, type SupportSendResult, type SupportSummary, type SupportUploadResult,
 } from "./model";
@@ -46,10 +46,10 @@ export const listSupportRequestsFn = createServerFn({ method: "POST" })
 
 export const loadSupportRequestFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .inputValidator((input) => z.object({ id: z.string().uuid(), lang: z.enum(LANGUAGES).optional() }).parse(input))
   .handler(async ({ data, context }): Promise<SupportDetailResult> => {
     const db = context.supabase;
-    const found = await db.from("support_requests").select(`${SUMMARY}, section, error_reference`)
+    const found = await db.from("support_requests").select(`${SUMMARY}, section, error_reference, language`)
       .eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (found.error) return { ok: false, code: "failed" };
     if (!found.data) return { ok: false, code: "not_found" };
@@ -58,19 +58,27 @@ export const loadSupportRequestFn = createServerFn({ method: "POST" })
     if (!page) return { ok: false, code: "failed" };
     // Opening the conversation is what marks its messages as read.
     if (found.data.customer_unread_count > 0) await db.rpc("support_mark_read", { _request: data.id });
+    // Replies of the support team in the customer's language; the originals stay in place.
+    const lang = data.lang ?? (isSupportLang(found.data.language) ? found.data.language : "en");
+    const { translateRequestMessages } = await import("./translation.server");
+    const messages = await translateRequestMessages({ customer: lang }, data.id, page.messages);
     return {
       ok: true,
-      request: { ...summary(found.data), unread: 0, section: found.data.section, errorReference: found.data.error_reference, ...page },
+      request: { ...summary(found.data), unread: 0, section: found.data.section, errorReference: found.data.error_reference, ...page, messages },
     };
   });
 
 export const loadEarlierSupportMessagesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid(), before: z.number().int().positive() }).parse(input))
+  .inputValidator((input) => z.object({ id: z.string().uuid(), before: z.number().int().positive(), lang: z.enum(LANGUAGES).optional() }).parse(input))
   .handler(async ({ data, context }): Promise<SupportEarlierResult> => {
     const { supportMessagesPage } = await import("./messages.server");
+    // Read as the customer: only messages of an own request come back, and only those are translated.
     const page = await supportMessagesPage(context.supabase, data.id, data.before);
-    return page ? { ok: true, ...page } : { ok: false };
+    if (!page) return { ok: false };
+    if (!data.lang || page.messages.length === 0) return { ok: true, ...page };
+    const { translateRequestMessages } = await import("./translation.server");
+    return { ok: true, ...page, messages: await translateRequestMessages({ customer: data.lang }, data.id, page.messages) };
   });
 
 export const supportUnreadFn = createServerFn({ method: "POST" })

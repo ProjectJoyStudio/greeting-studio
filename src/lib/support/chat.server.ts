@@ -27,7 +27,7 @@ export async function requireChat(userId: string, chatId?: string): Promise<SupD
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const person = (p: any): ChatPerson => ({
   userId: p.user_id, name: p.name ?? null, jobTitle: p.job_title ?? null, availability: availability(p.availability),
-  connected: p.connected === true, reachable: p.reachable === true,
+  connected: p.connected === true, reachable: p.reachable === true, admin: p.admin === true,
 });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const summary = (c: any): ChatSummary => ({
@@ -90,12 +90,15 @@ async function messagesPage(viewer: string, desk: SupDesk, chatId: string, befor
     }
   }
   const refs = await requestRefs(viewer, desk, [...new Set(page.map((m) => m.request_id).filter((id): id is string => Boolean(id)))]);
+  const { translateChat } = await import("./translation.server");
+  const translated = await translateChat(viewer, chatId, page.map((m) => ({ id: m.id, authorId: m.author_id, body: m.body })));
   return {
     hasEarlier: all.length > SUPPORT_MESSAGES_PAGE,
     messages: page.map((m) => ({
       id: m.id, seq: Number(m.seq), mine: m.author_id === viewer, authorName: m.author_name, body: m.body,
       kind: (m.kind === "request" || m.kind === "assist" ? m.kind : "text") as ChatKind, createdAt: m.created_at,
       attachments: files.get(m.id) ?? [], request: m.request_id ? refs.get(m.request_id) ?? null : null,
+      ...(translated.has(m.id) ? { translation: translated.get(m.id)! } : {}),
     })),
   };
 }

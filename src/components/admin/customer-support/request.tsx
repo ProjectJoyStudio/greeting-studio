@@ -8,7 +8,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Id, card, field, fmt, hint } from "@/components/admin/greeting-calendar/shared";
-import { FilePickerRow, MessageBubble, StatusBadge, useFilePicker, useUploader } from "@/components/support/SupportCenter";
+import { FilePickerRow, MessageBubble, StatusBadge, TranslatedBody, useFilePicker, useUploader } from "@/components/support/SupportCenter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n";
@@ -22,6 +22,7 @@ import { addSupportNoteFn, searchSupportStaffFn, shareSupportRequestFn } from "@
 import { useSupportDesk } from "@/lib/support/desk";
 import { SUP_PRIORITIES, type SupPriority } from "@/lib/support/operators-model";
 import { useSupportLive } from "@/lib/support/live";
+import { useSupportTranslations } from "@/lib/support/translate";
 import { SUPPORT_BODY_MAX, type SupportMessage, type SupportStatus } from "@/lib/support/model";
 import { sectionName } from "./i18n";
 import { Back, Frame, HistoryLine, Loaded, SUP_QUERY, UserLink, supErrorText, useSup, useSupQuery } from "./pages";
@@ -70,6 +71,11 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   // The request was taken from this operator: its own changes no longer reach them, this private signal does.
   useSupportLive(null, true, () => void q.refetch(), "support_desk_signals");
   const request = q.data?.ok ? q.data.data : null;
+  // A colleague's new internal note arrives without a manual refresh; only staff with the notes permission who may open this request hear it.
+  useSupportLive(`request_id=eq.${requestId}`, Boolean(request?.notes), () => void q.refetch(), "support_note_signals");
+  // Customer messages and colleagues' texts in this employee's working language; the originals stay available.
+  const translated = useSupportTranslations({ kind: "message", scopeId: requestId, as: "staff" }, [...(earlier?.messages ?? []), ...(request?.messages ?? [])]);
+  const translatedNote = useSupportTranslations({ kind: "note", scopeId: requestId, as: "staff" }, request?.notes ?? []);
   const colleagues = useSupQuery(["chat", "people", ""], () => findStaff({ data: { q: "" } }), Boolean(request?.rights.chat));
   const staff = colleagues.data?.ok ? colleagues.data.data : [];
   const choosing = Boolean(request && (request.rights.transfer || request.rights.assign));
@@ -256,7 +262,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                     <option value="team">{t("collab_team")}</option>
                     {staff.map((p) => (
                       <option key={p.userId} value={p.userId}>
-                        {`${p.name ?? t("chat_admin")}${p.jobTitle ? `, ${p.jobTitle}` : ""} · ${t(`av_${p.availability}`)}${p.availability !== "offline" && !p.connected ? ` (${t("av_disconnected")})` : ""}`}
+                        {`${p.name ?? t("chat_admin")}${p.jobTitle ? `, ${p.jobTitle}` : p.admin && p.name ? `, ${t("chat_admin")}` : ""} · ${t(`av_${p.availability}`)}${p.availability !== "offline" && !p.connected ? ` (${t("av_disconnected")})` : ""}`}
                       </option>
                     ))}
                   </select>
@@ -279,7 +285,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                     </Button>
                   </div>
                   <ul className="space-y-2">
-                    {messages.map((message) => <MessageBubble key={message.id} message={message} viewer="operator" urlFn={urlFn} customerLabel={t("customer")} />)}
+                    {messages.map((message) => <MessageBubble key={message.id} message={translated(message)} viewer="operator" urlFn={urlFn} customerLabel={t("customer")} />)}
                   </ul>
                   <div ref={end} />
                 </div>
@@ -327,7 +333,7 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                   {(r.notes ?? []).map((n) => (
                     <li key={n.id} className="rounded-lg border border-border/60 bg-amber-50/60 px-3 py-2 text-sm">
                       <p className={hint}>{n.authorName ?? t("chat_admin")} · {fmt(n.at, lang)}</p>
-                      <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{n.body}</p>
+                      <div className="mt-1 text-foreground"><TranslatedBody body={n.body} translation={translatedNote(n).translation} /></div>
                     </li>
                   ))}
                 </ul>

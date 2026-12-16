@@ -1,3 +1,10 @@
+# Customer support, stage 5 of 8 (2026-12-16, order 24)
+- [x] Automatic translation through the existing DeepL connection for customer conversations, the internal chat and internal notes: working language per employee, customer language for replies, stored and reused translations, "Show original / Show translation", protected links and references, limits, retries and pauses
+- [x] "Translation Settings" page (Admin and Super Admin): switches, limits, connection state, usage, optional price for cost estimates; changes in the administrative audit log
+- [x] Administrators in the colleague search; internal notes update live
+- [ ] Translation is switched off until an administrator turns it on in Translation Settings
+- [ ] Not verified at runtime (no tests, Preview checks, translations, provider calls, accounts, conversations or messages, as requested)
+
 # Customer support, stage 4 of 8 (2026-12-16, order 23)
 - [x] Internal Staff Chat: team chat, private conversations, colleague search with availability, files, unread counters, in-app notice, live updates; shared request references, requests for help, transfer from the chat, internal notes on a request
 - [x] Three new individual permissions (internal chat, internal notes, history of every customer); customer history narrowed to own customers; operator display name shown to customers; workspace entry in the personal dashboard; live removal from the previous operator's list

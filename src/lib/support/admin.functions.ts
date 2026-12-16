@@ -70,7 +70,7 @@ export const loadSupportAdminRequestFn = createServerFn({ method: "POST" })
 export const loadSupportAdminEarlierFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ id, before: z.number().int().positive() }).parse(input))
-  .handler(async ({ data, context }) => guarded(context.userId, { open: data.id }, (lib) => lib.earlierSupportMessages(data.id, data.before)));
+  .handler(async ({ data, context }) => guarded(context.userId, { open: data.id }, (lib) => lib.earlierSupportMessages(context.userId, data.id, data.before)));
 
 export const sendSupportAdminMessageFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

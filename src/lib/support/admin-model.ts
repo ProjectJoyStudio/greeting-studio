@@ -1,5 +1,5 @@
 // Customer support administration (stage 2): browser-safe types and URL state.
-import { isSupportStatus, type SupportMessage, type SupportStatus } from "./model";
+import { isSupportStatus, type SupportMessage, type SupportStatus, type SupportTranslation } from "./model";
 import type { SupAssignment, SupPriority, SupRequestRights } from "./operators-model";
 
 export type SupportAdminRights = { allowed: boolean };
@@ -74,7 +74,7 @@ export interface SupHistoryRow {
   from: string | null; to: string; actorType: string; actorId: string | null; at: string;
 }
 /** An internal staff note on a request. Never part of the customer conversation. */
-export interface SupNote { id: string; authorId: string; authorName: string | null; body: string; at: string }
+export interface SupNote { id: string; authorId: string; authorName: string | null; body: string; at: string; translation?: SupportTranslation }
 export interface SupRequestDetail extends SupRequestRow {
   messages: SupportMessage[]; hasEarlier: boolean; history: SupHistoryRow[];
   /** null = the viewer has no permission for internal notes. */

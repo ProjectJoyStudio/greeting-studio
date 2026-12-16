@@ -14,8 +14,9 @@ import { useI18n } from "@/lib/i18n";
 import { useSupportLive } from "@/lib/support/live";
 import {
   recentSupportError, supportContextFor, SUPPORT_BODY_MAX, SUPPORT_FILE_ACCEPT, SUPPORT_FILE_BYTES_MAX, SUPPORT_FILES_MAX, SUPPORT_SUBJECT_MAX,
-  type SupportAttachment, type SupportMessage, type SupportScope, type SupportStatus, type SupportSummary,
+  type SupportAttachment, type SupportMessage, type SupportScope, type SupportStatus, type SupportSummary, type SupportTranslation,
 } from "@/lib/support/model";
+import { useSupportTranslations } from "@/lib/support/translate";
 import {
   createSupportRequestFn, listSupportRequestsFn, loadEarlierSupportMessagesFn, loadSupportRequestFn, resolveSupportRequestFn,
   sendSupportMessageFn, supportAttachmentUrlFn, uploadSupportAttachmentFn,
@@ -342,6 +343,34 @@ function AttachmentLink({ file, urlFn = supportAttachmentUrlFn }: { file: Suppor
   );
 }
 
+/**
+ * A text with its automatic translation. The translation is shown first and marked as one;
+ * the reader can switch to the original and back. While a translation is being prepared, or
+ * when it is unavailable, the original is shown. Every state keeps its own element, hidden
+ * with a class, because browser page translation breaks conditional text.
+ */
+export function TranslatedBody({ body, translation }: { body: string; translation?: SupportTranslation | undefined }) {
+  const { t } = useI18n();
+  const [original, setOriginal] = useState(false);
+  const done = translation?.state === "done" ? translation : null;
+  const note = "mt-1 text-[11px] text-muted-foreground";
+  return (
+    <>
+      <p className={body ? "whitespace-pre-wrap break-words" : "hidden"}>{done && !original ? done.text : body}</p>
+      <p className={done ? `${note} flex flex-wrap items-center gap-x-2` : "hidden"}>
+        <span className={original ? "hidden" : ""}>{t("support_tr_label")}</span>
+        <span className={original ? "" : "hidden"}>{t("support_tr_original")}</span>
+        <button type="button" onClick={() => setOriginal((shown) => !shown)} className="font-medium underline underline-offset-4">
+          <span className={original ? "hidden" : ""}>{t("support_tr_show_original")}</span>
+          <span className={original ? "" : "hidden"}>{t("support_tr_show_translation")}</span>
+        </button>
+      </p>
+      <p className={translation?.state === "pending" ? note : "hidden"}><span>{t("support_tr_pending")}</span></p>
+      <p className={translation?.state === "failed" ? note : "hidden"}><span>{t("support_tr_failed")}</span></p>
+    </>
+  );
+}
+
 /** One message. `viewer` says whose side of the conversation is shown on the right. */
 export function MessageBubble({ message, viewer = "customer", urlFn, customerLabel, children }: {
   message: SupportMessage; viewer?: "customer" | "operator"; urlFn?: UrlFn; customerLabel?: string; children?: ReactNode;
@@ -361,7 +390,7 @@ export function MessageBubble({ message, viewer = "customer", urlFn, customerLab
           <span>{when(message.createdAt)}</span>
           <span className={message.authorId && message.author !== "customer" ? "break-all font-mono text-[10px]" : "hidden"}>{message.authorId ?? ""}</span>
         </div>
-        <p className={message.body ? "whitespace-pre-wrap break-words" : "hidden"}>{message.body}</p>
+        <TranslatedBody body={message.body} translation={message.translation} />
         {children}
         <div className={message.attachments.length ? "mt-2 space-y-1" : "hidden"}>
           {message.attachments.map((file) => <AttachmentLink key={file.id} file={file} {...(urlFn ? { urlFn } : {})} />)}
@@ -388,11 +417,13 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
   const key = useRef<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  const detail = useQuery({ queryKey: SUPPORT_KEYS.request(id), queryFn: () => load({ data: { id } }), retry: false, refetchOnWindowFocus: false });
+  // The customer's current site language is the language replies are translated into.
+  const detail = useQuery({ queryKey: [...SUPPORT_KEYS.request(id), lang], queryFn: () => load({ data: { id, lang } }), retry: false, refetchOnWindowFocus: false });
   const request = detail.data?.ok ? detail.data.request : null;
   const messages = [...(earlier?.messages ?? []), ...(request?.messages ?? [])];
   const hasEarlier = earlier ? earlier.hasEarlier : (request?.hasEarlier ?? false);
   const lastId = request?.messages.at(-1)?.id;
+  const translated = useSupportTranslations({ kind: "message", scopeId: id, as: "customer", lang }, messages);
 
   useEffect(() => {
     if (lastId) end.current?.scrollIntoView({ block: "nearest" });
@@ -411,7 +442,7 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
     if (!first || loadingEarlier) return;
     setLoadingEarlier(true);
     try {
-      const result = await loadEarlier({ data: { id, before: first.seq } });
+      const result = await loadEarlier({ data: { id, before: first.seq, lang } });
       if (result.ok) setEarlier({ messages: [...result.messages, ...(earlier?.messages ?? [])], hasEarlier: result.hasEarlier });
       else toast.error(t("support_load_error"));
     } catch { toast.error(t("support_load_error")); } finally { setLoadingEarlier(false); }
@@ -511,7 +542,7 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
           </Button>
         </div>
         <ul className="space-y-2">
-          {messages.map((message) => <MessageBubble key={message.id} message={message} />)}
+          {messages.map((message) => <MessageBubble key={message.id} message={translated(message)} />)}
         </ul>
         <div ref={end} />
       </div>

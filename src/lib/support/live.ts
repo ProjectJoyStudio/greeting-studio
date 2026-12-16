@@ -11,14 +11,15 @@ const FALLBACK_MS = 20_000;
  * Calls onChange when a matching row of a published support table changes. The database
  * decides who may hear what: support_requests — own requests for a customer, permitted ones
  * for staff; support_desk_signals — the staff member's own assignment signal (a request was
- * given to or taken from them); support_chats — internal conversations the person takes part in.
+ * given to or taken from them); support_chats — internal conversations the person takes part in;
+ * support_note_signals — internal notes of a request, for staff with the notes permission who may open it.
  * - Nothing is subscribed while `enabled` is false.
  * - While the tab is hidden, signals are remembered and applied once when it is shown again.
  * - After a reconnect onChange runs once, because signals sent meanwhile are not replayed.
  * - If the live connection cannot be opened, onChange runs every 20 seconds while the tab is visible.
  * Returns whether the live connection is currently open.
  */
-export type SupportLiveTable = "support_requests" | "support_desk_signals" | "support_chats";
+export type SupportLiveTable = "support_requests" | "support_desk_signals" | "support_chats" | "support_note_signals";
 
 export function useSupportLive(filter: string | null, enabled: boolean, onChange: () => void, table: SupportLiveTable = "support_requests"): boolean {
   const [live, setLive] = useState(false);

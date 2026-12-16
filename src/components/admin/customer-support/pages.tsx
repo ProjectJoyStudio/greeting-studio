@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Headset, History, Inbox, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
+import { ArrowLeft, Headset, History, Inbox, Languages, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
@@ -19,7 +19,10 @@ import {
 } from "@/lib/support/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { useSupportLive } from "@/lib/support/live";
+import { SUPPORT_LANGS, type SupportLang } from "@/lib/support/model";
 import { deskCan, deskTakes } from "@/lib/support/operators-model";
+import { setSupportLanguageFn } from "@/lib/support/translation.functions";
+import { SUPPORT_LANG_NAMES } from "@/lib/support/translation-model";
 import { cs, sectionName } from "./i18n";
 
 export type Tr = (key: string) => string;
@@ -184,8 +187,22 @@ export function RequestRow({ r, t, lang, showUser = true }: { r: SupRequestRow; 
 /** Landing page. What it offers follows the viewer's own rights; every page behind it is checked again on the server. */
 export function SupportAdminHome() {
   const { t } = useSup();
+  const client = useQueryClient();
   const desk = useSupportDesk(true).data;
   const load = useServerFn(loadSupportOverviewFn);
+  const saveLanguage = useServerFn(setSupportLanguageFn);
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const chooseLanguage = async (language: SupportLang) => {
+    if (savingLanguage) return;
+    setSavingLanguage(true);
+    try {
+      const result = await saveLanguage({ data: { language } });
+      if (!result.ok) toast.error(supErrorText(t, result.code));
+    } catch { toast.error(t("action_failed")); } finally {
+      setSavingLanguage(false);
+      void client.invalidateQueries({ queryKey: [SUP_QUERY] });
+    }
+  };
   const all = Boolean(desk?.seesAll);
   const q = useSupQuery(["overview"], () => load(), all);
   const icon = "h-5 w-5";
@@ -221,7 +238,20 @@ export function SupportAdminHome() {
         {desk.superAdmin && (
           <Link to="/admin/customer-support/operators"><NavCard icon={<UsersRound className={icon} />} title={t("nav_operators")} text={t("nav_operators_text")} /></Link>
         )}
+        {desk.admin && (
+          <Link to="/admin/customer-support/translation"><NavCard icon={<Languages className={icon} />} title={t("nav_translation")} text={t("nav_translation_text")} /></Link>
+        )}
       </nav>
+      <section className={card}>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="support-working-language" className="text-sm font-semibold text-foreground">{t("tr_my_language")}</label>
+          <select id="support-working-language" className={field} value={desk.language} disabled={savingLanguage}
+            onChange={(event) => void chooseLanguage(event.target.value as SupportLang)}>
+            {SUPPORT_LANGS.map((code) => <option key={code} value={code}>{SUPPORT_LANG_NAMES[code]}</option>)}
+          </select>
+        </div>
+        <p className={`${hint} mt-2`}>{t("tr_my_language_hint")}</p>
+      </section>
     </Frame>
   );
 }

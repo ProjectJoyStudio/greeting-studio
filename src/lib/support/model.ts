@@ -25,6 +25,19 @@ export interface SupportSummary {
   unread: number;
   createdAt: string;
 }
+export const SUPPORT_LANGS = ["en", "ru", "uk", "pl", "de", "fr"] as const;
+export type SupportLang = (typeof SUPPORT_LANGS)[number];
+export const isSupportLang = (value: unknown): value is SupportLang => (SUPPORT_LANGS as readonly unknown[]).includes(value);
+
+/**
+ * An automatic translation of a message into the reader's language. The original always
+ * stays in `body`. `due` = the translation can be asked for now.
+ */
+export type SupportTranslation =
+  | { state: "done"; text: string; from: string | null }
+  | { state: "pending"; due: boolean }
+  | { state: "failed"; due: boolean };
+
 export interface SupportAttachment { id: string; name: string; type: string; size: number }
 export interface SupportMessage {
   id: string;
@@ -37,6 +50,8 @@ export interface SupportMessage {
   authorId?: string | null;
   /** The public display name of the operator who wrote it (or of a colleague in the internal chat). Never an identifier. */
   authorName?: string;
+  /** Present only when the reader's language differs from the message's and translation is on. */
+  translation?: SupportTranslation;
 }
 export interface SupportDetail extends SupportSummary {
   section: string | null;

@@ -9596,6 +9596,33 @@ export type Database = {
           },
         ]
       }
+      support_note_signals: {
+        Row: {
+          request_id: string
+          rev: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          request_id: string
+          rev?: number
+          updated_at?: string
+        }
+        Update: {
+          request_id?: string
+          rev?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_note_signals_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_notes: {
         Row: {
           author_id: string
@@ -9885,6 +9912,25 @@ export type Database = {
         }
         Relationships: []
       }
+      support_staff_languages: {
+        Row: {
+          language: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          language: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          language?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       support_status_history: {
         Row: {
           actor_id: string | null
@@ -9926,6 +9972,147 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      support_translation_settings: {
+        Row: {
+          customer_enabled: boolean
+          daily_char_limit: number | null
+          enabled: boolean
+          id: boolean
+          internal_enabled: boolean
+          last_error_at: string | null
+          last_error_code: string | null
+          last_success_at: string | null
+          monthly_char_limit: number | null
+          pause_reason: string | null
+          paused_until: string | null
+          price_currency: string | null
+          price_per_million: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          customer_enabled?: boolean
+          daily_char_limit?: number | null
+          enabled?: boolean
+          id?: boolean
+          internal_enabled?: boolean
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          monthly_char_limit?: number | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_currency?: string | null
+          price_per_million?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          customer_enabled?: boolean
+          daily_char_limit?: number | null
+          enabled?: boolean
+          id?: boolean
+          internal_enabled?: boolean
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          monthly_char_limit?: number | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_currency?: string | null
+          price_per_million?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      support_translation_usage: {
+        Row: {
+          area: string
+          chars: number
+          day: string
+          failures: number
+          messages: number
+          requests: number
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          chars?: number
+          day: string
+          failures?: number
+          messages?: number
+          requests?: number
+        }
+        Update: {
+          area?: string
+          chars?: number
+          day?: string
+          failures?: number
+          messages?: number
+          requests?: number
+        }
+        Relationships: []
+      }
+      support_translations: {
+        Row: {
+          area: string
+          attempts: number
+          body: string | null
+          chars: number
+          created_at: string
+          detected_lang: string | null
+          error_code: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          scope_id: string
+          source_id: string
+          source_kind: string
+          status: string
+          target_lang: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          attempts?: number
+          body?: string | null
+          chars?: number
+          created_at?: string
+          detected_lang?: string | null
+          error_code?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          scope_id: string
+          source_id: string
+          source_kind: string
+          status?: string
+          target_lang: string
+          updated_at?: string
+        }
+        Update: {
+          area?: string
+          attempts?: number
+          body?: string | null
+          chars?: number
+          created_at?: string
+          detected_lang?: string | null
+          error_code?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          scope_id?: string
+          source_id?: string
+          source_kind?: string
+          status?: string
+          target_lang?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       tariff_settings: {
         Row: {
@@ -12248,6 +12435,7 @@ export type Database = {
         Returns: undefined
       }
       support_set_availability: { Args: { _status: string }; Returns: string }
+      support_set_language: { Args: { _language: string }; Returns: undefined }
       support_settings_save: {
         Args: { _auto_assign: boolean; _default_max: number }
         Returns: undefined
@@ -12277,6 +12465,42 @@ export type Database = {
       support_transfer_request: {
         Args: { _request: string; _to: string }
         Returns: string
+      }
+      support_translation_claim: {
+        Args: {
+          _kind: string
+          _limit?: number
+          _max_chars?: number
+          _scope: string
+          _target: string
+        }
+        Returns: Json
+      }
+      support_translation_finish: {
+        Args: {
+          _error: string
+          _pause_seconds?: number
+          _results: Json
+          _token: string
+        }
+        Returns: undefined
+      }
+      support_translation_settings_save: {
+        Args: {
+          _currency: string
+          _customer: boolean
+          _daily: number
+          _enabled: boolean
+          _internal: boolean
+          _monthly: number
+          _price: number
+          _resume?: boolean
+        }
+        Returns: undefined
+      }
+      support_translation_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       touch_generator_queue_jobs: {
         Args: { p_job_keys: string[] }

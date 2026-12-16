@@ -1,6 +1,6 @@
 // Customer support, stage 4: the internal staff chat. Browser-safe types and limits.
 // Who may read or write is decided by the database for every call.
-import type { SupportAttachment } from "./model";
+import type { SupportAttachment, SupportTranslation } from "./model";
 import type { SupAvailability } from "./operators-model";
 
 export const CHAT_KINDS = ["text", "request", "assist"] as const;
@@ -13,6 +13,8 @@ export interface ChatPerson {
   userId: string; name: string | null; jobTitle: string | null; availability: SupAvailability; connected: boolean;
   /** Still holds the internal chat permission (an active employee). */
   reachable: boolean;
+  /** An Admin or Super Admin account (holds every support permission, with or without an operator record). */
+  admin: boolean;
 }
 export interface ChatSummary { id: string; kind: "team" | "direct"; lastAt: string | null; unread: number; other: ChatPerson | null }
 
@@ -28,6 +30,7 @@ export interface ChatRequestRef {
 export interface ChatMessage {
   id: string; seq: number; mine: boolean; authorName: string | null; body: string; kind: ChatKind; createdAt: string;
   attachments: SupportAttachment[]; request: ChatRequestRef | null;
+  translation?: SupportTranslation;
 }
 export interface ChatDetail { chat: ChatSummary; messages: ChatMessage[]; hasEarlier: boolean }
 export interface ChatHome { chats: ChatSummary[] }

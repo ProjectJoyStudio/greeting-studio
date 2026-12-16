@@ -72,3 +72,59 @@ export async function deeplTranslate(
   }
   return out;
 }
+
+/**
+ * Translate a batch into one target language and let DeepL detect each source
+ * language. The texts are XML: content inside <x>…</x> is returned untouched
+ * (links, references, identifiers). Used by customer support; the catalog and
+ * ticker keep using deeplTranslate above.
+ */
+export async function deeplTranslateDetect(
+  texts: string[],
+  targetLang: string,
+): Promise<Array<{ text: string; detected: string | null }>> {
+  const key = process.env.DEEPL_API_KEY;
+  if (!key) {
+    throw new TranslationError("not_configured", "DeepL API key is not configured.");
+  }
+  if (texts.length === 0) return [];
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint(key), {
+      method: "POST",
+      headers: {
+        Authorization: `DeepL-Auth-Key ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        text: texts,
+        target_lang: targetLang,
+        preserve_formatting: true,
+        tag_handling: "xml",
+        ignore_tags: ["x"],
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new TranslationError("network", "Could not reach the translation service.");
+  }
+
+  if (!res.ok) {
+    if (res.status === 456) throw new TranslationError("quota_exceeded", "Translation quota exceeded.");
+    if (res.status === 401 || res.status === 403) {
+      throw new TranslationError("not_configured", "The translation service rejected the credentials.");
+    }
+    if (res.status === 429 || res.status >= 500) {
+      throw new TranslationError("unavailable", "The translation service is temporarily unavailable.");
+    }
+    throw new TranslationError("unknown", `Translation request failed (${res.status}).`);
+  }
+
+  const json = (await res.json()) as { translations?: Array<{ text: string; detected_source_language?: string }> };
+  const out = json.translations?.map((t) => ({ text: t.text, detected: t.detected_source_language ?? null })) ?? [];
+  if (out.length !== texts.length) {
+    throw new TranslationError("unknown", "Unexpected response from the translation service.");
+  }
+  return out;
+}

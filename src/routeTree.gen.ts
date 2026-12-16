@@ -102,6 +102,7 @@ import { Route as AdminCatalogTranslationsRouteImport } from './routes/admin.cat
 import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.upload'
 import { Route as AdminCustomerSupportIndexRouteImport } from './routes/admin.customer-support.index'
 import { Route as AdminCustomerSupportHistoryRouteImport } from './routes/admin.customer-support.history'
+import { Route as AdminCustomerSupportTranslationRouteImport } from './routes/admin.customer-support.translation'
 import { Route as AdminGreetingCalendarIndexRouteImport } from './routes/admin.greeting-calendar.index'
 import { Route as AdminGreetingCalendarAccessRouteImport } from './routes/admin.greeting-calendar.access'
 import { Route as AdminGreetingCalendarFailuresRouteImport } from './routes/admin.greeting-calendar.failures'
@@ -623,6 +624,12 @@ const AdminCustomerSupportHistoryRoute =
     path: '/customer-support/history',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminCustomerSupportTranslationRoute =
+  AdminCustomerSupportTranslationRouteImport.update({
+    id: '/customer-support/translation',
+    path: '/customer-support/translation',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminGreetingCalendarIndexRoute =
   AdminGreetingCalendarIndexRouteImport.update({
     id: '/greeting-calendar/',
@@ -1016,6 +1023,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/customer-support/history': typeof AdminCustomerSupportHistoryRoute
+  '/admin/customer-support/translation': typeof AdminCustomerSupportTranslationRoute
   '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
@@ -1158,6 +1166,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/customer-support/history': typeof AdminCustomerSupportHistoryRoute
+  '/admin/customer-support/translation': typeof AdminCustomerSupportTranslationRoute
   '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
@@ -1305,6 +1314,7 @@ export interface FileRoutesById {
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/customer-support/history': typeof AdminCustomerSupportHistoryRoute
+  '/admin/customer-support/translation': typeof AdminCustomerSupportTranslationRoute
   '/admin/greeting-calendar/access': typeof AdminGreetingCalendarAccessRoute
   '/admin/greeting-calendar/failures': typeof AdminGreetingCalendarFailuresRoute
   '/admin/greeting-calendar/monitoring': typeof AdminGreetingCalendarMonitoringRoute
@@ -1453,6 +1463,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/customer-support/history'
+    | '/admin/customer-support/translation'
     | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
@@ -1595,6 +1606,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/customer-support/history'
+    | '/admin/customer-support/translation'
     | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
@@ -1741,6 +1753,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/customer-support/history'
+    | '/admin/customer-support/translation'
     | '/admin/greeting-calendar/access'
     | '/admin/greeting-calendar/failures'
     | '/admin/greeting-calendar/monitoring'
@@ -2504,6 +2517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCustomerSupportHistoryRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/customer-support/translation': {
+      id: '/admin/customer-support/translation'
+      path: '/customer-support/translation'
+      fullPath: '/admin/customer-support/translation'
+      preLoaderRoute: typeof AdminCustomerSupportTranslationRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/greeting-calendar/': {
       id: '/admin/greeting-calendar/'
       path: '/greeting-calendar'
@@ -2946,6 +2966,7 @@ interface AdminRouteChildren {
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminCustomerSupportHistoryRoute: typeof AdminCustomerSupportHistoryRoute
+  AdminCustomerSupportTranslationRoute: typeof AdminCustomerSupportTranslationRoute
   AdminGreetingCalendarAccessRoute: typeof AdminGreetingCalendarAccessRoute
   AdminGreetingCalendarFailuresRoute: typeof AdminGreetingCalendarFailuresRoute
   AdminGreetingCalendarMonitoringRoute: typeof AdminGreetingCalendarMonitoringRoute
@@ -3008,6 +3029,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminCustomerSupportHistoryRoute: AdminCustomerSupportHistoryRoute,
+  AdminCustomerSupportTranslationRoute: AdminCustomerSupportTranslationRoute,
   AdminGreetingCalendarAccessRoute: AdminGreetingCalendarAccessRoute,
   AdminGreetingCalendarFailuresRoute: AdminGreetingCalendarFailuresRoute,
   AdminGreetingCalendarMonitoringRoute: AdminGreetingCalendarMonitoringRoute,
