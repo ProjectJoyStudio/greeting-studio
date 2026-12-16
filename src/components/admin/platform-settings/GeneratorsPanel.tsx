@@ -327,6 +327,22 @@ const T: Dict = {
     fr: "Livre de souvenirs",
     pl: "Księga wspomnień",
   },
+  gc_feature_support: {
+    en: "Customer Support AI",
+    ru: "ИИ поддержки клиентов",
+    de: "Kundensupport-KI",
+    uk: "ШІ підтримки клієнтів",
+    fr: "IA de l'assistance clients",
+    pl: "AI obsługi klientów",
+  },
+  gc_fn_support_assistant: {
+    en: "Customer Support AI (Primary and Backup)",
+    ru: "ИИ поддержки клиентов (основной и резервный)",
+    de: "Kundensupport-KI (Haupt- und Reservemodell)",
+    uk: "ШІ підтримки клієнтів (основний і резервний)",
+    fr: "IA de l'assistance clients (principal et secours)",
+    pl: "AI obsługi klientów (główny i zapasowy)",
+  },
   gc_feature_site_design: {
     en: "Website design",
     ru: "Оформление сайта",

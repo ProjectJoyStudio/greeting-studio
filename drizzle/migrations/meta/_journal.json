@@ -911,6 +911,13 @@
       "when": 1797418408978,
       "tag": "0129_customer_support_stage6_assistance_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797420150192,
+      "tag": "0130_customer_support_stage7_ai_assistant",
+      "breakpoints": true
     }
   ]
 }

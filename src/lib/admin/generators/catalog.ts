@@ -55,6 +55,7 @@ export const FUNCTION_CAPABILITY: Record<string, CustomCapability> = {
   "personal_video.greeting_text": "text",
   "personal_video.greeting_shorten": "text",
   "shared_music.lyrics": "text",
+  "customer_support.assistant": "text",
   "translation.catalog_text": "text",
   "live_cards.animation": "animation",
   "personal_video.start_scene": "scene_image",

@@ -1,3 +1,14 @@
+# Customer support stage 7: AI assistant (order 26)
+
+Built, switched off, nothing exercised (no tests, Preview checks, AI requests or accounts, by the owner's instruction).
+- [x] Generator function "Customer Support AI" (primary/backup) in generator management
+- [x] Support Knowledge Base (articles, FAQ, approval, history)
+- [x] FAQ → AI → human workflow, handover rules, no AI after human takeover
+- [x] Operator suggestions, summaries, knowledge search (drafts only)
+- [x] AI Assistant Management page, limits, statistics, unanswered questions, audit
+- [ ] Waits on the owner: authorize activation; choose the models in generator management; confirm the default limits (200/day, 3000/month, 3 at once); write and approve knowledge articles
+- [ ] Not built: usage-alert emails (in-app counter only); Order №27 (retention, final stage)
+
 # Joint customer assistance, completion (2026-12-16, order 25.1)
 - [x] Live project preview for the operator of a running session in all four editors, from the customer's open editor, with pictures served only while the session runs
 - [x] More permitted changes: full text look, card artwork variant, library music and volume (Live Cards, video greeting), video greeting action text and sound levels, Memory Book page layout, photo placement, frame and decorations

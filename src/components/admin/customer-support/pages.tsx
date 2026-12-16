@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Handshake, Headset, History, Inbox, Languages, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
+import { ArrowLeft, BookOpen, Handshake, Headset, History, Inbox, Languages, MessagesSquare, Sparkles, UserSearch, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
@@ -163,6 +163,7 @@ export function RequestRow({ r, t, lang, showUser = true }: { r: SupRequestRow; 
         <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {r.staffUnread > 0 && <Badge tone="bad">{r.staffUnread} {t("unread")}</Badge>}
           {r.priority !== "normal" && <Badge tone={r.priority === "low" ? "muted" : "warn"}>{t(`pr_${r.priority}`)}</Badge>}
+          {r.aiState !== "none" && <Badge tone={r.aiState === "active" ? "good" : "muted"}>{t(r.aiState === "active" ? "ai_badge_active" : "ai_badge_handed")}</Badge>}
           <StatusBadge status={r.status} />
         </span>
       </div>
@@ -243,6 +244,12 @@ export function SupportAdminHome() {
         )}
         {desk.admin && (
           <Link to="/admin/customer-support/translation"><NavCard icon={<Languages className={icon} />} title={t("nav_translation")} text={t("nav_translation_text")} /></Link>
+        )}
+        {deskCan(desk, "knowledge_base") && (
+          <Link to="/admin/customer-support/knowledge"><NavCard icon={<BookOpen className={icon} />} title={t("nav_kb")} text={t("nav_kb_text")} /></Link>
+        )}
+        {desk.admin && (
+          <Link to="/admin/customer-support/ai"><NavCard icon={<Sparkles className={icon} />} title={t("nav_ai")} text={t("nav_ai_text")} count={desk.counts.ai} /></Link>
         )}
       </nav>
       <section className={card}>
@@ -402,7 +409,7 @@ export function SupportCustomerPage({ userId, search, setSearch }: SupPageProps 
 /** One status change: who, when, from what to what. */
 export function HistoryLine({ h, t, lang, withRequest }: { h: SupHistoryRow; t: Tr; lang: Lang; withRequest: boolean }) {
   const { t: site } = useI18n();
-  const actor = t(h.actorType === "customer" ? "actor_customer" : h.actorType === "operator" ? "actor_operator" : "actor_system");
+  const actor = t(h.actorType === "customer" ? "actor_customer" : h.actorType === "operator" ? "actor_operator" : h.actorType === "assistant" ? "actor_assistant" : "actor_system");
   return (
     <li className="rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

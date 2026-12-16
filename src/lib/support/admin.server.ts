@@ -8,6 +8,7 @@ import {
   type SupCustomer, type SupCustomerRow, type SupFilter, type SupHistoryRow, type SupOverview, type SupPage, type SupProject,
   type SupNote, type SupRequestDetail, type SupRequestRow,
 } from "./admin-model";
+import { aiReasonOf, aiStateOf } from "./ai-model";
 import type { SupportMessage } from "./model";
 import {
   NO_DESK, deskCan, deskTakes, supPriority, SUP_AVAILABILITY, SUP_PERMS,
@@ -50,7 +51,7 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
       language: await (await import("./translation.server")).staffLanguage(userId),
       counts: {
         fresh: Number(c.fresh ?? 0), mine: Number(c.mine ?? 0), waiting: Number(c.waiting ?? 0), done: Number(c.done ?? 0),
-        transferred: Number(c.transferred ?? 0), unread: Number(c.unread ?? 0), chat: 0,
+        transferred: Number(c.transferred ?? 0), unread: Number(c.unread ?? 0), chat: 0, ai: Number(c.ai ?? 0),
       },
     };
     if (desk.permissions.includes("internal_chat")) {
@@ -103,7 +104,7 @@ const fail = (what: string, error: unknown): never => {
 
 const REQUEST = "id, reference, user_id, subject, status, language, section, page_path, project_id, order_id, generation_id, error_reference, "
   + "message_count, customer_message_count, last_message_at, last_author_type, last_message_preview, created_at, first_response_at, closed_at, closed_by_type, "
-  + "assigned_to, priority, support_request_reads(seen_count)";
+  + "assigned_to, priority, ai_state, ai_handover_reason, support_request_reads(seen_count)";
 /** Limits the embedded read marks to the viewer's own, so "unread" is individual. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const seenBy = (query: any, viewer: string) => query.eq("support_request_reads.user_id", viewer);
@@ -116,6 +117,7 @@ const requestRow = (r: any): SupRequestRow => ({
   staffUnread: Math.max(0, Number(r.customer_message_count ?? 0) - Number(r.support_request_reads?.[0]?.seen_count ?? 0)), lastMessageAt: r.last_message_at, lastAuthor: r.last_author_type,
   preview: r.last_message_preview ?? "", createdAt: r.created_at, firstResponseAt: r.first_response_at, closedAt: r.closed_at, closedBy: r.closed_by_type,
   assignedTo: r.assigned_to ?? null, assigneeName: null, priority: supPriority(r.priority),
+  aiState: aiStateOf(r.ai_state), aiReason: r.ai_state === "handed_over" ? aiReasonOf(r.ai_handover_reason) : null,
 });
 
 /** Display names of operators; an account that is not an operator has none. */
@@ -168,7 +170,8 @@ export async function listDeskRequests(viewer: string, desk: SupDesk, queue: Exc
   const db = await service();
   let query = seenBy(db.from("support_requests").select(REQUEST, { count: "exact" }), viewer);
   if (queue === "new") {
-    query = query.is("assigned_to", null).in("status", ACTIVE);
+    // A request the AI assistant answered and that waits for the customer is not offered to operators.
+    query = query.is("assigned_to", null).in("status", ACTIVE).or("ai_state.neq.active,last_author_type.neq.assistant");
     if (!desk.seesAll) {
       const scope = await db.rpc("support_products", { _user: viewer });
       if (scope.error) fail("products", scope.error);

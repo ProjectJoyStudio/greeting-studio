@@ -1,4 +1,4 @@
-# Customer support (stages 1–6 of 8)
+# Customer support (stages 1–7 of 8)
 
 - One support system for every product. A request belongs to one customer (existing User ID) and has a reference `SUP-<number>` from a database sequence.
 - Customers never write the support tables. Reads run as the signed-in customer (own-rows policies, column grants hide staff fields and storage paths); writes go only through support_create_request, support_send_message, support_mark_read and support_resolve_request, which take the customer from the session. Never pass a user ID from the browser.
@@ -7,7 +7,7 @@
 - Request context (model.ts supportContextFor) stores the section, a page path without query string and with long opaque segments removed, known project/order/generation IDs and a PJ- error reference. Never add tokens, passwords, payment data or free browser details.
 - The `internal` column of support_messages, category, retention_hold and delete_after are prepared for later orders and unused (`translations` is deprecated: stage 5 stores translations in support_translations); internal notes live in their own table (stage 4). Nothing deletes support history; retention is Order №27.
 - Customers can mark a request resolved; a new message reopens it. `closed` is set by staff and final for the customer; staff can reopen it.
-- Operator replies are written only by a signed-in administrator through support_admin_send_message. Never show a simulated, AI or system reply.
+- Staff replies are written only by a signed-in employee through support_admin_send_message. The only automatic replies are the stage 7 assistant's (author_type `assistant`, always labelled as AI); never show any other simulated or system reply.
 - The floating button (SupportWidget, mounted once in __root.tsx) is an overlay, hidden on /admin, shared Memory Book viewing and the dashboard Support page. Texts sit in their own <span> and icons are hidden with a class instead of being removed, because browser page translation breaks conditional text nodes.
 
 ## Administration and live updates (stage 2, /admin/customer-support)
@@ -70,3 +70,14 @@
 - Customer side: AssistanceBar (mounted once in __root.tsx) shows the question and the permanent Stop bar. The customer's sessions travel with supportUnreadFn. While joint assistance is switched on (assistOn) a signed-in customer page listens for its own support_assist_signals rows, so a question appears at once; while it is off nothing is subscribed. No heartbeat runs without an active session.
 - Signing out calls support_assist_logout before the session is dropped (AuthContext); the 60-second presence timeout is only the fallback.
 
+## AI support assistant and knowledge base (stage 7)
+
+- Everything is off by default (support_ai_settings: enabled, customer_replies, operator_assist). `support_ai_on()` is the one switch check; never call a model without a run claimed by `support_ai_claim`.
+- The model is never named in code: ai.server.ts calls completeText with the generator function `customer_support.assistant` (Platform Settings → Generators, primary and backup). No assignment = the AI level is unavailable; never add a default model or another provider path.
+- Order of a customer answer (ai.server.ts answerCustomer): handover rules (asked for a person, file or no text, money/refund/complaint, error reference) → approved FAQ sent as written, no paid request → model with the best-ranked approved articles only → handover. The model must answer in the JSON contract (parseAiReply); anything else, a foreign link or "not sure" is a handover, never a guess.
+- Only approved and enabled support_kb_articles are knowledge. The assistant never writes, edits, approves or publishes an article; changing an article's text withdraws its approval (support_kb_save) and every save is kept in support_kb_history (immutable).
+- Once a person answers, accepts or is assigned a request (trigger support_ai_takeover) or it is handed over, ai_state is `handed_over` for good: no assistant message is written to that request again. Requests the assistant is answering are not "new" for the desk and are not auto-assigned.
+- Operator assistance (suggest, summary, knowledge search) needs `ai_replies` and returns text to the page only; a suggestion reaches the customer only through the operator's own reply. Never send or store it as a message.
+- Cost: support_ai_spend counts every paid request against the daily/monthly limits and the concurrency limit before the call; at a limit, paid requests stop (customer questions are handed over). One claim per customer message, no automatic retry of a model call, context and answer length capped by settings. Customer credits are never touched by support AI.
+- Before a model sees text, redactForAi removes emails, long numbers, tokens and links; only the request's own messages and matched articles are sent — no account, payment or other customer data, no internal notes or staff chat.
+- Settings change only through support_ai_settings_save (is_full_admin, recorded in admin_audit_log); knowledge through support_kb_save (`knowledge_base`). Provider error texts stay in the server log; pages get short codes.

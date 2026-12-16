@@ -9,6 +9,7 @@ import {
   type SupportDetailResult, type SupportEarlierResult, type SupportListResult,
   type SupportSendError, type SupportSendResult, type SupportSummary, type SupportUploadResult,
 } from "./model";
+import { aiReasonOf, aiStateOf } from "./ai-model";
 import { assistMineOf, type AssistMine } from "./assist-model";
 
 const LANGUAGES = ["en", "ru", "uk", "pl", "de", "fr"] as const;
@@ -50,7 +51,7 @@ export const loadSupportRequestFn = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ id: z.string().uuid(), lang: z.enum(LANGUAGES).optional() }).parse(input))
   .handler(async ({ data, context }): Promise<SupportDetailResult> => {
     const db = context.supabase;
-    const found = await db.from("support_requests").select(`${SUMMARY}, section, error_reference, language`)
+    const found = await db.from("support_requests").select(`${SUMMARY}, section, error_reference, language, ai_state, ai_handover_reason`)
       .eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (found.error) return { ok: false, code: "failed" };
     if (!found.data) return { ok: false, code: "not_found" };
@@ -63,9 +64,15 @@ export const loadSupportRequestFn = createServerFn({ method: "POST" })
     const lang = data.lang ?? (isSupportLang(found.data.language) ? found.data.language : "en");
     const { translateRequestMessages } = await import("./translation.server");
     const messages = await translateRequestMessages({ customer: lang }, data.id, page.messages);
+    // Whether the AI assistant answers here, or a person took over (and why).
+    const aiOn = await db.rpc("support_ai_on");
+    const aiState = aiStateOf(found.data.ai_state);
     return {
       ok: true,
-      request: { ...summary(found.data), unread: 0, section: found.data.section, errorReference: found.data.error_reference, ...page, messages },
+      request: {
+        ...summary(found.data), unread: 0, section: found.data.section, errorReference: found.data.error_reference, ...page, messages,
+        ai: { on: !aiOn.error && aiOn.data === true, state: aiState, reason: aiState === "handed_over" ? aiReasonOf(found.data.ai_handover_reason) : null },
+      },
     };
   });
 

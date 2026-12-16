@@ -59,6 +59,7 @@ const TEXT_FUNCTIONS = [
   "personal_video.greeting_text",
   "personal_video.greeting_shorten",
   "shared_music.lyrics",
+  "customer_support.assistant",
 ];
 
 export const GENERATOR_CONTRACTS: GeneratorContract[] = [

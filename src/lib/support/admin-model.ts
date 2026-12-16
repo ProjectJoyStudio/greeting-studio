@@ -1,4 +1,5 @@
 // Customer support administration (stage 2): browser-safe types and URL state.
+import type { AiReason, AiState } from "./ai-model";
 import { isSupportStatus, type SupportMessage, type SupportStatus, type SupportTranslation } from "./model";
 import type { SupAssignment, SupPriority, SupRequestRights } from "./operators-model";
 
@@ -70,6 +71,8 @@ export interface SupRequestRow {
   messageCount: number; staffUnread: number; lastMessageAt: string; lastAuthor: string; preview: string;
   createdAt: string; firstResponseAt: string | null; closedAt: string | null; closedBy: string | null;
   assignedTo: string | null; assigneeName: string | null; priority: SupPriority;
+  /** The AI assistant on this request: answering, or handed over to people (with the reason). */
+  aiState: AiState; aiReason: AiReason | null;
 }
 export interface SupHistoryRow {
   id: string; requestId: string; reference: string | null; userId: string | null;

@@ -1,6 +1,8 @@
 // Customer support (stage 1): client-safe types, limits and rules shared by the
 // floating support button, the dashboard section and the server functions.
 
+import type { AiCustomerState } from "./ai-model";
+
 export type SupportStatus = "open" | "in_progress" | "waiting_customer" | "resolved" | "closed";
 export const SUPPORT_ACTIVE: SupportStatus[] = ["open", "in_progress", "waiting_customer"];
 export const SUPPORT_DONE: SupportStatus[] = ["resolved", "closed"];
@@ -58,6 +60,8 @@ export interface SupportDetail extends SupportSummary {
   errorReference: string | null;
   messages: SupportMessage[];
   hasEarlier: boolean;
+  /** The AI support assistant on this request (stage 7). */
+  ai: AiCustomerState;
 }
 
 export type SupportListResult = { ok: true; items: SupportSummary[]; hasMore: boolean } | { ok: false };

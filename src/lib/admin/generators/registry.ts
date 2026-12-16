@@ -383,6 +383,23 @@ export const GENERATOR_FEATURES: GeneratorFeatureDef[] = [
     ],
   },
   {
+    // Customer Support AI: its Primary and Backup are chosen here by an
+    // administrator from the existing writing engines; nothing is preselected,
+    // so the assistant stays unavailable until a model is assigned.
+    id: "customer_support",
+    titleKey: "gc_feature_support",
+    functions: [
+      {
+        id: "customer_support.assistant",
+        titleKey: "gc_fn_support_assistant",
+        candidates: WRITING_ENGINES,
+        defaultPrimary: null,
+        defaultBackup: null,
+        defaultAutoFailover: true,
+      },
+    ],
+  },
+  {
     id: "memory_book",
     titleKey: "gc_feature_memory_book",
     functions: [

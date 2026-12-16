@@ -9216,6 +9216,200 @@ export type Database = {
         }
         Relationships: []
       }
+      support_ai_runs: {
+        Row: {
+          actor_id: string | null
+          article_id: string | null
+          chars_in: number
+          chars_out: number
+          cost: number | null
+          created_at: string
+          error_code: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          language: string | null
+          message_id: string | null
+          paid: boolean
+          paid_at: string | null
+          reason: string | null
+          request_id: string
+          status: string
+          tokens_in: number | null
+          tokens_out: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          article_id?: string | null
+          chars_in?: number
+          chars_out?: number
+          cost?: number | null
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          language?: string | null
+          message_id?: string | null
+          paid?: boolean
+          paid_at?: string | null
+          reason?: string | null
+          request_id: string
+          status?: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+        }
+        Update: {
+          actor_id?: string | null
+          article_id?: string | null
+          chars_in?: number
+          chars_out?: number
+          cost?: number | null
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          language?: string | null
+          message_id?: string | null
+          paid?: boolean
+          paid_at?: string | null
+          reason?: string | null
+          request_id?: string
+          status?: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ai_runs_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "support_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_ai_runs_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_ai_settings: {
+        Row: {
+          customer_enabled: boolean
+          daily_limit: number
+          enabled: boolean
+          id: boolean
+          last_error_at: string | null
+          last_error_code: string | null
+          last_success_at: string | null
+          max_concurrent: number
+          max_context_chars: number
+          max_reply_chars: number
+          monthly_limit: number
+          operator_enabled: boolean
+          pause_reason: string | null
+          paused_until: string | null
+          price_currency: string | null
+          price_per_million: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          customer_enabled?: boolean
+          daily_limit?: number
+          enabled?: boolean
+          id?: boolean
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          max_concurrent?: number
+          max_context_chars?: number
+          max_reply_chars?: number
+          monthly_limit?: number
+          operator_enabled?: boolean
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_currency?: string | null
+          price_per_million?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          customer_enabled?: boolean
+          daily_limit?: number
+          enabled?: boolean
+          id?: boolean
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          max_concurrent?: number
+          max_context_chars?: number
+          max_reply_chars?: number
+          monthly_limit?: number
+          operator_enabled?: boolean
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_currency?: string | null
+          price_per_million?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      support_ai_unanswered: {
+        Row: {
+          created_at: string
+          id: string
+          language: string | null
+          question: string
+          reason: string
+          request_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          run_id: string | null
+          section: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          language?: string | null
+          question?: string
+          reason: string
+          request_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          section?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          language?: string | null
+          question?: string
+          reason?: string
+          request_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          section?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ai_unanswered_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_assignments: {
         Row: {
           actor_id: string | null
@@ -9780,6 +9974,106 @@ export type Database = {
         }
         Relationships: []
       }
+      support_kb_articles: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          body: string
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: string
+          keywords: string
+          kind: string
+          language: string
+          product: string
+          status: string
+          title: string
+          topic: string | null
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          body: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          keywords?: string
+          kind: string
+          language: string
+          product?: string
+          status?: string
+          title: string
+          topic?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          keywords?: string
+          kind?: string
+          language?: string
+          product?: string
+          status?: string
+          title?: string
+          topic?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      support_kb_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          article_id: string
+          created_at: string
+          id: string
+          snapshot: NonNullable<Json>
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          article_id: string
+          created_at?: string
+          id?: string
+          snapshot: NonNullable<Json>
+          version: number
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          article_id?: string
+          created_at?: string
+          id?: string
+          snapshot?: NonNullable<Json>
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_kb_history_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "support_kb_articles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_messages: {
         Row: {
           author_id: string | null
@@ -10021,6 +10315,10 @@ export type Database = {
       }
       support_requests: {
         Row: {
+          ai_answers: number
+          ai_handover_at: string | null
+          ai_handover_reason: string | null
+          ai_state: string
           assigned_at: string | null
           assigned_to: string | null
           category: string | null
@@ -10056,6 +10354,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_answers?: number
+          ai_handover_at?: string | null
+          ai_handover_reason?: string | null
+          ai_state?: string
           assigned_at?: string | null
           assigned_to?: string | null
           category?: string | null
@@ -10090,6 +10392,10 @@ export type Database = {
           user_id: string
         }
         Update: {
+          ai_answers?: number
+          ai_handover_at?: string | null
+          ai_handover_reason?: string | null
+          ai_state?: string
           assigned_at?: string | null
           assigned_to?: string | null
           category?: string | null
@@ -12568,6 +12874,51 @@ export type Database = {
         Args: { _request: string; _status: string }
         Returns: string
       }
+      support_ai_claim: {
+        Args: { _actor: string; _kind: string; _request: string }
+        Returns: Json
+      }
+      support_ai_finish: {
+        Args: {
+          _article: string
+          _body: string
+          _chars_out: number
+          _error: string
+          _pause_seconds: number
+          _reason: string
+          _run: string
+          _status: string
+        }
+        Returns: string
+      }
+      support_ai_handover: {
+        Args: { _reason: string; _request: string; _run: string }
+        Returns: boolean
+      }
+      support_ai_on: { Args: Record<PropertyKey, never>; Returns: boolean }
+      support_ai_request_human: { Args: { _request: string }; Returns: string }
+      support_ai_settings_save: {
+        Args: {
+          _concurrent: number
+          _context: number
+          _currency: string
+          _customer: boolean
+          _daily: number
+          _enabled: boolean
+          _monthly: number
+          _operator: boolean
+          _price: number
+          _reply: number
+          _resume?: boolean
+        }
+        Returns: undefined
+      }
+      support_ai_spend: {
+        Args: { _chars_in: number; _run: string }
+        Returns: string
+      }
+      support_ai_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      support_ai_unanswered_review: { Args: { _id: string }; Returns: number }
       support_assign_request: {
         Args: { _request: string; _to: string }
         Returns: string
@@ -12730,6 +13081,21 @@ export type Database = {
       support_in_scope: {
         Args: { _section: string; _user: string }
         Returns: boolean
+      }
+      support_kb_save: {
+        Args: {
+          _approve: boolean
+          _body: string
+          _enabled: boolean
+          _id: string
+          _keywords: string
+          _kind: string
+          _language: string
+          _product: string
+          _title: string
+          _topic: string
+        }
+        Returns: string
       }
       support_mark_read: { Args: { _request: string }; Returns: undefined }
       support_operator_eligible: { Args: { _user: string }; Returns: boolean }

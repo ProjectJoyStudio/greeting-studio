@@ -97,7 +97,7 @@ async function translationsFor(kind: TrKind, scopeId: string, target: SupportLan
  */
 export async function translateRequestMessages(reader: { customer: SupportLang } | { staff: string }, requestId: string, messages: SupportMessage[]): Promise<SupportMessage[]> {
   try {
-    const wanted = messages.filter((m) => m.body.trim() && ("customer" in reader ? m.author === "operator" : m.author === "customer" || m.author === "operator"));
+    const wanted = messages.filter((m) => m.body.trim() && ("customer" in reader ? m.author === "operator" : m.author === "customer" || m.author === "operator" || m.author === "assistant"));
     if (!wanted.length) return messages;
     const db = await service();
     const meta = await db.from("support_messages").select("id, author_id, language").eq("request_id", requestId).in("id", wanted.map((m) => m.id));
@@ -112,7 +112,8 @@ export async function translateRequestMessages(reader: { customer: SupportLang }
     for (const m of wanted) {
       const row = info.get(m.id);
       if (!row || (staffId && row.author_id === staffId)) continue;
-      const declared = m.author === "customer" ? (row.language ?? request.data?.language ?? null) : (row.author_id ? authors.get(row.author_id) ?? null : null);
+      // The AI assistant writes in the customer's language; customers read its answers as written.
+      const declared = m.author === "customer" || m.author === "assistant" ? (row.language ?? request.data?.language ?? null) : (row.author_id ? authors.get(row.author_id) ?? null : null);
       sources.push({ id: m.id, body: m.body, declared });
     }
     const found = await translationsFor("message", requestId, target, sources);

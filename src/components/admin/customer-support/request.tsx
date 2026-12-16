@@ -20,10 +20,11 @@ import {
 } from "@/lib/support/admin.functions";
 import { addSupportNoteFn, searchSupportStaffFn, shareSupportRequestFn } from "@/lib/support/chat.functions";
 import { useSupportDesk } from "@/lib/support/desk";
-import { SUP_PRIORITIES, type SupPriority } from "@/lib/support/operators-model";
+import { SUP_PRIORITIES, deskCan, type SupPriority } from "@/lib/support/operators-model";
 import { useSupportLive } from "@/lib/support/live";
 import { useSupportTranslations } from "@/lib/support/translate";
 import { SUPPORT_BODY_MAX, type SupportMessage, type SupportStatus } from "@/lib/support/model";
+import { RequestAi } from "./ai";
 import { RequestAssist } from "./assist";
 import { sectionName } from "./i18n";
 import { Back, Frame, HistoryLine, Loaded, SUP_QUERY, UserLink, supErrorText, useSup, useSupQuery } from "./pages";
@@ -191,11 +192,13 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-sm font-semibold text-foreground">{t("context")}</h2>
                   <StatusBadge status={r.status} />
+                  {r.aiState !== "none" && <Badge tone={r.aiState === "active" ? "good" : "muted"}>{t(r.aiState === "active" ? "ai_badge_active" : "ai_badge_handed")}</Badge>}
                 </div>
                 <Fields>
                   <F label={t("user_id")}>{r.rights.customer ? <UserLink userId={r.userId} /> : <Id value={r.userId} />}</F>
                   <F label={t("language")}>{r.language.toUpperCase()}</F>
                   <F label={t("section")}>{sectionName(lang, r.section) ?? none}</F>
+                  {r.aiReason && <F label={t("ai_reason")}>{t(`ai_r_${r.aiReason}`)}</F>}
                   <F label={t("page_path")}>{r.page ?? none}</F>
                   <F label={t("project")}>{r.projectId ? <Id value={r.projectId} /> : none}</F>
                   <F label={t("order")}>{r.orderId ? <Id value={r.orderId} /> : none}</F>
@@ -257,6 +260,10 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
               </section>
 
               <RequestAssist requestId={requestId} isAdmin={Boolean(desk?.admin)} />
+
+              {/* A suggestion only fills the reply box below; the operator edits it and sends it themselves. */}
+              <RequestAi requestId={requestId} allowed={deskCan(desk, "ai_replies")} canAnswer={r.rights.answer && !closed}
+                onUse={(text) => setBody(text.slice(0, SUPPORT_BODY_MAX))} />
 
               <section className={r.rights.chat ? card : "hidden"}>
                 <h2 className="text-sm font-semibold text-foreground">{t("collab")}</h2>

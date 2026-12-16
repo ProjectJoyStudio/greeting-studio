@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n";
+import { supportAiAnswerFn, supportAiHumanFn } from "@/lib/support/ai.functions";
 import { useSupportLive } from "@/lib/support/live";
 import {
   recentSupportError, supportContextFor, SUPPORT_BODY_MAX, SUPPORT_FILE_ACCEPT, SUPPORT_FILE_BYTES_MAX, SUPPORT_FILES_MAX, SUPPORT_SUBJECT_MAX,
@@ -380,6 +381,8 @@ export function MessageBubble({ message, viewer = "customer", urlFn, customerLab
   const mine = message.author === viewer;
   const author = message.author === "customer" ? (viewer === "customer" ? t("support_you") : (customerLabel ?? t("support_you")))
     : message.author === "system" ? t("support_system")
+    // An automatic answer is always shown as coming from the AI assistant, never as a person.
+    : message.author === "assistant" ? t("support_ai_name")
     // The operator's public display name when one was recorded; never an employee identifier.
     : (message.authorName || t("support_team"));
   return (
@@ -387,6 +390,7 @@ export function MessageBubble({ message, viewer = "customer", urlFn, customerLab
       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary/15 text-foreground" : "border border-border/60 bg-card text-foreground"}`}>
         <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
           <span className="font-medium">{author}</span>
+          <span className={message.author === "assistant" ? "rounded bg-primary/10 px-1 py-0.5 text-[10px] font-medium text-primary" : "hidden"}>{t("support_ai_label")}</span>
           <span>{when(message.createdAt)}</span>
           <span className={message.authorId && message.author !== "customer" ? "break-all font-mono text-[10px]" : "hidden"}>{message.authorId ?? ""}</span>
         </div>
@@ -407,6 +411,10 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
   const loadEarlier = useServerFn(loadEarlierSupportMessagesFn);
   const send = useServerFn(sendSupportMessageFn);
   const resolve = useServerFn(resolveSupportRequestFn);
+  const askAi = useServerFn(supportAiAnswerFn);
+  const askHuman = useServerFn(supportAiHumanFn);
+  const [thinking, setThinking] = useState(false);
+  const asked = useRef(new Set<string>());
   const uploadAll = useUploader();
   const picker = useFilePicker();
   const [body, setBody] = useState("");
@@ -435,6 +443,31 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: SUPPORT_KEYS.all });
+  };
+
+  // The AI assistant looks at the customer's latest message after it was sent (also when the
+  // conversation is opened again), once per message; sending never waits for it. Nothing is
+  // asked while the assistant is switched off or after a person took over.
+  const last = request?.messages.at(-1);
+  const aiTurn = Boolean(request && last && last.author === "customer" && request.status === "open"
+    && request.ai.state !== "handed_over" && (request.ai.on || request.ai.state === "active"));
+  useEffect(() => {
+    if (!aiTurn || !last || asked.current.has(last.id)) return;
+    asked.current.add(last.id);
+    setThinking(true);
+    askAi({ data: { requestId: id } })
+      .catch(() => undefined)
+      .finally(() => { setThinking(false); void client.invalidateQueries({ queryKey: SUPPORT_KEYS.all }); });
+  }, [aiTurn, last?.id, id, askAi, client]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const talkToPerson = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await askHuman({ data: { requestId: id } });
+      if (!result.ok) toast.error(t("support_err_send"));
+      refresh();
+    } catch { toast.error(t("support_err_send")); } finally { setBusy(false); }
   };
 
   const showEarlier = async () => {
@@ -544,8 +577,22 @@ function Conversation({ id, initialRetry, onBack }: { id: string; initialRetry?:
         <ul className="space-y-2">
           {messages.map((message) => <MessageBubble key={message.id} message={translated(message)} />)}
         </ul>
+        <p className={thinking ? "mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" : "hidden"}>
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <span>{t("support_ai_thinking")}</span>
+        </p>
         <div ref={end} />
       </div>
+
+      <div className={request.ai.state === "active" && !closed && !resolved ? "flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground" : "hidden"}>
+        <span className="min-w-0 flex-1">{t("support_ai_note")}</span>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void talkToPerson()}>
+          <span>{t("support_ai_human")}</span>
+        </Button>
+      </div>
+      <p className={request.ai.state === "handed_over" && !closed && !resolved && !messages.some((m) => m.author === "operator") ? "rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground" : "hidden"}>
+        <span>{t("support_ai_handed")}</span>
+      </p>
 
       <div role="alert" className={retry ? "rounded-xl border border-destructive/40 bg-card/70 px-3 py-2 text-xs text-foreground" : "hidden"}>
         <span>{t("support_err_upload")}</span>{" "}
