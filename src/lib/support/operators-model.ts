@@ -3,6 +3,8 @@
 export const SUP_PERMS = [
   "view_requests", "answer_requests", "view_customer_history", "view_customer_projects",
   "transfer_requests", "change_priority_status", "close_reopen", "manage_assignments",
+  // Stage 4: history of every customer (not only the operator's own), internal chat, internal request notes.
+  "view_all_customers", "internal_chat", "internal_notes",
 ] as const;
 export type SupPerm = (typeof SUP_PERMS)[number];
 
@@ -42,19 +44,20 @@ export interface SupDesk {
   } | null;
   autoAssign: boolean;
   defaultMax: number;
-  counts: { fresh: number; mine: number; waiting: number; done: number; transferred: number; unread: number };
+  /** chat = unread internal staff messages. */
+  counts: { fresh: number; mine: number; waiting: number; done: number; transferred: number; unread: number; chat: number };
 }
 export const NO_DESK: SupDesk = {
   staff: false, admin: false, superAdmin: false, seesAll: false, permissions: [], operator: null, autoAssign: false, defaultMax: 5,
-  counts: { fresh: 0, mine: 0, waiting: 0, done: 0, transferred: 0, unread: 0 },
+  counts: { fresh: 0, mine: 0, waiting: 0, done: 0, transferred: 0, unread: 0, chat: 0 },
 };
 export const deskCan = (desk: SupDesk | null | undefined, perm: SupPerm): boolean => Boolean(desk?.staff && desk.permissions.includes(perm));
 /** May requests be given to this person: an active operator who may answer. */
 export const deskTakes = (desk: SupDesk | null | undefined): boolean =>
   Boolean(desk?.operator?.active && deskCan(desk, "answer_requests"));
-/** What the navigation shows: free requests plus own requests with unread customer messages. */
+/** What the navigation shows: free requests, own requests with unread customer messages and unread internal messages. */
 export const deskAttention = (desk: SupDesk | null | undefined): number =>
-  desk?.staff ? desk.counts.unread + (deskTakes(desk) || desk.seesAll ? desk.counts.fresh : 0) : 0;
+  desk?.staff ? desk.counts.unread + desk.counts.chat + (deskTakes(desk) || desk.seesAll ? desk.counts.fresh : 0) : 0;
 
 export interface SupOperator {
   userId: string; employeeName: string; displayName: string; jobTitle: string | null; active: boolean;
@@ -85,6 +88,8 @@ export interface SupTransferRow {
 /** What the viewer may do with one request; the database checks each action again. */
 export interface SupRequestRights {
   answer: boolean; accept: boolean; status: boolean; close: boolean; priority: boolean; transfer: boolean; assign: boolean; customer: boolean;
+  /** Internal notes on the request; sharing the request in the internal chat. */
+  notes: boolean; chat: boolean;
 }
 
 export function sameSet(a: readonly string[], b: readonly string[]): boolean {

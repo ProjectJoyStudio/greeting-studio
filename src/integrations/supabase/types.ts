@@ -9328,9 +9328,221 @@ export type Database = {
           },
         ]
       }
+      support_chat_attachments: {
+        Row: {
+          bucket: string | null
+          chat_id: string
+          client_key: string
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          message_id: string
+          object_path: string | null
+          sha256: string | null
+          size_bytes: number
+          status: string
+          stored_at: string | null
+          uploaded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string | null
+          chat_id: string
+          client_key: string
+          content_type: string
+          created_at?: string
+          file_name: string
+          id?: string
+          message_id: string
+          object_path?: string | null
+          sha256?: string | null
+          size_bytes?: number
+          status?: string
+          stored_at?: string | null
+          uploaded_by: string
+        }
+        Update: {
+          bucket?: string | null
+          chat_id?: string
+          client_key?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          message_id?: string
+          object_path?: string | null
+          sha256?: string | null
+          size_bytes?: number
+          status?: string
+          stored_at?: string | null
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_attachments_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "support_chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_chat_attachments_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "support_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_chat_members: {
+        Row: {
+          chat_id: string
+          created_at: string
+          read_at: string | null
+          seen_count: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          chat_id: string
+          created_at?: string
+          read_at?: string | null
+          seen_count?: number
+          user_id: string
+        }
+        Update: {
+          chat_id?: string
+          created_at?: string
+          read_at?: string | null
+          seen_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_members_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "support_chats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_chat_messages: {
+        Row: {
+          author_id: string
+          author_name: string | null
+          body: string
+          chat_id: string
+          client_key: string
+          created_at: string
+          id: string
+          kind: string
+          request_id: string | null
+          seq: number
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          author_name?: string | null
+          body?: string
+          chat_id: string
+          client_key: string
+          created_at?: string
+          id?: string
+          kind?: string
+          request_id?: string | null
+          seq?: never
+        }
+        Update: {
+          author_id?: string
+          author_name?: string | null
+          body?: string
+          chat_id?: string
+          client_key?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          request_id?: string | null
+          seq?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_chat_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "support_chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_chat_messages_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_chats: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          delete_after: string | null
+          direct_key: string | null
+          id: string
+          kind: string
+          last_message_at: string | null
+          message_count: number
+          retention_hold: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          delete_after?: string | null
+          direct_key?: string | null
+          id?: string
+          kind: string
+          last_message_at?: string | null
+          message_count?: number
+          retention_hold?: boolean
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          delete_after?: string | null
+          direct_key?: string | null
+          id?: string
+          kind?: string
+          last_message_at?: string | null
+          message_count?: number
+          retention_hold?: boolean
+        }
+        Relationships: []
+      }
+      support_desk_signals: {
+        Row: {
+          rev: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          rev?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          rev?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       support_messages: {
         Row: {
           author_id: string | null
+          author_name: string | null
           author_type: string
           body: string
           client_key: string
@@ -9346,6 +9558,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           author_id?: string | null
+          author_name?: string | null
           author_type: string
           body?: string
           client_key: string
@@ -9360,6 +9573,7 @@ export type Database = {
         }
         Update: {
           author_id?: string | null
+          author_name?: string | null
           author_type?: string
           body?: string
           client_key?: string
@@ -9375,6 +9589,45 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "support_messages_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_notes: {
+        Row: {
+          author_id: string
+          author_name: string | null
+          body: string
+          client_key: string
+          created_at: string
+          id: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          author_name?: string | null
+          body: string
+          client_key: string
+          created_at?: string
+          id?: string
+          request_id: string
+        }
+        Update: {
+          author_id?: string
+          author_name?: string | null
+          body?: string
+          client_key?: string
+          created_at?: string
+          id?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_notes_request_id_fkey"
             columns: ["request_id"]
             isOneToOne: false
             referencedRelation: "support_requests"
@@ -11849,6 +12102,10 @@ export type Database = {
         }[]
       }
       support_accept_request: { Args: { _request: string }; Returns: string }
+      support_add_note: {
+        Args: { _body: string; _key: string; _request: string }
+        Returns: string
+      }
       support_admin_customers: {
         Args: {
           _limit: number
@@ -11894,6 +12151,29 @@ export type Database = {
         Args: { _request: string; _user: string }
         Returns: boolean
       }
+      support_chat_directory: {
+        Args: { _q: string; _viewer: string }
+        Returns: Json
+      }
+      support_chat_list: { Args: { _viewer: string }; Returns: Json }
+      support_chat_mark_read: { Args: { _chat: string }; Returns: undefined }
+      support_chat_member: {
+        Args: { _chat: string; _user: string }
+        Returns: boolean
+      }
+      support_chat_open_direct: { Args: { _other: string }; Returns: string }
+      support_chat_send: {
+        Args: {
+          _body: string
+          _chat: string
+          _key: string
+          _kind: string
+          _request: string
+          _with_files?: boolean
+        }
+        Returns: Json
+      }
+      support_chat_unread: { Args: { _viewer: string }; Returns: number }
       support_clean: { Args: { _max: number; _value: string }; Returns: string }
       support_create_request: {
         Args: {
@@ -11905,6 +12185,10 @@ export type Database = {
           _with_files?: boolean
         }
         Returns: Json
+      }
+      support_customer_permitted: {
+        Args: { _customer: string; _user: string }
+        Returns: boolean
       }
       support_desk_state: {
         Args: { _present: boolean; _user: string }
@@ -11970,6 +12254,16 @@ export type Database = {
       }
       support_staff: { Args: { _user: string }; Returns: boolean }
       support_staff_customers: {
+        Args: {
+          _limit: number
+          _offset: number
+          _reference: string
+          _user: string
+          _viewer: string
+        }
+        Returns: Json
+      }
+      support_staff_customers_scoped: {
         Args: {
           _limit: number
           _offset: number

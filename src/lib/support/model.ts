@@ -35,6 +35,8 @@ export interface SupportMessage {
   attachments: SupportAttachment[];
   /** Only in the administration: who wrote the message. Never sent to customers. */
   authorId?: string | null;
+  /** The public display name of the operator who wrote it (or of a colleague in the internal chat). Never an identifier. */
+  authorName?: string;
 }
 export interface SupportDetail extends SupportSummary {
   section: string | null;

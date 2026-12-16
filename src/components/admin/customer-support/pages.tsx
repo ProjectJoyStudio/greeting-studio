@@ -1,11 +1,12 @@
 // Customer Support administration: landing page, Customer Requests, Customer Search,
 // the individual customer page and Support History. Lists are filtered and paged on
 // the server; every read is authorized there.
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Headset, History, Inbox, UserSearch, UsersRound } from "lucide-react";
+import { ArrowLeft, Headset, History, Inbox, MessagesSquare, UserSearch, UsersRound } from "lucide-react";
+import { toast } from "sonner";
 import { Badge, F, Fields, Id, Pager, Tile, card, chip, field, fmt, hint, link, tiles } from "@/components/admin/greeting-calendar/shared";
 import { StatusBadge } from "@/components/support/SupportCenter";
 import { useI18n } from "@/lib/i18n";
@@ -42,18 +43,51 @@ export function supErrorText(t: Tr, code: SupCode): string {
 }
 
 const backClass = "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground";
-export function Back({ to, t }: { to: "home" | "requests" | "customers" | "desk" | "operators"; t: Tr }) {
+export function Back({ to, t }: { to: "home" | "requests" | "customers" | "desk" | "operators" | "chat"; t: Tr }) {
   const label = <><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> <span>{t(`back_${to}`)}</span></>;
   if (to === "requests") return <Link to="/admin/customer-support/requests" className={backClass}>{label}</Link>;
   if (to === "customers") return <Link to="/admin/customer-support/customers" className={backClass}>{label}</Link>;
   if (to === "desk") return <Link to="/admin/customer-support/desk/$queue" params={{ queue: "mine" }} className={backClass}>{label}</Link>;
   if (to === "operators") return <Link to="/admin/customer-support/operators" className={backClass}>{label}</Link>;
+  if (to === "chat") return <Link to="/admin/customer-support/chat" className={backClass}>{label}</Link>;
   return <Link to="/admin/customer-support" className={backClass}>{label}</Link>;
 }
 
-export function Frame({ title, intro, back, actions, children }: { title: string; intro?: string; back?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/**
+ * In-app notice of new internal staff messages, on every support page. One small live
+ * signal per changed conversation (only for its participants) refreshes the counters and
+ * the open chat; outside the chat pages a rising counter is announced once.
+ */
+function ChatNotifier({ quiet }: { quiet: boolean }) {
+  const { t } = useSup();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const desk = useSupportDesk(true).data;
+  const allowed = deskCan(desk, "internal_chat");
+  useSupportLive(null, allowed, () => {
+    void client.invalidateQueries({ queryKey: [SUP_QUERY, "desk"] });
+    void client.invalidateQueries({ queryKey: [SUP_QUERY, "chat"] });
+  }, "support_chats");
+  const unread = allowed ? desk?.counts.chat ?? 0 : 0;
+  const known = useRef<number | null>(null);
+  useEffect(() => {
+    if (!desk) return;
+    if (known.current !== null && unread > known.current && !quiet) {
+      toast(t("chat_new"), { action: { label: t("chat_open"), onClick: () => void navigate({ to: "/admin/customer-support/chat" }) } });
+    }
+    known.current = unread;
+  }, [desk, unread, quiet, t, navigate]);
+  return null;
+}
+
+export function Frame({ title, intro, back, actions, chat = false, children }: {
+  title: string; intro?: string; back?: ReactNode; actions?: ReactNode;
+  /** An internal chat page: new messages appear in place, so they are not announced. */
+  chat?: boolean; children: ReactNode;
+}) {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
+      <ChatNotifier quiet={chat} />
       {back}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
@@ -175,7 +209,12 @@ export function SupportAdminHome() {
           <NavCard icon={<Headset className={icon} />} title={t("nav_desk")} text={t("nav_desk_text")} />
         </Link>
         {all && <Link to="/admin/customer-support/requests"><NavCard icon={<Inbox className={icon} />} title={t("nav_requests")} text={t("nav_requests_text")} /></Link>}
-        {deskCan(desk, "view_customer_history") && (
+        {deskCan(desk, "internal_chat") && (
+          <Link to="/admin/customer-support/chat">
+            <NavCard icon={<MessagesSquare className={icon} />} title={t("nav_chat")} text={t("nav_chat_text")} count={desk.counts.chat} />
+          </Link>
+        )}
+        {(all || deskCan(desk, "view_customer_history") || deskCan(desk, "view_all_customers")) && (
           <Link to="/admin/customer-support/customers"><NavCard icon={<UserSearch className={icon} />} title={t("nav_customers")} text={t("nav_customers_text")} /></Link>
         )}
         {all && <Link to="/admin/customer-support/history"><NavCard icon={<History className={icon} />} title={t("nav_history")} text={t("nav_history_text")} /></Link>}
@@ -187,7 +226,7 @@ export function SupportAdminHome() {
   );
 }
 
-function NavCard({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+function NavCard({ icon, title, text, count = 0 }: { icon: ReactNode; title: string; text: string; count?: number }) {
   return (
     <div className={`${card} flex h-full items-start gap-3 transition hover:border-primary/60`}>
       <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">{icon}</span>
@@ -195,6 +234,7 @@ function NavCard({ icon, title, text }: { icon: ReactNode; title: string; text: 
         <span className="block text-sm font-semibold text-foreground">{title}</span>
         <span className={`${hint} mt-0.5 block`}>{text}</span>
       </span>
+      <span className={count > 0 ? "ml-auto shrink-0 rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-medium leading-none text-white" : "hidden"}>{count > 99 ? "99+" : count}</span>
     </div>
   );
 }

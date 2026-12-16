@@ -16,6 +16,7 @@ import {
   Gift,
   CalendarDays,
   LifeBuoy,
+  Headset,
 } from "lucide-react";
 
 import { Header } from "@/components/site/Header";
@@ -23,6 +24,9 @@ import { Footer } from "@/components/site/Footer";
 import { AnnouncementTicker } from "@/components/site/AnnouncementTicker";
 import { SiteDesignLayer } from "@/components/site/SiteDesignLayer";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { useSupportDesk } from "@/lib/support/desk";
+import { deskAttention } from "@/lib/support/operators-model";
 
 const items = [
   { to: "/dashboard", key: "nav_dashboard", icon: LayoutDashboard },
@@ -44,6 +48,10 @@ const items = [
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
+  // Shown only to support staff (decided on the server); the workspace checks every right again.
+  const { isAuthenticated } = useAuth();
+  const supportDesk = useSupportDesk(false, isAuthenticated).data;
+  const supportAttention = deskAttention(supportDesk);
   const memoryBooksSection = useLocation({ select: (location) => location.pathname.startsWith("/dashboard/memory-books") });
   // The personal video greetings list uses the same compact header, so its menu never pushes the page sideways.
   const videoGreetingsSection = useLocation({ select: (location) => location.pathname === "/dashboard/video-greetings" });
@@ -68,6 +76,16 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
                   </Link>
                 </li>
               ))}
+              <li className={supportDesk?.staff ? "shrink-0 lg:shrink" : "hidden"}>
+                <Link
+                  to="/admin/customer-support"
+                  className="flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                >
+                  <Headset className="h-4 w-4" />
+                  <span>{t("nav_support_workspace")}</span>
+                  <span className={supportAttention > 0 ? "rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-medium leading-none text-white" : "hidden"}>{supportAttention}</span>
+                </Link>
+              </li>
             </ul>
           </nav>
         </aside>

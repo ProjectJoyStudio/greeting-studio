@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -343,14 +343,16 @@ function AttachmentLink({ file, urlFn = supportAttachmentUrlFn }: { file: Suppor
 }
 
 /** One message. `viewer` says whose side of the conversation is shown on the right. */
-export function MessageBubble({ message, viewer = "customer", urlFn, customerLabel }: {
-  message: SupportMessage; viewer?: "customer" | "operator"; urlFn?: UrlFn; customerLabel?: string;
+export function MessageBubble({ message, viewer = "customer", urlFn, customerLabel, children }: {
+  message: SupportMessage; viewer?: "customer" | "operator"; urlFn?: UrlFn; customerLabel?: string; children?: ReactNode;
 }) {
   const { t } = useI18n();
   const when = useWhen();
   const mine = message.author === viewer;
   const author = message.author === "customer" ? (viewer === "customer" ? t("support_you") : (customerLabel ?? t("support_you")))
-    : message.author === "system" ? t("support_system") : t("support_team");
+    : message.author === "system" ? t("support_system")
+    // The operator's public display name when one was recorded; never an employee identifier.
+    : (message.authorName || t("support_team"));
   return (
     <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary/15 text-foreground" : "border border-border/60 bg-card text-foreground"}`}>
@@ -360,6 +362,7 @@ export function MessageBubble({ message, viewer = "customer", urlFn, customerLab
           <span className={message.authorId && message.author !== "customer" ? "break-all font-mono text-[10px]" : "hidden"}>{message.authorId ?? ""}</span>
         </div>
         <p className={message.body ? "whitespace-pre-wrap break-words" : "hidden"}>{message.body}</p>
+        {children}
         <div className={message.attachments.length ? "mt-2 space-y-1" : "hidden"}>
           {message.attachments.map((file) => <AttachmentLink key={file.id} file={file} {...(urlFn ? { urlFn } : {})} />)}
         </div>

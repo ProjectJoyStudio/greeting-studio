@@ -4,6 +4,7 @@ import type { Dict, Lang } from "../types";
 export const SUPPORT_I18N: Record<Lang, Dict> = {
   en: {
     nav_support: "Support",
+    nav_support_workspace: "Support workspace",
     support_move_hint: "Support. Drag up or down to move the button.",
     support_title: "Support",
     support_sub: "Ask a question or report a problem. Your requests and the whole conversation are kept here.",
@@ -59,6 +60,7 @@ export const SUPPORT_I18N: Record<Lang, Dict> = {
   },
   ru: {
     nav_support: "Поддержка",
+    nav_support_workspace: "Рабочее место поддержки",
     support_move_hint: "Поддержка. Перетащите вверх или вниз, чтобы переместить кнопку.",
     support_title: "Поддержка",
     support_sub: "Задайте вопрос или сообщите о проблеме. Ваши обращения и вся переписка хранятся здесь.",
@@ -114,6 +116,7 @@ export const SUPPORT_I18N: Record<Lang, Dict> = {
   },
   uk: {
     nav_support: "Підтримка",
+    nav_support_workspace: "Робоче місце підтримки",
     support_move_hint: "Підтримка. Перетягніть вгору або вниз, щоб перемістити кнопку.",
     support_title: "Підтримка",
     support_sub: "Поставте запитання або повідомте про проблему. Ваші звернення і все листування зберігаються тут.",
@@ -169,6 +172,7 @@ export const SUPPORT_I18N: Record<Lang, Dict> = {
   },
   pl: {
     nav_support: "Pomoc",
+    nav_support_workspace: "Stanowisko obsługi",
     support_move_hint: "Pomoc. Przeciągnij w górę lub w dół, aby przesunąć przycisk.",
     support_title: "Pomoc",
     support_sub: "Zadaj pytanie lub zgłoś problem. Twoje zgłoszenia i cała rozmowa są przechowywane tutaj.",
@@ -224,6 +228,7 @@ export const SUPPORT_I18N: Record<Lang, Dict> = {
   },
   de: {
     nav_support: "Support",
+    nav_support_workspace: "Support-Arbeitsplatz",
     support_move_hint: "Support. Nach oben oder unten ziehen, um die Schaltfläche zu verschieben.",
     support_title: "Support",
     support_sub: "Stellen Sie eine Frage oder melden Sie ein Problem. Ihre Anfragen und der gesamte Verlauf werden hier aufbewahrt.",
@@ -279,6 +284,7 @@ export const SUPPORT_I18N: Record<Lang, Dict> = {
   },
   fr: {
     nav_support: "Assistance",
+    nav_support_workspace: "Espace de travail de l'assistance",
     support_move_hint: "Assistance. Faites glisser vers le haut ou le bas pour déplacer le bouton.",
     support_title: "Assistance",
     support_sub: "Posez une question ou signalez un problème. Vos demandes et toute la conversation sont conservées ici.",

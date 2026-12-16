@@ -9,6 +9,21 @@ export type SupCode = "forbidden" | "unavailable" | "closed" | "invalid" | "not_
 export type SupPage<T> = { rows: T[]; total: number; page: number; pageSize: number };
 export const SUP_PAGE_SIZE = 25;
 
+/** What a refusal of a checked support operation means. */
+export function supCodeOf(message: string): SupCode {
+  if (message === "forbidden" || message.includes("support_forbidden")) return "forbidden";
+  if (message.includes("support_closed")) return "closed";
+  if (message.includes("support_invalid")) return "invalid";
+  if (message.includes("support_not_found") || message === "not_found") return "not_found";
+  if (message.includes("support_taken")) return "taken";
+  if (message.includes("support_limit")) return "limit";
+  if (message.includes("support_not_assigned")) return "not_assigned";
+  if (message.includes("support_not_operator")) return "not_operator";
+  if (message.includes("support_no_account")) return "no_account";
+  if (message.includes("support_target")) return "target";
+  return "unavailable";
+}
+
 /** new = open and not yet answered by staff. */
 export const SUP_FILTERS = ["new", "active", "waiting", "done", "all"] as const;
 export type SupFilter = (typeof SUP_FILTERS)[number];
@@ -58,8 +73,12 @@ export interface SupHistoryRow {
   id: string; requestId: string; reference: string | null; userId: string | null;
   from: string | null; to: string; actorType: string; actorId: string | null; at: string;
 }
+/** An internal staff note on a request. Never part of the customer conversation. */
+export interface SupNote { id: string; authorId: string; authorName: string | null; body: string; at: string }
 export interface SupRequestDetail extends SupRequestRow {
   messages: SupportMessage[]; hasEarlier: boolean; history: SupHistoryRow[];
+  /** null = the viewer has no permission for internal notes. */
+  notes: SupNote[] | null;
   assignments: SupAssignment[]; rights: SupRequestRights; viewerId: string;
 }
 export interface SupOverview { fresh: number; active: number; waiting: number; done: number; unread: number; unassigned: number }

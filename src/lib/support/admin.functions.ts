@@ -5,7 +5,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { SUP_FILTERS, type SupCode, type SupResult } from "./admin-model";
+import { SUP_FILTERS, supCodeOf, type SupResult } from "./admin-model";
 import { NO_DESK, SUP_AVAILABILITY, SUP_PERMS, SUP_PRIORITIES, SUP_QUEUES, SUP_DISPLAY_MAX, SUP_LIMIT_MAX, SUP_NAME_MAX, type SupDesk } from "./operators-model";
 import type { SupportNeed } from "./admin.server";
 import { SUPPORT_BODY_MAX, type SupportUploadResult } from "./model";
@@ -13,19 +13,7 @@ import { SUPPORT_BODY_MAX, type SupportUploadResult } from "./model";
 const api = () => import("./admin.server");
 type Lib = Awaited<ReturnType<typeof api>>;
 
-function codeOf(message: string): SupCode {
-  if (message === "forbidden" || message.includes("support_forbidden")) return "forbidden";
-  if (message.includes("support_closed")) return "closed";
-  if (message.includes("support_invalid")) return "invalid";
-  if (message.includes("support_not_found") || message === "not_found") return "not_found";
-  if (message.includes("support_taken")) return "taken";
-  if (message.includes("support_limit")) return "limit";
-  if (message.includes("support_not_assigned")) return "not_assigned";
-  if (message.includes("support_not_operator")) return "not_operator";
-  if (message.includes("support_no_account")) return "no_account";
-  if (message.includes("support_target")) return "target";
-  return "unavailable";
-}
+const codeOf = supCodeOf;
 
 async function guarded<T>(userId: string, need: SupportNeed, run: (lib: Lib, desk: SupDesk) => Promise<T>): Promise<SupResult<T>> {
   try {
@@ -155,7 +143,7 @@ export const listSupportCustomersFn = createServerFn({ method: "POST" })
 export const loadSupportCustomerFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ userId: id, page }).parse(input))
-  .handler(async ({ data, context }) => guarded(context.userId, "history", (lib, desk) => lib.loadSupportCustomer(context.userId, desk, data.userId, data.page)));
+  .handler(async ({ data, context }) => guarded(context.userId, { customer: data.userId }, (lib, desk) => lib.loadSupportCustomer(context.userId, desk, data.userId, data.page)));
 
 export const listSupportHistoryFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

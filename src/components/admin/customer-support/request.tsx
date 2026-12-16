@@ -2,6 +2,7 @@
 // the whole conversation, a reply form with attachments, status and priority changes
 // and both histories. Controls follow the viewer's rights; the database checks each action.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Send } from "lucide-react";
@@ -17,6 +18,7 @@ import {
   sendSupportAdminMessageFn, setSupportAdminStatusFn, setSupportPriorityFn, supportAdminAttachmentUrlFn, transferSupportRequestFn,
   uploadSupportAdminAttachmentFn,
 } from "@/lib/support/admin.functions";
+import { addSupportNoteFn, searchSupportStaffFn, shareSupportRequestFn } from "@/lib/support/chat.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { SUP_PRIORITIES, type SupPriority } from "@/lib/support/operators-model";
 import { useSupportLive } from "@/lib/support/live";
@@ -51,12 +53,25 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
   const [earlier, setEarlier] = useState<{ messages: SupportMessage[]; hasEarlier: boolean } | null>(null);
   const key = useRef<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  const addNote = useServerFn(addSupportNoteFn);
+  const share = useServerFn(shareSupportRequestFn);
+  const findStaff = useServerFn(searchSupportStaffFn);
+  const [note, setNote] = useState("");
+  const noteKey = useRef<string | null>(null);
+  const [shareTo, setShareTo] = useState("team");
+  const [shareText, setShareText] = useState("");
+  const shareKey = useRef<string | null>(null);
 
   const q = useSupQuery(["request", requestId], () => load({ data: { id: requestId } }));
   const refresh = () => { void client.invalidateQueries({ queryKey: [SUP_QUERY] }); };
   // The customer's messages and status changes arrive without a manual refresh.
   const live = useSupportLive(`id=eq.${requestId}`, true, () => void q.refetch());
+  // The request was taken from this operator: its own changes no longer reach them, this private signal does.
+  useSupportLive(null, true, () => void q.refetch(), "support_desk_signals");
   const request = q.data?.ok ? q.data.data : null;
+  const colleagues = useSupQuery(["chat", "people", ""], () => findStaff({ data: { q: "" } }), Boolean(request?.rights.chat));
+  const staff = colleagues.data?.ok ? colleagues.data.data : [];
   const choosing = Boolean(request && (request.rights.transfer || request.rights.assign));
   const choices = useSupQuery(["operator-choices"], () => loadChoices(), choosing);
   const operators = choices.data?.ok ? choices.data.data : [];
@@ -106,6 +121,35 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
     }
   };
   const applyStatus = (status: SupportStatus) => run(() => setStatus({ data: { id: requestId, status } }));
+
+  /** An internal note: staff only, never part of the customer conversation. */
+  const saveNote = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !note.trim()) return;
+    setBusy(true);
+    try {
+      noteKey.current ??= crypto.randomUUID();
+      const result = await addNote({ data: { requestId, key: noteKey.current, body: note } });
+      if (!result.ok) { toast.error(supErrorText(t, result.code)); return; }
+      noteKey.current = null;
+      setNote("");
+    } catch { toast.error(t("action_failed")); } finally { setBusy(false); refresh(); }
+  };
+
+  /** A reference to this request in the internal chat, or a request for help with it. Gives nobody access. */
+  const shareRequest = async (assist: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      shareKey.current ??= crypto.randomUUID();
+      const result = await share({ data: { requestId, to: shareTo === "team" ? null : shareTo, key: shareKey.current, body: shareText, assist } });
+      if (!result.ok) { toast.error(supErrorText(t, result.code)); return; }
+      shareKey.current = null;
+      setShareText("");
+      const chatId = result.data.chatId;
+      toast.success(t("collab_done"), { action: { label: t("chat_open"), onClick: () => void navigate({ to: "/admin/customer-support/chat/$chatId", params: { chatId } }) } });
+    } catch { toast.error(t("action_failed")); } finally { setBusy(false); }
+  };
 
   const showEarlier = async (first: SupportMessage | undefined) => {
     if (!first || busy) return;
@@ -205,6 +249,27 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                 </div>
               </section>
 
+              <section className={r.rights.chat ? card : "hidden"}>
+                <h2 className="text-sm font-semibold text-foreground">{t("collab")}</h2>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <select className={`${field} min-w-0 max-w-full`} aria-label={t("collab")} value={shareTo} disabled={busy} onChange={(event) => setShareTo(event.target.value)}>
+                    <option value="team">{t("collab_team")}</option>
+                    {staff.map((p) => (
+                      <option key={p.userId} value={p.userId}>
+                        {`${p.name ?? t("chat_admin")}${p.jobTitle ? `, ${p.jobTitle}` : ""} · ${t(`av_${p.availability}`)}${p.availability !== "offline" && !p.connected ? ` (${t("av_disconnected")})` : ""}`}
+                      </option>
+                    ))}
+                  </select>
+                  <input value={shareText} onChange={(event) => setShareText(event.target.value)} maxLength={500} placeholder={t("collab_note_ph")} aria-label={t("collab_note_ph")}
+                    disabled={busy} className={`${field} min-w-0 flex-1`} />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void shareRequest(false)}><span>{t("chat_share")}</span></Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void shareRequest(true)}><span>{t("chat_ask")}</span></Button>
+                </div>
+                <p className={`${hint} mt-2`}>{t("collab_hint")}</p>
+              </section>
+
               <section className={card}>
                 <h2 className="text-sm font-semibold text-foreground">{t("conversation")}</h2>
                 <div className="mt-3 max-h-[32rem] overflow-y-auto rounded-xl border border-border/60 bg-background/40 p-3">
@@ -247,6 +312,25 @@ export function SupportRequestPage({ requestId }: { requestId: string }) {
                     </Button>
                   </form>
                 )}
+              </section>
+
+              <section className={r.notes ? card : "hidden"}>
+                <h2 className="text-sm font-semibold text-foreground">{t("notes")}</h2>
+                <p className={`${hint} mt-1`}>{t("notes_hint")}</p>
+                <form onSubmit={(event) => void saveNote(event)} className="mt-3 space-y-2">
+                  <Textarea value={note} maxLength={SUPPORT_BODY_MAX} rows={2} placeholder={t("notes_ph")} aria-label={t("notes_ph")} disabled={busy}
+                    onChange={(event) => setNote(event.target.value)} />
+                  <Button type="submit" size="sm" variant="outline" disabled={busy || !note.trim()}><span>{t("notes_add")}</span></Button>
+                </form>
+                <p className={r.notes && r.notes.length === 0 ? `${hint} mt-3` : "hidden"}>{t("notes_empty")}</p>
+                <ul className="mt-3 space-y-2">
+                  {(r.notes ?? []).map((n) => (
+                    <li key={n.id} className="rounded-lg border border-border/60 bg-amber-50/60 px-3 py-2 text-sm">
+                      <p className={hint}>{n.authorName ?? t("chat_admin")} · {fmt(n.at, lang)}</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{n.body}</p>
+                    </li>
+                  ))}
+                </ul>
               </section>
 
               <section className={card}>

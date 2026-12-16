@@ -63,7 +63,11 @@ export function SupportDeskPage({ queue, search, setSearch }: SupPageProps & { q
   const page = search.page ?? 1;
   const q = useSupQuery(["desk-list", queue, page], () => load({ data: { queue, page } }));
   // New requests, replies, assignments and transfers appear without a manual refresh.
+  const client = useQueryClient();
   const live = useSupportLive(null, true, () => void q.refetch());
+  // A request given to or taken from this operator: the previous operator can no longer read
+  // the request itself, so this private signal is what removes it from their list at once.
+  useSupportLive(null, true, () => void client.invalidateQueries({ queryKey: [SUP_QUERY] }), "support_desk_signals");
   return (
     <Frame title={t("nav_desk")} intro={t("desk_intro")} back={<Back to="home" t={t} />} actions={<Badge tone={live ? "good" : "muted"}>{t(live ? "live_on" : "live_off")}</Badge>}>
       {desk?.staff && <AvailabilityBar desk={desk} t={t} />}

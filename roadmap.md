@@ -1,9 +1,13 @@
+# Customer support, stage 4 of 8 (2026-12-16, order 23)
+- [x] Internal Staff Chat: team chat, private conversations, colleague search with availability, files, unread counters, in-app notice, live updates; shared request references, requests for help, transfer from the chat, internal notes on a request
+- [x] Three new individual permissions (internal chat, internal notes, history of every customer); customer history narrowed to own customers; operator display name shown to customers; workspace entry in the personal dashboard; live removal from the previous operator's list
+- [ ] Not verified at runtime (no tests, Preview checks, employees, conversations, requests or messages, as requested)
+
 # Customer support, stage 3 of 8 (2026-12-16, order 22)
 - [x] "Operators and Permissions" (Super Admin): appoint from existing accounts, names, job title, eight individual permissions, products, personal limit, deactivation with kept history; automatic assignment switch and default limit
 - [x] Operator workspace for staff without an admin role: new available, my requests, awaiting customer, transferred, completed; availability statuses, workload, individual unread counters, menu indicator
 - [x] Assignment: atomic acceptance, manual assignment, transfer, automatic assignment (off), priorities, full assignment history; localized product names
 - [ ] Not verified at runtime (no tests, Preview checks, operators, requests or messages, as requested)
-- [ ] Operators have no link to the workspace in the customer site; they open /admin/customer-support directly
 
 # Customer support, stage 2 of 8 (2026-12-16, order 21)
 - [x] Admin section "Customer Support": landing page, Customer Requests, request page (conversation, reply with files, status, history), Customer Search, individual customer page, Support History; Admin and Super Admin only, checked on the server

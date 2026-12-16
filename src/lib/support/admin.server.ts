@@ -6,7 +6,7 @@
 import {
   parseSupportQuery, supStatus, SUP_PAGE_SIZE, SUP_UUID,
   type SupCustomer, type SupCustomerRow, type SupFilter, type SupHistoryRow, type SupOverview, type SupPage, type SupProject,
-  type SupRequestDetail, type SupRequestRow,
+  type SupNote, type SupRequestDetail, type SupRequestRow,
 } from "./admin-model";
 import type { SupportMessage } from "./model";
 import {
@@ -40,7 +40,7 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
     if (d.staff !== true) return { ...NO_DESK, admin: d.admin === true, superAdmin: d.super === true };
     const o = d.operator;
     const c = d.counts ?? {};
-    return {
+    const desk: SupDesk = {
       staff: true, admin: d.admin === true, superAdmin: d.super === true, seesAll: d.sees_all === true, permissions: perms(d.permissions),
       operator: o ? {
         active: o.active === true, displayName: String(o.display_name ?? ""), jobTitle: o.job_title ?? null, availability: availability(o.availability),
@@ -49,17 +49,26 @@ export async function supportDesk(userId: string, present = false): Promise<SupD
       autoAssign: d.auto_assign === true, defaultMax: Number(d.default_max ?? 5),
       counts: {
         fresh: Number(c.fresh ?? 0), mine: Number(c.mine ?? 0), waiting: Number(c.waiting ?? 0), done: Number(c.done ?? 0),
-        transferred: Number(c.transferred ?? 0), unread: Number(c.unread ?? 0),
+        transferred: Number(c.transferred ?? 0), unread: Number(c.unread ?? 0), chat: 0,
       },
     };
+    if (desk.permissions.includes("internal_chat")) {
+      const unread = await (await service()).rpc("support_chat_unread", { _viewer: userId });
+      if (!unread.error) desk.counts.chat = Number(unread.data ?? 0);
+    }
+    return desk;
   } catch (err) {
     console.error("Customer support rights could not be read; nothing is allowed.", err);
     return NO_DESK;
   }
 }
 
-/** all = every request (administrators, operators managing assignments); history = customer support history. */
-export type SupportNeed = "staff" | "all" | "history" | "super" | { open: string };
+/**
+ * all = every request (administrators, operators managing assignments); history = the customer
+ * list; customer = one customer's support page (own customers, or every customer with the
+ * separate permission); chat = the internal staff chat.
+ */
+export type SupportNeed = "staff" | "all" | "history" | "super" | "chat" | { open: string } | { customer: string };
 
 export async function requireSupport(userId: string, need: SupportNeed): Promise<SupDesk> {
   const desk = await supportDesk(userId);
@@ -68,13 +77,21 @@ export async function requireSupport(userId: string, need: SupportNeed): Promise
   else if (!desk.staff) ok = false;
   else if (need === "staff") ok = true;
   else if (need === "all") ok = desk.seesAll;
-  else if (need === "history") ok = deskCan(desk, "view_customer_history");
+  else if (need === "history") ok = desk.seesAll || deskCan(desk, "view_customer_history") || deskCan(desk, "view_all_customers");
+  else if (need === "chat") ok = deskCan(desk, "internal_chat");
+  else if ("customer" in need) ok = await customerPermitted(userId, need.customer);
   else {
     const { data, error } = await (await service()).rpc("support_can_open", { _user: userId, _request: need.open });
     ok = !error && data === true;
   }
   if (!ok) throw new Error("forbidden");
   return desk;
+}
+
+/** May this staff member see this customer's support history: a customer of their own active requests, or the broader permission. */
+export async function customerPermitted(viewer: string, customer: string): Promise<boolean> {
+  const { data, error } = await (await service()).rpc("support_customer_permitted", { _user: viewer, _customer: customer });
+  return !error && data === true;
 }
 
 const fail = (what: string, error: unknown): never => {
@@ -175,7 +192,7 @@ export async function listDeskTransfers(viewer: string, desk: SupDesk, page: num
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const result = await paged<any>("transfers", query, page, (row) => row);
   const names = await operatorNames(result.rows.flatMap((a) => [a.from_operator, a.to_operator]));
-  const reads = deskCan(desk, "view_customer_history");
+  const reads = deskCan(desk, "view_all_customers");
   return {
     ...result,
     rows: result.rows.map((a): SupTransferRow => {
@@ -207,7 +224,7 @@ async function requestAssignments(requestId: string): Promise<SupAssignment[]> {
 }
 
 /** What the viewer may do with this request. Only for showing controls: the database checks each action. */
-function requestRights(viewer: string, desk: SupDesk, r: SupRequestRow): SupRequestRights {
+function requestRights(viewer: string, desk: SupDesk, r: SupRequestRow, customer: boolean): SupRequestRights {
   const handles = desk.seesAll || r.assignedTo === viewer;
   const free = !r.assignedTo;
   const done = r.status === "resolved" || r.status === "closed";
@@ -219,7 +236,9 @@ function requestRights(viewer: string, desk: SupDesk, r: SupRequestRow): SupRequ
     priority: deskCan(desk, "change_priority_status") && handles,
     transfer: deskCan(desk, "transfer_requests") && !free && handles && !done,
     assign: desk.seesAll,
-    customer: deskCan(desk, "view_customer_history"),
+    customer,
+    notes: deskCan(desk, "internal_notes"),
+    chat: deskCan(desk, "internal_chat"),
   };
 }
 
@@ -241,9 +260,17 @@ export async function loadSupportRequest(viewer: string, desk: SupDesk, id: stri
   const history = await db.from("support_status_history").select(HISTORY).eq("request_id", id).order("created_at", { ascending: false }).limit(50);
   if (history.error) fail("status history", history.error);
   const row = (await named({ rows: [requestRow(found.data)], total: 1, page: 1, pageSize: 1 })).rows[0]!;
+  let notes: SupNote[] | null = null;
+  if (deskCan(desk, "internal_notes")) {
+    const listed = await db.from("support_notes").select("id, author_id, author_name, body, created_at").eq("request_id", id)
+      .order("created_at", { ascending: false }).limit(100);
+    if (listed.error) fail("notes", listed.error);
+    notes = ((listed.data ?? []) as Array<{ id: string; author_id: string; author_name: string | null; body: string; created_at: string }>)
+      .map((n) => ({ id: n.id, authorId: n.author_id, authorName: n.author_name, body: n.body, at: n.created_at }));
+  }
   return {
-    ...row, ...page, history: ((history.data ?? []) as unknown[]).map(historyRow),
-    assignments: await requestAssignments(id), rights: requestRights(viewer, desk, row), viewerId: viewer,
+    ...row, ...page, history: ((history.data ?? []) as unknown[]).map(historyRow), notes,
+    assignments: await requestAssignments(id), rights: requestRights(viewer, desk, row, await customerPermitted(viewer, row.userId)), viewerId: viewer,
   };
 }
 
@@ -271,7 +298,7 @@ export async function supportAttachmentRequest(attachmentId: string): Promise<st
 export async function listSupportCustomers(viewer: string, q: string | undefined, page: number): Promise<SupPage<SupCustomerRow>> {
   const search = parseSupportQuery(q);
   if (search.unusable) return empty(page);
-  const { data, error } = await (await service()).rpc("support_staff_customers", {
+  const { data, error } = await (await service()).rpc("support_staff_customers_scoped", {
     _viewer: viewer, _user: search.user, _reference: search.reference, _limit: SUP_PAGE_SIZE, _offset: (page - 1) * SUP_PAGE_SIZE,
   });
   if (error || !data) fail("customers", error);

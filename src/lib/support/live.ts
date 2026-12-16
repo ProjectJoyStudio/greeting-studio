@@ -8,15 +8,19 @@ import { supabase } from "@/integrations/supabase/client";
 const FALLBACK_MS = 20_000;
 
 /**
- * Calls onChange when a matching support request changes. The database decides who
- * may hear what (own requests for a customer, all for support staff).
+ * Calls onChange when a matching row of a published support table changes. The database
+ * decides who may hear what: support_requests — own requests for a customer, permitted ones
+ * for staff; support_desk_signals — the staff member's own assignment signal (a request was
+ * given to or taken from them); support_chats — internal conversations the person takes part in.
  * - Nothing is subscribed while `enabled` is false.
  * - While the tab is hidden, signals are remembered and applied once when it is shown again.
  * - After a reconnect onChange runs once, because signals sent meanwhile are not replayed.
  * - If the live connection cannot be opened, onChange runs every 20 seconds while the tab is visible.
  * Returns whether the live connection is currently open.
  */
-export function useSupportLive(filter: string | null, enabled: boolean, onChange: () => void): boolean {
+export type SupportLiveTable = "support_requests" | "support_desk_signals" | "support_chats";
+
+export function useSupportLive(filter: string | null, enabled: boolean, onChange: () => void, table: SupportLiveTable = "support_requests"): boolean {
   const [live, setLive] = useState(false);
   const handler = useRef(onChange);
   handler.current = onChange;
@@ -36,9 +40,9 @@ export function useSupportLive(filter: string | null, enabled: boolean, onChange
     const onVisible = () => {
       if (!document.hidden && missed) { missed = false; ring(); }
     };
-    const options = { schema: "public", table: "support_requests", ...(filter ? { filter } : {}) };
+    const options = { schema: "public", table, ...(filter ? { filter } : {}) };
     const channel = supabase
-      .channel(`support-${Math.random().toString(36).slice(2)}`)
+      .channel(`support-${table}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", ...options }, ring)
       .on("postgres_changes", { event: "UPDATE", ...options }, ring)
       .subscribe((status) => {
@@ -58,7 +62,7 @@ export function useSupportLive(filter: string | null, enabled: boolean, onChange
       if (timer) clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
-  }, [filter, enabled]);
+  }, [filter, enabled, table]);
 
   return live;
 }
