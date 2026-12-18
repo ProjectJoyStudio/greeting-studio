@@ -2,7 +2,7 @@
 // Pure rules, no database and no provider: every product and every later integration asks here.
 // A change to a rule changes MARKING_RULE_VERSION, so each stored decision names the rules it used.
 
-export const MARKING_RULE_VERSION = "2026-12-18.1";
+export const MARKING_RULE_VERSION = "2026-12-18.2";
 
 export const ORIGINS = ["ai_generated", "ai_modified", "standard_edit", "user_original", "mixed", "unknown"] as const;
 export type Origin = (typeof ORIGINS)[number];
@@ -132,6 +132,10 @@ export interface MarkingDecision {
 export interface DecisionInput extends OriginState {
   media: Media;
   existing?: ExistingMarks;
+  // The file is a part of a composed page that carries the visible disclosure itself (a
+  // background or decoration inside a Memory Book page). Only the visible channel changes: the
+  // machine-readable markings of the part stay required. A file handed out by itself is never embedded.
+  embedded?: boolean;
 }
 
 // What the disclosure of AI-involved content says. The same wording rule as before, shared with the engines.
@@ -173,6 +177,10 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
   // Each channel is decided on its own: a visible icon never stands in for machine-readable marking.
   const channel = (c: Channel): ChannelDecision => {
     if (c === "visible" && input.media === "audio") return "not_applicable";
+    if (c === "visible" && input.embedded) {
+      reasons.push("visible_carried_by_composition");
+      return "not_required";
+    }
     const mark = existing[c];
     if (mark?.status === "verified" && mark.indicatesAi !== false) {
       reasons.push(`${c}_already_verified`);
@@ -182,6 +190,13 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
     return "required";
   };
   return done(channel("visible"), channel("watermark"), channel("credentials"), disclosure);
+}
+
+// Whether content of this origin carries the visible AI disclosure when it is shown by itself.
+// A composed page asks this for its parts: one disclosing part makes the page disclose.
+export function needsVisibleDisclosure(input: Omit<DecisionInput, "embedded">): boolean {
+  const visible = decideMarking(input).visible;
+  return visible === "required" || visible === "present";
 }
 
 // ---- Release guard ----------------------------------------------------------------------------

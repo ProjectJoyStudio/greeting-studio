@@ -18,19 +18,30 @@
 //     that finds a missing marking writes the job too. Jobs run only when scheduling is on.
 //   * Every object written is in the marked-copy ledger first, with its original, owner and
 //     project; a verified copy of the same file for the same requirements is used again.
+// Order 30.2:
+//   * A part of a composed page (`use: "component"`, Memory Book backgrounds and decorations)
+//     keeps its machine-readable markings but gets no visible icon of its own: the page carries
+//     the disclosure. The same file handed out by itself is decided separately, with the icon.
+//   * An item that looks like content without AI origin is checked against the product's own
+//     generation record (expected.server.ts): a generator's work whose origin record AND failure
+//     record were both lost is recorded again, or held under enforcement until it is.
+//   * A held file is answered with the kind of hold (hold.ts), for a clear customer message.
+//   * A release never promotes backlog jobs by itself: only an explicit request for one file does.
 import { backupToReserve, recordPrimary, writePlacement } from "@/lib/storage/backup.server";
 import { R2_BUCKET_MARKER, signedCustomerUrl } from "@/lib/storage/customer-files.server";
 import { storageFor } from "@/lib/storage/registry.server";
 import type { StoredMarkingFile } from "./engines";
 import { mediaOfFormat, sniffFormat } from "./formats";
 import { activateCopy, discardCopy, findReusableCopy, noteCopyIntent, requirementOf, type CopySource } from "./copies.server";
-import { enqueueMarkingJob, type JobFile } from "./jobs.server";
-import { decideMarking, type MarkingResults } from "./model";
+import { expectedOperations, hasGenerationRecord } from "./expected.server";
+import { classifyHold, type HoldKind } from "./hold";
+import { enqueueMarkingJob, readJobState, type JobFile } from "./jobs.server";
+import { aiInvolved, decideMarking, needsVisibleDisclosure, type MarkingResults } from "./model";
 import { processMarking } from "./process.server";
 import {
-  checkRelease, claimMarking, decideAndRecord, finishMarking, noteProvenanceFailure, readMarkingRecord, readMarkingSettings,
-  readProvenance, recordContentOperation, recordedContentRefs, recoverProvenance, reopenMarkingRecord, reportProcessing, saveMarkedCopy,
-  type ContentKey, type MarkedCopy, type MarkingRecordRow, type MarkingSettings, type OperationInput,
+  checkRelease, claimMarking, decideAndRecord, finishMarking, missingOperations, noteProvenanceFailure, readMarkingRecord, readMarkingSettings,
+  readProvenance, readProvenanceMany, recordContentOperation, recordedContentRefs, recoverProvenance, reopenMarkingRecord, reportProcessing, saveMarkedCopy,
+  type ContentKey, type MarkedCopy, type MarkingRecordRow, type MarkingSettings, type OperationInput, type ReleaseCheck,
 } from "./records.server";
 import { WORKER_MAX_BYTES } from "./worker.server";
 
@@ -49,6 +60,9 @@ export interface ReleaseItem {
   // When the product created the item, if it knows: tells earlier content from new content that
   // has no origin record. Never changes whether a file is released.
   createdAt?: string | null;
+  // "component" = the file is shown as a part of a composed page that carries the visible
+  // disclosure itself (a Memory Book page). Default: the file is handed out by itself.
+  use?: "standalone" | "component";
 }
 
 // What is known about where an item comes from:
@@ -71,11 +85,14 @@ export interface ReleaseAnswer {
   sha256: string | null;
   size: number | null;
   provenance: ProvenanceState;
+  // Why the file is held, for the customer's message; null when it is released.
+  hold: HoldKind | null;
 }
 
 // A record is processed again after a failure at most this many times, each time on a release request.
 const MAX_ATTEMPTS = 5;
-const outputRef = (file: ContentFile): string => `${file.bucket}:${file.path}`.slice(0, 500);
+// A part of a composed page is decided separately from the same file handed out by itself.
+const outputRef = (file: ContentFile, use?: ReleaseItem["use"]): string => `${use === "component" ? "component:" : ""}${file.bucket}:${file.path}`.slice(0, 500);
 const describe = (error: unknown): string => (error instanceof Error ? error.message : "error");
 
 // Reports one real server-side operation. Never throws: the product's own work is already done.
@@ -113,6 +130,39 @@ export async function queueFinishedFiles(items: readonly JobFile[]): Promise<voi
   } catch (error) {
     console.error("Content marking: background jobs could not be written.", describe(error));
   }
+}
+
+// ---- Origin that the product's own records prove (order 30.2) --------------------------------------
+
+//   nothing    — the product's records prove no generator operation that is missing from the history
+//   recorded   — missing operations were recorded now; decide again
+//   unresolved — the product's records prove a generator operation, or could not be read, and
+//                the origin record still could not be written: the item is not unknown content
+export type EstablishedProvenance = "nothing" | "recorded" | "unresolved";
+
+export async function establishProvenance(key: ContentKey, recordingSince: string | null): Promise<EstablishedProvenance> {
+  let missing: OperationInput[];
+  try {
+    const expected = await expectedOperations(key, recordingSince);
+    if (expected.length === 0) return "nothing";
+    const absent = new Set(await missingOperations(expected.map((e) => e.operationKey)));
+    missing = expected.filter((e) => absent.has(e.operationKey));
+    if (missing.length === 0) return "nothing";
+  } catch (error) {
+    console.error("Content marking: the product's generation record could not be checked.", key.product, describe(error));
+    return "unresolved";
+  }
+  let failed = false;
+  for (const operation of missing) {
+    try {
+      await recordContentOperation(operation);
+    } catch (error) {
+      failed = true;
+      console.error("Content marking: an operation proven by the product's record could not be recorded.", key.product, operation.kind, describe(error));
+      await noteProvenanceFailure(operation, describe(error)).catch(() => undefined);
+    }
+  }
+  return failed ? "unresolved" : "recorded";
 }
 
 // ---- The marked copy ----------------------------------------------------------------------------
@@ -163,7 +213,7 @@ async function reuseCopy(record: MarkingRecordRow, source: CopySource): Promise<
 
 // Decides what the file needs and, when something must be applied, runs the engines once.
 export async function runMarking(item: ReleaseItem): Promise<MarkingRun> {
-  const decided = await decideAndRecord(item.key, outputRef(item.file));
+  const decided = await decideAndRecord(item.key, outputRef(item.file, item.use), item.use === "component");
   if (decided.status === "no_provenance" || !decided.recordId) return "no_provenance";
   if (decided.decision?.outcome !== "mark") return "not_needed";
   let status = decided.recordStatus ?? "pending";
@@ -265,8 +315,17 @@ export interface ReleaseGate {
   release(item: ReleaseItem, options?: { process?: boolean }): Promise<ReleaseAnswer>;
 }
 
-const pass = (item: ReleaseItem, reason: string, provenance: ProvenanceState = "not_checked"): ReleaseAnswer => ({ allowed: true, reason, file: item.file, marked: false, sha256: null, size: null, provenance });
-const hold = (item: ReleaseItem, reason: string, provenance: ProvenanceState = "not_checked"): ReleaseAnswer => ({ allowed: false, reason, file: item.file, marked: false, sha256: null, size: null, provenance });
+const pass = (item: ReleaseItem, reason: string, provenance: ProvenanceState = "not_checked"): ReleaseAnswer => ({ allowed: true, reason, file: item.file, marked: false, sha256: null, size: null, provenance, hold: null });
+const hold = (item: ReleaseItem, reason: string, provenance: ProvenanceState = "not_checked", kind: HoldKind = "delayed"): ReleaseAnswer => ({ allowed: false, reason, file: item.file, marked: false, sha256: null, size: null, provenance, hold: kind });
+// Which of the three customer messages a held file gets. Unknown facts count as a delay.
+async function holdFor(item: ReleaseItem, check: ReleaseCheck): Promise<HoldKind> {
+  try {
+    const [record, job] = await Promise.all([check.recordId ? readMarkingRecord(check.recordId) : null, readJobState(item.key, item.file)]);
+    return classifyHold({ reason: check.reason, exhausted: (record?.attempts ?? 0) >= MAX_ATTEMPTS, job });
+  } catch {
+    return "delayed";
+  }
+}
 // A required marking is not there yet: the background job is written so it gets made.
 const WAITING = new Set(["no_decision", "pending", "processing", "failed", "applied", "marked_file_missing"]);
 const provenanceOf = (reason: string, origin: string | null): ProvenanceState =>
@@ -283,7 +342,7 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
   try {
     settings = await readMarkingSettings();
   } catch {
-    return { active: true, release: async (item) => hold(item, "check_failed") };
+    return { active: true, release: async (item) => hold(item, "check_failed", "not_checked", "delayed") };
   }
   if (!settings.enforced && !settings.processingEnabled) {
     return { active: false, release: async (item) => pass(item, "marking_off") };
@@ -291,11 +350,13 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
   return {
     active: true,
     async release(item, options) {
-      const ref = outputRef(item.file);
+      const ref = outputRef(item.file, item.use);
+      // An explicit request for this one file; lists, viewing and packages only look up.
+      const asked = options?.process !== false;
       const prepare = async (): Promise<void> => {
         try {
-          if (settings.processingEnabled && options?.process !== false) await runMarking(item);
-          else await decideAndRecord(item.key, ref);
+          if (settings.processingEnabled && asked) await runMarking(item);
+          else await decideAndRecord(item.key, ref, item.use === "component");
         } catch (error) {
           // Unavailable engines, worker or storage never stop a release by themselves: the check below decides.
           console.error("Content marking: a file could not be prepared for release.", item.key.product, describe(error));
@@ -315,12 +376,25 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
           console.error("Content marking: a failed origin record could not be recovered.", item.key.product, describe(error));
         }
       }
+      // An item that looks like content without AI origin is compared with the product's own
+      // generation record. Earlier content and items whose record could not be checked are left out.
+      const looksPlain = !["check_failed", "legacy_content", "provenance_recording_failed"].includes(check.reason) && !(check.origin && aiInvolved(check.origin));
+      if (looksPlain && hasGenerationRecord(item.key)) {
+        const established = await establishProvenance(item.key, settings.recordingSince);
+        if (established === "recorded") {
+          await prepare();
+          check = await checkRelease(item.key, ref, item.createdAt);
+        } else if (established === "unresolved") {
+          // Never unrestricted unknown content: held under enforcement until the origin is recorded.
+          return settings.enforced ? hold(item, "provenance_unresolved", "recording_failed", "delayed") : pass(item, "provenance_unresolved_not_enforced", "recording_failed");
+        }
+      }
       const provenance = provenanceOf(check.reason, check.origin);
-      if (check.reason === "check_failed") return settings.enforced ? hold(item, "check_failed", provenance) : pass(item, "check_failed_not_enforced", provenance);
-      if (!check.complete && WAITING.has(check.reason)) await enqueueMarkingJob({ key: item.key, file: item.file }, false);
-      if (!check.allowed) return hold(item, check.reason, provenance);
+      if (check.reason === "check_failed") return settings.enforced ? hold(item, "check_failed", provenance, "delayed") : pass(item, "check_failed_not_enforced", provenance);
+      if (!check.complete && WAITING.has(check.reason)) await enqueueMarkingJob({ key: item.key, file: item.file, usage: item.use ?? "standalone" }, false, asked);
+      if (!check.allowed) return hold(item, check.reason, provenance, await holdFor(item, check));
       if (!check.marked) return pass(item, check.reason, provenance);
-      return { allowed: true, reason: check.reason, file: { bucket: check.marked.bucket, path: check.marked.path }, marked: true, sha256: check.marked.sha256, size: check.marked.size, provenance };
+      return { allowed: true, reason: check.reason, file: { bucket: check.marked.bucket, path: check.marked.path }, marked: true, sha256: check.marked.sha256, size: check.marked.size, provenance, hold: null };
     },
   };
 }
@@ -344,6 +418,22 @@ export async function previewDisclosure(userId: string, keys: readonly ContentKe
     console.error("Content marking: preview disclosure could not be read.", describe(error));
     return { active: false, refs: [] };
   }
+}
+
+// Which of these items carry the visible AI disclosure when shown by themselves, for a composed
+// page that shows one disclosure for all its parts (order 30.2). Answers "product:contentRef".
+// While marking is off: nothing, after one settings read. Throws when the records cannot be
+// read while marking is on: the caller must not show a page as if it held no AI content.
+export async function disclosingContent(keys: readonly ContentKey[]): Promise<{ active: boolean; refs: Set<string> }> {
+  const settings = await readMarkingSettings();
+  if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: new Set() };
+  const refs = new Set<string>();
+  const rows = await readProvenanceMany(keys);
+  for (const key of keys) {
+    const row = rows.get(`${key.product}\n${key.contentRef}`);
+    if (row && needsVisibleDisclosure({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing })) refs.add(`${key.product}:${key.contentRef}`);
+  }
+  return { active: true, refs };
 }
 
 // One file. See openReleaseGate for several.
@@ -378,6 +468,8 @@ export const contentKeys = {
   siteAsset: (assetId: string): ContentKey => ({ product: "site_design", contentRef: `asset:${assetId}` }),
   decoration: (decorationId: string): ContentKey => ({ product: "site_design", contentRef: `decoration:${decorationId}` }),
   giftDesign: (designId: string): ContentKey => ({ product: "gift_card", contentRef: `design:${designId}` }),
+  // The finished picture of one prepared gift: the frozen artwork with its standard texts.
+  giftFinal: (giftId: string): ContentKey => ({ product: "gift_card", contentRef: `final:${giftId}` }),
   // A ready-made catalog picture.
   catalogAsset: (assetId: string): ContentKey => ({ product: "create_card", contentRef: `catalog_asset:${assetId}` }),
   // Memory Book files are named by the reference the book itself stores for them.

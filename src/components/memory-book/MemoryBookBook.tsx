@@ -16,10 +16,12 @@ import {
   clampVideoFrame,
   emptySlot,
   findLayout,
+  type MemoryBookAiDisclosure,
   type MemoryBookFrame,
   type MemoryBookPage,
   type MemoryBookPhotoSlot,
 } from "@/lib/memory-book/pages";
+import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
 
 function fill(text: string, vars: Record<string, string | number>) {
   return Object.entries(vars).reduce(
@@ -546,6 +548,11 @@ export interface MemoryBookBookData {
   musicUrl: string | null;
   musicEnabled: boolean;
   musicVolume: number;
+  /**
+   * The composed pages that show the visible AI disclosure, decided on the server. One icon per
+   * page stands for all its parts; absent while AI content marking is switched off.
+   */
+  aiDisclosure?: MemoryBookAiDisclosure | null;
 }
 
 /**
@@ -576,6 +583,8 @@ export function MemoryBookBook({
     leafBackgroundUrl,
     musicUrl,
   } = data;
+  // Kept as one stable value: the faces below are rebuilt only when the list itself changes.
+  const aiPages = useMemo(() => new Set(data.aiDisclosure?.pages ?? []), [data.aiDisclosure]);
 
   const [photoPage, setPhotoPage] = useState<MemoryBookPage | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -938,10 +947,14 @@ export function MemoryBookBook({
           leafBackgroundUrl={leafBackgroundUrl} photos={photos} videos={videos}
           library={library} onOpenPhotos={openPhotos} onOpenVideo={openVideo}
           onTurn={turn} onCancelTurn={settleBook} frozen={false} />
+        {/* One AI disclosure for the whole composed page; its parts carry no icon of their own. */}
+        {face.kind !== "blank" && aiPages.has(face.kind === "cover" ? 0 : face.kind === "back" ? -1 : face.number) ? (
+          <AiPreviewMark tone={(face.kind === "cover" ? coverUrl : face.kind === "back" ? backCoverUrl : (face.page.backgroundUrl ?? leafBackgroundUrl)) ? "white" : "black"} />
+        ) : null}
         <span aria-hidden className={`mb-page-shade pointer-events-none absolute inset-y-0 w-6 ${i % 2 === 0 ? "left-0" : "right-0 rotate-180"}`} />
       </div>
     </div>
-  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang]);
+  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang, aiPages]);
 
   // The page is limited by the free width and, just as strictly, by the free
   // height, so the whole book always stays inside the screen.

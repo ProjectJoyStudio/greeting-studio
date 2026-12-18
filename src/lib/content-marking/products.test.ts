@@ -1,4 +1,4 @@
-// Written with order 30, mocks extended with order 30.1; not run by the owner's request.
+// Written with order 30, mocks extended with orders 30.1 and 30.2; not run by the owner's request.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const records = vi.hoisted(() => ({
@@ -7,8 +7,11 @@ const records = vi.hoisted(() => ({
 vi.mock("./records.server", () => ({
   ...records, noteProvenanceFailure: vi.fn(), recoverProvenance: vi.fn(async () => ({ recovered: 0, pending: 0 })), reopenMarkingRecord: vi.fn(),
   claimMarking: vi.fn(), finishMarking: vi.fn(), reportProcessing: vi.fn(), saveMarkedCopy: vi.fn(), readProvenance: vi.fn(), recordedContentRefs: vi.fn(),
+  missingOperations: vi.fn(async () => []), readProvenanceMany: vi.fn(async () => new Map()),
 }));
-vi.mock("./jobs.server", () => ({ enqueueMarkingJob: vi.fn() }));
+vi.mock("./jobs.server", () => ({ enqueueMarkingJob: vi.fn(), readJobState: vi.fn(async () => null) }));
+// The products' own generation records are not part of these tests.
+vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false) }));
 vi.mock("./copies.server", () => ({ activateCopy: vi.fn(), discardCopy: vi.fn(), findReusableCopy: vi.fn(), noteCopyIntent: vi.fn(), requirementOf: vi.fn(() => "r") }));
 vi.mock("./process.server", () => ({ processMarking: vi.fn() }));
 vi.mock("./worker.server", () => ({ WORKER_MAX_BYTES: 1 }));

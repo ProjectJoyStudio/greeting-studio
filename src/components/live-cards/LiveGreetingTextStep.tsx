@@ -1,4 +1,5 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { notifyMarkingHold } from "@/components/content-marking/marking-hold";
 import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceInputButton, finishActiveDictation } from "@/components/greeting-card/VoiceInputButton";
@@ -389,6 +390,13 @@ export function LiveGreetingEditor({
       });
       // Success is reported only when the new final file was really attached
       // to this card; anything else is a real error and keeps the work here.
+      // Saved, but the finished file waits for its AI content marking: say so plainly. The card
+      // is kept and appears under the finished cards as soon as the marking is done.
+      if (result?.ok && !result.videoUrl && result.hold) {
+        note("held_for_marking", true, result.hold);
+        notifyMarkingHold(result.hold, t);
+        return;
+      }
       if (!result?.ok || !result.videoUrl) throw new Error("save_not_confirmed");
       setFinalUrl(result.videoUrl);
       // The server confirmed the final file is stored and linked to this card,

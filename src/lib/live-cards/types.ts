@@ -130,6 +130,8 @@ export interface LiveGreetingRecord {
   aspectRatio: string | null;
   imageUrl: string | null;
   videoUrl: string | null;
+  /** Why the finished file is not offered yet, when its AI content marking is still missing. */
+  hold?: import("@/lib/content-marking/hold").HoldKind | null;
   /**
    * The plain animation without any greeting burned in. Final rendering always
    * starts from this file, so a card can be re-rendered without stacking a

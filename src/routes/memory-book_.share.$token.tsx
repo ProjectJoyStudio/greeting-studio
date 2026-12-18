@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { HoldKind } from "@/lib/content-marking/hold";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2 } from "lucide-react";
@@ -33,17 +34,23 @@ function SharedMemoryBookPage() {
   const [state, setState] = useState<"loading" | "ok" | "denied" | "error">("loading");
   const [reload, setReload] = useState(0);
   const [book, setBook] = useState<MemoryBookBookData | null>(null);
+  const [hold, setHold] = useState<HoldKind | null>(null);
 
   useEffect(() => {
     let alive = true;
     setState("loading");
+    setHold(null);
     load({ data: { token } })
       .then((res) => {
         if (!alive) return;
         if (res.ok && res.book) {
           setBook(res.book);
           setState("ok");
-        } else setState("denied");
+        } else {
+          // A book that waits for its AI content marking says so, instead of "unavailable".
+          setHold(res.hold ?? null);
+          setState("denied");
+        }
       })
       .catch(() => alive && setState("error"));
     return () => {
@@ -83,6 +90,11 @@ function SharedMemoryBookPage() {
           <div className="text-center text-sm text-muted-foreground" role="alert">
             <p>{t("mbpv_load_error")}</p>
             <Button variant="outline" className="mt-3" onClick={() => setReload(n => n + 1)}>{t("mbpv_retry")}</Button>
+          </div>
+        ) : hold ? (
+          <div className="text-center text-sm text-muted-foreground" role={hold === "failed" ? "alert" : "status"}>
+            <p>{t(`mark_hold_book_${hold}`)}</p>
+            {hold === "failed" ? null : <Button variant="outline" className="mt-3" onClick={() => setReload(n => n + 1)}>{t("mbpv_retry")}</Button>}
           </div>
         ) : (
           <p className="text-center text-sm text-muted-foreground">{t("mbs_unavailable")}</p>

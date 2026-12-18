@@ -4,6 +4,8 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useState } from "react";
+import { notifyDeliveryProblem } from "@/components/content-marking/marking-hold";
+import { holdCode } from "@/lib/content-marking/hold";
 import { Download, Heart, Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -55,7 +57,7 @@ export function CardLightbox({
     if (!card.imageUrl) throw new Error("media_unavailable");
     if (!card.backgroundId) return card.imageUrl;
     const rule = await exportRule({ data: { backgroundId: card.backgroundId } });
-    if (rule.mode === "held") throw new Error("release_held");
+    if (rule.mode === "held") throw new Error(rule.hold ? holdCode(rule.hold) : "release_held");
     return rule.mode === "server" ? rule.url : card.imageUrl;
   }
 
@@ -70,8 +72,8 @@ export function CardLightbox({
       try {
         pictureUrl = await releasedPictureUrl();
         file = await fetchShareFile(pictureUrl, name, "image/jpeg");
-      } catch {
-        toast.error(t("sh_failed"));
+      } catch (error) {
+        notifyDeliveryProblem(error, t, "sh_failed", () => void shareCard());
         return;
       }
       const result = await shareMediaFile({
@@ -101,8 +103,8 @@ export function CardLightbox({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 30_000);
-    } catch {
-      toast.error(t("sh_failed"));
+    } catch (error) {
+      notifyDeliveryProblem(error, t, "sh_failed", () => void downloadCard());
     } finally {
       setBusy(null);
     }

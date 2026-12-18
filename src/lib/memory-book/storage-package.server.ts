@@ -126,7 +126,7 @@ export async function advanceBookPackage(userId: string, bookId: string, method:
     // file. Family photos and other material without a record get none. Never interrupts.
     try {
       const marking = await import("@/lib/content-marking/products.server");
-      await marking.queueFinishedFiles(manifest.map(a => ({ key: marking.contentKeys.bookFile(a.path), file: { bucket: MEMORY_BOOK_R2_BUCKET, path: a.target }, userId, projectId: bookId })));
+      await marking.queueFinishedFiles(manifest.map(a => ({ key: marking.contentKeys.bookFile(a.path), file: { bucket: MEMORY_BOOK_R2_BUCKET, path: a.target }, userId, projectId: bookId, usage: "component" as const })));
     } catch { /* the release check writes a missing job again */ }
     return { ok: true, pending: false };
   } catch (e) {

@@ -138,7 +138,7 @@ export async function saveOfflineBookPackage(
   let failure: unknown = null;
   async function* entries(): AsyncGenerator<ZipEntry> {
     try {
-      yield { name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ENTRY_FILE}`, input: offlineEntryHtml() };
+      yield { name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ENTRY_FILE}`, input: offlineEntryHtml(plan.aiDisclosed === true) };
       yield {
         name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ASSET_FOLDER}/book-data.js`,
         input: `window.__JOY_BOOK__ = ${dataJson};\n`,

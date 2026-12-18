@@ -119,6 +119,15 @@ export interface MemoryBookPage {
   improveIncludedUsed?: boolean;
 }
 
+/**
+ * Which composed pages of a book show the visible AI disclosure: 0 = front cover, -1 = back
+ * cover, 1…n = inner pages. Decided on the server from recorded origin; absent or null while
+ * AI content marking is switched off.
+ */
+export interface MemoryBookAiDisclosure {
+  pages: number[];
+}
+
 export const MEMORY_BOOK_DECORATION_MIN_SIZE = 4;
 export const MEMORY_BOOK_DECORATION_MAX_SIZE = 100;
 export const MEMORY_BOOK_MAX_DECORATIONS_PER_PAGE = 40;

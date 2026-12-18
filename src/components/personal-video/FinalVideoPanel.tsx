@@ -305,7 +305,7 @@ export function FinalVideoPanel({
    */
   async function requestDownload(videoId: string) {
     const res = await beginDownload({ data: { projectId, videoId } });
-    return res.ok ? { url: res.url, fileName: res.fileName } : { error: res.error };
+    return res.ok ? { url: res.url, fileName: res.fileName } : { error: res.error, ...(res.hold ? { hold: res.hold } : {}) };
   }
 
   async function onDownloaded() {

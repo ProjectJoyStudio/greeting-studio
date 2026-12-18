@@ -1,4 +1,6 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
+import { notifyDeliveryProblem } from "@/components/content-marking/marking-hold";
+import { holdCode } from "@/lib/content-marking/hold";
 import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -766,6 +768,8 @@ function CreateCardPage() {
       }
       if (!state.url) {
         await delivery.refetch();
+        // The film is ready but its AI content marking is not: a clear message instead of a status line.
+        if (state.hold) throw new Error(holdCode(state.hold));
         toast.info(`${musicCopy(lang).status}: ${state.error ?? state.status}`);
         return null;
       }
@@ -775,6 +779,7 @@ function CreateCardPage() {
     }
     let url = state.url;
     if (!url) {
+      if (state.hold) throw new Error(holdCode(state.hold));
       if (state.reserved) throw new Error("final_delivery_locked");
       await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
       storedFinalSig.current = finalSig();
@@ -796,8 +801,8 @@ function CreateCardPage() {
       if (!file) return;
       downloadDeliveryFile(file);
       await finishDelivery("download");
-    } catch {
-      toast.error(t("gc_err_save"));
+    } catch (error) {
+      notifyDeliveryProblem(error, t, "gc_err_save", () => void handleDownloadAndFinish());
     } finally { setDeliveryBusy(false); }
   }
 
@@ -902,7 +907,7 @@ function CreateCardPage() {
       if (!file) return;
       deliveryFile.current = file;
       setShareOpen(true);
-    } catch { toast.error(t("gc_err_save")); }
+    } catch (error) { notifyDeliveryProblem(error, t, "gc_err_save"); }
     finally { setDeliveryBusy(false); }
   }
 

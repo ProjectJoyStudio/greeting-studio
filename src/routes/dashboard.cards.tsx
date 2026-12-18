@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { notifyDeliveryProblem, notifyMarkingHold } from "@/components/content-marking/marking-hold";
+import { holdKindOf } from "@/lib/content-marking/hold";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -57,6 +59,11 @@ function MyCardsPage() {
   });
 
   async function downloadRecovered(c: NonNullable<typeof recovered>[number]) {
+    // The stored file is held for its AI content marking: it is not drawn again in the browser instead.
+    if (c.hold) {
+      notifyMarkingHold(c.hold, t, () => void queryClient.invalidateQueries({ queryKey: ["my-greeting-cards", "recovered"] }));
+      return;
+    }
     try {
       if (c.final_url) {
         if (c.media_type === "video/mp4") {
@@ -130,8 +137,8 @@ function MyCardsPage() {
     try {
       const file = await cardFile(card);
       saveBlobAs(file, file.name);
-    } catch {
-      toast.error(t("sh_failed"));
+    } catch (error) {
+      notifyDeliveryProblem(error, t, "sh_failed", () => void downloadCard(card));
       return;
     }
     await finishCard(card.id, "download");
@@ -414,7 +421,14 @@ function MyCardsPage() {
           prepareFile={async () => {
             const card = cards.find((c) => c.id === share.id);
             if (!card) throw new Error("media_unavailable");
-            return cardFile(card);
+            try {
+              return await cardFile(card);
+            } catch (error) {
+              // A file held for its AI content marking gets its own clear message.
+              const kind = holdKindOf(error);
+              if (kind) notifyMarkingHold(kind, t);
+              throw error;
+            }
           }}
           onDownload={() => {
             const card = cards.find((c) => c.id === share.id);

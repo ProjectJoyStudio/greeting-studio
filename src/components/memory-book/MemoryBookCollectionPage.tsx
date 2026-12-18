@@ -94,7 +94,8 @@ export function MemoryBookCollectionPage({ collection }: { collection: MemoryBoo
         }
         if (!res.ok) {
           record("preparing", res.error, { asset: res.asset });
-          setNotice(t(res.error === "missing_asset" ? "mbd_download_missing" : "mbd_download_failed"));
+          // A book that waits for its AI content marking gets its own clear message.
+          setNotice(res.hold ? `${t(`mark_hold_${res.hold}_title`)}. ${t(`mark_hold_${res.hold}_desc`)}` : t(res.error === "missing_asset" ? "mbd_download_missing" : "mbd_download_failed"));
           return;
         }
         const { saveOfflineBookPackage } = await import("@/lib/memory-book/offline-zip");

@@ -2,6 +2,7 @@
 // The database function pvg_begin_download is the single authority for the
 // window; this module only checks the file and hands out short-lived links.
 import { pvgAccessEnd, pvgAccessOpen, pvgDownloadName } from "./delivery";
+import type { HoldKind } from "@/lib/content-marking/hold";
 
 const LINK_SECONDS = 60 * 30;
 
@@ -31,13 +32,18 @@ async function filmLink(
   row: FilmRow, seconds: number, process: boolean,
   // Opened once by a caller that asks for many films.
   gate?: import("@/lib/content-marking/products.server").ReleaseGate,
+  // Told why the film is held, when its AI content marking is still missing.
+  onHold?: (kind: HoldKind) => void,
 ): Promise<string | null> {
   const { pvgSignedUrl } = await import("./storage.server");
   const path = row.mix_storage_path ?? row.storage_path;
   if (row.storage_bucket && path) {
     const marking = await import("@/lib/content-marking/products.server");
     const release = await (gate ?? (await marking.openReleaseGate())).release({ key: marking.contentKeys.pvgFilm(row.id), file: { bucket: row.storage_bucket, path } }, { process });
-    if (!release.allowed) return null;
+    if (!release.allowed) {
+      onHold?.(release.hold ?? "delayed");
+      return null;
+    }
     if (release.marked) return marking.signMarkedCopy(release.file, seconds);
   }
   return pvgSignedUrl(row.storage_bucket, path, seconds, {
@@ -70,7 +76,7 @@ async function readFilm(userId: string, videoId: string): Promise<FilmRow | null
 
 export type BeginDownloadResult =
   | { ok: true; url: string; fileName: string; firstDownloadAt: string; accessExpiresAt: string; started: boolean }
-  | { ok: false; error: "pvd_not_found" | "pvd_expired" | "pvd_unavailable"; accessExpiresAt?: string };
+  | { ok: false; error: "pvd_not_found" | "pvd_expired" | "pvd_unavailable"; accessExpiresAt?: string; hold?: HoldKind };
 
 export async function beginDownload(userId: string, projectId: string, videoId: string): Promise<BeginDownloadResult> {
   const db = await admin();
@@ -95,7 +101,10 @@ export async function beginDownload(userId: string, projectId: string, videoId: 
   // After the first download only the delivered film is offered.
   const film = await readFilm(userId, project.delivered_video_id ?? videoId);
   if (!film || film.project_id !== projectId || film.status !== "ready") return { ok: false, error: "pvd_not_found" };
-  const url = await filmLink(film, LINK_SECONDS, true);
+  const held: { kind: HoldKind | null } = { kind: null };
+  const url = await filmLink(film, LINK_SECONDS, true, undefined, (kind) => { held.kind = kind; });
+  // The film exists but waits for its AI content marking: nothing starts, nothing is charged.
+  if (!url && held.kind) return { ok: false, error: "pvd_unavailable", hold: held.kind };
   if (!url || !(await fileReachable(url))) return { ok: false, error: "pvd_unavailable" };
 
   const { data, error } = await db.rpc("pvg_begin_download" as never, {
@@ -125,6 +134,8 @@ export interface FinishedPvg {
   open: boolean;
   /** Watch/share link, issued only while access is open. */
   videoUrl: string | null;
+  /** Why the film is not offered yet, when its AI content marking is still missing. */
+  hold: HoldKind | null;
   fileName: string;
 }
 
@@ -152,7 +163,8 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
         const open = pvgAccessOpen(accessEnd);
         const film = await readFilm(userId, r.delivered_video_id!);
         const remaining = Math.floor((new Date(accessEnd).getTime() - Date.now()) / 1000);
-        const videoUrl = open && film && film.status === "ready" ? await filmLink(film, Math.max(60, Math.min(LINK_SECONDS, remaining)), false, gate) : null;
+        const held: { kind: HoldKind | null } = { kind: null };
+        const videoUrl = open && film && film.status === "ready" ? await filmLink(film, Math.max(60, Math.min(LINK_SECONDS, remaining)), false, gate, (kind) => { held.kind = kind; }) : null;
         return {
           projectId: r.id,
           videoId: r.delivered_video_id!,
@@ -163,6 +175,7 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
           accessExpiresAt: accessEnd,
           open,
           videoUrl,
+          hold: held.kind,
           fileName: pvgDownloadName(r.recipient_name),
         };
       }),

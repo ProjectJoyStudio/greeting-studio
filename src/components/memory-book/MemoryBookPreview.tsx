@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getBookAiDisclosure } from "@/lib/memory-book/ai-disclosure.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2 } from "lucide-react";
 
@@ -64,6 +65,16 @@ export function MemoryBookPreview({
   const [musicUrl, setMusicUrl] = useState<string | null>(null);
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [musicVolume, setMusicVolume] = useState(0.35);
+  // The pages that will show the visible AI disclosure (null while marking is switched off).
+  const loadAiDisclosure = useServerFn(getBookAiDisclosure);
+  const [aiDisclosure, setAiDisclosure] = useState<MemoryBookBookData["aiDisclosure"]>(null);
+  useEffect(() => {
+    let alive = true;
+    void loadAiDisclosure({ data: { bookId } })
+      .then((res) => { if (alive) setAiDisclosure(res.disclosure); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [bookId, loadAiDisclosure]);
 
   // The preview always reads the CURRENT saved book. Opening it changes
   // nothing about the project's lifecycle.
@@ -133,8 +144,10 @@ export function MemoryBookPreview({
       musicUrl,
       musicEnabled,
       musicVolume,
+      ...(aiDisclosure ? { aiDisclosure } : {}),
     }),
     [
+      aiDisclosure,
       pages,
       order,
       materials,

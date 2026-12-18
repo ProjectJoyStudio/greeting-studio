@@ -1,4 +1,5 @@
 import { customerBookAccess } from "./admin-extension";
+import type { HoldKind } from "@/lib/content-marking/hold";
 // Prepares the downloadable offline package of ONE completed Memory Book.
 //
 // This only READS the book: nothing is written, changed or deleted, and no
@@ -23,7 +24,7 @@ const SIGNED_SECONDS = 60 * 60 * 6;
 
 export type OfflinePlanResult =
   | { ok: true; plan: OfflinePackagePlan }
-  | { ok: false; error: "not_available" | "missing_asset"; asset?: string };
+  | { ok: false; error: "not_available" | "missing_asset"; asset?: string; hold?: HoldKind };
 
 /** Thrown when a file the finished book shows cannot be resolved. */
 class MissingAsset extends Error {
@@ -34,7 +35,7 @@ class MissingAsset extends Error {
 
 /** Thrown when a file may not leave yet: a required AI content marking is missing under enforcement. */
 class ReleaseHeld extends Error {
-  constructor(readonly asset: string) {
+  constructor(readonly asset: string, readonly kind: HoldKind) {
     super("release_held");
   }
 }
@@ -88,8 +89,8 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
     } catch (error) {
       if (error instanceof ReleaseHeld) {
         // The package is whole or it is not made: no file is ever silently left out.
-        console.warn("[memory-book-offline-export] release_held", data.bookId, error.asset);
-        return { ok: false, error: "not_available" };
+        console.warn("[memory-book-offline-export] release_held", data.bookId, error.asset, error.kind);
+        return { ok: false, error: "not_available", hold: error.kind };
       }
       if (error instanceof MissingAsset) {
         console.warn("[memory-book-offline-export] missing_asset", data.bookId, error.asset);
@@ -113,8 +114,10 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
     /** The address to package for one stored file; null when the file itself cannot be resolved. */
     async function releaseUrl(bucket: string, path: string, asset: string): Promise<string | null> {
       if (marking && gate?.active) {
-        const release = await gate.release({ key: marking.contentKeys.bookFile(path), file: located ? located(bucket, path) : { bucket, path } }, { process: false });
-        if (!release.allowed) throw new ReleaseHeld(asset);
+        // Inside the package a file is a part of a composed page: machine-readable markings
+        // only; the page and the package's opening page carry the visible disclosure.
+        const release = await gate.release({ key: marking.contentKeys.bookFile(path), file: located ? located(bucket, path) : { bucket, path }, use: "component" }, { process: false });
+        if (!release.allowed) throw new ReleaseHeld(asset, release.hold ?? "delayed");
         if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
       }
       const { memoryBookFileUrl } = await import("./storage.server");
@@ -315,8 +318,19 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
       );
     }
 
+    // The visible AI disclosure of the packaged book, one per composed page.
+    let aiDisclosure: Awaited<ReturnType<typeof import("./ai-disclosure.server").bookAiDisclosure>> = null;
+    if (gate?.active) {
+      try {
+        aiDisclosure = await (await import("./ai-disclosure.server")).bookAiDisclosure(data.bookId, userId);
+      } catch {
+        throw new ReleaseHeld("ai_disclosure", "delayed");
+      }
+    }
     return {
+        aiDisclosed: Boolean(aiDisclosure?.pages.length),
         dataJson: JSON.stringify({
+          ...(aiDisclosure ? { aiDisclosure } : {}),
           pages,
           order: offlineLeafOrder(book.leaf_order, leaves),
           materials,

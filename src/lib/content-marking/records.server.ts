@@ -2,7 +2,7 @@
 // Service rights only; the tables are closed to browsers. Products reach these functions only
 // through products.server.ts (order 30); activation belongs to a later order.
 import {
-  MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin,
+  MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin, 
   type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
   type OperationKind, type Origin, type OriginState,
 } from "./model";
@@ -47,6 +47,40 @@ export async function readProvenance(key: ContentKey): Promise<ProvenanceRow | n
     provider: data.provider, generator: data.generator, existing: (data.existing_marks ?? {}) as ExistingMarks,
     userId: data.user_id ?? null,
   };
+}
+
+// The origin records of many items at once. Keys of the answer are "product\ncontentRef".
+export async function readProvenanceMany(keys: readonly ContentKey[]): Promise<Map<string, ProvenanceRow>> {
+  const db = await service();
+  const out = new Map<string, ProvenanceRow>();
+  const byProduct = new Map<string, string[]>();
+  for (const k of keys) byProduct.set(k.product, [...(byProduct.get(k.product) ?? []), k.contentRef]);
+  for (const [product, refs] of byProduct) {
+    const unique = [...new Set(refs)];
+    for (let i = 0; i < unique.length; i += 50) {
+      const { data, error } = await db.from("content_provenance")
+        .select("id, content_ref, version, media, origin, uncertain, provider, generator, existing_marks, user_id")
+        .eq("product", product).in("content_ref", unique.slice(i, i + 50));
+      if (error) fail("reading origin records", error);
+      for (const row of (data ?? []) as Loose[]) {
+        out.set(`${product}\n${row.content_ref}`, {
+          id: row.id, version: row.version, media: row.media as Media, origin: row.origin as Origin, uncertain: row.uncertain,
+          provider: row.provider, generator: row.generator, existing: (row.existing_marks ?? {}) as ExistingMarks, userId: row.user_id ?? null,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+// Which of these operations are NOT in the operation history (order 30.2).
+export async function missingOperations(operationKeys: readonly string[]): Promise<string[]> {
+  if (operationKeys.length === 0) return [];
+  const db = await service();
+  const { data, error } = await db.from("content_provenance_operations").select("operation_key").in("operation_key", [...operationKeys]);
+  if (error) fail("reading the operation history", error);
+  const found = new Set(((data ?? []) as Array<{ operation_key: string }>).map((r) => r.operation_key));
+  return operationKeys.filter((k) => !found.has(k));
 }
 
 // Which of these items have an origin record or a failed one. Keys are "product\ncontentRef".
@@ -151,12 +185,14 @@ export interface MarkingSettings {
   processingEnabled: boolean;
   // Whether background marking jobs may be taken (order 30.1). Locked off as well.
   schedulingEnabled: boolean;
+  // Origin recording began at this moment: an item created before it is earlier (legacy) content.
+  recordingSince: string | null;
 }
 export async function readMarkingSettings(): Promise<MarkingSettings> {
   const db = await service();
-  const { data, error } = await db.from("content_marking_settings").select("enforced, processing_enabled, scheduling_enabled").maybeSingle();
+  const { data, error } = await db.from("content_marking_settings").select("enforced, processing_enabled, scheduling_enabled, recording_since").maybeSingle();
   if (error) fail("reading the settings", error);
-  return { enforced: !!data?.enforced, processingEnabled: !!data?.processing_enabled, schedulingEnabled: !!data?.scheduling_enabled };
+  return { enforced: !!data?.enforced, processingEnabled: !!data?.processing_enabled, schedulingEnabled: !!data?.scheduling_enabled, recordingSince: data?.recording_since ?? null };
 }
 
 export interface MarkingRecordRow extends OriginState {
@@ -234,14 +270,25 @@ export interface DecisionRecord {
   decision: MarkingDecision | null;
 }
 
+// What the engines reported the marking of a record cost, when they reported it.
+export async function readRecordCost(recordId: string): Promise<{ amount: number; currency: string } | null> {
+  const db = await service();
+  const { data, error } = await db.from("content_marking_records").select("cost, cost_currency").eq("id", recordId).maybeSingle();
+  if (error) fail("reading a marking record", error);
+  const amount = Number(data?.cost ?? 0);
+  return amount > 0 && data?.cost_currency ? { amount, currency: String(data.cost_currency) } : null;
+}
+
 // Decides and records what one file to be released needs. outputRef names that file (its storage key).
 // Content without a provenance record gets no decision: unknown material is never labelled by default.
-export async function decideAndRecord(key: ContentKey, outputRef: string): Promise<DecisionRecord> {
+// `embedded` = the file is a part of a composed page that carries the visible disclosure itself
+// (order 30.2); its output reference must then differ from the same file handed out by itself.
+export async function decideAndRecord(key: ContentKey, outputRef: string, embedded = false): Promise<DecisionRecord> {
   const db = await service();
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await readProvenance(key);
     if (!row) return { status: "no_provenance", recordId: null, recordStatus: null, decision: null };
-    const decision = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing });
+    const decision = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing, ...(embedded ? { embedded: true } : {}) });
     const { data, error } = await db.rpc("content_marking_decide", {
       p_provenance_id: row.id, p_output_ref: outputRef, p_expected_version: row.version, p_rule_version: MARKING_RULE_VERSION,
       p_outcome: decision.outcome, p_visible: decision.visible, p_watermark: decision.watermark, p_credentials: decision.credentials,

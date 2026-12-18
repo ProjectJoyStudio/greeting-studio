@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { notifyMarkingHold } from "@/components/content-marking/marking-hold";
 import { Download, Loader2, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,7 +20,7 @@ export function DeliveryDialog({
 }: {
   videoUrl: string;
   /** Asks the server for the download link; starts the window on first use. */
-  requestDownload: () => Promise<{ url: string; fileName: string } | { error: string }>;
+  requestDownload: () => Promise<{ url: string; fileName: string } | { error: string; hold?: import("@/lib/content-marking/hold").HoldKind }>;
   onDownloaded: () => void;
   onClose: () => void;
 }) {
@@ -47,7 +48,9 @@ export function DeliveryDialog({
     try {
       const link = await requestDownload();
       if ("error" in link) {
-        toast.error(t(link.error));
+        // A film held for its AI content marking gets its own clear message.
+        if (link.hold) notifyMarkingHold(link.hold, t, () => void download());
+        else toast.error(t(link.error));
         return;
       }
       await downloadPvgFilm(link.url, link.fileName);

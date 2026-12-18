@@ -667,6 +667,8 @@ export const storeFinalCardImage = createServerFn({ method: "POST" })
   });
 
 export type RecoveredCardRow = {
+  /** Why the stored file is not offered yet, when its AI content marking is still missing. */
+  hold: import("@/lib/content-marking/hold").HoldKind | null;
   id: string;
   title: string | null;
   greeting_text: string;
@@ -724,6 +726,7 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
         text_design: (r.text_design ?? {}) as RecoveredCardRow["text_design"],
         purge_after: r.purge_after,
         final_url: finalUrl,
+        hold: release && !release.allowed ? release.hold ?? "delayed" : null,
         image_url: null,
         media_type: r.delivered_media_type === "video/mp4" ? "video/mp4" as const : "image/png" as const,
         final_sha256: release?.marked ? release.sha256 : mp4.data?.sha256 ?? null,

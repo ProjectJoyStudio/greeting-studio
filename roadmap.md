@@ -1,3 +1,14 @@
+# Centralized AI content marking, final integration (2026-12-18, order 30.2)
+
+Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
+- [x] Memory Book: one AI icon per composed page in the book preview, recipient viewing and the ZIP; parts keep their technical markings without their own icon
+- [x] A generator's work whose origin records were both lost is found through the product's own generation record, recorded again or held under enforcement
+- [x] Three customer messages (preparing, delayed, failed) in six languages on card, Live Card, video greeting, Memory Book and gift card delivery
+- [x] Gift card: the finished picture is saved on the server and released through the central check
+- [x] Backlog of marking jobs: never taken automatically; batches approved by a full administrator with size, concurrency and cost limits
+- [ ] Not done: rebuilding the offline book viewer files (the ZIP shows one icon on its opening page until then); the administrative page for the backlog; a customer-started restart after a final failure
+- [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
+
 # Centralized AI content marking, completion (2026-12-18, order 30.1)
 
 Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
@@ -8,7 +19,8 @@ Built, switched off, nothing exercised (no tests, audits, worker calls or genera
 - [x] Failed origin recording kept, recovered and held under enforcement; earlier content and unknown uploads told apart
 - [x] Background marking jobs with reuse of verified copies, bounded retries, history and recovery; scheduling locked off
 - [x] Origin recorded for new ready-made designs, decorations, library music, voice samples, gift card artwork, website design files, catalog pictures
-- [ ] Not covered: icon over previews inside the Memory Book editor; server-side drawing of the card text; a customer-facing message for a held file; administrative pages
+- [x] Done in order 30.2: icon in the Memory Book preview, customer messages for a held file
+- [ ] Not covered: server-side drawing of the card text; administrative pages
 - [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
 
 # Centralized AI content marking, stage 3 (2026-12-18, order 30)

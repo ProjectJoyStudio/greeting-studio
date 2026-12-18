@@ -4,6 +4,7 @@
 // The artwork is read through the gift's own link token from this site, so
 // the canvas is never blocked by another origin. The greeting is on the
 // reverse side and is never part of this picture.
+import type { HoldKind } from "@/lib/content-marking/hold";
 import {
   GIFT_LAYERS, GIFT_LAYER_SIDE, GIFT_LINE_HEIGHT, fittedGiftSize, giftFontFamily, isLightColor, isSiteGiftFont,
   type GiftLayer, type GiftLayerId, type GiftLayout,
@@ -22,6 +23,12 @@ export interface GiftImageInput {
   title: string;
   amount: number;
   creditsWord: string;
+  /**
+   * The artwork to draw from instead of the one behind the token. Used when AI content marking
+   * is on: the owner then draws from the original artwork, and the finished picture is marked
+   * once on the server, so an icon is never drawn twice.
+   */
+  artwork?: Blob;
 }
 
 const cssVar = (name: string, fallback: string): string =>
@@ -122,10 +129,14 @@ async function drawLayer(ctx: CanvasRenderingContext2D, id: GiftLayerId, layer: 
   ctx.restore();
 }
 
-async function pictureOf(token: string): Promise<HTMLImageElement> {
-  const response = await fetch(`/api/public/gift-card-image/${token}`, { cache: "no-store", referrerPolicy: "no-referrer" });
-  if (!response.ok) throw new Error("picture");
-  const address = URL.createObjectURL(await response.blob());
+async function pictureOf(token: string, artwork?: Blob): Promise<HTMLImageElement> {
+  let source = artwork;
+  if (!source) {
+    const response = await fetch(`/api/public/gift-card-image/${token}`, { cache: "no-store", referrerPolicy: "no-referrer" });
+    if (!response.ok) throw new Error("picture");
+    source = await response.blob();
+  }
+  const address = URL.createObjectURL(source);
   try {
     const img = new Image();
     img.src = address;
@@ -186,7 +197,7 @@ export async function renderGiftFrontImage(input: GiftImageInput): Promise<File>
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   if (input.layout) {
-    const img = await pictureOf(input.token);
+    const img = await pictureOf(input.token, input.artwork);
     // The picture fills the card as on the site: scaled to cover it, centred.
     const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
     const w = img.naturalWidth * scale;
@@ -201,5 +212,61 @@ export async function renderGiftFrontImage(input: GiftImageInput): Promise<File>
   }
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.92));
   if (!blob) throw new Error("canvas");
-  return new File([blob], "joy-gift-card.jpg", { type: "image/jpeg" });
+  return new File([blob], GIFT_PICTURE_NAME, { type: "image/jpeg" });
+}
+
+export const GIFT_PICTURE_NAME = "joy-gift-card.jpg";
+
+const bytesOf = (base64: string): Uint8Array => {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+};
+async function base64Of(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+type PictureRule =
+  | { mode: "browser" }
+  | { mode: "store_first"; artwork: { base64: string; contentType: string } }
+  | { mode: "server"; base64: string; contentType: string }
+  | { mode: "held"; hold: HoldKind | null };
+
+/** Thrown when the picture may not leave yet; `hold` says which customer message applies. */
+export class GiftPictureHeld extends Error {
+  constructor(readonly hold: HoldKind | null) {
+    super("gift_picture_held");
+  }
+}
+
+/**
+ * The picture of a prepared gift that may be downloaded or sent. While AI content marking is
+ * off the browser draws it, exactly as before. When it is on, the finished picture (artwork and
+ * texts together) is saved on the server once, and the file that leaves is the one the server
+ * releases: the marked copy when a marking is required. The decision is the server's.
+ */
+export async function giftPictureFile(
+  deps: {
+    rule: (args: { data: { id: string; stored: boolean } }) => Promise<PictureRule>;
+    store: (args: { data: { id: string; imageBase64: string } }) => Promise<{ ok: boolean }>;
+  },
+  giftId: string,
+  input: GiftImageInput,
+): Promise<File> {
+  let answer = await deps.rule({ data: { id: giftId, stored: false } });
+  if (answer.mode === "browser") return renderGiftFrontImage(input);
+  if (answer.mode === "store_first") {
+    const drawn = await renderGiftFrontImage({ ...input, artwork: new Blob([bytesOf(answer.artwork.base64) as BlobPart], { type: answer.artwork.contentType }) });
+    const saved = await deps.store({ data: { id: giftId, imageBase64: await base64Of(drawn) } });
+    if (!saved.ok) throw new GiftPictureHeld(null);
+    answer = await deps.rule({ data: { id: giftId, stored: true } });
+  }
+  if (answer.mode === "server") {
+    return new File([bytesOf(answer.base64) as BlobPart], answer.contentType === "image/png" ? "joy-gift-card.png" : GIFT_PICTURE_NAME, { type: answer.contentType });
+  }
+  throw new GiftPictureHeld(answer.mode === "held" ? answer.hold : null);
 }

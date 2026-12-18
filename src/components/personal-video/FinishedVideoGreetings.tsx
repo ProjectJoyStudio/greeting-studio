@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MarkingHoldNotice } from "@/components/content-marking/marking-hold";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Clock, Download, Loader2, Share2, Video } from "lucide-react";
@@ -88,6 +89,10 @@ export function FinishedVideoGreetings() {
                       className="h-full w-full"
                       aria-label={t("pvd_watch")}
                     />
+                  ) : item.open && item.hold ? (
+                    <div className="flex h-full w-full items-center overflow-auto p-2">
+                      <MarkingHoldNotice kind={item.hold} t={t} />
+                    </div>
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-muted-foreground">
                       <Video className="h-6 w-6 opacity-50" />

@@ -13,6 +13,7 @@ import {
   type GiftPurchaseError, type GiftRedeemError, type GiftSaveError, type GiftShareError, type GiftShareState, type PurchasedGift, type SharedGift,
 } from "./model";
 import { GIFT_SHARE_LANGS } from "./share-message";
+import type { GiftPictureExport } from "./final.server";
 
 type Failure = { ok: false; code: GiftDesignErrorCode };
 const failure = (err: unknown): Failure => ({ ok: false, code: giftDesignErrorCode(err instanceof Error ? err.message : "") });
@@ -251,6 +252,35 @@ export const prepareGiftShareFn = createServerFn({ method: "POST" })
     } catch (err) {
       console.error("Gift card was not prepared for sending:", err instanceof Error ? err.message : "error");
       return { ok: false, code: "unavailable" };
+    }
+  });
+
+/**
+ * The picture of the owner's prepared gift for download or sending. While AI content marking is
+ * off it answers "browser" and nothing changes; otherwise the server's file is handed out.
+ */
+export const getGiftPictureExportFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id, stored: z.boolean() }).parse(input))
+  .handler(async ({ data, context }): Promise<GiftPictureExport> => {
+    try {
+      return await (await import("./final.server")).giftPictureExport(context.userId, data.id, data.stored);
+    } catch (err) {
+      console.error("Gift card picture was not released:", err instanceof Error ? err.message : "error");
+      return { mode: "held", hold: null };
+    }
+  });
+
+/** Saves the finished picture (artwork with its texts) the owner's browser drew, once per gift. */
+export const storeGiftFinalPictureFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ id, imageBase64: z.string().min(1).max(17_000_000) }).parse(input))
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    try {
+      return await (await import("./final.server")).storeGiftFinalPicture(context.userId, data.id, data.imageBase64);
+    } catch (err) {
+      console.error("Gift card picture was not saved:", err instanceof Error ? err.message : "error");
+      return { ok: false };
     }
   });
 

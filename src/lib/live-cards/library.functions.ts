@@ -72,10 +72,12 @@ export async function buildLiveGreeting(
   // The finished file is what people download and share: it leaves only through the release
   // check, as the marked copy when one is recorded. Lists never start marking themselves.
   let finalUrl: string | null = null;
+  let finalHold: import("@/lib/content-marking/hold").HoldKind | null = null;
   if (finalized && row.final_bucket && row.final_path) {
     if (gate?.active) {
       const marking = await import("@/lib/content-marking/products.server");
       const release = await gate.release({ key: marking.contentKeys.liveAnimation(row.id), file: { bucket: row.final_bucket, path: row.final_path } }, { process: false });
+      if (!release.allowed) finalHold = release.hold ?? "delayed";
       finalUrl = !release.allowed ? null : release.marked ? await marking.signMarkedCopy(release.file, 60 * 60 * 12) : await sign(row.final_bucket, row.final_path);
     } else {
       finalUrl = await sign(row.final_bucket, row.final_path);
@@ -94,6 +96,7 @@ export async function buildLiveGreeting(
     // A finished card always plays its own final file; the draft plays the
     // plain animation while it is still being edited.
     videoUrl: finalized ? finalUrl : rawVideoUrl,
+    hold: finalHold,
     sourceVideoUrl: rawVideoUrl,
     greetingText: row.greeting_text ?? "",
     greetingMode: row.greeting_mode === "keywords" ? "keywords" : "manual",
@@ -362,7 +365,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       music: normalizeLiveCardMusic(input?.music),
     };
   })
-  .handler(async ({ data, context }): Promise<{ ok: boolean; videoUrl: string | null }> => {
+  .handler(async ({ data, context }): Promise<{ ok: boolean; videoUrl: string | null; hold?: import("@/lib/content-marking/hold").HoldKind | null }> => {
     const { logLiveCardEvent } = await import("./lifecycle.server");
     const { supabaseAdmin: adminDb } = await import("@/integrations/supabase/client.server");
     if (data.storageBucket === "r2") {
@@ -463,7 +466,8 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       : await (await import("./storage.server")).signLiveFile(data.storageBucket, data.storagePath, 60 * 60 * 12);
 
     // Finalization retains all source and animation variants. It is not delivery.
-    return { ok: true, videoUrl };
+    // `hold`: the card is saved, but its file waits for its AI content marking.
+    return { ok: true, videoUrl, hold: release.allowed ? null : release.hold ?? "delayed" };
   });
 
 /**

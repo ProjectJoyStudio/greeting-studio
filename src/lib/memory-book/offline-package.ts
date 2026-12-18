@@ -4,6 +4,7 @@
 // customer-facing download use these rules, so the package a customer receives
 // is built exactly like the tested stable package.
 
+import { euAiIconSvg } from "@/lib/content-marking/icon";
 import {
   clampFrame,
   clampSlot,
@@ -56,6 +57,8 @@ export interface OfflinePackagePlan {
   dataJson: string;
   files: OfflinePackageFile[];
   inline: OfflineInlineFile[];
+  /** At least one page of the book carries the visible AI disclosure (AI content marking on). */
+  aiDisclosed?: boolean;
 }
 
 /** Turns one stored page row into the page the viewer understands. */
@@ -99,8 +102,16 @@ export function offlineLeafOrder(stored: unknown, leaves: number): number[] {
   return order;
 }
 
-/** The page the customer double-clicks after extracting the package. */
-export function offlineEntryHtml(): string {
+/**
+ * The page the customer double-clicks after extracting the package. When the book holds AI
+ * content that needs the visible disclosure, the opening page itself carries the official icon
+ * (bottom-right, over the book), so the package discloses it whatever viewer files it was built
+ * with; the pages that hold such content are also listed in the book data for the viewer.
+ */
+export function offlineEntryHtml(aiDisclosed = false): string {
+  const mark = aiDisclosed
+    ? `\n    <img alt="AI" src="data:image/svg+xml;utf8,${encodeURIComponent(euAiIconSvg("black"))}" style="position:fixed;right:12px;bottom:12px;width:44px;height:44px;pointer-events:none;z-index:2147483647" />`
+    : "";
   return `<!doctype html>
 <html lang="ru">
   <head>
@@ -111,7 +122,7 @@ export function offlineEntryHtml(): string {
     <link rel="stylesheet" href="${OFFLINE_ASSET_FOLDER}/book.css" />
   </head>
   <body>
-    <div id="joy-book"></div>
+    <div id="joy-book"></div>${mark}
     <script src="${OFFLINE_ASSET_FOLDER}/book-data.js"></script>
     <script src="${OFFLINE_ASSET_FOLDER}/book.js"></script>
   </body>

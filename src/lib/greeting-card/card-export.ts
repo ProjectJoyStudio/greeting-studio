@@ -3,6 +3,7 @@
 // is on, the browser's drawing is first saved on the server (as every finished card is), and the
 // file that leaves is the one the server releases: the marked copy when a marking is required,
 // nothing while a required marking is missing under enforcement. The decision is the server's.
+import { holdCode } from "@/lib/content-marking/hold";
 import type { CardExport } from "@/lib/content-marking/release.functions";
 import { composeFinalCard } from "./compose";
 import { uploadFinalCardImage } from "./save-final";
@@ -19,7 +20,8 @@ export async function finalCardBlob(
   if (first.mode === "browser") return composeFinalCard(card.imageUrl, card.text, card.design);
   await uploadFinalCardImage(deps.store, card.id, card.imageUrl, card.text, card.design);
   const second = await deps.rule({ data: { cardId: card.id, stored: true } });
-  if (second.mode !== "server") throw new Error("card_release_held");
+  // A marking hold travels as its own code, so the page can say which of the three situations it is.
+  if (second.mode !== "server") throw new Error(second.mode === "held" && second.hold ? holdCode(second.hold) : "card_release_held");
   const response = await fetch(second.url);
   if (!response.ok) throw new Error("card_release_unavailable");
   return response.blob();

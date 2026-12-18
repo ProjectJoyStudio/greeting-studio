@@ -19,12 +19,14 @@ import {
   rememberGiftRecovery, saveGiftDraft,
   type GiftAmount, type GiftCardDraft, type GiftGreetingMode, type GiftRecovery,
 } from "@/components/store/gift-card-draft";
-import { renderGiftFrontImage } from "@/components/store/gift-card-image";
+import { GiftPictureHeld, giftPictureFile, renderGiftFrontImage } from "@/components/store/gift-card-image";
+import { MarkingHoldNotice } from "@/components/content-marking/marking-hold";
+import type { HoldKind } from "@/lib/content-marking/hold";
 import { useGreetingFit } from "@/components/store/gift-greeting-fit";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { CREDIT_BALANCE_KEY } from "@/lib/credits/useCreditBalance";
 import {
-  loadGiftCardDesigns, prepareGiftShareFn, purchaseGiftCardFn, saveGiftCustomizationFn,
+  getGiftPictureExportFn, loadGiftCardDesigns, prepareGiftShareFn, storeGiftFinalPictureFn, purchaseGiftCardFn, saveGiftCustomizationFn,
 } from "@/lib/gift-cards/gift-cards.functions";
 import {
   GIFT_BACK_LAYERS, GIFT_LAYERS, GIFT_LAYER_SIDE, fittedGiftSize, giftGreetingArea,
@@ -480,6 +482,12 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
   const shareToken = shareUrl ? share?.token ?? null : null;
   const giftLayout = gift?.design?.layout ?? null;
   const [cardFile, setCardFile] = useState<File | "failed" | null>(null);
+  // Why the picture may not leave yet, when its AI content marking is still missing.
+  const [cardHold, setCardHold] = useState<HoldKind | null>(null);
+  const [pictureTry, setPictureTry] = useState(0);
+  const pictureRule = useServerFn(getGiftPictureExportFn);
+  const storePicture = useServerFn(storeGiftFinalPictureFn);
+  const giftId = gift?.id ?? null;
   const [shareNote, setShareNote] = useState<string | null>(null);
   // Shown once the device's share sheet has taken the picture and closed: the
   // site cannot know what the chosen app sent, so it only reminds about the link.
@@ -488,15 +496,23 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
     if (!shareToken) return;
     let live = true;
     setCardFile(null);
-    renderGiftFrontImage({
+    setCardHold(null);
+    const drawing = {
       token: shareToken, layout: giftLayout, amount,
       title: translateIn(shareLang, "gift_card_title"), creditsWord: translateIn(shareLang, "studio_credits_word"),
-    }).then(
+    };
+    // The server decides which file may leave; while AI content marking is off it is the
+    // browser's own drawing, exactly as before.
+    (giftId ? giftPictureFile({ rule: pictureRule, store: storePicture }, giftId, drawing) : renderGiftFrontImage(drawing)).then(
       (file) => { if (live) setCardFile(file); },
-      () => { if (live) setCardFile("failed"); },
+      (error) => {
+        if (!live) return;
+        setCardHold(error instanceof GiftPictureHeld ? error.hold : null);
+        setCardFile("failed");
+      },
     );
     return () => { live = false; };
-  }, [shareToken, giftLayout, amount, shareLang]);
+  }, [shareToken, giftLayout, amount, shareLang, giftId, pictureRule, storePicture, pictureTry]);
   const copyMessage = async () => {
     if (!shareMessage) return;
     try {
@@ -772,7 +788,9 @@ export function GiftCardProduct({ gift, highlighted = false, onChanged, onReload
                     {t("gift_share_copy_message")}
                   </button>
                 </div>
-                {cardFile === "failed" && <p role="alert" className="mt-1 text-xs text-destructive">{t("gift_share_image_failed")}</p>}
+                {cardFile === "failed" && (cardHold
+                  ? <div className="mt-2"><MarkingHoldNotice kind={cardHold} t={t} onRetry={() => setPictureTry((n) => n + 1)} /></div>
+                  : <p role="alert" className="mt-1 text-xs text-destructive">{t("gift_share_image_failed")}</p>)}
                 <textarea
                   readOnly
                   rows={7}

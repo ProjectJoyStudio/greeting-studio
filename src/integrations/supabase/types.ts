@@ -2003,12 +2003,72 @@ export type Database = {
           },
         ]
       }
+      content_marking_backlog_batches: {
+        Row: {
+          approved_at: string
+          approved_by: string
+          cost_currency: string
+          cost_limit: number
+          cost_spent: number
+          enqueued_before: string | null
+          finished_at: string | null
+          id: string
+          job_count: number
+          max_concurrency: number
+          note: string | null
+          pause_reason: string | null
+          paused_by: string | null
+          product: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string
+          approved_by: string
+          cost_currency: string
+          cost_limit: number
+          cost_spent?: number
+          enqueued_before?: string | null
+          finished_at?: string | null
+          id?: string
+          job_count?: number
+          max_concurrency: number
+          note?: string | null
+          pause_reason?: string | null
+          paused_by?: string | null
+          product?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string
+          approved_by?: string
+          cost_currency?: string
+          cost_limit?: number
+          cost_spent?: number
+          enqueued_before?: string | null
+          finished_at?: string | null
+          id?: string
+          job_count?: number
+          max_concurrency?: number
+          note?: string | null
+          pause_reason?: string | null
+          paused_by?: string | null
+          product?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       content_marking_jobs: {
         Row: {
           attempts: number
+          backlog_batch_id: string | null
           bucket: string
           content_ref: string
           created_at: string
+          enqueued_at: string
           finished_at: string | null
           history: NonNullable<Json>
           id: string
@@ -2021,16 +2081,20 @@ export type Database = {
           path: string
           product: string
           project_id: string | null
+          requested_at: string | null
           status: string
           updated_at: string
+          usage: string
           user_id: string | null
         }
         ComputedFields: never
         Insert: {
           attempts?: number
+          backlog_batch_id?: string | null
           bucket: string
           content_ref: string
           created_at?: string
+          enqueued_at?: string
           finished_at?: string | null
           history?: NonNullable<Json>
           id?: string
@@ -2043,15 +2107,19 @@ export type Database = {
           path: string
           product: string
           project_id?: string | null
+          requested_at?: string | null
           status?: string
           updated_at?: string
+          usage?: string
           user_id?: string | null
         }
         Update: {
           attempts?: number
+          backlog_batch_id?: string | null
           bucket?: string
           content_ref?: string
           created_at?: string
+          enqueued_at?: string
           finished_at?: string | null
           history?: NonNullable<Json>
           id?: string
@@ -2064,11 +2132,21 @@ export type Database = {
           path?: string
           product?: string
           project_id?: string | null
+          requested_at?: string | null
           status?: string
           updated_at?: string
+          usage?: string
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "content_marking_jobs_backlog_batch_id_fkey"
+            columns: ["backlog_batch_id"]
+            isOneToOne: false
+            referencedRelation: "content_marking_backlog_batches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       content_marking_records: {
         Row: {
@@ -2198,30 +2276,45 @@ export type Database = {
       }
       content_marking_settings: {
         Row: {
+          backlog_batch_max: number
+          backlog_concurrency: number
+          backlog_cost_currency: string
+          backlog_cost_limit: number
           enforced: boolean
           id: boolean
           processing_enabled: boolean
           recording_since: string
           scheduling_enabled: boolean
+          scheduling_since: string | null
           updated_at: string
           updated_by: string | null
         }
         ComputedFields: never
         Insert: {
+          backlog_batch_max?: number
+          backlog_concurrency?: number
+          backlog_cost_currency?: string
+          backlog_cost_limit?: number
           enforced?: boolean
           id?: boolean
           processing_enabled?: boolean
           recording_since?: string
           scheduling_enabled?: boolean
+          scheduling_since?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          backlog_batch_max?: number
+          backlog_concurrency?: number
+          backlog_cost_currency?: string
+          backlog_cost_limit?: number
           enforced?: boolean
           id?: boolean
           processing_enabled?: boolean
           recording_since?: string
           scheduling_enabled?: boolean
+          scheduling_since?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -3764,6 +3857,10 @@ export type Database = {
           design_id: string | null
           design_layout: Json | null
           editor: NonNullable<Json>
+          final_bucket: string | null
+          final_path: string | null
+          final_sha256: string | null
+          final_stored_at: string | null
           greeting_font: string | null
           greeting_text: string
           id: string
@@ -3794,6 +3891,10 @@ export type Database = {
           design_id?: string | null
           design_layout?: Json | null
           editor?: NonNullable<Json>
+          final_bucket?: string | null
+          final_path?: string | null
+          final_sha256?: string | null
+          final_stored_at?: string | null
           greeting_font?: string | null
           greeting_text?: string
           id?: string
@@ -3823,6 +3924,10 @@ export type Database = {
           design_id?: string | null
           design_layout?: Json | null
           editor?: NonNullable<Json>
+          final_bucket?: string | null
+          final_path?: string | null
+          final_sha256?: string | null
+          final_stored_at?: string | null
           greeting_font?: string | null
           greeting_text?: string
           id?: string
@@ -12118,6 +12223,22 @@ export type Database = {
           },
         ]
       }
+      content_marking_backlog: {
+        Row: {
+          attempts: number | null
+          bucket: string | null
+          content_ref: string | null
+          enqueued_at: string | null
+          id: string | null
+          path: string | null
+          product: string | null
+          project_id: string | null
+          usage: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       storage_file_refs: {
         Row: {
           bucket: string | null
@@ -12739,6 +12860,31 @@ export type Database = {
         }
         Returns: Json
       }
+      content_marking_backlog_approve: {
+        Args: {
+          p_admin: string
+          p_concurrency: number
+          p_cost_limit: number
+          p_enqueued_before: string
+          p_limit: number
+          p_note: string
+          p_product: string
+        }
+        Returns: Json
+      }
+      content_marking_backlog_set_paused: {
+        Args: {
+          p_admin: string
+          p_batch_id: string
+          p_paused: boolean
+          p_reason: string
+        }
+        Returns: Json
+      }
+      content_marking_backlog_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       content_marking_claim: {
         Args: { p_lease_seconds: number; p_record_id: string }
         Returns: string
@@ -12771,9 +12917,11 @@ export type Database = {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
           attempts: number
+          backlog_batch_id: string | null
           bucket: string
           content_ref: string
           created_at: string
+          enqueued_at: string
           finished_at: string | null
           history: NonNullable<Json>
           id: string
@@ -12786,8 +12934,10 @@ export type Database = {
           path: string
           product: string
           project_id: string | null
+          requested_at: string | null
           status: string
           updated_at: string
+          usage: string
           user_id: string | null
         }[]
         SetofOptions: {
@@ -12797,28 +12947,56 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      content_marking_job_enqueue: {
-        Args: {
-          p_bucket: string
-          p_content_ref: string
-          p_fresh: boolean
-          p_path: string
-          p_product: string
-          p_project: string
-          p_user: string
-        }
-        Returns: string
-      }
-      content_marking_job_finish: {
-        Args: {
-          p_job_id: string
-          p_note: string
-          p_outcome: string
-          p_retry_seconds: number
-          p_token: string
-        }
-        Returns: string
-      }
+      content_marking_job_enqueue:
+        | {
+            Args: {
+              p_bucket: string
+              p_content_ref: string
+              p_fresh: boolean
+              p_path: string
+              p_product: string
+              p_project: string
+              p_user: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_bucket: string
+              p_content_ref: string
+              p_fresh: boolean
+              p_path: string
+              p_product: string
+              p_project: string
+              p_requested: boolean
+              p_usage: string
+              p_user: string
+            }
+            Returns: string
+          }
+      content_marking_job_finish:
+        | {
+            Args: {
+              p_job_id: string
+              p_note: string
+              p_outcome: string
+              p_retry_seconds: number
+              p_token: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_cost: number
+              p_currency: string
+              p_job_id: string
+              p_note: string
+              p_outcome: string
+              p_retry_seconds: number
+              p_token: string
+            }
+            Returns: string
+          }
       content_marking_job_requeue: {
         Args: { p_job_id: string }
         Returns: boolean

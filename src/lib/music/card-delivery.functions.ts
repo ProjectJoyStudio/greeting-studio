@@ -28,7 +28,9 @@ export const getCardDelivery = createServerFn({ method: "POST" }).middleware([re
   const release = item && gate.active ? await gate.release(item) : null;
   // A file that may not leave yet is simply not offered: the page keeps showing the order's state.
   const url = !item || (release && !release.allowed) ? null : release?.marked ? await marking.signMarkedCopy(release.file, 600) : await signedCustomerUrl(item.file.bucket, item.file.path, 600);
-  return { video: Boolean(video), reserved: snapshot.success, lockedCardId: snapshot.success ? snapshot.data.cardId : job.data?.card_id ?? null, jobId: job.data?.id ?? null, status: job.data?.status ?? "not_started", error: job.data?.error_code ?? null, url, sha256: release?.marked ? release.sha256 : job.data?.sha256 ?? null, sizeBytes: release?.marked ? release.size : job.data?.size_bytes ?? null };
+  return { video: Boolean(video), reserved: snapshot.success, lockedCardId: snapshot.success ? snapshot.data.cardId : job.data?.card_id ?? null, jobId: job.data?.id ?? null, status: job.data?.status ?? "not_started", error: job.data?.error_code ?? null, url, sha256: release?.marked ? release.sha256 : job.data?.sha256 ?? null, sizeBytes: release?.marked ? release.size : job.data?.size_bytes ?? null,
+    // Why the finished file is not offered yet, when its AI content marking is still missing.
+    hold: release && !release.allowed ? release.hold ?? "delayed" : null };
 });
 export const reserveCardPng = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => input.parse(d)).handler(async ({ data, context }) => {
   const { ownMusicOrder, musicDb } = await import("./operations.server");
@@ -39,7 +41,7 @@ export const reserveCardPng = createServerFn({ method: "POST" }).middleware([req
   const { signedCustomerUrl } = await import("@/lib/storage/customer-files.server");
   const marking = await import("@/lib/content-marking/products.server");
   const release = await marking.releaseStoredFile({ key: marking.contentKeys.card(data.cardId), file: { bucket: snapshot.bucket, path: snapshot.path } });
-  if (!release.allowed) throw new Error("card_delivery_unavailable");
+  if (!release.allowed) throw new Error((await import("@/lib/content-marking/hold")).holdCode(release.hold ?? "delayed"));
   const url = release.marked ? await marking.signMarkedCopy(release.file, 600) : await signedCustomerUrl(snapshot.bucket, snapshot.path, 600);
   if (!url) throw new Error("card_delivery_unavailable");
   return { url };

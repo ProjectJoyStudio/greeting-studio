@@ -3,9 +3,12 @@
 // and the database hands out no job unless processing AND scheduling are on.
 // One job = one finished file. A job is marked through the same single path as a release
 // (runMarking), so a file is never marked twice and no engine runs outside processMarking.
-import { claimMarkingJobs, finishMarkingJob, type ClaimedJob } from "./jobs.server";
-import { runMarking } from "./products.server";
-import { checkRelease, readMarkingSettings, recoverProvenance, recoverProvenanceBacklog } from "./records.server";
+// Order 30.2: backlog jobs are handed out only inside an approved batch (the database decides);
+// a job that cannot be completed ends as "failed" with its reason, never silently cancelled;
+// what an attempt cost is reported with the job, so an approved batch stops at its cost limit.
+import { claimMarkingJobs, finishMarkingJob, type ClaimedJob, type JobOutcome } from "./jobs.server";
+import { establishProvenance, runMarking } from "./products.server";
+import { checkRelease, readMarkingSettings, readRecordCost, recoverProvenance, recoverProvenanceBacklog } from "./records.server";
 
 export interface JobRunSummary {
   // Why nothing was taken, when nothing was.
@@ -21,23 +24,36 @@ export interface JobRunSummary {
 // Waiting time before the next attempt: 5 min, 20 min, 80 min, ... at most 6 hours.
 export const jobRetrySeconds = (attempt: number): number => Math.min(300 * 4 ** Math.max(0, attempt - 1), 6 * 3600);
 
-async function runJob(job: ClaimedJob): Promise<{ outcome: "done" | "cancelled" | "retry"; note: string }> {
-  const item = { key: job.key, file: job.file };
-  const ref = `${job.file.bucket}:${job.file.path}`.slice(0, 500);
+interface JobResult { outcome: JobOutcome; note: string; cost?: { amount: number; currency: string } | null }
+
+async function runJob(job: ClaimedJob, recordingSince: string | null): Promise<JobResult> {
+  const item = { key: job.key, file: job.file, use: job.usage };
+  const ref = `${job.usage === "component" ? "component:" : ""}${job.file.bucket}:${job.file.path}`.slice(0, 500);
   // An origin record that could not be written is recorded again before anything is decided.
   const recovery = await recoverProvenance(job.key);
   if (recovery.pending > 0) return { outcome: "retry", note: "provenance_recording_failed" };
-  const run = await runMarking(item);
-  if (run === "no_provenance") return { outcome: "done", note: "no_provenance" };
+  let run = await runMarking(item);
+  if (run === "no_provenance") {
+    // No origin record: before the job ends as "nothing to mark", the product's own generation
+    // record is asked. A generator's work whose records were lost is recorded again, or waits.
+    const established = await establishProvenance(job.key, recordingSince);
+    if (established === "unresolved") return { outcome: "retry", note: "provenance_unresolved" };
+    if (established === "nothing") return { outcome: "done", note: "no_provenance" };
+    run = await runMarking(item);
+    if (run === "no_provenance") return { outcome: "retry", note: "provenance_unresolved" };
+  }
+  // The file itself is gone: there is nothing left to mark.
   if (run === "source_missing") return { outcome: "cancelled", note: "source_missing" };
-  if (run === "not_markable") return { outcome: "cancelled", note: "not_in_r2" };
+  // A required marking that cannot be made is a failure on record; the release check keeps holding the file.
+  if (run === "not_markable") return { outcome: "failed", note: "not_in_r2" };
   if (run === "storage_unavailable") return { outcome: "retry", note: "storage_unavailable" };
   const check = await checkRelease(job.key, ref);
-  if (check.complete) return { outcome: "done", note: check.reason };
-  if (check.reason === "needs_review") return { outcome: "cancelled", note: "needs_review" };
+  const cost = run === "processed" && check.recordId ? await readRecordCost(check.recordId).catch(() => null) : null;
+  if (check.complete) return { outcome: "done", note: check.reason, cost };
+  if (check.reason === "needs_review") return { outcome: "failed", note: "needs_review", cost };
   // The record's own attempts are used up: another job attempt could not change anything.
-  if (run === "exhausted") return { outcome: "cancelled", note: `record_exhausted:${check.reason}` };
-  return { outcome: "retry", note: check.reason };
+  if (run === "exhausted") return { outcome: "failed", note: `record_exhausted:${check.reason}`, cost };
+  return { outcome: "retry", note: check.reason, cost };
 }
 
 export async function runMarkingJobs(options: { limit?: number; budgetMs?: number } = {}): Promise<JobRunSummary> {
@@ -53,13 +69,13 @@ export async function runMarkingJobs(options: { limit?: number; budgetMs?: numbe
     const [job] = await claimMarkingJobs(1);
     if (!job) break;
     summary.taken++;
-    let result: { outcome: "done" | "cancelled" | "retry"; note: string };
+    let result: JobResult;
     try {
-      result = await runJob(job);
+      result = await runJob(job, settings.recordingSince);
     } catch (error) {
       result = { outcome: "retry", note: error instanceof Error ? error.message : "error" };
     }
-    const final = await finishMarkingJob(job, result.outcome, result.note, jobRetrySeconds(job.attempts));
+    const final = await finishMarkingJob(job, result.outcome, result.note, jobRetrySeconds(job.attempts), result.cost ?? null);
     if (final === "done") summary.done++;
     else if (final === "queued") summary.retried++;
     else summary.stopped++;

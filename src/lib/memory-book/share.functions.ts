@@ -10,6 +10,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { MemoryBookBookData } from "@/components/memory-book/MemoryBookBook";
+import type { HoldKind } from "@/lib/content-marking/hold";
 import type { MemoryBookMaterial } from "./materials";
 import type { MemoryBookDecoration } from "./decorations";
 import type { MemoryBookPage } from "./pages";
@@ -116,7 +117,7 @@ export const disableMemoryBookShare = createServerFn({ method: "POST" })
  */
 export const loadSharedMemoryBook = createServerFn({ method: "POST" })
   .inputValidator((input: { token: string }) => ({ token: String(input.token ?? "").slice(0, 128) }))
-  .handler(async ({ data }): Promise<{ ok: boolean; book?: MemoryBookBookData }> => {
+  .handler(async ({ data }): Promise<{ ok: boolean; book?: MemoryBookBookData; hold?: HoldKind }> => {
     if (!isValidShareToken(data.token)) return { ok: false };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
@@ -147,7 +148,7 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
     // off every file passes unchanged.
     const marking = await import("@/lib/content-marking/products.server");
     const gate = await marking.openReleaseGate();
-    let withheld = false;
+    let withheld: HoldKind | null = null;
     // The file that is really shown is the completed copy of the book's package; the marking
     // made for the finished book belongs to that file.
     const located = gate.active ? await (await import("./storage-package.server")).packageResolver(bookId) : null;
@@ -156,8 +157,15 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
       const p = text(path);
       if (!b || !p) return null;
       if (gate.active) {
-        const release = await gate.release({ key: marking.contentKeys.bookFile(p), file: located ? located(b, p) : { bucket: b, path: p } }, { process: false });
-        if (!release.allowed) { withheld = true; return null; }
+        // Inside the book a file is a part of a composed page: it keeps its machine-readable
+        // markings and gets no icon of its own; the page shows the disclosure (aiDisclosure below).
+        const release = await gate.release({ key: marking.contentKeys.bookFile(p), file: located ? located(b, p) : { bucket: b, path: p }, use: "component" }, { process: false });
+        if (!release.allowed) {
+          // The most serious reason of all held files is the one the recipient is told.
+          const kind = release.hold ?? "delayed";
+          withheld = withheld === "failed" || kind === "failed" ? "failed" : withheld === "delayed" || kind === "delayed" ? "delayed" : "preparing";
+          return null;
+        }
         if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
       }
       return await memoryBookFileUrl(b, p, SIGNED_SECONDS, bookId);
@@ -273,10 +281,21 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
     }
 
     // A book is shown whole or not at all: no page is ever shown with a file silently left out.
-    if (withheld) return { ok: false };
+    if (withheld) return { ok: false, hold: withheld };
+    // The visible AI disclosure, one per composed page. Not shown as a book without it when it
+    // cannot be worked out while marking is on.
+    let aiDisclosure: MemoryBookBookData["aiDisclosure"] = null;
+    if (gate.active) {
+      try {
+        aiDisclosure = await (await import("./ai-disclosure.server")).bookAiDisclosure(bookId, userId);
+      } catch {
+        return { ok: false, hold: "delayed" };
+      }
+    }
     return {
       ok: true,
       book: {
+        ...(aiDisclosure ? { aiDisclosure } : {}),
         pages,
         order: offlineLeafOrder(book.leaf_order, leaves),
         materials,

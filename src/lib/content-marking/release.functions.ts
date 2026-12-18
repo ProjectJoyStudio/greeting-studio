@@ -4,13 +4,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { HoldKind } from "./hold";
 import { MARKING_PRODUCTS } from "./model";
 
 //  browser     — marking is off: the browser makes the file itself, as before
 //  store_first — marking is on: save the finished picture on the server, then ask again
 //  server      — this is the file to hand out (the marked copy when a marking is required)
 //  held        — a required marking is missing: nothing leaves yet
-export type CardExport = { mode: "browser" } | { mode: "store_first" } | { mode: "server"; url: string } | { mode: "held" };
+//                `hold` says which of the three customer messages applies; null = the file
+//                itself is not available (not a marking hold)
+export type CardExport = { mode: "browser" } | { mode: "store_first" } | { mode: "server"; url: string } | { mode: "held"; hold: HoldKind | null };
 
 /** A saved Create Card of the signed-in owner, for download or share from the personal account. */
 export const getCardExport = createServerFn({ method: "POST" })
@@ -26,17 +29,17 @@ export const getCardExport = createServerFn({ method: "POST" })
       .select("id, created_at, final_storage_bucket, final_storage_path")
       .eq("id", data.cardId).eq("user_id", context.userId).is("deleted_at", null).is("permanently_deleted_at", null)
       .maybeSingle();
-    if (error || !row?.final_storage_path) return { mode: "held" };
+    if (error || !row?.final_storage_path) return { mode: "held", hold: null };
     const file = { bucket: row.final_storage_bucket ?? "user-greeting-cards", path: row.final_storage_path };
     const release = await gate.release({ key: marking.contentKeys.card(row.id), file, createdAt: row.created_at });
-    if (!release.allowed) return { mode: "held" };
+    if (!release.allowed) return { mode: "held", hold: release.hold ?? "delayed" };
     const url = release.marked
       ? await marking.signMarkedCopy(release.file, 600)
       : await (await import("@/lib/greeting-card/storage-routing.server")).signCardFile(file.bucket, file.path, context.userId, 600);
-    return url ? { mode: "server", url } : { mode: "held" };
+    return url ? { mode: "server", url } : { mode: "held", hold: null };
   });
 
-export type CatalogPictureExport = { mode: "browser" } | { mode: "server"; url: string } | { mode: "held" };
+export type CatalogPictureExport = { mode: "browser" } | { mode: "server"; url: string } | { mode: "held"; hold: HoldKind | null };
 
 /**
  * A ready-made catalog picture, for download or share from the enlarged catalog view. Public,
@@ -55,24 +58,24 @@ export const getCatalogPictureExport = createServerFn({ method: "POST" })
       .select("id, primary_media_asset_id")
       .eq("id", data.backgroundId)
       .maybeSingle();
-    if (!background?.primary_media_asset_id) return { mode: "held" };
+    if (!background?.primary_media_asset_id) return { mode: "held", hold: null };
     // Only a picture that a card of the public catalog shows (the catalog's own conditions).
     const { data: shown } = await supabaseAdmin
       .from("catalog_card_variants").select("id").eq("background_id", background.id).eq("status", "published")
       .or("is_hidden.eq.false,is_hidden.is.null").or("is_archived.eq.false,is_archived.is.null").is("deleted_at", null).limit(1);
-    if (!shown?.length) return { mode: "held" };
+    if (!shown?.length) return { mode: "held", hold: null };
     const { data: asset } = await supabaseAdmin
       .from("media_assets").select("id, storage_bucket, storage_path, created_at").eq("id", background.primary_media_asset_id).maybeSingle();
-    if (!asset?.storage_bucket || !asset.storage_path) return { mode: "held" };
+    if (!asset?.storage_bucket || !asset.storage_path) return { mode: "held", hold: null };
     // Looking at the catalog never starts marking: the release only finds what is recorded.
     const release = await gate.release(
       { key: marking.contentKeys.catalogAsset(asset.id), file: { bucket: asset.storage_bucket, path: asset.storage_path }, createdAt: asset.created_at },
       { process: false },
     );
-    if (!release.allowed) return { mode: "held" };
+    if (!release.allowed) return { mode: "held", hold: release.hold ?? "delayed" };
     if (!release.marked) return { mode: "browser" };
     const url = await marking.signMarkedCopy(release.file, 600);
-    return url ? { mode: "server", url } : { mode: "held" };
+    return url ? { mode: "server", url } : { mode: "held", hold: null };
   });
 
 const disclosureInput = z.object({

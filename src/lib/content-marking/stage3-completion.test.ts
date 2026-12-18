@@ -1,12 +1,15 @@
-// Written with order 30.1; not run by the owner's request.
+// Written with order 30.1, adjusted with order 30.2; not run by the owner's request.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const records = vi.hoisted(() => ({
   readMarkingSettings: vi.fn(), decideAndRecord: vi.fn(), checkRelease: vi.fn(), readMarkingRecord: vi.fn(), recordContentOperation: vi.fn(),
   noteProvenanceFailure: vi.fn(), recoverProvenance: vi.fn(), recoverProvenanceBacklog: vi.fn(), reopenMarkingRecord: vi.fn(),
   claimMarking: vi.fn(), finishMarking: vi.fn(), reportProcessing: vi.fn(), saveMarkedCopy: vi.fn(), readProvenance: vi.fn(), recordedContentRefs: vi.fn(),
+  missingOperations: vi.fn(async () => []), readProvenanceMany: vi.fn(async () => new Map()), readRecordCost: vi.fn(async () => null),
 }));
-const jobs = vi.hoisted(() => ({ enqueueMarkingJob: vi.fn(), claimMarkingJobs: vi.fn(), finishMarkingJob: vi.fn() }));
+const jobs = vi.hoisted(() => ({ enqueueMarkingJob: vi.fn(), claimMarkingJobs: vi.fn(), finishMarkingJob: vi.fn(), readJobState: vi.fn(async () => null) }));
+// The products' own generation records are not part of these tests.
+vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false) }));
 vi.mock("./records.server", () => records);
 vi.mock("./jobs.server", () => jobs);
 vi.mock("./copies.server", () => ({ activateCopy: vi.fn(), discardCopy: vi.fn(), findReusableCopy: vi.fn(), noteCopyIntent: vi.fn(), requirementOf: vi.fn(() => "r") }));
@@ -77,7 +80,7 @@ describe("background jobs", () => {
     records.readMarkingSettings.mockResolvedValue({ enforced: true, processingEnabled: false, schedulingEnabled: false });
     records.checkRelease.mockResolvedValue(check({ reason: "pending" }));
     expect(await releaseStoredFile(item, { process: false })).toMatchObject({ allowed: false });
-    expect(jobs.enqueueMarkingJob).toHaveBeenCalledWith({ key: item.key, file }, false);
+    expect(jobs.enqueueMarkingJob).toHaveBeenCalledWith({ key: item.key, file, usage: "standalone" }, false, true);
   });
 
   it("takes no job while scheduling is switched off", async () => {

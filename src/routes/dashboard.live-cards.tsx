@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MarkingHoldNotice } from "@/components/content-marking/marking-hold";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -274,6 +275,12 @@ function MyLiveCardsPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {open && !open.videoUrl && open.hold && (
+        <div className="fixed inset-x-0 bottom-4 z-[70] mx-auto w-[min(92vw,32rem)] rounded-2xl bg-background p-2 shadow-warm">
+          <MarkingHoldNotice kind={open.hold} t={t} onRetry={() => { setOpen(null); void queryClient.invalidateQueries({ queryKey: ["my-live-greetings"] }); }} />
         </div>
       )}
 
