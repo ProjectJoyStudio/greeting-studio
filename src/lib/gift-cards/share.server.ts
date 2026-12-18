@@ -131,7 +131,21 @@ export async function sharedGiftImage(token: string): Promise<{ bytes: Uint8Arra
   const snap = await snapshotByToken(token);
   if (!snap?.front) return null;
   const { readStoredFile } = await import("@/lib/site-design/files.server");
-  const bytes = await readStoredFile(snap.front.bucket, snap.front.path);
+  // Release check for AI content marking: the picture that is sent is drawn from this artwork,
+  // so the artwork handed out is the marked copy when one is recorded, and nothing while a
+  // required marking is missing under enforcement. While marking is off it passes unchanged.
+  let file = { bucket: snap.front.bucket, path: snap.front.path };
+  {
+    const marking = await import("@/lib/content-marking/products.server");
+    const gate = await marking.openReleaseGate();
+    const designId = gate.active ? /^system\/gift-cards\/designs\/([0-9a-f-]{36})\./i.exec(snap.front.path)?.[1] : undefined;
+    if (designId) {
+      const release = await gate.release({ key: marking.contentKeys.giftDesign(designId), file }, { process: false });
+      if (!release.allowed) return null;
+      if (release.marked) file = release.file;
+    }
+  }
+  const bytes = await readStoredFile(file.bucket, file.path);
   if (!bytes) return null;
   const type = /^image\/(png|jpeg|webp)$/.test(snap.front.mimeType) ? snap.front.mimeType
     : snap.front.path.endsWith(".png") ? "image/png" : snap.front.path.endsWith(".webp") ? "image/webp" : "image/jpeg";

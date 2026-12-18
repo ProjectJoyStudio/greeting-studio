@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { AiPreviewMark, previewMarkTone } from "@/components/content-marking/AiPreviewMark";
+import type { IconTone } from "@/lib/content-marking/icon";
 import type { CardTextDesign } from "@/lib/greeting-card/types";
 
 /** Shared renderer: artwork plus the greeting, exactly as the final card looks. */
@@ -8,6 +11,7 @@ export function CardPreview({
   className = "",
   alt,
   onImageError,
+  aiMark = false,
 }: {
   imageUrl: string | null;
   text: string;
@@ -15,7 +19,10 @@ export function CardPreview({
   className?: string;
   alt: string;
   onImageError?: () => void;
+  /** Lays the visible AI icon over the preview (the released file carries it itself). */
+  aiMark?: boolean;
 }) {
+  const [tone, setTone] = useState<IconTone>("white");
   return (
     <div
       className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-muted ${className}`}
@@ -28,6 +35,7 @@ export function CardPreview({
           className="h-full w-full object-cover select-none [-webkit-touch-callout:none]"
           crossOrigin="anonymous"
           onError={onImageError}
+          onLoad={aiMark ? (e) => setTone(previewMarkTone(e.currentTarget)) : undefined}
           draggable={false}
           onDragStart={(e) => e.preventDefault()}
           onContextMenu={(e) => e.preventDefault()}
@@ -58,6 +66,7 @@ export function CardPreview({
           {text}
         </div>
       ) : null}
+      {aiMark && imageUrl ? <AiPreviewMark tone={tone} /> : null}
     </div>
   );
 }

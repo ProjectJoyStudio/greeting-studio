@@ -67,6 +67,7 @@ export function CatalogGrid({
     (card: CardRow, gradient: string, text: string) =>
       setPreview({
         id: card.id,
+        backgroundId: card.background?.id ?? null,
         imageUrl: card.background?.image_url ?? null,
         gradient,
         aspectRatio: aspectOf(card),

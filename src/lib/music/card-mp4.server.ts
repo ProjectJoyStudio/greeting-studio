@@ -103,6 +103,7 @@ async function processCardMp4(id: string) {
         ...marking.contentKeys.cardFilm(job.output_key), media: "video", kind: "compose", operationKey: `create_card:mp4:${job.id}`,
         userId: job.owner_user_id, projectId: job.card_id, orderId: job.order_id,
         sources: [marking.contentKeys.card(job.card_id), ...(snapshot.generationId ? [marking.contentKeys.music(snapshot.generationId)] : [marking.contentKeys.libraryTrack(snapshot.libraryTrackId ?? "unknown")])],
+        final: { bucket: "r2", path: job.output_key },
       });
     }
     const { data: copies, error: copyError } = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", job.output_key);

@@ -31,19 +31,42 @@ export interface ProvenanceRow extends OriginState {
   provider: string | null;
   generator: string | null;
   existing: ExistingMarks;
+  // The owner recorded with the item; null for shared library content.
+  userId: string | null;
 }
 
 export async function readProvenance(key: ContentKey): Promise<ProvenanceRow | null> {
   const db = await service();
   const { data, error } = await db.from("content_provenance")
-    .select("id, version, media, origin, uncertain, provider, generator, existing_marks")
+    .select("id, version, media, origin, uncertain, provider, generator, existing_marks, user_id")
     .eq("product", key.product).eq("content_ref", key.contentRef).maybeSingle();
   if (error) fail("reading provenance", error);
   if (!data) return null;
   return {
     id: data.id, version: data.version, media: data.media as Media, origin: data.origin as Origin, uncertain: data.uncertain,
     provider: data.provider, generator: data.generator, existing: (data.existing_marks ?? {}) as ExistingMarks,
+    userId: data.user_id ?? null,
   };
+}
+
+// Which of these items have an origin record or a failed one. Keys are "product\ncontentRef".
+export async function recordedContentRefs(keys: readonly ContentKey[]): Promise<Set<string>> {
+  const db = await service();
+  const out = new Set<string>();
+  const byProduct = new Map<string, string[]>();
+  for (const k of keys) byProduct.set(k.product, [...(byProduct.get(k.product) ?? []), k.contentRef]);
+  for (const [product, refs] of byProduct) {
+    for (let i = 0; i < refs.length; i += 50) {
+      const part = refs.slice(i, i + 50);
+      const [recorded, failed] = await Promise.all([
+        db.from("content_provenance").select("content_ref").eq("product", product).in("content_ref", part),
+        db.from("content_provenance_failures").select("content_ref").eq("product", product).eq("status", "pending").in("content_ref", part),
+      ]);
+      if (recorded.error || failed.error) fail("reading origin records", recorded.error ?? failed.error);
+      for (const row of [...(recorded.data ?? []), ...(failed.data ?? [])] as Array<{ content_ref: string }>) out.add(`${product}\n${row.content_ref}`);
+    }
+  }
+  return out;
 }
 
 export interface OperationInput extends ContentKey {
@@ -126,12 +149,14 @@ export interface MarkingSettings {
   enforced: boolean;
   // Whether the marking engines may run. Locked off in the database until the owner authorizes it.
   processingEnabled: boolean;
+  // Whether background marking jobs may be taken (order 30.1). Locked off as well.
+  schedulingEnabled: boolean;
 }
 export async function readMarkingSettings(): Promise<MarkingSettings> {
   const db = await service();
-  const { data, error } = await db.from("content_marking_settings").select("enforced, processing_enabled").maybeSingle();
+  const { data, error } = await db.from("content_marking_settings").select("enforced, processing_enabled, scheduling_enabled").maybeSingle();
   if (error) fail("reading the settings", error);
-  return { enforced: !!data?.enforced, processingEnabled: !!data?.processing_enabled };
+  return { enforced: !!data?.enforced, processingEnabled: !!data?.processing_enabled, schedulingEnabled: !!data?.scheduling_enabled };
 }
 
 export interface MarkingRecordRow extends OriginState {
@@ -145,11 +170,16 @@ export interface MarkingRecordRow extends OriginState {
   watermark: string;
   credentials: string;
   attempts: number;
+  product: string;
+  provenanceId: string;
+  userId: string | null;
+  projectId: string | null;
+  orderId: string | null;
 }
 export async function readMarkingRecord(recordId: string): Promise<MarkingRecordRow | null> {
   const db = await service();
   const { data, error } = await db.from("content_marking_records")
-    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials, attempts")
+    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials, attempts, product, provenance_id, user_id, project_id, order_id")
     .eq("id", recordId).maybeSingle();
   if (error) fail("reading a marking record", error);
   if (!data) return null;
@@ -157,6 +187,8 @@ export async function readMarkingRecord(recordId: string): Promise<MarkingRecord
     id: data.id, status: data.status, outcome: data.outcome, ruleVersion: data.rule_version, provider: data.provider, generator: data.generator,
     origin: data.origin as Origin, uncertain: data.uncertain, visible: data.visible, watermark: data.watermark, credentials: data.credentials,
     attempts: Number(data.attempts ?? 0),
+    product: String(data.product), provenanceId: String(data.provenance_id),
+    userId: data.user_id ?? null, projectId: data.project_id ?? null, orderId: data.order_id ?? null,
   };
 }
 
@@ -252,24 +284,88 @@ export interface ReleaseCheck {
   allowed: boolean;
   reason: string;
   recordId: string | null;
+  // The recorded origin of the item, null when it has no origin record.
+  origin: Origin | null;
   // The marked copy to hand out instead of the original, when one is recorded.
   marked: MarkedCopy | null;
 }
 
 // The guard a release path asks before a file leaves. On an error the answer is "not allowed".
-export async function checkRelease(key: ContentKey, outputRef: string): Promise<ReleaseCheck> {
+// createdAt (when the product knows it) tells earlier content from new content without a record.
+export async function checkRelease(key: ContentKey, outputRef: string, createdAt?: string | null): Promise<ReleaseCheck> {
   const db = await service();
   const { data, error } = await db.rpc("content_release_check", {
     p_product: key.product, p_content_ref: key.contentRef, p_output_ref: outputRef, p_rule_version: MARKING_RULE_VERSION,
+    p_created_at: createdAt ?? null,
   });
   if (error || !data) {
     console.error("Content marking: the release check failed.", error);
-    return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null, marked: null };
+    return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null, origin: null, marked: null };
   }
   const marked: MarkedCopy | null = data.marked_bucket && data.marked_path && data.marked_sha256 && data.marked_size
     ? { bucket: String(data.marked_bucket), path: String(data.marked_path), sha256: String(data.marked_sha256), size: Number(data.marked_size) }
     : null;
-  return { enforced: !!data.enforced, complete: !!data.complete, allowed: !!data.allowed, reason: String(data.reason), recordId: data.record_id ?? null, marked };
+  return { enforced: !!data.enforced, complete: !!data.complete, allowed: !!data.allowed, reason: String(data.reason), recordId: data.record_id ?? null, origin: (data.origin as Origin | null) ?? null, marked };
+}
+
+// A finished record whose marked copy storage reports as removed is opened for marking again.
+export async function reopenMarkingRecord(recordId: string): Promise<boolean> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_reopen", { p_record_id: recordId });
+  if (error) fail("reopening a marking record", error);
+  return !!data;
+}
+
+// ---- Operations whose origin record could not be written (order 30.1) ----------------------------
+// Such an item is never treated as ordinary unknown content: the release check answers
+// "provenance_recording_failed" for it until the operation has been recorded again.
+
+export async function noteProvenanceFailure(input: OperationInput, reason: string): Promise<void> {
+  const db = await service();
+  const { error } = await db.rpc("content_provenance_failure_note", {
+    p_product: input.product, p_content_ref: input.contentRef, p_operation_key: input.operationKey, p_kind: input.kind,
+    p_input: input, p_error: reason.slice(0, 500),
+  });
+  if (error) fail("recording a failed operation", error);
+}
+
+interface FailureRow { id: string; input: OperationInput }
+async function replayFailures(rows: FailureRow[]): Promise<{ recovered: number; pending: number }> {
+  const db = await service();
+  let recovered = 0;
+  let pending = 0;
+  for (const row of rows) {
+    try {
+      // The operation key makes this safe to repeat: an operation is recorded once.
+      await recordContentOperation(row.input);
+      const now = new Date().toISOString();
+      const { error } = await db.from("content_provenance_failures").update({ status: "recovered", recovered_at: now, updated_at: now }).eq("id", row.id).eq("status", "pending");
+      if (error) fail("closing a recovered operation", error);
+      recovered++;
+    } catch (error) {
+      pending++;
+      await noteProvenanceFailure(row.input, error instanceof Error ? error.message : "error").catch(() => undefined);
+    }
+  }
+  return { recovered, pending };
+}
+
+// Records again what could not be recorded for one item, oldest first.
+export async function recoverProvenance(key: ContentKey): Promise<{ recovered: number; pending: number }> {
+  const db = await service();
+  const { data, error } = await db.from("content_provenance_failures").select("id, input")
+    .eq("product", key.product).eq("content_ref", key.contentRef).eq("status", "pending").order("created_at", { ascending: true }).limit(20);
+  if (error) fail("reading failed operations", error);
+  return replayFailures((data ?? []) as FailureRow[]);
+}
+
+// The same for the oldest failed operations of any item (the background run).
+export async function recoverProvenanceBacklog(limit = 20): Promise<{ recovered: number; pending: number }> {
+  const db = await service();
+  const { data, error } = await db.from("content_provenance_failures").select("id, input")
+    .eq("status", "pending").order("updated_at", { ascending: true }).limit(Math.min(Math.max(limit, 1), 100));
+  if (error) fail("reading failed operations", error);
+  return replayFailures((data ?? []) as FailureRow[]);
 }
 
 export type { Channel };

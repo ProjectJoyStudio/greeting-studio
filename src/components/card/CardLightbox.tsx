@@ -8,13 +8,17 @@ import { Download, Heart, Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useI18n } from "@/lib/i18n";
+import { useServerFn } from "@tanstack/react-start";
 import { canShareFiles, fetchShareFile, shareFileName, shareMediaFile } from "@/lib/share/share-media";
+import { getCatalogPictureExport } from "@/lib/content-marking/release.functions";
 
 import { PublicCardText } from "./PublicCardText";
 import type { PublicTextDesignRow } from "@/lib/public-catalog.functions";
 
 export type LightboxCard = {
   id: string;
+  /** The catalog picture behind the card, for the release check of AI content marking. */
+  backgroundId?: string | null;
   imageUrl: string | null;
   gradient: string;
   aspectRatio: string;
@@ -36,10 +40,24 @@ export function CardLightbox({
   const { t } = useI18n();
   const [busy, setBusy] = useState<"download" | "share" | null>(null);
   const [canFileShare, setCanFileShare] = useState(false);
+  const exportRule = useServerFn(getCatalogPictureExport);
 
   useEffect(() => {
     setCanFileShare(canShareFiles());
   }, []);
+
+  /**
+   * The picture that may leave. While AI content marking is off it is the shown picture, as
+   * before; otherwise the server answers: the marked copy when one is required, or nothing
+   * while a required marking is missing.
+   */
+  async function releasedPictureUrl(): Promise<string> {
+    if (!card.imageUrl) throw new Error("media_unavailable");
+    if (!card.backgroundId) return card.imageUrl;
+    const rule = await exportRule({ data: { backgroundId: card.backgroundId } });
+    if (rule.mode === "held") throw new Error("release_held");
+    return rule.mode === "server" ? rule.url : card.imageUrl;
+  }
 
   /** The catalog artwork itself is handed to the device share sheet. */
   async function shareCard() {
@@ -48,14 +66,16 @@ export function CardLightbox({
     try {
       const name = shareFileName("project-joy-card", "jpg");
       let file: File;
+      let pictureUrl: string;
       try {
-        file = await fetchShareFile(card.imageUrl, name, "image/jpeg");
+        pictureUrl = await releasedPictureUrl();
+        file = await fetchShareFile(pictureUrl, name, "image/jpeg");
       } catch {
         toast.error(t("sh_failed"));
         return;
       }
       const result = await shareMediaFile({
-        url: card.imageUrl,
+        url: pictureUrl,
         file,
         filename: file.name,
         mimeType: file.type || "image/jpeg",
@@ -72,7 +92,7 @@ export function CardLightbox({
     setBusy("download");
     try {
       const name = shareFileName("project-joy-card", "jpg");
-      const file = await fetchShareFile(card.imageUrl, name, "image/jpeg");
+      const file = await fetchShareFile(await releasedPictureUrl(), name, "image/jpeg");
       const href = URL.createObjectURL(file);
       const a = document.createElement("a");
       a.href = href;

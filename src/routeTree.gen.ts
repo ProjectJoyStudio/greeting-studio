@@ -121,6 +121,7 @@ import { Route as AdminGreetingCalendarUnacknowledgedRouteImport } from './route
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
+import { Route as ApiPublicContentMarkingJobsRouteImport } from './routes/api/public/content-marking-jobs'
 import { Route as ApiPublicGenerationQueueRouteImport } from './routes/api/public/generation-queue'
 import { Route as ApiPublicGeneratorCatalogSyncRouteImport } from './routes/api/public/generator-catalog-sync'
 import { Route as ApiPublicGreetingCalendarRemindersRouteImport } from './routes/api/public/greeting-calendar-reminders'
@@ -751,6 +752,12 @@ const AdminVoiceSettingsTestingRoute =
     path: '/voice-settings/testing',
     getParentRoute: () => AdminRoute,
   } as any)
+const ApiPublicContentMarkingJobsRoute =
+  ApiPublicContentMarkingJobsRouteImport.update({
+    id: '/api/public/content-marking-jobs',
+    path: '/api/public/content-marking-jobs',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicGenerationQueueRoute =
   ApiPublicGenerationQueueRouteImport.update({
     id: '/api/public/generation-queue',
@@ -1143,6 +1150,7 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
@@ -1301,6 +1309,7 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
@@ -1464,6 +1473,7 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
   '/api/public/greeting-calendar-reminders': typeof ApiPublicGreetingCalendarRemindersRoute
@@ -1628,6 +1638,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/greeting-calendar-reminders'
@@ -1786,6 +1797,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/greeting-calendar-reminders'
@@ -1948,6 +1960,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/unacknowledged'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
     | '/api/public/greeting-calendar-reminders'
@@ -2039,6 +2052,7 @@ export interface RootRouteChildren {
   GiftTokenRoute: typeof GiftTokenRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
+  ApiPublicContentMarkingJobsRoute: typeof ApiPublicContentMarkingJobsRoute
   ApiPublicGenerationQueueRoute: typeof ApiPublicGenerationQueueRoute
   ApiPublicGeneratorCatalogSyncRoute: typeof ApiPublicGeneratorCatalogSyncRoute
   ApiPublicGreetingCalendarRemindersRoute: typeof ApiPublicGreetingCalendarRemindersRoute
@@ -2845,6 +2859,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminVoiceSettingsTestingRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/api/public/content-marking-jobs': {
+      id: '/api/public/content-marking-jobs'
+      path: '/api/public/content-marking-jobs'
+      fullPath: '/api/public/content-marking-jobs'
+      preLoaderRoute: typeof ApiPublicContentMarkingJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/generation-queue': {
       id: '/api/public/generation-queue'
       path: '/api/public/generation-queue'
@@ -3510,6 +3531,7 @@ const rootRouteChildren: RootRouteChildren = {
   GiftTokenRoute: GiftTokenRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
+  ApiPublicContentMarkingJobsRoute: ApiPublicContentMarkingJobsRoute,
   ApiPublicGenerationQueueRoute: ApiPublicGenerationQueueRoute,
   ApiPublicGeneratorCatalogSyncRoute: ApiPublicGeneratorCatalogSyncRoute,
   ApiPublicGreetingCalendarRemindersRoute:

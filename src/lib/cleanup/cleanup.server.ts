@@ -34,6 +34,24 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * Marked copies (AI content marking) share the lifecycle of the file they were made from: they
+ * are planned, removed and verified with it, in R2 and B2, under the same scope rules. An
+ * unreadable ledger stops the run: a cleanup never finishes with an unknown inventory.
+ */
+async function withMarkedCopies(objects: PlannedObject[]): Promise<PlannedObject[]> {
+  if (objects.length === 0) return objects;
+  const { markedCopiesOf } = await import("@/lib/content-marking/copies.server");
+  const seen = new Set(objects.map((o) => `${o.bucket}/${o.key}`));
+  const out = [...objects];
+  for (const copy of await markedCopiesOf(objects)) {
+    if (seen.has(`${copy.bucket}/${copy.key}`)) continue;
+    seen.add(`${copy.bucket}/${copy.key}`);
+    out.push({ bucket: copy.bucket, key: copy.key, role: "marked_copy" });
+  }
+  return out;
+}
+
 export interface ServerDepsOptions {
   /** Restrict a run to these item IDs (used by isolated tests only). */
   onlyIds?: string[];
@@ -184,7 +202,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       const add = (bucket: unknown, key: unknown, role: string) => {
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
-      if (type === "live_order") return (await (await import("@/lib/live-cards/cleanup-inventory.server")).liveOrderInventory(id,true)).objects;
+      if (type === "live_order") return withMarkedCopies((await (await import("@/lib/live-cards/cleanup-inventory.server")).liveOrderInventory(id,true)).objects);
       if (type === "card_order_media") {
         const { data: order, error } = await db.from(TABLE.card_order_media).select("id,user_id").eq("id", id).single();
         if (error) throw new Error(error.message);
@@ -284,7 +302,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         }
       }
       const seen = new Set<string>();
-      return out.filter((o) => (seen.has(`${o.bucket}/${o.key}`) ? false : (seen.add(`${o.bucket}/${o.key}`), true)));
+      return withMarkedCopies(out.filter((o) => (seen.has(`${o.bucket}/${o.key}`) ? false : (seen.add(`${o.bucket}/${o.key}`), true))));
     },
     async activeRightsBlock(type, id) {
       const { rightsBlockFromFacts } = await import("./rights");
@@ -393,7 +411,8 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if (type === "card_draft") {
         const other = await db.from("storage_file_refs").select("source_table, file_id").eq("bucket", bucket).eq("object_path", key);
         if (other.error) throw new Error(other.error.message);
-        refs += (other.data ?? []).filter((r: { source_table: string; file_id: string }) => r.source_table !== TABLE.card_draft || r.file_id !== id).length;
+        // A marked copy's own ledger row is not another owner of the file.
+        refs += (other.data ?? []).filter((r: { source_table: string; file_id: string }) => r.source_table !== "content_marked_copies" && (r.source_table !== TABLE.card_draft || r.file_id !== id)).length;
       }
       if (!Number.isFinite(refs) || refs < 0) throw new Error("reference_count_unknown");
       return refs;

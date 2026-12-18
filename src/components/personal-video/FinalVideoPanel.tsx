@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
+import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -109,6 +111,8 @@ export function FinalVideoPanel({
       null,
     [readyVariants, activeId, state],
   );
+  // Whether the preview carries the visible AI icon (nothing while AI content marking is off).
+  const aiMarked = useAiPreviewMarks(selected ? [{ product: "pvg", ref: `film:${selected.id}` }] : []);
   const balance = state?.balance ?? 0;
   const confirmedBalance = state?.balance;
   useEffect(() => {
@@ -323,15 +327,18 @@ export function FinalVideoPanel({
 
       {selected ? (
         <div className="space-y-3">
-          <video
-            key={selected.id}
-            ref={videoRef}
-            src={selected.videoUrl ?? undefined}
-            playsInline
-            controls={false}
-            className="w-full rounded-2xl"
-            onEnded={stopAll}
-          />
+          <div className="relative">
+            <video
+              key={selected.id}
+              ref={videoRef}
+              src={selected.videoUrl ?? undefined}
+              playsInline
+              controls={false}
+              className="w-full rounded-2xl"
+              onEnded={stopAll}
+            />
+            {aiMarked("pvg", `film:${selected.id}`) && <AiPreviewMark />}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"

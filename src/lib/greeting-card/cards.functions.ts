@@ -653,9 +653,14 @@ export const storeFinalCardImage = createServerFn({ method: "POST" })
     // own origin is kept). Never interrupts the save.
     {
       const marking = await import("@/lib/content-marking/products.server");
+      // The picture's own checksum is part of the operation: a picture saved again under the
+      // same name with other content is a new operation, so an earlier marked copy is not reused for it.
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource)), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
       await marking.noteContentOperation({
-        ...marking.contentKeys.card(card.id), media: "image", kind: "standard_edit", operationKey: `create_card:final:${stored.path}`.slice(0, 300),
+        ...marking.contentKeys.card(card.id), media: "image", kind: "standard_edit", operationKey: `create_card:final:${digest}:${stored.path}`.slice(0, 300),
         userId: context.userId, projectId: card.id, orderId: card.attempt_session_key ?? null,
+        // The finished picture: its background marking job is written now.
+        final: stored,
       });
     }
     return { ok: true, ...stored };

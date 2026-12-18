@@ -132,6 +132,7 @@ export const publishAdminMusicDraft = createServerFn({ method: "POST" })
       if (draft.music_operation_id) {
         const published = await db.rpc("publish_music_operation_draft", { _actor: context.userId, _draft_id: data.draftId, _title: data.title, _category: data.category, _rights: data.distributionRightsConfirmed });
         if (published.error || !published.data) throw new Error(published.error?.message ?? "music_publish_failed");
+        await (await import("@/lib/music/library-origin.server")).noteLibraryTrack(String(published.data), { operationId: String(draft.music_operation_id), actor: context.userId });
         return { ok: true, drafts: await listDrafts() };
       }
 
@@ -164,6 +165,7 @@ export const publishAdminMusicDraft = createServerFn({ method: "POST" })
         .select("id")
         .maybeSingle();
       if (error || !track) return { ok: false, error: "failed", drafts: await listDrafts() };
+      await (await import("@/lib/music/library-origin.server")).noteLibraryTrack(String((track as Row).id), { actor: context.userId });
 
       await db
         .from("admin_music_drafts")

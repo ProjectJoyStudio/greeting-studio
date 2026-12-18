@@ -31,9 +31,10 @@ export interface ProcessInput {
   engines?: readonly MarkingEngine[];
   // Stores the marked result as a NEW object and answers where it is. Called once, after every
   // applied marking verified and before the record is finished. Without it nothing is applied.
-  save?: (result: Subject) => Promise<MarkedCopy>;
-  // Files in storage only: the new object step N may be written to.
-  targetKey?: (step: number) => string;
+  save?: (result: Subject, results: MarkingResults) => Promise<MarkedCopy>;
+  // Files in storage only: the new object step N may be written to. The intent to write it is
+  // recorded before the name is answered, so no object exists that the ledger does not know.
+  targetKey?: (step: number) => Promise<string>;
   // Files in storage only: removes a step's object that did not become the result.
   discard?: (key: string) => Promise<unknown>;
 }
@@ -130,7 +131,7 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
           let verified: boolean;
           if (isStored(current)) {
             if (!engine.stored || !targetKey) throw new EngineNotStartedError("not_for_files_in_storage");
-            const target = targetKey(written.length);
+            const target = await targetKey(written.length);
             written.push(target);
             const out = await engine.stored.apply(current, target, claims);
             produced = out.file;
@@ -179,7 +180,7 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
   if (changed && !failure) {
     try {
       if (!input.save) throw new Error("no_save_target");
-      const copy = await input.save(current);
+      const copy = await input.save(current, results);
       if (!(await saveMarkedCopy(record.id, token, copy))) throw new Error("lease_lost");
       marked = copy;
     } catch (error) {

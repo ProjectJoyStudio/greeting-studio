@@ -19,7 +19,10 @@ import {
   storeFinalCardImage,
 } from "@/lib/greeting-card/cards.functions";
 import { normalizeTextDesign } from "@/lib/greeting-card/types";
-import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose";
+import { downloadFinalCard } from "@/lib/greeting-card/compose";
+import { finalCardBlob, saveBlobAs } from "@/lib/greeting-card/card-export";
+import { getCardExport } from "@/lib/content-marking/release.functions";
+import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
 import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
 import { verifiedMp4File, downloadDeliveryFile } from "@/lib/music/delivery-file";
 
@@ -46,6 +49,7 @@ function MyCardsPage() {
   const storeFinal = useServerFn(storeFinalCardImage);
   const deliverCard = useServerFn(markCardDelivered);
   const fetchRecovered = useServerFn(listRecoveredCards);
+  const exportRule = useServerFn(getCardExport);
   /** Downloaded cards our team recovered: free repeat download until the deadline. */
   const { data: recovered } = useQuery({
     queryKey: ["my-greeting-cards", "recovered"],
@@ -106,6 +110,32 @@ function MyCardsPage() {
 
   const cards = data ?? [];
   const active = cards.find((c) => c.id === open) ?? null;
+  // Previews that will carry the visible AI icon when released (nothing while marking is off).
+  const aiMarked = useAiPreviewMarks([...cards, ...(drafts ?? [])].map((c) => ({ product: "create_card" as const, ref: `card:${c.id}` })));
+
+  /**
+   * The finished picture for a download or a share. While AI content marking is off the browser
+   * draws it as before; otherwise it is the file the server releases (see card-export.ts).
+   */
+  async function cardFile(card: (typeof cards)[number]): Promise<File> {
+    if (!card.image_url) throw new Error("media_unavailable");
+    const blob = await finalCardBlob(
+      { rule: exportRule, store: storeFinal },
+      { id: card.id, imageUrl: card.image_url, text: card.greeting_text ?? "", design: normalizeTextDesign(card.text_design) },
+    );
+    return new File([blob], `project-joy-${card.id}.png`, { type: "image/png" });
+  }
+
+  async function downloadCard(card: (typeof cards)[number]) {
+    try {
+      const file = await cardFile(card);
+      saveBlobAs(file, file.name);
+    } catch {
+      toast.error(t("sh_failed"));
+      return;
+    }
+    await finishCard(card.id, "download");
+  }
 
   /**
    * Download or Share completes the order: the card is marked delivered and
@@ -236,6 +266,7 @@ function MyCardsPage() {
                   text={c.greeting_text}
                   design={normalizeTextDesign(c.text_design)}
                   alt={c.prompt}
+                  aiMark={aiMarked("create_card", `card:${c.id}`)}
                 />
                 <div className="mt-3 flex items-center justify-between gap-2 px-1">
                   <h3 className="truncate font-display text-base font-semibold text-foreground">
@@ -275,7 +306,7 @@ function MyCardsPage() {
             const design = normalizeTextDesign(c.text_design);
             return (
               <article key={c.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card/70 p-3">
-                <CardPreview imageUrl={c.image_url} text={c.greeting_text} design={design} alt={c.prompt} />
+                <CardPreview imageUrl={c.image_url} text={c.greeting_text} design={design} alt={c.prompt} aiMark={aiMarked("create_card", `card:${c.id}`)} />
                 <div className="mt-3 space-y-0.5 px-1">
                   <h3 className="truncate font-display text-base font-semibold text-foreground">
                     {c.title || t("gc_untitled")}
@@ -303,13 +334,7 @@ function MyCardsPage() {
                     {t("gc_share")}
                   </button>
                   <button
-                    onClick={() =>
-                      c.image_url
-                        ? downloadFinalCard(c.image_url, c.greeting_text, design, `project-joy-${c.id}.png`).then(
-                            () => finishCard(c.id, "download"),
-                          )
-                        : undefined
-                    }
+                    onClick={() => (c.image_url ? void downloadCard(c) : undefined)}
                     className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1.5 hover:bg-secondary"
                   >
                     <Download className="h-3.5 w-3.5" /> {t("gc_download")}
@@ -348,6 +373,7 @@ function MyCardsPage() {
               text={active.greeting_text}
               design={normalizeTextDesign(active.text_design)}
               alt={active.prompt}
+              aiMark={aiMarked("create_card", `card:${active.id}`)}
             />
           </div>
         </div>
@@ -387,24 +413,12 @@ function MyCardsPage() {
           }}
           prepareFile={async () => {
             const card = cards.find((c) => c.id === share.id);
-            if (!card?.image_url) throw new Error("media_unavailable");
-            const blob = await composeFinalCard(
-              card.image_url,
-              card.greeting_text ?? "",
-              normalizeTextDesign(card.text_design),
-            );
-            return new File([blob], `project-joy-${card.id}.png`, { type: "image/png" });
+            if (!card) throw new Error("media_unavailable");
+            return cardFile(card);
           }}
           onDownload={() => {
             const card = cards.find((c) => c.id === share.id);
-            if (card?.image_url) {
-              void downloadFinalCard(
-                card.image_url,
-                card.greeting_text,
-                normalizeTextDesign(card.text_design),
-                `project-joy-${card.id}.png`,
-              ).then(() => finishCard(card.id, "download"));
-            }
+            if (card?.image_url) void downloadCard(card);
           }}
         />
       )}

@@ -455,7 +455,7 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
     const finalItem = { key: marking.contentKeys.liveAnimation(data.animationId), file: { bucket: data.storageBucket, path: data.storagePath } };
     await marking.noteContentOperation({
       ...finalItem.key, media: "video", kind: "standard_edit", operationKey: `live_card:final:${data.animationId}:${data.storagePath}`.slice(0, 300),
-      userId: context.userId,
+      userId: context.userId, final: finalItem.file,
     });
     const release = await marking.releaseStoredFile(finalItem);
     const videoUrl = !release.allowed ? null

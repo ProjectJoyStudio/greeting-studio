@@ -148,12 +148,15 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
     const marking = await import("@/lib/content-marking/products.server");
     const gate = await marking.openReleaseGate();
     let withheld = false;
+    // The file that is really shown is the completed copy of the book's package; the marking
+    // made for the finished book belongs to that file.
+    const located = gate.active ? await (await import("./storage-package.server")).packageResolver(bookId) : null;
     const sign = async (bucket: unknown, path: unknown) => {
       const b = text(bucket);
       const p = text(path);
       if (!b || !p) return null;
       if (gate.active) {
-        const release = await gate.release({ key: marking.contentKeys.bookFile(p), file: { bucket: b, path: p } }, { process: false });
+        const release = await gate.release({ key: marking.contentKeys.bookFile(p), file: located ? located(b, p) : { bucket: b, path: p } }, { process: false });
         if (!release.allowed) { withheld = true; return null; }
         if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
       }

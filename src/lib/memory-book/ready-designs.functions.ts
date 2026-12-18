@@ -40,6 +40,13 @@ async function isAdmin(context: { supabase: unknown; userId: string }): Promise<
 }
 
 /** Hands the admin page one short-lived address in the working area. */
+/** Origin record for AI content marking: an uploaded ready design, origin unknown. Recorded once per file. */
+async function noteReadyDesign(key: string, actor: string): Promise<void> {
+  const marking = await import("@/lib/content-marking/library.server");
+  const { contentKeys } = await import("@/lib/content-marking/products.server");
+  await marking.noteLibraryItem(contentKeys.bookFile(key), { how: "upload", operationKey: `memory_book:ready_design:${key}`, media: "image", actor });
+}
+
 export const createReadyDesignUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { stage?: string; fileName?: string; contentType?: string }) => ({
@@ -119,6 +126,7 @@ export const uploadReadyDesign = createServerFn({ method: "POST" })
         const res = await backupToReserve(key).catch(() => ({ ok: false }) as const);
         backup = res.ok === true;
       }
+      await noteReadyDesign(key, context.userId);
       return { ok: true, key, backup };
     },
   );
@@ -147,6 +155,7 @@ export const finalizeReadyDesign = createServerFn({ method: "POST" })
       const res = await backupToReserve(data.key).catch(() => ({ ok: false }) as const);
       backup = res.ok === true;
     }
+    await noteReadyDesign(data.key, context.userId);
     return { ok: true, backup };
   });
 

@@ -136,6 +136,12 @@ export async function uploadGiftDesign(actor: string, input: { name: string; cat
     layout: input.role === "back" ? DEFAULT_GIFT_BACK_LAYOUT : DEFAULT_GIFT_LAYOUT, created_by: actor,
   });
   if (error) throw new Error("unavailable");
+  // Origin record for AI content marking: an uploaded picture, origin unknown.
+  {
+    const marking = await import("@/lib/content-marking/library.server");
+    const { contentKeys } = await import("@/lib/content-marking/products.server");
+    await marking.noteLibraryItem(contentKeys.giftDesign(id), { how: "upload", operationKey: `gift_card:design:${id}`, media: "image", actor });
+  }
   await audit(actor, "uploaded", id, null, { name, category: cleanCategory(input.category), role: input.role, bytes: input.bytes.byteLength, path: key });
   return id;
 }

@@ -22,6 +22,7 @@ import { VariantViewer } from "@/components/greeting-card/VariantViewer";
 import { useI18n } from "@/lib/i18n";
 import { applyTextAssist, textAssistState, useAssistEditor } from "@/lib/support/assist";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
 import {
   composeGreetingFromKeywords,
   generateCardImage,
@@ -226,6 +227,8 @@ function CreateCardPage() {
   const [deliveryBusy, setDeliveryBusy] = useState(false);
   const deliveryFile = useRef<File | null>(null);
   const mp4DeliveryJob = useRef<string | null>(null);
+  // Whether the preview carries the visible AI icon (nothing while AI content marking is off).
+  const aiMarked = useAiPreviewMarks(card ? [{ product: "create_card", ref: `card:${card.id}` }] : []);
   const delivery = useQuery({ queryKey: ["card-delivery", sessionKey, card?.id], enabled: Boolean(sessionKey && card), retry: false, queryFn: () => {
     if (!card) throw new Error("card_not_found");
     return loadDelivery({ data: { sessionKey, cardId: card.id } });
@@ -1231,6 +1234,7 @@ function CreateCardPage() {
                   text={greeting}
                   design={design}
                   alt={t("gc_preview_alt")}
+                  aiMark={aiMarked("create_card", card ? `card:${card.id}` : null)}
                   onImageError={() => setImageFailed(card?.id ?? null)}
                 />
                 {card && imageFailed === card.id && (

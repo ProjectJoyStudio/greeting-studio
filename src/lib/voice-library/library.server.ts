@@ -217,6 +217,14 @@ export async function generatePreview(voiceRowId: string, language: string): Pro
     { onConflict: "voice_id,language" },
   );
   if (error) throw new Error(error.message);
+  // Origin record for AI content marking: a voice engine synthesized this sample.
+  {
+    const marking = await import("@/lib/content-marking/library.server");
+    const { contentKeys } = await import("@/lib/content-marking/products.server");
+    await marking.noteLibraryItem(contentKeys.voiceSample(voiceRowId, language), {
+      how: "ai", operationKey: `voice_sample:${voiceRowId}:${language}:${Date.now()}`, media: "audio", provider, generator: result.modelId ?? null,
+    });
+  }
 }
 
 /** Prepares every missing preview so playback never reaches the voice studio. */

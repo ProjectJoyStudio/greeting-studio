@@ -121,6 +121,13 @@ export async function advanceBookPackage(userId: string, bookId: string, method:
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: activated, error: activationError } = await supabaseAdmin.rpc("activate_memory_book_storage", { _book_id: bookId, _user_id: userId, _lease_token: token, _retention_days: retentionDays });
     if (activationError || !activated) throw new Error("activation_failed");
+    // AI content marking: the finished book's files with a recorded origin get their background
+    // marking jobs now, named by the reference the book stores and pointing at the completed
+    // file. Family photos and other material without a record get none. Never interrupts.
+    try {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.queueFinishedFiles(manifest.map(a => ({ key: marking.contentKeys.bookFile(a.path), file: { bucket: MEMORY_BOOK_R2_BUCKET, path: a.target }, userId, projectId: bookId })));
+    } catch { /* the release check writes a missing job again */ }
     return { ok: true, pending: false };
   } catch (e) {
     const message = e instanceof Error ? e.message.slice(0, 300) : "package_failed";
@@ -140,6 +147,16 @@ export async function resolvePackageAsset(bookId: string, bucket: string, path: 
   const asset = (op.manifest as PackageAsset[]).find(a => a.bucket === bucket && a.path === path);
   if (!asset) return { bucket, path, emergency: false };
   return { bucket: MEMORY_BOOK_R2_BUCKET, path: asset.target, emergency: !!op.emergency_until && Date.parse(op.emergency_until) > Date.now() };
+}
+
+/** One read of the book's package, then any number of lookups of where a stored reference really is. */
+export async function packageResolver(bookId: string): Promise<(bucket: string, path: string) => { bucket: string; path: string }> {
+  const op = await storageOperation(bookId);
+  const manifest = op?.activated_at ? (op.manifest as PackageAsset[]) : [];
+  return (bucket, path) => {
+    const asset = manifest.find(a => a.bucket === bucket && a.path === path);
+    return asset ? { bucket: MEMORY_BOOK_R2_BUCKET, path: asset.target } : { bucket, path };
+  };
 }
 
 /**

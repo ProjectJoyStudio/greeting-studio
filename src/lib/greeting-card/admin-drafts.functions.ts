@@ -33,7 +33,7 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
     await assertAdmin(context as never);
     const { data: row, error } = await context.supabase
       .from("user_card_drafts")
-      .select("id, storage_bucket, storage_path")
+      .select("id, storage_bucket, storage_path, source_card_id")
       .eq("id", data.draftId)
       .is("deleted_at", null)
       .maybeSingle();
@@ -73,6 +73,16 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
     if (assetErr) {
       await supabaseAdmin.storage.from(CATALOG_BUCKET).remove([targetPath]);
       throw new Error(assetErr.message);
+    }
+    // Origin record for AI content marking: an unchanged copy of a card's picture. It takes the
+    // origin recorded for that card; without such a record it stays unknown.
+    {
+      const marking = await import("@/lib/content-marking/library.server");
+      const { contentKeys } = await import("@/lib/content-marking/products.server");
+      await marking.noteLibraryItem(contentKeys.catalogAsset(String(asset.id)), {
+        how: "copy", operationKey: `catalog:asset:${asset.id}`, media: "image", actor: context.userId,
+        source: row.source_card_id ? contentKeys.card(String(row.source_card_id)) : null,
+      });
     }
 
     const { data: bg, error: bgErr } = await supabaseAdmin

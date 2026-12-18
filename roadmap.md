@@ -1,11 +1,23 @@
+# Centralized AI content marking, completion (2026-12-18, order 30.1)
+
+Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
+- [x] Dashboard card download and share, catalog lightbox download and share, gift card picture: the server's file is handed out when marking is on
+- [x] AI icon over previews in the card editor, the cards list, Live Cards and video greeting editors (only when marking is on)
+- [x] Finished Memory Book: marking jobs for its completed files; viewing and ZIP use the completed file's marking
+- [x] Marked copies in the unified file search and in every product cleanup, tied to their original file, owner and project
+- [x] Failed origin recording kept, recovered and held under enforcement; earlier content and unknown uploads told apart
+- [x] Background marking jobs with reuse of verified copies, bounded retries, history and recovery; scheduling locked off
+- [x] Origin recorded for new ready-made designs, decorations, library music, voice samples, gift card artwork, website design files, catalog pictures
+- [ ] Not covered: icon over previews inside the Memory Book editor; server-side drawing of the card text; a customer-facing message for a held file; administrative pages
+- [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
+
 # Centralized AI content marking, stage 3 (2026-12-18, order 30)
 
 Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
 - [x] Origin recorded from real server-side operations in Create Card, Live Cards, video greetings, Memory Book and generated music and voices
 - [x] Release check on server-issued finished files: Create Card picture and film with music, recovered cards, finished Live Cards, video greeting download and finished list, Memory Book recipient viewing and ZIP
 - [x] Marked copy kept as a separate file next to the original; large files go from storage to the worker by short-lived links
-- [ ] Before activation: marked copies in the unified file search and in every product cleanup; a marking step for Memory Book files; downloads the browser renders itself (cards list in the dashboard, card lightbox) need a server-made file first
-- [ ] Not recorded yet: shared library content (ready designs, decorations, library music, voice samples), gift cards, site design
+- [x] Done in order 30.1: marked copies in file search and cleanup, Memory Book marking step, browser-made downloads, shared library content
 - [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing and enforcement on
 
 # Centralized AI content marking, stage 1 (2026-12-18, order 28)

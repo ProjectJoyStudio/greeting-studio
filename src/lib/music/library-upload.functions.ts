@@ -119,6 +119,7 @@ export const finalizeLibraryTrack = createServerFn({ method: "POST" })
         sort_order: nextOrder,
       } as never);
       if (error) return { ok: false, error: "library_insert_failed" };
+      await (await import("@/lib/music/library-origin.server")).noteLibraryTrack(data.trackId, { actor: context.userId });
 
       return { ok: true, backup };
     },

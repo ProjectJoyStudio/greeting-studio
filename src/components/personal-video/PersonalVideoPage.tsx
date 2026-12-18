@@ -24,6 +24,8 @@ import { useAssistEditor } from "@/lib/support/assist";
 import { useCreditBalance, useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { creditWord } from "@/lib/credits/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
+import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
 import {
   addPvgPersonPhoto,
   buyPvgScenePack,
@@ -75,6 +77,8 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   const claim = useServerFn(claimPvgEditSession);
 
   const [project, setProject] = useState<PvgProject | null>(null);
+  // Which scene previews carry the visible AI icon (nothing while AI content marking is off).
+  const aiMarked = useAiPreviewMarks((project?.scenes ?? []).map((s) => ({ product: "pvg" as const, ref: `scene:${s.id}` })));
   const [balance, setBalanceState] = useState(0);
   // One shared balance: every page updates the moment credits move.
   const setBalance = (next: number) => {
@@ -787,9 +791,10 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
                       <button
                         type="button"
                         onClick={() => setLightboxOpen(true)}
-                        className="block w-full cursor-zoom-in"
+                        className="relative block w-full cursor-zoom-in"
                         aria-label={`${t("pvg_variation")} ${mainScene.variationIndex}`}
                       >
+                        {aiMarked("pvg", `scene:${mainScene.id}`) && <AiPreviewMark />}
                         <img
                           src={mainScene.imageUrl}
                           alt={`${t("pvg_variation")} ${mainScene.variationIndex}`}
@@ -890,6 +895,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
                             )}
                           </div>
                         )}
+                        {scene.status === "ready" && scene.imageUrl && aiMarked("pvg", `scene:${scene.id}`) && <AiPreviewMark />}
                         {project!.selectedSceneId === scene.id && (
                           <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
                             <Check className="h-3 w-3" />

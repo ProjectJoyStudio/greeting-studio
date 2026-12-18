@@ -596,6 +596,8 @@ export const attachPvgVideoMix = createServerFn({ method: "POST" })
       await marking.noteContentOperation({
         ...marking.contentKeys.pvgFilm(video.id), media: "video", kind: "standard_edit", operationKey: `pvg:mix:${video.id}:${data.path}`.slice(0, 300),
         userId, projectId: video.project_id,
+        // The mixed film is the one that is handed out from now on.
+        ...(video.storage_bucket ? { final: { bucket: video.storage_bucket, path: data.path } } : {}),
       });
     }
     return { mixed: true as const };

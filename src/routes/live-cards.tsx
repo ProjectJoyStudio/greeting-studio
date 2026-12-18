@@ -11,6 +11,8 @@ import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
+import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
 import {
   generateLiveCardImage,
   getLiveCardSessionStatus,
@@ -172,6 +174,11 @@ function LiveCardsPage() {
   const [restored, setRestored] = useState(false);
   const [stage, setStage] = useState<"image" | "motion">("image");
   const [animation, setAnimation] = useState<LiveCardAnimation | null>(null);
+  // Whether the preview carries the visible AI icon (nothing while AI content marking is off).
+  const aiMarked = useAiPreviewMarks([
+    ...(current ? [{ product: "live_card" as const, ref: `image:${current.id}` }] : []),
+    ...(animation ? [{ product: "live_card" as const, ref: `animation:${animation.id}` }] : []),
+  ]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [sessionId, resetSession] = useLiveCardSession();
   const projectSpend = useLiveCardProjectSpend(sessionId ?? null);
@@ -673,6 +680,9 @@ function LiveCardsPage() {
                   )}
                 </div>
               )}
+              {(animation?.status === "ready" && animation.videoUrl
+                ? aiMarked("live_card", `animation:${animation.id}`)
+                : aiMarked("live_card", current?.imageUrl ? `image:${current.id}` : null)) && <AiPreviewMark />}
               {generating && current?.imageUrl && !(animation?.status === "ready" && animation.videoUrl) && (
                 <div
                   role="status"

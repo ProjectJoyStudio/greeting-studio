@@ -59,6 +59,8 @@ async function activeRow(id: string): Promise<Row> {
 interface NewDecoration {
   actor: string; name: string; category: string; tags: string[]; bytes: Uint8Array; origin: DecorationOrigin;
   lineageId?: string; version?: number; sortOrder?: number; enabled?: boolean;
+  /** An edit only: the decoration it was made from, so its recorded origin is kept. */
+  source?: { id: string; path: string };
 }
 
 /** What kind of decoration file these bytes really are. A vector file stays a vector file. */
@@ -95,6 +97,15 @@ async function insertDecoration(input: NewDecoration): Promise<string> {
   });
   // The stored file stays where it is (nothing is deleted here); it is simply not listed.
   if (error) throw new Error("unavailable");
+  // Origin record for AI content marking, under the library's own name and under the file
+  // reference a Memory Book stores for it.
+  {
+    const marking = await import("@/lib/content-marking/library.server");
+    const { contentKeys } = await import("@/lib/content-marking/products.server");
+    const how = input.origin === "ai" ? "ai" as const : input.origin === "edit" ? "edit" as const : "upload" as const;
+    await marking.noteLibraryItem(contentKeys.decoration(id), { how, operationKey: `site_design:decoration:${id}`, media: "image", actor: input.actor, source: input.source ? contentKeys.decoration(input.source.id) : null });
+    await marking.noteLibraryItem(contentKeys.bookFile(key), { how, operationKey: `memory_book:decoration:${id}`, media: "image", actor: input.actor, source: input.source ? contentKeys.bookFile(input.source.path) : null });
+  }
   return id;
 }
 
@@ -134,12 +145,12 @@ export async function saveEditedDecoration(actor: string, id: string, bytes: Uin
   // that would silently take recolouring away from its next version.
   if (mode === "replace" && (row.recolorable === true || row.file_type === "svg") && inspectSvg(bytes) === null) throw new Error("recolor_protected");
   if (mode === "new") {
-    const created = await insertDecoration({ actor, name: nameOf(name) || row.name, category: row.category, tags: row.tags ?? [], bytes, origin: "edit" });
+    const created = await insertDecoration({ actor, name: nameOf(name) || row.name, category: row.category, tags: row.tags ?? [], bytes, origin: "edit", source: { id: row.id, path: row.path } });
     await audit(actor, "decoration.saved_as_new", "site_design_decoration", created, { from: row.id }, { name: nameOf(name) || row.name });
     return created;
   }
   const created = await insertDecoration({
-    actor, name: row.name, category: row.category, tags: row.tags ?? [], bytes, origin: "edit",
+    actor, name: row.name, category: row.category, tags: row.tags ?? [], bytes, origin: "edit", source: { id: row.id, path: row.path },
     lineageId: row.lineage_id ?? row.id, version: row.version + 1, sortOrder: row.sort_order, enabled: row.enabled,
   });
   const db = await service();

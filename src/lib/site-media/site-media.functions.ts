@@ -170,6 +170,12 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
         }).select("id").single();
         if (error || !asset) return { ok: false, error: "catalog_asset_insert_failed" };
         mediaAssetId = asset.id;
+        // Origin record for AI content marking: an uploaded catalog picture, origin unknown.
+        {
+          const marking = await import("@/lib/content-marking/library.server");
+          const { contentKeys } = await import("@/lib/content-marking/products.server");
+          await marking.noteLibraryItem(contentKeys.catalogAsset(String(asset.id)), { how: "upload", operationKey: `catalog:asset:${asset.id}`, media: "image", actor: context.userId });
+        }
         if (data.targetId) {
           const { data: changed, error: updateError } = await db.from("catalog_backgrounds").update({
             primary_media_asset_id: mediaAssetId,

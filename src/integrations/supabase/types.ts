@@ -1918,6 +1918,158 @@ export type Database = {
           },
         ]
       }
+      content_marked_copies: {
+        Row: {
+          activated_at: string | null
+          bucket: string
+          created_at: string
+          id: string
+          order_id: string | null
+          path: string
+          product: string
+          project_id: string | null
+          provenance_id: string | null
+          record_id: string | null
+          requirement: string
+          results: NonNullable<Json>
+          sha256: string | null
+          size: number | null
+          source_bucket: string
+          source_path: string
+          source_sha256: string | null
+          state: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string | null
+          bucket: string
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          path: string
+          product: string
+          project_id?: string | null
+          provenance_id?: string | null
+          record_id?: string | null
+          requirement: string
+          results?: NonNullable<Json>
+          sha256?: string | null
+          size?: number | null
+          source_bucket: string
+          source_path: string
+          source_sha256?: string | null
+          state?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          activated_at?: string | null
+          bucket?: string
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          path?: string
+          product?: string
+          project_id?: string | null
+          provenance_id?: string | null
+          record_id?: string | null
+          requirement?: string
+          results?: NonNullable<Json>
+          sha256?: string | null
+          size?: number | null
+          source_bucket?: string
+          source_path?: string
+          source_sha256?: string | null
+          state?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_marked_copies_provenance_id_fkey"
+            columns: ["provenance_id"]
+            isOneToOne: false
+            referencedRelation: "content_provenance"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_marked_copies_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "content_marking_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_marking_jobs: {
+        Row: {
+          attempts: number
+          bucket: string
+          content_ref: string
+          created_at: string
+          finished_at: string | null
+          history: NonNullable<Json>
+          id: string
+          last_error: string | null
+          lease_expires_at: string | null
+          lease_token: string | null
+          max_attempts: number
+          next_attempt_at: string
+          outcome: string | null
+          path: string
+          product: string
+          project_id: string | null
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          bucket: string
+          content_ref: string
+          created_at?: string
+          finished_at?: string | null
+          history?: NonNullable<Json>
+          id?: string
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_token?: string | null
+          max_attempts?: number
+          next_attempt_at?: string
+          outcome?: string | null
+          path: string
+          product: string
+          project_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          bucket?: string
+          content_ref?: string
+          created_at?: string
+          finished_at?: string | null
+          history?: NonNullable<Json>
+          id?: string
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_token?: string | null
+          max_attempts?: number
+          next_attempt_at?: string
+          outcome?: string | null
+          path?: string
+          product?: string
+          project_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       content_marking_records: {
         Row: {
           applied_at: string | null
@@ -2049,6 +2201,8 @@ export type Database = {
           enforced: boolean
           id: boolean
           processing_enabled: boolean
+          recording_since: string
+          scheduling_enabled: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -2057,6 +2211,8 @@ export type Database = {
           enforced?: boolean
           id?: boolean
           processing_enabled?: boolean
+          recording_since?: string
+          scheduling_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -2064,6 +2220,8 @@ export type Database = {
           enforced?: boolean
           id?: boolean
           processing_enabled?: boolean
+          recording_since?: string
+          scheduling_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -2127,6 +2285,52 @@ export type Database = {
           updated_at?: string
           user_id?: string | null
           version?: number
+        }
+        Relationships: []
+      }
+      content_provenance_failures: {
+        Row: {
+          attempts: number
+          content_ref: string
+          created_at: string
+          error: string | null
+          id: string
+          input: NonNullable<Json>
+          kind: string
+          operation_key: string
+          product: string
+          recovered_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          content_ref: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          input: NonNullable<Json>
+          kind: string
+          operation_key: string
+          product: string
+          recovered_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          content_ref?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          input?: NonNullable<Json>
+          kind?: string
+          operation_key?: string
+          product?: string
+          recovered_at?: string | null
+          status?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -11880,6 +12084,40 @@ export type Database = {
       }
     }
     Views: {
+      content_marked_copy_files: {
+        Row: {
+          bucket: string | null
+          created_at: string | null
+          id: string | null
+          order_id: string | null
+          original_category: string | null
+          original_deleted_at: string | null
+          original_file_id: string | null
+          original_permanently_deleted: boolean | null
+          original_recycle_deadline: string | null
+          original_source_table: string | null
+          owner_user_id: string | null
+          path: string | null
+          product: string | null
+          project_id: string | null
+          record_id: string | null
+          sha256: string | null
+          size: number | null
+          source_bucket: string | null
+          source_path: string | null
+          state: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "content_marked_copies_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "content_marking_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       storage_file_refs: {
         Row: {
           bucket: string | null
@@ -12529,6 +12767,66 @@ export type Database = {
         }
         Returns: string
       }
+      content_marking_job_claim: {
+        Args: { p_lease_seconds: number; p_limit: number }
+        Returns: {
+          attempts: number
+          bucket: string
+          content_ref: string
+          created_at: string
+          finished_at: string | null
+          history: NonNullable<Json>
+          id: string
+          last_error: string | null
+          lease_expires_at: string | null
+          lease_token: string | null
+          max_attempts: number
+          next_attempt_at: string
+          outcome: string | null
+          path: string
+          product: string
+          project_id: string | null
+          status: string
+          updated_at: string
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "content_marking_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      content_marking_job_enqueue: {
+        Args: {
+          p_bucket: string
+          p_content_ref: string
+          p_fresh: boolean
+          p_path: string
+          p_product: string
+          p_project: string
+          p_user: string
+        }
+        Returns: string
+      }
+      content_marking_job_finish: {
+        Args: {
+          p_job_id: string
+          p_note: string
+          p_outcome: string
+          p_retry_seconds: number
+          p_token: string
+        }
+        Returns: string
+      }
+      content_marking_job_requeue: {
+        Args: { p_job_id: string }
+        Returns: boolean
+      }
+      content_marking_reopen: {
+        Args: { p_record_id: string }
+        Returns: boolean
+      }
       content_marking_report: {
         Args: {
           p_cost: number
@@ -12571,15 +12869,37 @@ export type Database = {
         }
         Returns: Json
       }
-      content_release_check: {
+      content_provenance_failure_note: {
         Args: {
           p_content_ref: string
-          p_output_ref: string
+          p_error: string
+          p_input: Json
+          p_kind: string
+          p_operation_key: string
           p_product: string
-          p_rule_version: string
         }
-        Returns: Json
+        Returns: string
       }
+      content_release_check:
+        | {
+            Args: {
+              p_content_ref: string
+              p_output_ref: string
+              p_product: string
+              p_rule_version: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_content_ref: string
+              p_created_at: string
+              p_output_ref: string
+              p_product: string
+              p_rule_version: string
+            }
+            Returns: Json
+          }
       detect_generator_incidents: {
         Args: { p_force?: boolean; p_limit?: number }
         Returns: Json

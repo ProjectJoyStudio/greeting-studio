@@ -401,6 +401,7 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
           ...marking.contentKeys.pvgFilm(row.id), media: "video", kind: "ai_generate", operationKey: `pvg:film:${row.id}`,
           userId: row.user_id, projectId: row.project_id, generator: row.video_generator_key ?? row.generator_key ?? null,
           sources: [marking.contentKeys.pvgPhotos(row.project_id)],
+          final: { bucket: stored.bucket, path: stored.path },
         });
       }
       // A brand new film becomes the preferred one; earlier variants stay.

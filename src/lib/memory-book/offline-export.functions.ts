@@ -107,10 +107,13 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
   {
     const marking = forRelease ? await import("@/lib/content-marking/products.server") : null;
     const gate = marking ? await marking.openReleaseGate() : null;
+    // The file that is really packaged is the completed copy of the book's package; the marking
+    // made for the finished book belongs to that file.
+    const located = gate?.active ? await (await import("./storage-package.server")).packageResolver(bookId) : null;
     /** The address to package for one stored file; null when the file itself cannot be resolved. */
     async function releaseUrl(bucket: string, path: string, asset: string): Promise<string | null> {
       if (marking && gate?.active) {
-        const release = await gate.release({ key: marking.contentKeys.bookFile(path), file: { bucket, path } }, { process: false });
+        const release = await gate.release({ key: marking.contentKeys.bookFile(path), file: located ? located(bucket, path) : { bucket, path } }, { process: false });
         if (!release.allowed) throw new ReleaseHeld(asset);
         if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
       }

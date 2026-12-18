@@ -1,10 +1,15 @@
-// Written with order 30; not run by the owner's request.
+// Written with order 30, mocks extended with order 30.1; not run by the owner's request.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const records = vi.hoisted(() => ({
   readMarkingSettings: vi.fn(), decideAndRecord: vi.fn(), checkRelease: vi.fn(), readMarkingRecord: vi.fn(), recordContentOperation: vi.fn(),
 }));
-vi.mock("./records.server", () => records);
+vi.mock("./records.server", () => ({
+  ...records, noteProvenanceFailure: vi.fn(), recoverProvenance: vi.fn(async () => ({ recovered: 0, pending: 0 })), reopenMarkingRecord: vi.fn(),
+  claimMarking: vi.fn(), finishMarking: vi.fn(), reportProcessing: vi.fn(), saveMarkedCopy: vi.fn(), readProvenance: vi.fn(), recordedContentRefs: vi.fn(),
+}));
+vi.mock("./jobs.server", () => ({ enqueueMarkingJob: vi.fn() }));
+vi.mock("./copies.server", () => ({ activateCopy: vi.fn(), discardCopy: vi.fn(), findReusableCopy: vi.fn(), noteCopyIntent: vi.fn(), requirementOf: vi.fn(() => "r") }));
 vi.mock("./process.server", () => ({ processMarking: vi.fn() }));
 vi.mock("./worker.server", () => ({ WORKER_MAX_BYTES: 1 }));
 vi.mock("@/lib/storage/backup.server", () => ({ backupToReserve: vi.fn(), recordPrimary: vi.fn(), writePlacement: vi.fn() }));

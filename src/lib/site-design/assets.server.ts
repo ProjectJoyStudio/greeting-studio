@@ -73,6 +73,16 @@ async function insertAsset(input: {
     generation: input.generation ?? null, provider_cost_usd: input.costUsd ?? null, created_by: input.actor,
   });
   if (error) throw new Error("unavailable");
+  // Origin record for AI content marking: made by the generator, or uploaded (origin unknown).
+  {
+    const marking = await import("@/lib/content-marking/library.server");
+    const { contentKeys } = await import("@/lib/content-marking/products.server");
+    const generator = input.generation?.["generatorKey"];
+    await marking.noteLibraryItem(contentKeys.siteAsset(id), {
+      how: input.origin === "ai" ? "ai" : "upload", operationKey: `site_design:asset:${id}`, media: "image", actor: input.actor,
+      ...(typeof generator === "string" ? { generator } : {}),
+    });
+  }
   return id;
 }
 
