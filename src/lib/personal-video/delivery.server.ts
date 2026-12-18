@@ -21,10 +21,26 @@ interface FilmRow {
   duration_seconds: number | null;
 }
 
-/** Short-lived link to the authoritative file: the music mix when present, else the original. */
-async function filmLink(row: FilmRow, seconds: number): Promise<string | null> {
+/**
+ * Short-lived link to the authoritative file: the music mix when present, else the original.
+ * The file leaves only through the release check for AI content marking: the marked copy when
+ * one is recorded, nothing when a required marking is missing under enforcement. While marking
+ * is off the stored file passes unchanged. `process` false only looks up what is recorded.
+ */
+async function filmLink(
+  row: FilmRow, seconds: number, process: boolean,
+  // Opened once by a caller that asks for many films.
+  gate?: import("@/lib/content-marking/products.server").ReleaseGate,
+): Promise<string | null> {
   const { pvgSignedUrl } = await import("./storage.server");
-  return pvgSignedUrl(row.storage_bucket, row.mix_storage_path ?? row.storage_path, seconds, {
+  const path = row.mix_storage_path ?? row.storage_path;
+  if (row.storage_bucket && path) {
+    const marking = await import("@/lib/content-marking/products.server");
+    const release = await (gate ?? (await marking.openReleaseGate())).release({ key: marking.contentKeys.pvgFilm(row.id), file: { bucket: row.storage_bucket, path } }, { process });
+    if (!release.allowed) return null;
+    if (release.marked) return marking.signMarkedCopy(release.file, seconds);
+  }
+  return pvgSignedUrl(row.storage_bucket, path, seconds, {
     userId: row.user_id,
     projectId: row.project_id,
   });
@@ -79,7 +95,7 @@ export async function beginDownload(userId: string, projectId: string, videoId: 
   // After the first download only the delivered film is offered.
   const film = await readFilm(userId, project.delivered_video_id ?? videoId);
   if (!film || film.project_id !== projectId || film.status !== "ready") return { ok: false, error: "pvd_not_found" };
-  const url = await filmLink(film, LINK_SECONDS);
+  const url = await filmLink(film, LINK_SECONDS, true);
   if (!url || !(await fileReachable(url))) return { ok: false, error: "pvd_unavailable" };
 
   const { data, error } = await db.rpc("pvg_begin_download" as never, {
@@ -127,6 +143,7 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
     delivered_video_id: string | null; first_download_at: string; access_expires_at: string;
     access_restored_at: string | null; retention_deadline: string | null;
   }>;
+  const gate = await (await import("@/lib/content-marking/products.server")).openReleaseGate();
   return Promise.all(
     rows
       .filter((r) => r.delivered_video_id)
@@ -135,7 +152,7 @@ export async function listFinished(userId: string): Promise<FinishedPvg[]> {
         const open = pvgAccessOpen(accessEnd);
         const film = await readFilm(userId, r.delivered_video_id!);
         const remaining = Math.floor((new Date(accessEnd).getTime() - Date.now()) / 1000);
-        const videoUrl = open && film && film.status === "ready" ? await filmLink(film, Math.max(60, Math.min(LINK_SECONDS, remaining))) : null;
+        const videoUrl = open && film && film.status === "ready" ? await filmLink(film, Math.max(60, Math.min(LINK_SECONDS, remaining)), false, gate) : null;
         return {
           projectId: r.id,
           videoId: r.delivered_video_id!,

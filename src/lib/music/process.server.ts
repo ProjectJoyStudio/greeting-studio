@@ -201,6 +201,14 @@ export async function processMusicOperation(id: string) {
     // Persist the permanent identity before waiting for reserve repair. A
     // temporary provider URL is never needed again after this checkpoint.
     await checkpoint(db, id, token, { ...stored, status: "saving", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
+    // Origin record for AI content marking: this music was made by a generator. A Memory Book
+    // also finds it by the file reference the book stores. Never interrupts the operation.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      const fact = { media: "audio" as const, kind: "ai_generate" as const, userId: op.owner_user_id, projectId: op.product_order_id ?? op.order_id ?? null, provider: op.submission_provider ?? null };
+      await marking.noteContentOperation({ ...marking.contentKeys.music(op.id), ...fact, operationKey: `music:operation:${op.id}` });
+      if (op.product === "memory_book") await marking.noteContentOperation({ ...marking.contentKeys.bookFile(stored.storage_path), ...fact, operationKey: `memory_book:music:${op.id}` });
+    }
     const copies = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", stored.storage_path);
     if (copies.error || !["r2", "b2"].every(provider => copies.data?.some(c => c.provider === provider && c.status === "present" && c.checksum === stored.sha256 && Number(c.size_bytes) === Number(stored.size_bytes)))) {
       await checkpoint(db, id, token, { status: "saving", error_code: "music_backup_pending", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });

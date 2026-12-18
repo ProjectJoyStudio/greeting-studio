@@ -649,6 +649,15 @@ export const storeFinalCardImage = createServerFn({ method: "POST" })
       .eq("id", card.id)
       .eq("user_id", context.userId);
     if (error) return { ok: false, errorCode: "db_failed" };
+    // Origin record: the greeting was placed on the card's picture (ordinary editing; the picture's
+    // own origin is kept). Never interrupts the save.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.card(card.id), media: "image", kind: "standard_edit", operationKey: `create_card:final:${stored.path}`.slice(0, 300),
+        userId: context.userId, projectId: card.id, orderId: card.attempt_session_key ?? null,
+      });
+    }
     return { ok: true, ...stored };
   });
 
@@ -688,21 +697,32 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
       .limit(50);
     if (error) throw new Error(error.message);
     const { signCardFile } = await import("./storage-routing.server");
+    // Release check for AI content marking; passes everything unchanged while marking is off.
+    const marking = await import("@/lib/content-marking/products.server");
+    const gate = await marking.openReleaseGate();
     return Promise.all(
       (rows ?? []).map(async (r) => {
         const mp4 = r.delivered_media_type === "video/mp4" ? await context.supabase.from("create_card_mp4_jobs").select("sha256,size_bytes").eq("owner_user_id", context.userId).eq("card_id", r.id).eq("output_key", r.delivered_final_storage_path ?? "").eq("status", "delivered").is("files_deleted_at", null).maybeSingle() : { data: null, error: null };
         if (mp4.error) throw new Error("card_delivery_unavailable");
+        const finalFile = r.delivered_final_storage_path ? { bucket: r.delivered_final_storage_bucket ?? USER_CARD_BUCKET, path: r.delivered_final_storage_path } : null;
+        // A recovered film is named by its own job; a recovered picture by its card.
+        const release = finalFile && gate.active
+          ? await gate.release({ key: r.delivered_media_type === "video/mp4" ? marking.contentKeys.cardFilm(finalFile.path) : marking.contentKeys.card(r.id), file: finalFile }, { process: false })
+          : null;
+        const finalUrl = !finalFile || (release && !release.allowed) ? null
+          : release?.marked ? await marking.signMarkedCopy(release.file, 3600)
+          : await signCardFile(finalFile.bucket, finalFile.path, context.userId, 3600);
         return {
         id: r.id,
         title: r.title,
         greeting_text: r.greeting_text ?? "",
         text_design: (r.text_design ?? {}) as RecoveredCardRow["text_design"],
         purge_after: r.purge_after,
-        final_url: r.delivered_final_storage_path ? await signCardFile(r.delivered_final_storage_bucket ?? USER_CARD_BUCKET, r.delivered_final_storage_path, context.userId, 3600) : null,
+        final_url: finalUrl,
         image_url: null,
         media_type: r.delivered_media_type === "video/mp4" ? "video/mp4" as const : "image/png" as const,
-        final_sha256: mp4.data?.sha256 ?? null,
-        final_size_bytes: mp4.data?.size_bytes ?? null,
+        final_sha256: release?.marked ? release.sha256 : mp4.data?.sha256 ?? null,
+        final_size_bytes: release?.marked ? release.size : mp4.data?.size_bytes ?? null,
       }; }),
     );
   });

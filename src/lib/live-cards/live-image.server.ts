@@ -125,6 +125,14 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
 
     // The held unit becomes consumed; completion does not deduct it again.
     await attempt.consume();
+    // Origin record for AI content marking: this picture was made by a generator. Never interrupts the order.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.liveImage(attempt.id), media: "image", kind: "ai_generate", operationKey: `live_card:image:${attempt.id}`,
+        userId: context.userId, projectId: data.sessionId ?? null, provider: null, generator: routed.generatorKey ?? null,
+      });
+    }
 
     // Every picture of the same creation session stays available side by side
     // until the person picks one, so all variants can be compared. They belong

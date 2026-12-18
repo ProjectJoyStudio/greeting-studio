@@ -261,6 +261,14 @@ export async function memoryBookDesignJob(run: {
       legacyPath: `${run.ownerId}/${data.bookId}/${name}`,
     });
 
+    // Origin record for AI content marking: this design was made by a generator.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.bookFile(stored.path), media: "image", kind: "ai_generate", operationKey: `memory_book:design:${stored.path}`.slice(0, 300),
+        userId: run.ownerId, projectId: data.bookId,
+      });
+    }
     await db.from("memory_book_designs").insert({
       book_id: data.bookId,
       user_id: run.ownerId,

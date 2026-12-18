@@ -96,6 +96,15 @@ async function processCardMp4(id: string) {
     const digest = await primary.digest(job.output_key);
     if (digest.sizeBytes !== receipt.size_bytes || digest.checksum !== receipt.sha256) throw new Error("card_mp4_storage_checksum_mismatch");
     await adoptUploadedCustomerFile(job.output_key);
+    // Origin record: this film combines the card's picture with its music. Never interrupts the job.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.cardFilm(job.output_key), media: "video", kind: "compose", operationKey: `create_card:mp4:${job.id}`,
+        userId: job.owner_user_id, projectId: job.card_id, orderId: job.order_id,
+        sources: [marking.contentKeys.card(job.card_id), ...(snapshot.generationId ? [marking.contentKeys.music(snapshot.generationId)] : [marking.contentKeys.libraryTrack(snapshot.libraryTrackId ?? "unknown")])],
+      });
+    }
     const { data: copies, error: copyError } = await db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", job.output_key);
     if (copyError) throw new Error("card_mp4_copy_status_unknown");
     const copiesVerified = ["r2", "b2"].every(provider => copies.some(c => c.provider === provider && c.status === "present" && c.checksum === receipt.sha256 && Number(c.size_bytes) === receipt.size_bytes));

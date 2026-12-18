@@ -11,6 +11,9 @@
   "worker_environment": {
     "MARKING_CONCURRENCY": "1",
     "MARKING_INPUT_MAX_BYTES": "67108864",
+    "MARKING_STORED_MAX_BYTES": "536870912",
+    "MARKING_STORAGE_HOSTS": "<exact host name of the private R2 endpoint the website signs links for>",
+    "MARKING_STORAGE_TIMEOUT_SECONDS": "300",
     "MARKING_IMAGE_MAX_PIXELS": "64000000",
     "MARKING_AUDIO_MAX_SECONDS": "1800",
     "MARKING_VIDEO_MAX_SECONDS": "600",

@@ -259,6 +259,15 @@ export async function reconcileScene(sceneId: string): Promise<PvgSceneStatus> {
       storage_path: stored.path,
       completed_at: new Date().toISOString(),
     });
+    // Origin record for AI content marking: a generator made this scene from the customer's
+    // material, whose own origin is not established. Never interrupts the order.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.pvgScene(row.id), media: "image", kind: "ai_generate", operationKey: `pvg:scene:${row.id}`,
+        userId: row.user_id, projectId: row.project_id, sources: [marking.contentKeys.pvgPhotos(row.project_id)],
+      });
+    }
     return "ready";
   } catch (err) {
     await patch({

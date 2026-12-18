@@ -249,6 +249,14 @@ export const createMemoryBookMusic = createServerFn({ method: "POST" })
           legacyPath: `${context.userId}/${data.bookId}/${name}`,
         });
 
+        // Origin record for AI content marking: this music was made by a generator.
+        {
+          const marking = await import("@/lib/content-marking/products.server");
+          await marking.noteContentOperation({
+            ...marking.contentKeys.bookFile(stored.path), media: "audio", kind: "ai_generate", operationKey: `memory_book:music:${stored.path}`.slice(0, 300),
+            userId: context.userId, projectId: data.bookId,
+          });
+        }
         const { data: inserted, error } = await db
           .from("memory_book_music_variants")
           .insert({

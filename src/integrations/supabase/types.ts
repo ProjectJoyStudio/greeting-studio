@@ -1932,6 +1932,10 @@ export type Database = {
           id: string
           lease_expires_at: string | null
           lease_token: string | null
+          marked_bucket: string | null
+          marked_path: string | null
+          marked_sha256: string | null
+          marked_size: number | null
           order_id: string | null
           origin: string
           outcome: string
@@ -1967,6 +1971,10 @@ export type Database = {
           id?: string
           lease_expires_at?: string | null
           lease_token?: string | null
+          marked_bucket?: string | null
+          marked_path?: string | null
+          marked_sha256?: string | null
+          marked_size?: number | null
           order_id?: string | null
           origin: string
           outcome: string
@@ -2001,6 +2009,10 @@ export type Database = {
           id?: string
           lease_expires_at?: string | null
           lease_token?: string | null
+          marked_bucket?: string | null
+          marked_path?: string | null
+          marked_sha256?: string | null
+          marked_size?: number | null
           order_id?: string | null
           origin?: string
           outcome?: string
@@ -12524,6 +12536,17 @@ export type Database = {
           p_duration_ms: number
           p_processing: Json
           p_record_id: string
+          p_token: string
+        }
+        Returns: boolean
+      }
+      content_marking_set_output: {
+        Args: {
+          p_bucket: string
+          p_path: string
+          p_record_id: string
+          p_sha256: string
+          p_size: number
           p_token: string
         }
         Returns: boolean

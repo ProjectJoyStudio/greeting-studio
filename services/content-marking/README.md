@@ -29,6 +29,20 @@ user, order or file data.
   website. Nothing here creates a certificate. Without trust anchors nothing is reported as trusted.
 - Limits (file size, pixels, duration, concurrency, timeouts) are environment values with hard maximums.
 
+## Large files (order 30)
+
+Files up to 32 MB travel in the request (`POST /v1/run`). Larger files never pass through the website:
+`POST /v1/run-stored` carries a signed JSON job with a short-lived read link to exactly one source object and a
+short-lived write link to exactly one target object in the private R2 storage, plus the source's SHA-256 and size.
+
+- The worker holds no storage credential. It can reach only the two objects a signed job names, only while their
+  links live (one hour), and only on hosts listed in `MARKING_STORAGE_HOSTS` (exact host names, https, no redirects).
+- Bytes that do not match the named SHA-256 and size are refused. The result is written to the target only after the
+  operation's own verification; the website then accepts it only when storage itself reports that exact object.
+- The original object is never written to or deleted. The target is always a new object.
+- The worker itself still holds one file in memory while it works (`MARKING_STORED_MAX_BYTES`, default 512 MB,
+  hard maximum 4 GB): size its memory for the largest file it should take.
+
 ## Deploy later (after approval)
 
 Build `services/content-marking/Dockerfile` from the repository root, run it behind HTTPS, set the secrets above,

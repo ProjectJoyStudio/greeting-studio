@@ -141,10 +141,23 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
     if (!(await lifecycleAccess(bookId)).allowed) return { ok: false };
 
     const { memoryBookFileUrl } = await import("./storage.server");
+    // Release check for AI content marking, per file: only a file with a recorded AI origin can
+    // need a marking; family photos and other customer material have none and always pass. The
+    // marked copy is shown when one is recorded; viewing never starts marking. While marking is
+    // off every file passes unchanged.
+    const marking = await import("@/lib/content-marking/products.server");
+    const gate = await marking.openReleaseGate();
+    let withheld = false;
     const sign = async (bucket: unknown, path: unknown) => {
       const b = text(bucket);
       const p = text(path);
-      return b && p ? await memoryBookFileUrl(b, p, SIGNED_SECONDS, bookId) : null;
+      if (!b || !p) return null;
+      if (gate.active) {
+        const release = await gate.release({ key: marking.contentKeys.bookFile(p), file: { bucket: b, path: p } }, { process: false });
+        if (!release.allowed) { withheld = true; return null; }
+        if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
+      }
+      return await memoryBookFileUrl(b, p, SIGNED_SECONDS, bookId);
     };
 
     const internalPages = Number(book.internal_pages ?? 0);
@@ -256,6 +269,8 @@ export const loadSharedMemoryBook = createServerFn({ method: "POST" })
       if (variant) musicUrl = await sign((variant as Row).bucket, (variant as Row).path);
     }
 
+    // A book is shown whole or not at all: no page is ever shown with a file silently left out.
+    if (withheld) return { ok: false };
     return {
       ok: true,
       book: {

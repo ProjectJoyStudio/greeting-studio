@@ -271,6 +271,15 @@ export async function memoryBookImproveJob(run: {
         legacyPath: `${context.userId}/${data.bookId}/${name}`,
       });
 
+      // Origin record for AI content marking: this page background was made by a generator.
+      // The family's photos on the page are separate items and are never recorded as AI.
+      {
+        const marking = await import("@/lib/content-marking/products.server");
+        await marking.noteContentOperation({
+          ...marking.contentKeys.bookFile(stored.path), media: "image", kind: "ai_generate", operationKey: `memory_book:background:${stored.path}`.slice(0, 300),
+          userId: context.userId, projectId: data.bookId,
+        });
+      }
       // Only the background columns of THIS page are written. Photos, video,
       // text and decorations are never part of this update.
       const { error } = await db

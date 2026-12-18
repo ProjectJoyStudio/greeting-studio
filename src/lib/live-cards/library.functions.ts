@@ -57,6 +57,8 @@ export async function buildLiveGreeting(
   client: SignedClient,
   row: Row,
   imagePrompt: string | null,
+  // Release check for AI content marking, opened once per list. Absent or inactive: unchanged.
+  gate?: import("@/lib/content-marking/products.server").ReleaseGate,
 ): Promise<LiveGreetingRecord> {
   const sign = async (bucket: string | null, path: string | null) => {
     if (!bucket || !path) return null;
@@ -67,6 +69,18 @@ export async function buildLiveGreeting(
   };
   const finalized = Boolean(row.finalized_at && row.final_bucket && row.final_path);
   const rawVideoUrl = await sign(row.storage_bucket, row.storage_path);
+  // The finished file is what people download and share: it leaves only through the release
+  // check, as the marked copy when one is recorded. Lists never start marking themselves.
+  let finalUrl: string | null = null;
+  if (finalized && row.final_bucket && row.final_path) {
+    if (gate?.active) {
+      const marking = await import("@/lib/content-marking/products.server");
+      const release = await gate.release({ key: marking.contentKeys.liveAnimation(row.id), file: { bucket: row.final_bucket, path: row.final_path } }, { process: false });
+      finalUrl = !release.allowed ? null : release.marked ? await marking.signMarkedCopy(release.file, 60 * 60 * 12) : await sign(row.final_bucket, row.final_path);
+    } else {
+      finalUrl = await sign(row.final_bucket, row.final_path);
+    }
+  }
   return {
     id: row.id,
     status: row.status,
@@ -79,9 +93,7 @@ export async function buildLiveGreeting(
     imageUrl: await sign(row.source_bucket, row.source_path),
     // A finished card always plays its own final file; the draft plays the
     // plain animation while it is still being edited.
-    videoUrl: finalized
-      ? await sign(row.final_bucket ?? null, row.final_path ?? null)
-      : rawVideoUrl,
+    videoUrl: finalized ? finalUrl : rawVideoUrl,
     sourceVideoUrl: rawVideoUrl,
     greetingText: row.greeting_text ?? "",
     greetingMode: row.greeting_mode === "keywords" ? "keywords" : "manual",
@@ -118,12 +130,14 @@ async function hydrate(
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const gate = await (await import("@/lib/content-marking/products.server")).openReleaseGate();
     return Promise.all(
       rows.map((row) =>
         buildLiveGreeting(
           supabaseAdmin as unknown as SignedClient,
           row,
           row.source_card_id ? prompts.get(row.source_card_id) ?? null : null,
+          gate,
         ),
       ),
     );
@@ -434,10 +448,22 @@ export const finalizeLiveGreeting = createServerFn({ method: "POST" })
       stage: "database_saved",
     });
 
-    const signed = { data: { signedUrl: await (await import("./storage.server")).signLiveFile(data.storageBucket, data.storagePath, 60 * 60 * 12) } };
+    // AI content marking: the greeting was rendered into the animation (ordinary editing; the
+    // animation's own origin is kept), and this exact file is the one to be released. While
+    // marking is off the three calls below change nothing.
+    const marking = await import("@/lib/content-marking/products.server");
+    const finalItem = { key: marking.contentKeys.liveAnimation(data.animationId), file: { bucket: data.storageBucket, path: data.storagePath } };
+    await marking.noteContentOperation({
+      ...finalItem.key, media: "video", kind: "standard_edit", operationKey: `live_card:final:${data.animationId}:${data.storagePath}`.slice(0, 300),
+      userId: context.userId,
+    });
+    const release = await marking.releaseStoredFile(finalItem);
+    const videoUrl = !release.allowed ? null
+      : release.marked ? await marking.signMarkedCopy(release.file, 60 * 60 * 12)
+      : await (await import("./storage.server")).signLiveFile(data.storageBucket, data.storagePath, 60 * 60 * 12);
 
     // Finalization retains all source and animation variants. It is not delivery.
-    return { ok: true, videoUrl: signed.data?.signedUrl ?? null };
+    return { ok: true, videoUrl };
   });
 
 /**

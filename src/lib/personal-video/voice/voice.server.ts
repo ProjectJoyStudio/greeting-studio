@@ -411,6 +411,14 @@ export async function generateVoiceover(args: {
     throw new Error(`voice_storage_failed:${storeError}`);
   }
 
+  // Origin record for AI content marking: this speech was synthesized. Never interrupts the order.
+  {
+    const marking = await import("@/lib/content-marking/products.server");
+    await marking.noteContentOperation({
+      ...marking.contentKeys.pvgVoice(args.projectId), media: "audio", kind: "ai_generate", operationKey: `pvg:voice:${stored.path}`.slice(0, 300),
+      userId: args.userId, projectId: args.projectId, provider, generator: result.modelId || null,
+    });
+  }
   const generatedAt = new Date().toISOString();
   const { error } = await db.from("pvg_voiceovers").upsert(
     {

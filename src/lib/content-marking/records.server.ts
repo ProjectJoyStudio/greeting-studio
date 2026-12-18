@@ -1,6 +1,6 @@
 // Centralized AI content marking: the server side of provenance and marking records.
-// Service rights only; the tables are closed to browsers. No product calls these functions yet —
-// product exports and activation belong to later orders.
+// Service rights only; the tables are closed to browsers. Products reach these functions only
+// through products.server.ts (order 30); activation belongs to a later order.
 import {
   MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin,
   type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
@@ -144,18 +144,38 @@ export interface MarkingRecordRow extends OriginState {
   visible: string;
   watermark: string;
   credentials: string;
+  attempts: number;
 }
 export async function readMarkingRecord(recordId: string): Promise<MarkingRecordRow | null> {
   const db = await service();
   const { data, error } = await db.from("content_marking_records")
-    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials")
+    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials, attempts")
     .eq("id", recordId).maybeSingle();
   if (error) fail("reading a marking record", error);
   if (!data) return null;
   return {
     id: data.id, status: data.status, outcome: data.outcome, ruleVersion: data.rule_version, provider: data.provider, generator: data.generator,
     origin: data.origin as Origin, uncertain: data.uncertain, visible: data.visible, watermark: data.watermark, credentials: data.credentials,
+    attempts: Number(data.attempts ?? 0),
   };
+}
+
+// The marked copy of a released file: a separate object, the original is never replaced.
+export interface MarkedCopy {
+  bucket: string;
+  path: string;
+  // "sha256:<hex>" and size of the stored object, as storage reports them.
+  sha256: string;
+  size: number;
+}
+// Records where the marked copy is, while the record is still held. False = the lease is no longer ours.
+export async function saveMarkedCopy(recordId: string, token: string, copy: MarkedCopy): Promise<boolean> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_set_output", {
+    p_record_id: recordId, p_token: token, p_bucket: copy.bucket, p_path: copy.path, p_sha256: copy.sha256, p_size: copy.size,
+  });
+  if (error) fail("recording the marked copy", error);
+  return !!data;
 }
 
 export interface ProcessingReport {
@@ -232,6 +252,8 @@ export interface ReleaseCheck {
   allowed: boolean;
   reason: string;
   recordId: string | null;
+  // The marked copy to hand out instead of the original, when one is recorded.
+  marked: MarkedCopy | null;
 }
 
 // The guard a release path asks before a file leaves. On an error the answer is "not allowed".
@@ -242,9 +264,12 @@ export async function checkRelease(key: ContentKey, outputRef: string): Promise<
   });
   if (error || !data) {
     console.error("Content marking: the release check failed.", error);
-    return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null };
+    return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null, marked: null };
   }
-  return { enforced: !!data.enforced, complete: !!data.complete, allowed: !!data.allowed, reason: String(data.reason), recordId: data.record_id ?? null };
+  const marked: MarkedCopy | null = data.marked_bucket && data.marked_path && data.marked_sha256 && data.marked_size
+    ? { bucket: String(data.marked_bucket), path: String(data.marked_path), sha256: String(data.marked_sha256), size: Number(data.marked_size) }
+    : null;
+  return { enforced: !!data.enforced, complete: !!data.complete, allowed: !!data.allowed, reason: String(data.reason), recordId: data.record_id ?? null, marked };
 }
 
 export type { Channel };

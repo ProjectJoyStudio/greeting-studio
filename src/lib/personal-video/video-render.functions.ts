@@ -589,6 +589,15 @@ export const attachPvgVideoMix = createServerFn({ method: "POST" })
       .from("pvg_videos")
       .update({ mix_storage_path: data.path, mix_signature: data.signature } as never)
       .eq("id", video.id);
+    // Origin record for AI content marking: sound was mixed into the film (ordinary editing; the
+    // film's own origin is kept). Never interrupts the order.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.pvgFilm(video.id), media: "video", kind: "standard_edit", operationKey: `pvg:mix:${video.id}:${data.path}`.slice(0, 300),
+        userId, projectId: video.project_id,
+      });
+    }
     return { mixed: true as const };
   });
 

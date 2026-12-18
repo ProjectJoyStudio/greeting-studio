@@ -1,3 +1,13 @@
+# Centralized AI content marking, stage 3 (2026-12-18, order 30)
+
+Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
+- [x] Origin recorded from real server-side operations in Create Card, Live Cards, video greetings, Memory Book and generated music and voices
+- [x] Release check on server-issued finished files: Create Card picture and film with music, recovered cards, finished Live Cards, video greeting download and finished list, Memory Book recipient viewing and ZIP
+- [x] Marked copy kept as a separate file next to the original; large files go from storage to the worker by short-lived links
+- [ ] Before activation: marked copies in the unified file search and in every product cleanup; a marking step for Memory Book files; downloads the browser renders itself (cards list in the dashboard, card lightbox) need a server-made file first
+- [ ] Not recorded yet: shared library content (ready designs, decorations, library music, voice samples), gift cards, site design
+- [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing and enforcement on
+
 # Centralized AI content marking, stage 1 (2026-12-18, order 28)
 
 - [x] Shared origin record per content item with an unchangeable operation history; origin derived from server-side operations and kept through editing and export

@@ -13,6 +13,18 @@ export interface MarkingFile {
   media: Media;
 }
 
+// A file that stays in private storage (order 30). The web server never loads it: the marking
+// worker reads and writes it through short-lived links to exactly this object.
+export interface StoredMarkingFile {
+  key: string;
+  // "sha256:<hex>" of the stored object, as storage reports it.
+  sha256: string;
+  size: number;
+  format: FileFormat;
+  contentType: string;
+  media: Media;
+}
+
 export type EngineAvailability = { available: true } | { available: false; reason: string };
 
 export interface ApplyResult {
@@ -45,6 +57,12 @@ export interface MarkingEngine {
   apply(file: MarkingFile, claims: PublicMarkingClaims): Promise<ApplyResult>;
   // True only when the marking is really found in the file. `before` is the file as it was.
   verify(file: MarkingFile, context?: { before?: MarkingFile }): Promise<{ verified: boolean; indicatesAi?: boolean }>;
+  // Only engines that can work on a file in storage without the web server loading it. The same
+  // rules: apply writes the result to targetKey (a new object), verify reads it back.
+  stored?: {
+    apply(file: StoredMarkingFile, targetKey: string, claims: PublicMarkingClaims): Promise<{ file: StoredMarkingFile; cost?: { amount: number; currency: string } }>;
+    verify(file: StoredMarkingFile): Promise<{ verified: boolean; indicatesAi?: boolean }>;
+  };
 }
 
 // Engines for one channel, in the order they may be tried: the generator's own provider first,

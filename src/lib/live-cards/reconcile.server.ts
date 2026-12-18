@@ -20,6 +20,7 @@ type PendingRow = {
   duration_seconds: number | null;
   source_bucket?: string | null;
   source_path?: string | null;
+  source_card_id?: string | null;
 };
 
 export type ReconcileOutcome = "pending" | "ready" | "failed" | "skipped";
@@ -29,7 +30,7 @@ export async function reconcileAnimation(animationId: string): Promise<Reconcile
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("live_card_animations")
-    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path")
+    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path, source_card_id")
     .eq("id", animationId)
     .maybeSingle();
   const row = data as PendingRow | null;
@@ -125,6 +126,15 @@ async function reconcileClaimed(row: PendingRow): Promise<ReconcileOutcome> {
       return "failed";
     }
 
+    // Origin record for AI content marking: a generator animated the project's picture.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.liveAnimation(row.id), media: "video", kind: "ai_generate", operationKey: `live_card:animation:${row.id}`,
+        userId: row.user_id, generator: row.generator_key,
+        ...(row.source_card_id ? { sources: [marking.contentKeys.liveImage(row.source_card_id)] } : {}),
+      });
+    }
     // The finished animation stays unfinalised on purpose: it belongs to the
     // owner's "unfinished live greeting cards" until the greeting is added.
     await patch({

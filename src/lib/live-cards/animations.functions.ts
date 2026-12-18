@@ -338,6 +338,15 @@ export const refreshLiveCardAnimation = createServerFn({ method: "POST" })
       });
       return save({ status: "failed", error_code: "storage_failed", error_message: "The animation could not be stored." });
     }
+    // Origin record for AI content marking: a generator animated the project's picture.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.liveAnimation(current.id), media: "video", kind: "ai_generate", operationKey: `live_card:animation:${current.id}`,
+        userId: context.userId, projectId: current.session_id ?? null, generator: current.generator_key,
+        ...(current.source_card_id ? { sources: [marking.contentKeys.liveImage(current.source_card_id)] } : {}),
+      });
+    }
     const { logLiveCardEvent } = await import("./lifecycle.server");
     await logLiveCardEvent({
       actorUserId: context.userId,

@@ -393,6 +393,16 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
         error_message: null,
         completed_at: new Date().toISOString(),
       });
+      // Origin record for AI content marking: a generator made this film from the project's
+      // scene and photos, whose own origin is not established. Never interrupts the order.
+      {
+        const marking = await import("@/lib/content-marking/products.server");
+        await marking.noteContentOperation({
+          ...marking.contentKeys.pvgFilm(row.id), media: "video", kind: "ai_generate", operationKey: `pvg:film:${row.id}`,
+          userId: row.user_id, projectId: row.project_id, generator: row.video_generator_key ?? row.generator_key ?? null,
+          sources: [marking.contentKeys.pvgPhotos(row.project_id)],
+        });
+      }
       // A brand new film becomes the preferred one; earlier variants stay.
       await markSelectedVariant(row.project_id, row.id);
       await supabaseAdmin

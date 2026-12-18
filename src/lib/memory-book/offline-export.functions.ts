@@ -32,6 +32,13 @@ class MissingAsset extends Error {
   }
 }
 
+/** Thrown when a file may not leave yet: a required AI content marking is missing under enforcement. */
+class ReleaseHeld extends Error {
+  constructor(readonly asset: string) {
+    super("release_held");
+  }
+}
+
 /**
  * Records safe diagnostics of a failed or cancelled offline download: stage,
  * category, HTTP status and asset identifier only. Never links or keys.
@@ -77,8 +84,13 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
     if (!ownRow || !(await lifecycleAccess(data.bookId)).allowed)
       return { ok: false, error: "not_available" };
     try {
-      return { ok: true, plan: await buildPlan(data.bookId, userId) };
+      return { ok: true, plan: await buildPlan(data.bookId, userId, false, true) };
     } catch (error) {
+      if (error instanceof ReleaseHeld) {
+        // The package is whole or it is not made: no file is ever silently left out.
+        console.warn("[memory-book-offline-export] release_held", data.bookId, error.asset);
+        return { ok: false, error: "not_available" };
+      }
       if (error instanceof MissingAsset) {
         console.warn("[memory-book-offline-export] missing_asset", data.bookId, error.asset);
         return { ok: false, error: "missing_asset", asset: error.asset };
@@ -87,9 +99,24 @@ export const buildMemoryBookOfflinePlan = createServerFn({ method: "POST" })
     }
   });
 
-async function buildPlan(bookId: string, userId: string, recoveryVerification = false): Promise<OfflinePackagePlan> {
+// `forRelease` is true only for the customer's ZIP download: each file then passes the release
+// check for AI content marking (the marked copy when one is recorded; family photos and other
+// material without a recorded AI origin always pass). Physical verification never uses it.
+async function buildPlan(bookId: string, userId: string, recoveryVerification = false, forRelease = false): Promise<OfflinePackagePlan> {
   const data = { bookId };
   {
+    const marking = forRelease ? await import("@/lib/content-marking/products.server") : null;
+    const gate = marking ? await marking.openReleaseGate() : null;
+    /** The address to package for one stored file; null when the file itself cannot be resolved. */
+    async function releaseUrl(bucket: string, path: string, asset: string): Promise<string | null> {
+      if (marking && gate?.active) {
+        const release = await gate.release({ key: marking.contentKeys.bookFile(path), file: { bucket, path } }, { process: false });
+        if (!release.allowed) throw new ReleaseHeld(asset);
+        if (release.marked) return marking.signMarkedCopy(release.file, SIGNED_SECONDS);
+      }
+      const { memoryBookFileUrl } = await import("./storage.server");
+      return memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId, recoveryVerification);
+    }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin;
@@ -122,8 +149,7 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
       const key = `${bucket}/${path}`;
       const cached = known.get(key);
       if (cached) return cached;
-      const { memoryBookFileUrl } = await import("./storage.server");
-      const url = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId, recoveryVerification);
+      const url = await releaseUrl(bucket, path, asset);
       if (!url) throw new MissingAsset(asset);
       const ext = path.includes(".") ? path.slice(path.lastIndexOf(".")) : "";
       const name = `${String(++counter).padStart(3, "0")}${ext}`;
@@ -135,8 +161,7 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
 
     /** Small mask files travel inside the data itself. */
     async function inlineCopy(bucket: string, path: string, asset: string): Promise<string | null> {
-      const { memoryBookFileUrl } = await import("./storage.server");
-      const signedUrl = await memoryBookFileUrl(bucket, path, SIGNED_SECONDS, data.bookId, recoveryVerification);
+      const signedUrl = await releaseUrl(bucket, path, asset);
       if (!signedUrl) throw new MissingAsset(asset);
       const token = `__JOY_INLINE_${++inlineCounter}__`;
       inline.push({

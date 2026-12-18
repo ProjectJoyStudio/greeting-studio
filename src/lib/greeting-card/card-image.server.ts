@@ -93,6 +93,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
     const requestId = data.requestId;
     let providerAttempt = 0;
     let winningAttempt = 0;
+    // The generator whose picture is kept, for the origin record of the card.
+    let winningKey = "";
     const failAttempt = (e: { code: string; message: string }, taskUuid?: string | null) =>
       genLog.updateGenerationLog(requestId, providerAttempt, {
         outcome: "failed",
@@ -127,6 +129,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
           imageContentType = rendered.contentType;
           imageExtension = rendered.fileExtension;
           winningAttempt = providerAttempt;
+          winningKey = key;
           await genLog.updateGenerationLog(requestId, providerAttempt, {
             outcome: "generated",
             model: rendered.model,
@@ -169,6 +172,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
           imageContentType = rendered.contentType;
           imageExtension = rendered.fileExtension;
           winningAttempt = providerAttempt;
+          winningKey = key;
           await genLog.updateGenerationLog(requestId, providerAttempt, {
             outcome: "generated",
             model: "openai/gpt-image-1.5",
@@ -203,6 +207,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
         imageSource = imageUrl;
         winningAttempt = providerAttempt;
+          winningKey = key;
         await genLog.updateGenerationLog(requestId, providerAttempt, {
           outcome: "generated",
           model,
@@ -332,6 +337,15 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
     }
 
     await attempt.consume();
+    // Origin record for AI content marking: this picture was made by a generator. Never interrupts the order.
+    {
+      const marking = await import("@/lib/content-marking/products.server");
+      await marking.noteContentOperation({
+        ...marking.contentKeys.card(row.id), media: "image", kind: "ai_generate", operationKey: `create_card:artwork:${row.id}`,
+        userId: context.userId, projectId: row.id, orderId: data.sessionKey || null,
+        provider: winningKey ? (isRunwareImageKey(winningKey) ? "runware" : "replicate") : null, generator: winningKey || null,
+      });
+    }
     const savedAt = new Date().toISOString();
     await genLog.updateGenerationLog(requestId, winningAttempt, {
       outcome: "saved",
