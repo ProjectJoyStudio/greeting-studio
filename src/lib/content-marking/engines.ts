@@ -2,6 +2,7 @@
 // the content, by Project Joy's own engines, or by an outside marking service added later.
 // An engine never reports success on its own: the processor accepts a result only after verify().
 import type { FileFormat } from "./formats";
+import type { IconStyle } from "./icon";
 import type { Channel, Media, PublicMarkingClaims } from "./model";
 
 // provider = the generator's own provider; marking_service = an outside marking provider (none yet).
@@ -39,6 +40,19 @@ export class EngineNotStartedError extends Error {
   readonly notStarted = true;
 }
 
+// What an engine is told besides the public claims (order 32): the icon appearance saved in the
+// administration, already resolved for this file. Engines that draw no icon ignore it.
+// Thrown by an engine whose outside operation ended without a clear answer (a timeout, a broken
+// connection, an answer that cannot be trusted): it may have run, so no other engine is tried
+// and the operation is never repeated automatically (order 32).
+export class EngineOutcomeUncertainError extends Error {
+  readonly uncertain = true;
+}
+
+export interface MarkOptions {
+  icon?: IconStyle;
+}
+
 export interface MarkingEngine {
   id: string;
   source: MarkingSource;
@@ -57,13 +71,13 @@ export interface MarkingEngine {
   // Whether everything the engine needs (libraries, certificates, credentials) is in place.
   availability(): EngineAvailability;
   // Returns the marked file. `claims` is all the engine may embed.
-  apply(file: MarkingFile, claims: PublicMarkingClaims): Promise<ApplyResult>;
+  apply(file: MarkingFile, claims: PublicMarkingClaims, options?: MarkOptions): Promise<ApplyResult>;
   // True only when the marking is really found in the file. `before` is the file as it was.
-  verify(file: MarkingFile, context?: { before?: MarkingFile }): Promise<{ verified: boolean; indicatesAi?: boolean }>;
+  verify(file: MarkingFile, context?: { before?: MarkingFile; icon?: IconStyle }): Promise<{ verified: boolean; indicatesAi?: boolean }>;
   // Only engines that can work on a file in storage without the web server loading it. The same
   // rules: apply writes the result to targetKey (a new object), verify reads it back.
   stored?: {
-    apply(file: StoredMarkingFile, targetKey: string, claims: PublicMarkingClaims): Promise<{ file: StoredMarkingFile; cost?: { amount: number; currency: string } }>;
+    apply(file: StoredMarkingFile, targetKey: string, claims: PublicMarkingClaims, options?: MarkOptions): Promise<{ file: StoredMarkingFile; cost?: { amount: number; currency: string } }>;
     verify(file: StoredMarkingFile): Promise<{ verified: boolean; indicatesAi?: boolean }>;
   };
 }

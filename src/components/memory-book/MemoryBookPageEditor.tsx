@@ -19,7 +19,7 @@ import { MemoryBookDecorations } from "@/components/memory-book/MemoryBookDecora
 import type { MemoryBookDecoration } from "@/lib/memory-book/decorations";
 import { listMemoryBookDecorations } from "@/lib/memory-book/decorations.functions";
 import { AiPageMark } from "@/components/content-marking/AiPreviewMark";
-import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers } from "@/lib/memory-book/ai-mark";
+import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers, pageMarkStyle } from "@/lib/memory-book/ai-mark";
 import { getBookAiDisclosure } from "@/lib/memory-book/ai-disclosure.functions";
 import {
   MEMORY_BOOK_MAX_DECORATIONS_PER_PAGE,
@@ -396,6 +396,7 @@ export function MemoryBookPageEditor({
   // answer is "nothing" and it is not asked again.
   const loadAiDisclosure = useServerFn(getBookAiDisclosure);
   const [aiPages, setAiPages] = useState<number[] | null>(null);
+  const [aiStyle, setAiStyle] = useState(() => pageMarkStyle(null));
   const aiAsked = useRef(false);
   const aiActive = useRef(false);
   const savedBackground = pages[index]?.backgroundUrl ?? null;
@@ -408,6 +409,7 @@ export function MemoryBookPageEditor({
         if (!alive) return;
         aiActive.current = res.disclosure !== null;
         setAiPages(res.disclosure?.pages ?? null);
+        setAiStyle(pageMarkStyle(res.disclosure));
       })
       .catch(() => undefined);
     return () => {
@@ -1422,8 +1424,11 @@ export function MemoryBookPageEditor({
         {/* One AI icon for the composed page, exactly as the finished book shows it; the
             parts of the page carry none and nothing is drawn into the page itself. */}
         {aiPages?.includes(index) ? (() => {
-          const layers = pageMarkLayers({ page, backgroundUrl: pageBackgroundUrl, photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null });
-          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} fallback={pageMarkFallback(layers)} />;
+          const layers = pageMarkLayers({
+            page, backgroundUrl: pageBackgroundUrl, photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null,
+            videoUrl: (id) => videos.find((v) => v.id === id)?.url ?? null, decorationUrl: (id) => libraryOf(id)?.url ?? null,
+          });
+          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} fallback={pageMarkFallback(layers)} style={aiStyle} />;
         })() : null}
       </div>
         );

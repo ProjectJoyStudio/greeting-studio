@@ -6,6 +6,9 @@
 //              which is still different from earlier content that has no record at all)
 //   "edit"   — an ordinary edit of an existing item, whose origin is kept
 //   "copy"   — an unchanged copy of an existing item, whose origin is kept (unknown without one)
+// Order 32: an edit or a copy whose source is not known is recorded with that fact
+// (`source_unestablished`) and stays of unknown origin: it is neither called an ordinary edit of
+// human material nor AI content, and it can be told apart from a plain upload in the history.
 // Existing library content gets no record and is never labelled or reprocessed. Never throws.
 import { noteContentOperation, type ContentKey } from "./products.server";
 import type { Media } from "./model";
@@ -30,5 +33,6 @@ export async function noteLibraryItem(key: ContentKey, origin: LibraryOrigin): P
     ...(origin.provider ? { provider: origin.provider } : {}),
     ...(origin.generator ? { generator: origin.generator } : {}),
     ...(origin.source && (origin.how === "edit" || origin.how === "copy") ? { sources: [origin.source] } : {}),
+    ...(!origin.source && (origin.how === "edit" || origin.how === "copy") ? { detail: { source_unestablished: true } } : {}),
   });
 }

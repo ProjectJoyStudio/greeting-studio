@@ -85,12 +85,13 @@ const disclosureInput = z.object({
 /**
  * Editor previews show the original working file, which is never marked (a marked file is never
  * editing material). This answers which of the caller's items will carry the visible AI icon
- * when they are released, so the preview can show the same icon over the picture.
+ * when they are released, so the preview can show the same icon over the picture, in the
+ * appearance saved in the administration (read with every answer, never kept on the server).
  */
 export const getPreviewDisclosure = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => disclosureInput.parse(d))
-  .handler(async ({ data, context }): Promise<{ active: boolean; refs: string[] }> => {
+  .handler(async ({ data, context }): Promise<import("./products.server").PreviewDisclosure> => {
     const marking = await import("./products.server");
     return marking.previewDisclosure(context.userId, data.items.map((i) => ({ product: i.product, contentRef: i.ref })));
   });

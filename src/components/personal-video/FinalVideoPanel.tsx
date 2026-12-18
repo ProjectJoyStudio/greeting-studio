@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
-import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
+import { AiPageMark } from "@/components/content-marking/AiPreviewMark";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -337,7 +337,8 @@ export function FinalVideoPanel({
               className="w-full rounded-2xl"
               onEnded={stopAll}
             />
-            {aiMarked("pvg", `film:${selected.id}`) && <AiPreviewMark />}
+            {/* One colour for the whole film, from frames spread over its length; the safe colour when they cannot be read. */}
+            {((mark) => mark && <AiPageMark layers={[{ url: "", video: selected.videoUrl ?? "", box: { x: 0, y: 0, w: 1, h: 1 } }]} style={mark} />)(aiMarked("pvg", `film:${selected.id}`))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button

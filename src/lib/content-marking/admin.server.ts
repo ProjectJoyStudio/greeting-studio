@@ -6,7 +6,7 @@
 import {
   CONFIG_SCHEMAS, DEFAULT_APPEARANCE, DEFAULT_FINANCE, ENGINE_SLOTS, MARKING_VIEW_PERMISSION, MARK_PAGE_SIZE, NO_MARK_ADMIN_RIGHTS, RULE_MEDIA,
   appearanceSchema, engineFitsSlot, enginesSchema, financeSchema, groupState, rulesSchema,
-  type ActionResult, type BacklogLimitsData, type BatchRow, type ConfigChange, type ConfigSection, type EngineRow, type EngineSelection,
+  type ActionResult, type BacklogLimitsData, type ExpenseWarning, type InfraItem, type MarkReadiness, type MarkState, type MarkWarnings, type BatchRow, type ConfigChange, type ConfigSection, type EngineRow, type EngineSelection,
   type MarkAdminRights, type MarkAppearance, type MarkEnginesData, type MarkExpenses, type MarkFinance, type MarkGrantRow, type MarkJobRow,
   type MarkMonitor, type MarkPage, type MarkQueueData, type MarkRecordDetail, type MarkRecordRow, type MarkRules, type MarkSecurity,
   type MarkSettingsData, type MarkStats, type MarkStep, type OriginFailureRow, type ProviderRow, type QueueView, type RecordFilters,
@@ -189,14 +189,116 @@ export async function markEngines(): Promise<MarkEnginesData> {
   return { engines, providers, selection, workerConfigured };
 }
 
+// Order 32: the state of every part of the infrastructure, from saved configuration, recorded
+// work and the worker's last signed answer about itself. Nothing is contacted to build this page.
 export async function markSecurity(): Promise<MarkSecurity> {
-  const [monitor, engines] = await Promise.all([markMonitor(), engineRows()]);
+  const db = await service();
+  const [monitor, engines, stored] = await Promise.all([
+    markMonitor(), engineRows(),
+    db.from("content_marking_infrastructure").select("worker_result, worker_error, worker_report, worker_checked_at").maybeSingle(),
+  ]);
+  if (stored.error) fail("infrastructure", stored.error);
+  // Marked copies are written only next to files in the private R2 storage: a product whose new
+  // files still go to the earlier storage could not have its files marked.
+  const routing = await db.from("storage_product_routing").select("product, mode");
+  if (routing.error) fail("storage routing", routing.error);
+  const outsideR2 = ((routing.data ?? []) as Array<{ product: string; mode: string }>).some((r) => r.mode !== "r2");
   const of = (channel: string) => groupState(engines.filter((e) => e.channel === channel));
-  return {
-    settings: monitor.settings, workerConfigured: monitor.workerConfigured,
-    workerUsed: engines.some((e) => e.id.startsWith("pj.worker.") && e.applied > 0),
-    visible: of("visible"), watermark: of("watermark"), credentials: of("credentials"), engines,
+  const workerUsed = engines.some((e) => e.id.startsWith("pj.worker.") && e.applied > 0);
+  const row = (stored.data ?? {}) as Record<string, unknown>;
+  const answered = row["worker_result"] === "ok";
+  const report = (answered && row["worker_report"] && typeof row["worker_report"] === "object" ? row["worker_report"] : {}) as Record<string, unknown>;
+  const part = (name: string): Record<string, unknown> => (report[name] && typeof report[name] === "object" ? (report[name] as Record<string, unknown>) : {});
+  const signing = part("signing"), trust = part("trust"), libraries = part("libraries");
+  const certificate = (signing["certificate"] && typeof signing["certificate"] === "object" ? signing["certificate"] : {}) as Record<string, unknown>;
+  const configured = monitor.workerConfigured;
+  const item = (state: MarkState, ...facts: Array<string | false | null | undefined>): InfraItem => ({ state, facts: facts.filter((f): f is string => !!f) });
+
+  const worker = !configured ? item("unavailable", "address_or_secret_missing")
+    : answered || workerUsed ? item("configured", answered && "answered_signed_question", workerUsed && "recorded_work")
+    : item("unverified", "saved_never_answered", row["worker_result"] === "failed" && "last_check_failed");
+  // The same secret signs requests and answers: an accepted answer proves both sides hold it.
+  const auth = !configured ? item("unavailable", "secret_missing")
+    : answered || workerUsed ? item("configured", "signed_answer_accepted")
+    : item("unverified", row["worker_error"] === "worker_secret_rejected" ? "secret_rejected_by_worker" : "secret_saved_not_proven");
+  const hasCertificate = certificate["present"] === true && signing["private_key"] === true && libraries["c2pa"] === true;
+  const cert = !configured ? item("unavailable", "worker_missing")
+    : !answered ? item("unverified", "worker_not_asked")
+    : !hasCertificate ? item("unavailable", certificate["present"] !== true && "certificate_missing", signing["private_key"] !== true && "private_key_missing", libraries["c2pa"] !== true && "library_missing")
+    : certificate["expired"] === true ? item("unavailable", "certificate_expired")
+    : of("credentials") === "configured" ? item("configured", "signature_recorded", certificate["expired"] === false && "validity_checked")
+    : item("unverified", "installed_no_signature_yet", certificate["expired"] === null || certificate["expired"] === undefined ? "validity_not_readable" : "validity_checked");
+  const trusted = !configured ? item("unavailable", "worker_missing")
+    : !answered ? item("unverified", "worker_not_asked")
+    : trust["anchors"] === true ? item("unverified", "trust_list_installed", trust["revocation_fetch"] === true ? "revocation_checked" : "revocation_not_checked")
+    : item("unavailable", "no_trust_list");
+  const scheduler = monitor.settings.scheduling_enabled ? item("unverified", "switched_on") : item("disabled", "locked_off", "no_schedule_created");
+
+  const need = (...missing: Array<string | false>): MarkReadiness => {
+    const list = missing.filter((m): m is string => !!m);
+    return { ready: list.length === 0, missing: list };
   };
+  const visible = of("visible"), watermark = of("watermark"), credentials = of("credentials");
+  return {
+    settings: monitor.settings, workerConfigured: configured, workerUsed,
+    visible, watermark, credentials, engines,
+    infra: { worker, auth, certificate: cert, trust: trusted, scheduler },
+    workerCheck: {
+      at: typeof row["worker_checked_at"] === "string" ? row["worker_checked_at"] : null,
+      result: typeof row["worker_result"] === "string" ? row["worker_result"] : null,
+      error: typeof row["worker_error"] === "string" ? row["worker_error"] : null,
+    },
+    readiness: {
+      // Processing can start with the picture icon alone; the other markings need the worker.
+      processing: need(visible === "unavailable" && "visible_engine", worker.state !== "configured" && "worker", "owner_authorization"),
+      // Enforcement holds files until EVERY mandatory marking is verified: all three kinds must work.
+      enforcement: need(worker.state !== "configured" && "worker", watermark === "unavailable" && "watermark_engine",
+        (credentials === "unavailable" || cert.state === "unavailable" || cert.state === "unverified" && !hasCertificate) && "signing_certificate",
+        outsideR2 && "r2_routing", !monitor.settings.processing_enabled && "processing_first", "owner_authorization"),
+      scheduling: need(!monitor.settings.processing_enabled && "processing_first", "background_schedule", "owner_authorization"),
+    },
+  };
+}
+
+/** Asks the worker what it can do and stores its signed answer. One outside request, started by hand. */
+export async function checkMarkWorker(adminId: string): Promise<ActionResult> {
+  const { askWorkerStatus } = await import("./worker.server");
+  const answer = await askWorkerStatus();
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_admin_infra_save", {
+    p_admin: adminId, p_result: answer.ok ? "ok" : "failed", p_error: answer.ok ? null : answer.error, p_report: answer.ok ? answer.capabilities : {},
+  });
+  const saved = outcome(data, error);
+  if (!saved.ok) return saved;
+  return answer.ok ? { ok: true } : { ok: false, code: answer.error };
+}
+
+// ---- Expense warnings (order 32) ----
+// Reached thresholds are kept until an administrator acknowledges them and are sent once to
+// every full administrator through the site's existing in-app notifications. Looking at them
+// also looks at the current amounts, so a threshold reached since the last marking is not missed.
+export async function markWarnings(adminId: string): Promise<MarkWarnings> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_expense_warnings_refresh");
+  if (error || !data) fail("expense warnings", error);
+  const warnings = (Array.isArray(data.warnings) ? data.warnings : []) as ExpenseWarning[];
+  const { count, error: unreadError } = await db.from("notification_jobs").select("id", { count: "exact", head: true })
+    .eq("user_id", adminId).eq("notification_type", "content_marking.expense_warning").is("read_at", null);
+  if (unreadError) fail("expense notifications", unreadError);
+  return { warnings, open: warnings.filter((w) => !w.acknowledged_at).length, unread: count ?? 0 };
+}
+
+export async function acknowledgeMarkWarning(adminId: string, warningId: string): Promise<ActionResult> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_admin_warning_ack", { p_admin: adminId, p_warning_id: warningId });
+  return outcome(data, error);
+}
+
+/** Confirms a file an administrator's stricter rule sent to review; it is then marked by the central rules. */
+export async function confirmMarkReview(adminId: string, recordId: string): Promise<ActionResult> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_admin_review_clear", { p_admin: adminId, p_record_id: recordId });
+  return outcome(data, error);
 }
 
 // ---- Expenses ----
@@ -245,7 +347,7 @@ export async function markRecord(recordId: string): Promise<MarkRecordDetail | n
   if (!r) return null;
   const [provenance, operations, copies] = await Promise.all([
     db.from("content_provenance").select("id, content_ref, media, origin, uncertain, version, provider, generator, created_at, inspected_at, existing_marks").eq("id", r.provenance_id).maybeSingle(),
-    db.from("content_provenance_operations").select("id, kind, provider, generator, origin_after, uncertain_after, created_at").eq("provenance_id", r.provenance_id).order("created_at").limit(200),
+    db.from("content_provenance_operations").select("id, kind, provider, generator, origin_after, uncertain_after, created_at, detail").eq("provenance_id", r.provenance_id).order("created_at").limit(200),
     db.from("content_marked_copies").select("id, state, sha256, size, created_at, activated_at").eq("record_id", recordId).order("created_at").limit(50),
   ]);
   if (provenance.error || operations.error || copies.error) fail("record history", provenance.error ?? operations.error ?? copies.error);
@@ -266,13 +368,18 @@ export async function markRecord(recordId: string): Promise<MarkRecordDetail | n
       errors: Array.isArray(processing["errors"]) ? (processing["errors"] as unknown[]).map(String) : [],
       mode: typeof processing["mode"] === "string" ? processing["mode"] : null,
       providerMarking: typeof processing["provider_marking"] === "string" ? processing["provider_marking"] : null,
+      appearanceVersion: typeof processing["appearance_version"] === "number" ? processing["appearance_version"] : null,
+      reviewByRule: r.status === "needs_review" && Array.isArray(r.reasons) && (r.reasons as unknown[]).includes("administrator_rule_review"),
     },
     provenance: p ? {
       id: String(p["id"]), content_ref: String(p["content_ref"]), media: String(p["media"]), origin: String(p["origin"]), uncertain: p["uncertain"] === true,
       version: Number(p["version"]), provider: (p["provider"] as string | null) ?? null, generator: (p["generator"] as string | null) ?? null,
       created_at: String(p["created_at"]), inspected_at: (p["inspected_at"] as string | null) ?? null, existing: object(p["existing_marks"]),
     } : null,
-    operations: (operations.data ?? []) as MarkRecordDetail["operations"],
+    operations: ((operations.data ?? []) as Array<Record<string, unknown>>).map((o) => {
+      const { detail, ...rest } = o;
+      return { ...(rest as unknown as Omit<MarkRecordDetail["operations"][number], "sourceUnestablished">), sourceUnestablished: !!detail && typeof detail === "object" && (detail as Record<string, unknown>)["source_unestablished"] === true };
+    }),
     jobs: ((jobs.data ?? []) as Array<Record<string, unknown>>).map(jobRow),
     copies: ((copies.data ?? []) as Array<Record<string, unknown>>).map((c) => ({
       id: String(c["id"]), state: String(c["state"]), sha256: (c["sha256"] as string | null) ?? null,
@@ -314,10 +421,10 @@ export async function markQueue(view: QueueView, page: number): Promise<MarkQueu
   };
 }
 
-const outcome = (data: Loose, error: unknown): ActionResult => {
+function outcome(data: Loose, error: unknown): ActionResult {
   if (error || !data) return { ok: false, code: "failed" };
   return data.ok === true ? { ok: true } : { ok: false, code: String(data.error ?? "failed") };
-};
+}
 
 /** A new bounded run of attempts for a failed job. The existing restart rule applies; no customer credits are involved. */
 export async function retryMarkJob(adminId: string, jobId: string): Promise<ActionResult> {

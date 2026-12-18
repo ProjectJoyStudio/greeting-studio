@@ -54,7 +54,7 @@ export function MarkingSettingsPage() {
       <Loaded q={q} t={t}>
         {(data) => (
           <div className="space-y-5">
-            <p className={`${card} text-xs text-muted-foreground`}>{t("set_not_connected")}</p>
+            <p className={`${card} text-xs text-muted-foreground`}>{t("set_connected")}</p>
             {rights && !rights.manage && <p className={hint}>{t("read_only")}</p>}
             <AppearanceForm t={t} data={data} canSave={rights?.manage === true} />
             <RulesForm t={t} data={data} canSave={rights?.manage === true} />

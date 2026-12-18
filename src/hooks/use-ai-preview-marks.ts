@@ -1,9 +1,12 @@
-// Which previews show the visible AI icon. The server decides, by the same rules as a release;
+// Which previews show the visible AI icon, and how it looks. The server decides, by the same
+// rules as a release, and sends the icon appearance saved in the administration with its answer;
 // while AI content marking is switched off this is one small request per ten minutes and no
-// preview changes.
+// preview changes. Order 32: while marking is on the answer is asked again every minute and when
+// the window is looked at again, so a changed appearance is not shown from an old answer.
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { iconStyleFor, safeMarkLook, type IconStyle } from "@/lib/content-marking/icon";
 import type { MarkingProduct } from "@/lib/content-marking/model";
 import { getPreviewDisclosure } from "@/lib/content-marking/release.functions";
 
@@ -13,7 +16,8 @@ export interface PreviewItem {
   ref: string;
 }
 
-export function useAiPreviewMarks(items: readonly PreviewItem[]): (product: MarkingProduct, ref: string | null | undefined) => boolean {
+/** Answers the icon to lay over an item's preview, or false when it carries none. */
+export function useAiPreviewMarks(items: readonly PreviewItem[]): (product: MarkingProduct, ref: string | null | undefined) => IconStyle | false {
   const { user } = useAuth();
   const ask = useServerFn(getPreviewDisclosure);
   const list = items.slice(0, 60);
@@ -29,9 +33,15 @@ export function useAiPreviewMarks(items: readonly PreviewItem[]): (product: Mark
     queryKey: ["ai-preview-marks", "items", user?.id ?? null, key],
     queryFn: () => ask({ data: { items: list.map((i) => ({ product: i.product, ref: i.ref })) } }),
     enabled: Boolean(user) && state.data === true && list.length > 0,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const marked = new Set(data?.refs ?? []);
-  return (product, ref) => !!ref && marked.has(`${product}:${ref}`);
+  const look = safeMarkLook(data?.look);
+  const kinds = data?.kinds ?? {};
+  return (product, ref) => {
+    const name = `${product}:${ref ?? ""}`;
+    return !!ref && marked.has(name) ? iconStyleFor(look, kinds[name] ?? "general") : false;
+  };
 }

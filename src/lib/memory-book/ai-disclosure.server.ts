@@ -16,14 +16,17 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
  */
 export async function bookAiDisclosure(bookId: string, userId: string): Promise<MemoryBookAiDisclosure | null> {
   const marking = await import("@/lib/content-marking/products.server");
-  if (!(await marking.disclosingContent([])).active) return null;
+  const state = await marking.disclosingContent([]);
+  if (!state.active) return null;
+  // The icon appearance saved in the administration, read with this very answer.
+  const look = state.look;
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
 
   const { data: bookRow, error: bookError } = await db.from("memory_book_projects")
     .select("internal_pages, selected_cover_id, selected_leaf_id, back_cover_design_id, back_cover_overridden")
     .eq("id", bookId).eq("user_id", userId).maybeSingle();
   if (bookError) throw new Error("book_disclosure_unavailable");
-  if (!bookRow) return { pages: [] };
+  if (!bookRow) return { pages: [], look };
   const book = bookRow as unknown as Row;
 
   const { data: pageRows, error: pageError } = await db.from("memory_book_pages")
@@ -102,5 +105,5 @@ export async function bookAiDisclosure(bookId: string, userId: string): Promise<
     // A page with its own background does not show the leaf design.
     if ((own ? discloses(own) : leaf) || parts(page)) shown.push(index);
   }
-  return { pages: shown };
+  return { pages: shown, look };
 }

@@ -6,11 +6,11 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FINANCE_MAX, amountIn, thresholdReached, type ExpenseGroup, type MarkExpenses, type MarkFinance } from "@/lib/content-marking/admin-model";
-import { loadMarkExpensesFn, saveMarkConfigFn } from "@/lib/content-marking/admin.functions";
+import { FINANCE_MAX, amountIn, thresholdReached, type ExpenseGroup, type ExpenseWarning, type MarkExpenses, type MarkFinance } from "@/lib/content-marking/admin-model";
+import { acknowledgeMarkWarningFn, loadMarkExpensesFn, loadMarkWarningsFn, saveMarkConfigFn } from "@/lib/content-marking/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  Badge, Loaded, RangeBar, Shell, Table, Tile, card, coded, field, heading, hint, money, primaryButton, td, tiles,
+  Badge, Loaded, RangeBar, Shell, Table, Tile, card, coded, field, fmt, heading, hint, money, plainButton, primaryButton, td, tiles,
   useBounds, useMark, useMarkQuery, type PageProps, type Tr,
 } from "./shared";
 
@@ -24,6 +24,7 @@ export function MarkingExpensesPage({ search, setSearch }: PageProps) {
     <Shell t={t} title={t("nav_expenses")} intro={t("exp_intro")}>
       {forbidden ? <p role="alert" className={`${card} text-sm text-destructive`}>{t("exp_forbidden")}</p> : (
         <>
+          <Warnings t={t} lang={lang} />
           <RangeBar t={t} search={search} setSearch={setSearch} fallback="month" />
           <Loaded q={q} t={t}>
             {(x) => {
@@ -75,6 +76,59 @@ export function MarkingExpensesPage({ search, setSearch }: PageProps) {
         </>
       )}
     </Shell>
+  );
+}
+
+/**
+ * Reached warning thresholds (order 32). Each one was sent once to every Admin and Super Admin
+ * through the site's in-app notifications and stays listed here until someone acknowledges it.
+ * Reported, unknown and estimated costs are separate columns; nothing is added together.
+ */
+function Warnings({ t, lang }: { t: Tr; lang: Lang }) {
+  const client = useQueryClient();
+  const load = useServerFn(loadMarkWarningsFn);
+  const acknowledge = useServerFn(acknowledgeMarkWarningFn);
+  const q = useMarkQuery(["warnings"], () => load());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const confirm = async (w: ExpenseWarning) => {
+    if (busy) return;
+    setBusy(w.id);
+    setFailed(false);
+    try {
+      const result = await acknowledge({ data: { warningId: w.id } });
+      if (!result.ok) setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      await client.invalidateQueries({ queryKey: ["content-marking-admin", "warnings"] });
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="space-y-2">
+      <h2 className={heading}>{t("warn_title")}</h2>
+      <p className={`${hint} max-w-3xl`}>{t("warn_hint")}</p>
+      <Loaded q={q} t={t}>
+        {(x) => x.warnings.length === 0 ? <p className={`${card} ${hint}`}>{t("warn_none")}</p> : (
+          <Table head={[t("warn_period"), t("warn_threshold"), t("warn_reported"), t("warn_unknown_files"), t("warn_estimated"), t("warn_reached"), t("warn_state"), ""]}>
+            {x.warnings.map((w) => (
+              <tr key={w.id} className={w.acknowledged_at ? "" : "bg-amber-500/5"}>
+                <td className={td}>{t(`warn_scope_${w.scope}`)} · {w.period}</td>
+                <td className={td}>{money(w.threshold, w.currency, lang)}</td>
+                <td className={td}>{money(w.reported, w.currency, lang)}</td>
+                <td className={td}>{w.unknown_files}</td>
+                <td className={td}>{w.estimated === null ? t("warn_estimated_none") : money(w.estimated, w.currency, lang)}</td>
+                <td className={td}>{fmt(w.first_reached_at, lang)}</td>
+                <td className={td}>{w.acknowledged_at ? <Badge tone="muted">{t("warn_acknowledged")}</Badge> : <Badge tone="warn">{t("warn_open")}</Badge>}</td>
+                <td className={td}>{!w.acknowledged_at && <button type="button" className={plainButton} disabled={busy !== null} onClick={() => void confirm(w)}>{t("warn_ack")}</button>}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Loaded>
+      {failed && <p role="alert" className="text-xs text-destructive">{t("act_failed")}</p>}
+    </section>
   );
 }
 

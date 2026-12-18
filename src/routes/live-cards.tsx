@@ -680,11 +680,11 @@ function LiveCardsPage() {
                   )}
                 </div>
               )}
-              {/* Over a picture the icon is black or white by the picture under it; a playing
-                  film cannot be read, so the icon keeps its standard colour there. */}
+              {/* The icon is black or white by what is under it: the picture, or frames spread over
+                  the film's length (one colour for the whole film); the safe colour when unreadable. */}
               {animation?.status === "ready" && animation.videoUrl
-                ? aiMarked("live_card", `animation:${animation.id}`) && <AiPreviewMark />
-                : aiMarked("live_card", current?.imageUrl ? `image:${current.id}` : null) && <AiPageMark src={current?.imageUrl ?? null} />}
+                ? ((mark) => mark && <AiPageMark layers={[{ url: "", video: animation.videoUrl ?? "", box: { x: 0, y: 0, w: 1, h: 1 } }]} style={mark} />)(aiMarked("live_card", `animation:${animation.id}`))
+                : ((mark) => mark && <AiPageMark src={current?.imageUrl ?? null} style={mark} />)(aiMarked("live_card", current?.imageUrl ? `image:${current.id}` : null))}
               {generating && current?.imageUrl && !(animation?.status === "ready" && animation.videoUrl) && (
                 <div
                   role="status"

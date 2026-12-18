@@ -794,7 +794,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
                         className="relative block w-full cursor-zoom-in"
                         aria-label={`${t("pvg_variation")} ${mainScene.variationIndex}`}
                       >
-                        {aiMarked("pvg", `scene:${mainScene.id}`) && <AiPageMark src={mainScene.imageUrl} />}
+                        {((mark) => mark && <AiPageMark src={mainScene.imageUrl} style={mark} />)(aiMarked("pvg", `scene:${mainScene.id}`))}
                         <img
                           src={mainScene.imageUrl}
                           alt={`${t("pvg_variation")} ${mainScene.variationIndex}`}
@@ -895,7 +895,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
                             )}
                           </div>
                         )}
-                        {scene.status === "ready" && scene.imageUrl && aiMarked("pvg", `scene:${scene.id}`) && <AiPageMark src={scene.imageUrl} />}
+                        {scene.status === "ready" && scene.imageUrl && ((mark) => mark && <AiPageMark src={scene.imageUrl} style={mark} />)(aiMarked("pvg", `scene:${scene.id}`))}
                         {project!.selectedSceneId === scene.id && (
                           <span className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
                             <Check className="h-3 w-3" />

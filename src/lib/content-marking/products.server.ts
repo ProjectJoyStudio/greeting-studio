@@ -27,6 +27,12 @@
 //     record were both lost is recorded again, or held under enforcement until it is.
 //   * A held file is answered with the kind of hold (hold.ts), for a clear customer message.
 //   * A release never promotes backlog jobs by itself: only an explicit request for one file does.
+// Order 32:
+//   * The icon appearance and the stricter rules saved in the administration are read with every
+//     release gate and every marking run (policy.server.ts) and passed on from here; settings
+//     that cannot be read hold the file instead of being guessed.
+//   * A marking whose outside operation ended without a clear answer is never started again by
+//     itself: the record waits for an administrator's retry (UNCERTAIN_OUTCOME).
 // Order 30.3:
 //   * Whether a job is historical is decided from the content's stored generation records (the
 //     database does it when the job is written), never from when the file was first asked for.
@@ -41,8 +47,10 @@ import { activateCopy, discardCopy, findReusableCopy, noteCopyIntent, requiremen
 import { designOperationIndex, expectedOperations, hasGenerationRecord } from "./expected.server";
 import { classifyHold, type HoldKind } from "./hold";
 import { enqueueMarkingJob, readJobState, type JobFile } from "./jobs.server";
-import { aiInvolved, decideMarking, needsVisibleDisclosure, type MarkingResults } from "./model";
-import { processMarking } from "./process.server";
+import { aiInvolved, decideMarking, disclosureFor, needsVisibleDisclosure, type Disclosure, type MarkingResults } from "./model";
+import { DEFAULT_MARK_LOOK, type MarkLook } from "./icon";
+import { readMarkLook, readMarkingPolicy, type MarkingPolicy } from "./policy.server";
+import { UNCERTAIN_OUTCOME, processMarking } from "./process.server";
 import {
   checkRelease, claimMarking, decideAndRecord, finishMarking, missingOperations, noteProvenanceFailure, readMarkingRecord, readMarkingSettings,
   readProvenance, readProvenanceMany, recordContentOperation, recordedContentRefs, recoverProvenance, reopenMarkingRecord, reportProcessing, saveMarkedCopy,
@@ -250,7 +258,9 @@ const sha256Of = async (bytes: Uint8Array): Promise<string> =>
 //   not_markable   — the file is not in private R2, where marked copies are written
 //   source_missing — the file is not in storage
 //   storage_unavailable — the primary storage is not configured
-export type MarkingRun = "no_provenance" | "not_needed" | "done" | "reused" | "processed" | "exhausted" | "not_markable" | "source_missing" | "storage_unavailable";
+//   uncertain      — an earlier outside operation ended without a clear answer; nothing is started
+//                    again until an administrator asks for a retry
+export type MarkingRun = "no_provenance" | "not_needed" | "done" | "reused" | "processed" | "exhausted" | "not_markable" | "source_missing" | "storage_unavailable" | "uncertain";
 
 // Hands an existing verified copy to a record instead of marking the same file again.
 async function reuseCopy(record: MarkingRecordRow, source: CopySource): Promise<boolean> {
@@ -268,9 +278,12 @@ async function reuseCopy(record: MarkingRecordRow, source: CopySource): Promise<
 // Decides what the file needs and, when something must be applied, runs the engines once.
 // `allowPaid: false` leaves out engines that charge per file (a historical file outside a batch
 // approved with a cost limit, order 30.3).
-export async function runMarking(item: ReleaseItem, options: { allowPaid?: boolean } = {}): Promise<MarkingRun> {
-  const paid = options.allowPaid === false ? { allowPaid: false } : {};
-  const decided = await decideAndRecord(item.key, outputRef(item.file, item.use), item.use === "component");
+// `policy`: the saved administrative settings when the caller has already read them for this
+// very request; otherwise they are read here, now.
+export async function runMarking(item: ReleaseItem, options: { allowPaid?: boolean; policy?: MarkingPolicy } = {}): Promise<MarkingRun> {
+  const policy = options.policy ?? (await readMarkingPolicy());
+  const paid = { look: policy.look, ...(options.allowPaid === false ? { allowPaid: false } : {}) };
+  const decided = await decideAndRecord(item.key, outputRef(item.file, item.use), item.use === "component", policy);
   if (decided.status === "no_provenance" || !decided.recordId) return "no_provenance";
   if (decided.decision?.outcome !== "mark") return "not_needed";
   let status = decided.recordStatus ?? "pending";
@@ -283,6 +296,9 @@ export async function runMarking(item: ReleaseItem, options: { allowPaid?: boole
   const record = await readMarkingRecord(decided.recordId);
   if (!record) return "done";
   if (record.attempts >= MAX_ATTEMPTS) return "exhausted";
+  // Whether the outside operation of the last attempt finished is not known: running it again
+  // could mark or charge twice. Only an administrator's retry clears this.
+  if (record.status === "failed" && record.failureReason?.startsWith(UNCERTAIN_OUTCOME)) return "uncertain";
   // Marked copies are written only to private R2. A file in the earlier storage stays as it is.
   if (item.file.bucket !== R2_BUCKET_MARKER) {
     console.warn("Content marking: a file outside R2 cannot be marked.", item.key.product);
@@ -406,6 +422,14 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
   if (!settings.enforced && !settings.processingEnabled) {
     return { active: false, release: async (item) => pass(item, "marking_off") };
   }
+  // The saved rules and icon appearance, read now for this gate (never kept from an earlier
+  // request). Unreadable settings hold the files: a stricter rule is never skipped by accident.
+  let policy: MarkingPolicy;
+  try {
+    policy = await readMarkingPolicy();
+  } catch {
+    return { active: true, release: async (item) => (settings.enforced ? hold(item, "check_failed", "not_checked", "delayed") : pass(item, "check_failed_not_enforced")) };
+  }
   return {
     active: true,
     async release(item, options) {
@@ -414,22 +438,22 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
       const asked = options?.process !== false;
       const prepare = async (): Promise<void> => {
         try {
-          if (settings.processingEnabled && asked) await runMarking(item);
-          else await decideAndRecord(item.key, ref, item.use === "component");
+          if (settings.processingEnabled && asked) await runMarking(item, { policy });
+          else await decideAndRecord(item.key, ref, item.use === "component", policy);
         } catch (error) {
           // Unavailable engines, worker or storage never stop a release by themselves: the check below decides.
           console.error("Content marking: a file could not be prepared for release.", item.key.product, describe(error));
         }
       };
       await prepare();
-      let check = await checkRelease(item.key, ref, item.createdAt);
+      let check = await checkRelease(item.key, ref, item.createdAt, policy);
       if (check.reason === "provenance_recording_failed") {
         // Controlled recovery: record again what could not be recorded, then decide anew. Until
         // that succeeds the file is held when enforcement is on (the check answers so).
         try {
           if ((await recoverProvenance(item.key)).recovered > 0) {
             await prepare();
-            check = await checkRelease(item.key, ref, item.createdAt);
+            check = await checkRelease(item.key, ref, item.createdAt, policy);
           }
         } catch (error) {
           console.error("Content marking: a failed origin record could not be recovered.", item.key.product, describe(error));
@@ -442,7 +466,7 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
         const established = await establishProvenance(item.key, settings.recordingSince);
         if (established === "recorded") {
           await prepare();
-          check = await checkRelease(item.key, ref, item.createdAt);
+          check = await checkRelease(item.key, ref, item.createdAt, policy);
         } else if (established === "unresolved") {
           // Never unrestricted unknown content: held under enforcement until the origin is recorded.
           return settings.enforced ? hold(item, "provenance_unresolved", "recording_failed", "delayed") : pass(item, "provenance_unresolved_not_enforced", "recording_failed");
@@ -461,38 +485,55 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
 // Which of these items will carry the visible AI icon when released, for editor previews. Only
 // the caller's own items and shared library items are answered. While marking is off: nothing,
 // after one settings read. Decided by the same rules as a release (decideMarking); never throws.
-export async function previewDisclosure(userId: string, keys: readonly ContentKey[]): Promise<{ active: boolean; refs: string[] }> {
+// Order 32: the answer carries the icon appearance saved in the administration and, per item,
+// what its disclosure says, so the preview shows the very icon the released file will carry.
+export interface PreviewDisclosure {
+  active: boolean;
+  refs: string[];
+  look: MarkLook;
+  kinds: Record<string, Disclosure>;
+}
+export async function previewDisclosure(userId: string, keys: readonly ContentKey[]): Promise<PreviewDisclosure> {
+  const off: PreviewDisclosure = { active: false, refs: [], look: DEFAULT_MARK_LOOK, kinds: {} };
   try {
     const settings = await readMarkingSettings();
-    if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: [] };
+    if (!settings.enforced && !settings.processingEnabled) return off;
+    const look = await readMarkLook();
     const refs: string[] = [];
+    const kinds: Record<string, Disclosure> = {};
     for (const key of keys) {
       const row = await readProvenance(key);
       if (!row || (row.userId && row.userId !== userId)) continue;
       const decision = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing });
-      if (decision.visible === "required" || decision.visible === "present") refs.push(`${key.product}:${key.contentRef}`);
+      if (decision.visible === "required" || decision.visible === "present") {
+        const ref = `${key.product}:${key.contentRef}`;
+        refs.push(ref);
+        kinds[ref] = disclosureFor(row);
+      }
     }
-    return { active: true, refs };
+    return { active: true, refs, look, kinds };
   } catch (error) {
     console.error("Content marking: preview disclosure could not be read.", describe(error));
-    return { active: false, refs: [] };
+    return off;
   }
 }
 
 // Which of these items carry the visible AI disclosure when shown by themselves, for a composed
 // page that shows one disclosure for all its parts (order 30.2). Answers "product:contentRef".
-// While marking is off: nothing, after one settings read. Throws when the records cannot be
-// read while marking is on: the caller must not show a page as if it held no AI content.
-export async function disclosingContent(keys: readonly ContentKey[]): Promise<{ active: boolean; refs: Set<string> }> {
+// While marking is off: nothing, after one settings read. Throws when the records or the saved
+// icon appearance cannot be read while marking is on: the caller must not show a page as if it
+// held no AI content. `look` is the appearance of the page's one icon (order 32).
+export async function disclosingContent(keys: readonly ContentKey[]): Promise<{ active: boolean; refs: Set<string>; look: MarkLook }> {
   const settings = await readMarkingSettings();
-  if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: new Set() };
+  if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: new Set(), look: DEFAULT_MARK_LOOK };
+  const look = await readMarkLook();
   const refs = new Set<string>();
   const rows = await readProvenanceMany(keys);
   for (const key of keys) {
     const row = rows.get(`${key.product}\n${key.contentRef}`);
     if (row && needsVisibleDisclosure({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing })) refs.add(`${key.product}:${key.contentRef}`);
   }
-  return { active: true, refs };
+  return { active: true, refs, look };
 }
 
 // One file. See openReleaseGate for several.

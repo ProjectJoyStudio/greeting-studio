@@ -29,6 +29,24 @@ user, order or file data.
   website. Nothing here creates a certificate. Without trust anchors nothing is reported as trusted.
 - Limits (file size, pixels, duration, concurrency, timeouts) are environment values with hard maximums.
 
+## Icon appearance (order 32)
+
+`icon_image` and `icon_video` take the appearance saved in the website's administration as job parameters:
+`icon_kind` (`ai`, `ai-generated`, `ai-modified`), `icon_variant` (`transparent`, `solid`), `icon_size` (5–12, percent of
+the shorter side), `icon_margin` (1.5–6), `icon_corner` (four corners) and `icon_tone` (`auto`, `black`, `white`).
+Without them the default icon is drawn (basic icon, 50% disc, 7%, 2.5%, bottom-right, automatic colour). Values outside
+these limits are refused (`icon_appearance_not_permitted`), never adjusted. The pictures in `icons/` are the official
+European Commission icons, rendered from the official outlines; a variant whose picture is missing answers
+`icon_variant_not_installed`. For a film one colour is chosen for its whole length: the one that stays visible on
+every sampled frame.
+
+## Readiness (order 32)
+
+`POST /v1/status` (signed like every request, with a nonce) answers what this installation can do: installed
+libraries and icon pictures, whether a signing certificate, its private key and a trust list are configured, and the
+certificate's expiry. It never returns a key, a certificate, a secret or a host name. The website stores the last
+answer for its "Security and Activation" page; an administrator starts the check by hand.
+
 ## Large files (order 30)
 
 Files up to 32 MB travel in the request (`POST /v1/run`). Larger files never pass through the website:

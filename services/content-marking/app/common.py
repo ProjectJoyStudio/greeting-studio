@@ -54,12 +54,65 @@ def match_payload(bits, minimum=0.95):
     return None
 
 
-def icon_box(width, height):
-    """Order 28 rule: bottom-right, 7% of the shorter side (28..160 px, at most a third), 2.5% margin."""
+ICON_KINDS = ("ai", "ai-generated", "ai-modified")
+ICON_CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
+DEFAULT_ICON = {"kind": "ai", "solid": False, "size": 7.0, "margin": 2.5, "corner": "bottom-right", "tone": "auto"}
+
+
+def icon_style(params):
+    """The icon appearance the website sends with a job (order 32): one of the official variants,
+    inside fixed limits. Missing values mean the default icon; values outside the limits are refused,
+    never guessed."""
+    params = params or {}
+    style = dict(DEFAULT_ICON)
+    try:
+        if "icon_kind" in params:
+            style["kind"] = str(params["icon_kind"])
+        if "icon_variant" in params:
+            if params["icon_variant"] not in ("transparent", "solid"):
+                raise ValueError
+            style["solid"] = params["icon_variant"] == "solid"
+        if "icon_size" in params:
+            style["size"] = float(params["icon_size"])
+        if "icon_margin" in params:
+            style["margin"] = float(params["icon_margin"])
+        if "icon_corner" in params:
+            style["corner"] = str(params["icon_corner"])
+        if "icon_tone" in params:
+            style["tone"] = str(params["icon_tone"])
+    except (TypeError, ValueError):
+        raise MarkingError("icon_appearance_not_permitted", 400)
+    if (style["kind"] not in ICON_KINDS or style["corner"] not in ICON_CORNERS or style["tone"] not in ("auto", "black", "white")
+            or not 5 <= style["size"] <= 12 or not 1.5 <= style["margin"] <= 6):
+        raise MarkingError("icon_appearance_not_permitted", 400)
+    return style
+
+
+def icon_file(style, tone):
+    """The official icon picture for this variant and colour (made from the official outlines)."""
+    path = ICONS / f"{style['kind']}-{tone}{'-solid' if style['solid'] else ''}.png"
+    if not path.is_file():
+        raise Unavailable("icon_variant_not_installed")
+    return path
+
+
+def icon_box(width, height, style=None, aspect=1.0):
+    """Where the icon goes: x, y, width, height. Default (order 28): bottom-right, 7% of the shorter
+    side (28..160 px, at most a third), 2.5% margin. `aspect` = width / height of the icon picture;
+    a wide official icon is narrowed to fit the picture."""
+    style = style or DEFAULT_ICON
     short = max(1, min(width, height))
-    size = max(1, round(min(max(short * 0.07, 28), 160, short / 3)))
-    margin = round(max(short * 0.025, min(6, short / 20)))
-    return max(0, width - margin - size), max(0, height - margin - size), size
+    cap = 160 * style["size"] / 7
+    size = max(1, round(min(max(short * style["size"] / 100, 28), cap, short / 3)))
+    margin = round(max(short * style["margin"] / 100, min(6, short / 20)))
+    room = max(1, width - 2 * margin)
+    if size * aspect > room:
+        size = max(1, int(room / aspect))
+    icon_width = max(1, round(size * aspect))
+    left, top = style["corner"].endswith("left"), style["corner"].startswith("top")
+    x = min(margin, max(0, width - icon_width)) if left else max(0, width - margin - icon_width)
+    y = min(margin, max(0, height - size)) if top else max(0, height - margin - size)
+    return x, y, icon_width, size
 
 
 def _linear(value):
@@ -67,10 +120,25 @@ def _linear(value):
     return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
 
 
+def luminance(mean_rgb):
+    return 0.2126 * _linear(mean_rgb[0]) + 0.7152 * _linear(mean_rgb[1]) + 0.0722 * _linear(mean_rgb[2])
+
+
+def tone_for(luminances):
+    """One colour for several backgrounds (the frames of a film): the one whose WORST contrast among
+    them is higher, so the icon stays visible throughout and never changes colour. Black when
+    nothing can be analysed: the black disc with white letters is readable on light and dark alike."""
+    values = [v for v in luminances if v is not None]
+    if not values:
+        return "black"
+    black = min((v + 0.05) / 0.05 for v in values)
+    white = min(1.05 / (v + 0.05) for v in values)
+    return "black" if black >= white else "white"
+
+
 def icon_tone(mean_rgb):
     """Black or white, whichever contrasts more with the background under the icon."""
-    luminance = 0.2126 * _linear(mean_rgb[0]) + 0.7152 * _linear(mean_rgb[1]) + 0.0722 * _linear(mean_rgb[2])
-    return "black" if (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) else "white"
+    return tone_for([luminance(mean_rgb)])
 
 
 def run(command, timeout, stdin=None):

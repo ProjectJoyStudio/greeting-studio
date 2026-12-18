@@ -9,9 +9,10 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { storageFor } from "@/lib/storage/registry.server";
 import { inspectCredentials, type CredentialState } from "./c2pa";
-import { EngineNotStartedError, type ApplyResult, type EngineAvailability, type MarkingEngine, type MarkingFile, type StoredMarkingFile } from "./engines";
+import { EngineNotStartedError, EngineOutcomeUncertainError, type ApplyResult, type EngineAvailability, type MarkingEngine, type MarkingFile, type StoredMarkingFile } from "./engines";
 import { sniffFormat, type FileFormat } from "./formats";
 import type { FileInspection } from "./inspect";
+import type { IconStyle } from "./icon";
 import type { Channel, Media, PublicMarkingClaims } from "./model";
 
 const CONTRACT = "pj-marking-v1";
@@ -72,7 +73,7 @@ export async function callWorker(op: WorkerOp, file: MarkingFile, params: Record
         headers: { "Content-Type": "application/octet-stream", "X-Marking-Job": job, "X-Marking-Signature": await hmacHex(cfg.secret, job) },
       });
     } catch {
-      throw new Error("worker_unreachable_or_timeout");
+      throw new EngineOutcomeUncertainError("worker_unreachable_or_timeout");
     }
     if (response.status === 503 && attempt < BUSY_RETRIES) {
       const wait = Math.min(Math.max(Number(response.headers.get("Retry-After")) || 3, 1), 10);
@@ -90,10 +91,10 @@ export async function callWorker(op: WorkerOp, file: MarkingFile, params: Record
     const encoded = response.headers.get("X-Marking-Result") ?? "";
     const signature = response.headers.get("X-Marking-Result-Signature") ?? "";
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!encoded || !sameText(await hmacHex(cfg.secret, encoded), signature)) throw new Error("worker_answer_not_authentic");
+    if (!encoded || !sameText(await hmacHex(cfg.secret, encoded), signature)) throw new EngineOutcomeUncertainError("worker_answer_not_authentic");
     const result = JSON.parse(fromBase64url(encoded)) as { contract?: string; op?: string; input_sha256?: string; output_sha256?: string; detail?: Record<string, unknown> };
     if (result.contract !== CONTRACT || result.op !== op || result.input_sha256 !== bodyHash || result.output_sha256 !== bytesToHex(sha256(bytes))) {
-      throw new Error("worker_answer_not_authentic");
+      throw new EngineOutcomeUncertainError("worker_answer_not_authentic");
     }
     return { bytes, detail: result.detail ?? {} };
   }
@@ -145,7 +146,7 @@ export async function callWorkerStored(
         headers: { "Content-Type": "application/json", "X-Marking-Signature": await hmacHex(cfg.secret, body) },
       });
     } catch {
-      throw new Error("worker_unreachable_or_timeout");
+      throw new EngineOutcomeUncertainError("worker_unreachable_or_timeout");
     }
     if (response.status === 503 && attempt < BUSY_RETRIES) {
       const wait = Math.min(Math.max(Number(response.headers.get("Retry-After")) || 3, 1), 10);
@@ -161,21 +162,63 @@ export async function callWorkerStored(
     }
     const text = await response.text();
     const signature = response.headers.get("X-Marking-Result-Signature") ?? "";
-    if (!text || !sameText(await hmacHex(cfg.secret, text), signature)) throw new Error("worker_answer_not_authentic");
+    if (!text || !sameText(await hmacHex(cfg.secret, text), signature)) throw new EngineOutcomeUncertainError("worker_answer_not_authentic");
     const result = JSON.parse(text) as {
       contract?: string; mode?: string; op?: string; job_key?: string; input_sha256?: string;
       output_sha256?: string; output_size?: number; detail?: Record<string, unknown>;
     };
     if (result.contract !== CONTRACT || result.mode !== "stored" || result.op !== op || result.job_key !== jobKey || result.input_sha256 !== inputHash) {
-      throw new Error("worker_answer_not_authentic");
+      throw new EngineOutcomeUncertainError("worker_answer_not_authentic");
     }
     if (!target) return { detail: result.detail ?? {}, output: null };
     // The stored object itself must be exactly what the worker says it wrote.
     const stored = await primary.digest(target.key);
     if (typeof result.output_sha256 !== "string" || stored.sizeBytes <= 0 || stored.sizeBytes !== result.output_size || stored.checksum !== `sha256:${result.output_sha256}`) {
-      throw new Error("worker_output_mismatch");
+      throw new EngineOutcomeUncertainError("worker_output_mismatch");
     }
     return { detail: result.detail ?? {}, output: { sha256: stored.checksum, size: stored.sizeBytes } };
+  }
+}
+
+// What the worker's installation can do (order 32): one signed question with a nonce, answered
+// with a signed statement that repeats it. No file is sent and nothing is processed. Started only
+// by an administrator from the readiness page; never part of a release or a marking run.
+export interface WorkerCapabilities {
+  icons: string[];
+  libraries: Record<string, boolean>;
+  signing: { certificate: { present: boolean; fingerprint?: string; chain_length?: number; not_after?: string | null; expired?: boolean | null }; private_key: boolean; timestamp_authority: boolean };
+  trust: { anchors: boolean; anchor_count: number; revocation_fetch: boolean };
+  storage_hosts: number;
+  concurrency: number;
+}
+export async function askWorkerStatus(): Promise<{ ok: true; capabilities: WorkerCapabilities } | { ok: false; error: string }> {
+  const cfg = config();
+  if (!cfg) return { ok: false, error: "worker_not_configured" };
+  const nonce = crypto.randomUUID();
+  const body = JSON.stringify({ contract: CONTRACT, op: "status", issued_at: Math.floor(Date.now() / 1000), nonce });
+  let response: Response;
+  try {
+    response = await fetch(`${cfg.url}/v1/status`, {
+      method: "POST", body, redirect: "error", signal: AbortSignal.timeout(20_000),
+      headers: { "Content-Type": "application/json", "X-Marking-Signature": await hmacHex(cfg.secret, body) },
+    });
+  } catch {
+    return { ok: false, error: "worker_unreachable_or_timeout" };
+  }
+  if (response.status === 401) return { ok: false, error: "worker_secret_rejected" };
+  if (response.status === 404) return { ok: false, error: "worker_version_without_status" };
+  if (!response.ok) return { ok: false, error: `worker_http_${response.status}` };
+  const text = await response.text();
+  const signature = response.headers.get("X-Marking-Result-Signature") ?? "";
+  if (!text || !sameText(await hmacHex(cfg.secret, text), signature)) return { ok: false, error: "worker_answer_not_authentic" };
+  try {
+    const answer = JSON.parse(text) as { contract?: string; op?: string; nonce?: string; capabilities?: WorkerCapabilities };
+    if (answer.contract !== CONTRACT || answer.op !== "status" || answer.nonce !== nonce || !answer.capabilities || typeof answer.capabilities !== "object") {
+      return { ok: false, error: "worker_answer_not_authentic" };
+    }
+    return { ok: true, capabilities: answer.capabilities };
+  } catch {
+    return { ok: false, error: "worker_answer_not_authentic" };
   }
 }
 
@@ -209,8 +252,14 @@ const CONTENT_TYPES: Partial<Record<FileFormat, string>> = {
   jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime",
   wav: "audio/wav", mp3: "audio/mpeg", flac: "audio/flac",
 };
-const claimParams = (claims: PublicMarkingClaims): Record<string, string> => ({
+const claimParams = (claims: PublicMarkingClaims, icon?: IconStyle): Record<string, string> => ({
   disclosure: claims.disclosure, digital_source_type: claims.digitalSourceType, rule_version: claims.ruleVersion, marked_at: claims.markedAt,
+  // The icon appearance saved in the administration (order 32). A worker that does not know these
+  // names draws the default icon; one that knows them refuses values outside the permitted limits.
+  ...(icon ? {
+    icon_kind: icon.kind, icon_variant: icon.solid ? "solid" : "transparent", icon_size: String(icon.sizePercent),
+    icon_margin: String(icon.marginPercent), icon_corner: icon.corner, icon_tone: icon.tone,
+  } : {}),
 });
 
 interface WorkerEngineSpec {
@@ -234,8 +283,8 @@ function workerEngine(spec: WorkerEngineSpec): MarkingEngine {
   return {
     id: spec.id, source: "project_joy", channel: spec.channel, media: [spec.media], formats: spec.formats, role: spec.role, alters: true,
     availability: workerAvailability,
-    async apply(file, claims): Promise<ApplyResult> {
-      const answer = await callWorker(spec.apply, file, claimParams(claims));
+    async apply(file, claims, options): Promise<ApplyResult> {
+      const answer = await callWorker(spec.apply, file, claimParams(claims, spec.channel === "visible" ? options?.icon : undefined));
       if (answer.bytes.length === 0) throw new Error("worker_returned_no_file");
       const format = sniffFormat(answer.bytes);
       receipts.set(answer.bytes, answer.detail);
@@ -259,8 +308,8 @@ function workerEngine(spec: WorkerEngineSpec): MarkingEngine {
       }
     },
     stored: {
-      async apply(file, targetKey, claims) {
-        const answer = await callWorkerStored(spec.apply, file, claimParams(claims), { key: targetKey, contentType: file.contentType });
+      async apply(file, targetKey, claims, options) {
+        const answer = await callWorkerStored(spec.apply, file, claimParams(claims, spec.channel === "visible" ? options?.icon : undefined), { key: targetKey, contentType: file.contentType });
         if (!answer.output) throw new Error("worker_returned_no_file");
         if (storedReceipts.size > 200) storedReceipts.clear();
         storedReceipts.set(answer.output.sha256, answer.detail);

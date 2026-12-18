@@ -50,6 +50,7 @@ import { loadMyCalendarAdminRights } from "@/lib/greeting-calendar/admin.functio
 import { cs } from "@/components/admin/customer-support/i18n";
 import { cm } from "@/components/admin/content-marking/i18n";
 import { loadMyMarkingAdminRights } from "@/lib/content-marking/admin.functions";
+import { MarkWarningBell } from "@/components/admin/content-marking/bell";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
 import type { Lang } from "@/lib/i18n/types";
@@ -207,12 +208,14 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   // The same rule for AI Content Marking Management (Admins, or the one viewing permission).
   const myMarkingRights = useServerFn(loadMyMarkingAdminRights);
   const [markingEntry, setMarkingEntry] = useState(false);
+  // Marking expense warnings are financial data: shown to Admins and the Super Admin only.
+  const [markingManage, setMarkingManage] = useState(false);
   useEffect(() => {
-    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setMarkingEntry(false); return; }
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setMarkingEntry(false); setMarkingManage(false); return; }
     let active = true;
     void myMarkingRights()
-      .then((rights) => { if (active) setMarkingEntry(rights.view); })
-      .catch(() => { if (active) setMarkingEntry(false); });
+      .then((rights) => { if (active) { setMarkingEntry(rights.view); setMarkingManage(rights.manage); } })
+      .catch(() => { if (active) { setMarkingEntry(false); setMarkingManage(false); } });
     return () => { active = false; };
   }, [role, myMarkingRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -403,6 +406,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             />
           </div>
           <div className="ml-auto flex items-center gap-3">
+            <MarkWarningBell enabled={markingManage} />
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"

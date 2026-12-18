@@ -1,10 +1,24 @@
+# AI content marking, final integration and activation readiness (2026-12-18, order 32)
+
+Built, switched off, nothing exercised (no tests, audits, Preview or device checks, worker calls, external requests or paid operations, by the owner's instruction).
+- [x] Saved icon appearance (variant, size, position, margin, transparency, colour) and stricter rules used by marking, previews, downloads, sharing and the offline book; read at the moment of use; finished files are not processed again
+- [x] Lost-origin protection for catalog pictures copied from generated cards, generated library music, voice samples and edited decorations; an unknown source is recorded as uncertain
+- [x] Icon colour from photos, decorations, text and film frames; one colour for a whole film; safe colour when analysis is unavailable
+- [x] Expense warnings kept until acknowledged, sent once to each Admin and Super Admin through in-app notifications, shown in the admin header
+- [x] Primary and backup engines: fallback reasons recorded; an outside operation without a clear answer is never repeated automatically
+- [x] Review by a stricter rule can be confirmed by an administrator
+- [x] Infrastructure readiness: worker, authentication, certificate, trust list, scheduler, what each switch still needs; worker self-report endpoint in the worker source
+- [ ] Not verified: none of this was run; the rebuilt offline viewer was never opened; the worker source was never built
+- [ ] Not covered: text and decoration sizes under the icon are estimates; estimated costs (no engine has a stored price); notifications by email
+- [ ] Waits for the owner: worker hosting, signing certificate and trust list, permission to unlock processing, enforcement and scheduling
+
 # AI Content Marking Management, administrative section (2026-12-18, order 31)
 
 - [x] Separate admin section with a landing page and eight pages: statistics, monitoring, settings, engines, expenses, history with a record page, failures and queue, security and activation
 - [x] Access decided on the server: Super Admin and Admins, Editors by one viewing permission; changes and expenses for Admins only
 - [x] Saved, versioned and audited settings: icon appearance, stricter rules, primary and backup engines, warning thresholds, batch limits
 - [x] Six languages
-- [ ] Connect the saved icon appearance and stricter rules to the marking engines, previews and offline book (not part of this order; the page says so)
+- [x] Done in order 32: the saved icon appearance and stricter rules are connected to the marking engines, previews and offline book
 - [ ] Waits for the owner: worker hosting, signing certificate, permission to unlock processing, enforcement and scheduling
 
 # Centralized AI content marking, final corrections (2026-12-18, order 30.3)

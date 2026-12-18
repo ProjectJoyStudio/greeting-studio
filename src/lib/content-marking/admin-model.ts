@@ -168,6 +168,14 @@ export type MarkExpenses = {
   today: Money[]; this_month: Money[]; batches: Array<{ currency: string; spent: number; limit: number }>;
   finance: Saved<MarkFinance>;
 };
+// A reached warning threshold (order 32). Informative only: it never stops or cancels anything.
+export type ExpenseWarning = {
+  id: string; scope: "daily" | "monthly"; period: string; currency: string; threshold: number;
+  /** What the engines reported; unknown and estimated costs are kept apart and never added to it. */
+  reported: number; unknown_files: number; estimated: number | null;
+  first_reached_at: string; last_seen_at: string; acknowledged_at: string | null;
+};
+export type MarkWarnings = { warnings: ExpenseWarning[]; open: number; unread: number };
 /** The amount of one currency in a list; 0 when nothing was reported in it. */
 export const amountIn = (list: readonly Money[], currency: string): number => list.find((m) => m.currency === currency)?.amount ?? 0;
 /** A threshold is reached only when one is set and the reported amount is at or above it. */
@@ -193,9 +201,22 @@ export type ProviderRow = {
   provider: string; model: string | null; format: string; activation: string; credentials: string; watermark: string; scheme: string | null; publicDetector: boolean;
 };
 export type MarkEnginesData = { engines: EngineRow[]; providers: ProviderRow[]; selection: Saved<EngineSelection>; workerConfigured: boolean };
+// Order 32: every part of the infrastructure with its state and the facts that state rests on.
+//   worker      — address and shared secret saved on the website; "configured" only after the
+//                 worker itself answered a signed question
+//   auth        — the shared signing secret (request and answer signatures)
+//   certificate — the C2PA signing certificate and key in the worker's own secret store
+//   trust       — the list of trusted certificate authorities in the worker
+//   scheduler   — the background callback and its schedule
+export type InfraItem = { state: MarkState; facts: string[] };
+export type MarkReadiness = { ready: boolean; missing: string[] };
 export type MarkSecurity = {
   settings: MarkMonitor["settings"]; workerConfigured: boolean; workerUsed: boolean;
   visible: MarkState; watermark: MarkState; credentials: MarkState; engines: EngineRow[];
+  infra: { worker: InfraItem; auth: InfraItem; certificate: InfraItem; trust: InfraItem; scheduler: InfraItem };
+  workerCheck: { at: string | null; result: string | null; error: string | null };
+  /** What each switch still needs before the owner could authorize it. The switches stay locked. */
+  readiness: { processing: MarkReadiness; enforcement: MarkReadiness; scheduling: MarkReadiness };
 };
 
 // ---- History ----
@@ -205,7 +226,7 @@ export type MarkRecordRow = {
   user_id: string | null; project_id: string | null; order_id: string | null; attempts: number; created_at: string;
   verified_at: string | null; cost: number | null; cost_currency: string | null; failure_reason: string | null;
 };
-export type MarkStep = { channel: string; engine: string | null; result: string; reason: string | null; ms: number };
+export type MarkStep = { channel: string; engine: string | null; result: string; reason: string | null; ms: number; role?: string; fallbackFrom?: string; fallbackReason?: string };
 export type MarkJobRow = {
   id: string; product: string; content_ref: string; status: string; attempts: number; max_attempts: number; outcome: string | null; last_error: string | null;
   usage: string; user_id: string | null; project_id: string | null; enqueued_at: string; updated_at: string; finished_at: string | null;
@@ -219,10 +240,15 @@ export type MarkRecordDetail = {
     marked: { sha256: string | null; size: number | null } | null;
     verification: Record<string, { verified?: boolean; by?: string; engine?: string }>;
     steps: MarkStep[]; errors: string[]; mode: string | null; providerMarking: string | null;
+    /** The saved icon appearance the visible mark was drawn with (0 = built-in default), when processed. */
+    appearanceVersion: number | null;
+    /** An administrator's stricter rule sent this decision to review; it can be confirmed. */
+    reviewByRule: boolean;
   };
   provenance: { id: string; content_ref: string; media: string; origin: string; uncertain: boolean; version: number; provider: string | null; generator: string | null;
     created_at: string; inspected_at: string | null; existing: Record<string, { status?: string; by?: string }> } | null;
-  operations: Array<{ id: string; kind: string; provider: string | null; generator: string | null; origin_after: string; uncertain_after: boolean; created_at: string }>;
+  /** sourceUnestablished: the operation was an edit or a copy whose source could not be established. */
+  operations: Array<{ id: string; kind: string; provider: string | null; generator: string | null; origin_after: string; uncertain_after: boolean; created_at: string; sourceUnestablished: boolean }>;
   jobs: MarkJobRow[];
   copies: Array<{ id: string; state: string; sha256: string | null; size: number | null; created_at: string; activated_at: string | null }>;
 };

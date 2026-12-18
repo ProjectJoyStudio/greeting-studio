@@ -12,6 +12,10 @@ POST /v1/run-stored  for files too large to travel through the website (order 30
                and size. Both links must point at a host listed in MARKING_STORAGE_HOSTS. The worker
                streams the source, refuses bytes that do not match, writes the verified result to the
                target and answers a JSON statement, signed in X-Marking-Result-Signature.
+POST /v1/status  what this installation can do (order 32). Body = a small JSON request with a
+               nonce; header X-Marking-Signature = HMAC-SHA256 of that exact body. The signed answer
+               repeats the nonce and lists installed libraries and icon pictures, and whether a
+               signing certificate and a trust list are configured. Never a key or a certificate.
 GET  /healthz  liveness only.
 
 The worker has no database, wallet or provider access and holds no storage credential: it can reach
@@ -98,10 +102,10 @@ def _dispatch(job, data):
     disclosure = params.get("disclosure")
     if op == "icon_image":
         from .images import icon_image
-        return icon_image(data, fmt)
+        return icon_image(data, fmt, params)
     if op == "icon_video":
         from .video import icon_video
-        return icon_video(data, fmt)
+        return icon_video(data, fmt, params)
     if op in ("watermark_embed", "watermark_detect"):
         media = job.get("media")
         if media == "image":
@@ -168,12 +172,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         secret = os.environ.get("MARKING_WORKER_SECRET", "").encode()
-        if self.path not in ("/v1/run", "/v1/run-stored"):
+        if self.path not in ("/v1/run", "/v1/run-stored", "/v1/status"):
             return self._json(404, {"error": "not_found"})
         if len(secret) < 32:
             return self._json(503, {"error": "worker_not_configured"})
         if self.path == "/v1/run-stored":
             return self._run_stored(secret)
+        if self.path == "/v1/status":
+            return self._status(secret)
         header = self.headers.get("X-Marking-Job", "")
         signature = self.headers.get("X-Marking-Signature", "")
         if not header or not hmac.compare_digest(hmac.new(secret, header.encode(), hashlib.sha256).hexdigest(), signature):
@@ -209,6 +215,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Marking-Result-Signature", hmac.new(secret, encoded.encode(), hashlib.sha256).hexdigest())
         self.end_headers()
         self.wfile.write(output)
+
+    def _status(self, secret):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self._json(400, {"error": "bad_request"})
+        if not 0 < length <= 4096:
+            return self._json(400, {"error": "bad_request"})
+        body = self.rfile.read(length)
+        signature = self.headers.get("X-Marking-Signature", "")
+        if len(body) != length or not hmac.compare_digest(hmac.new(secret, body, hashlib.sha256).hexdigest(), signature):
+            return self._json(401, {"error": "unauthorized"})
+        try:
+            ask = json.loads(body)
+            fresh = abs(time.time() - float(ask["issued_at"])) <= 300
+            nonce = str(ask["nonce"])[:80]
+        except Exception:
+            return self._json(400, {"error": "bad_request"})
+        if ask.get("contract") != CONTRACT or ask.get("op") != "status" or not fresh or not nonce:
+            return self._json(400, {"error": "bad_request"})
+        from .status import capabilities
+        payload = json.dumps({"contract": CONTRACT, "op": "status", "nonce": nonce, "answered_at": int(time.time()),
+                              "capabilities": capabilities()}).encode()
+        self._json_signed(payload, hmac.new(secret, payload, hashlib.sha256).hexdigest())
 
     def _run_stored(self, secret):
         try:

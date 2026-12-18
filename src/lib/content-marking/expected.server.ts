@@ -102,24 +102,80 @@ async function decorationOperations(row: Row, name: DecorationName, since: strin
     if (item["origin"] === "ai") out.push({ ...base, kind: "ai_generate" });
     else if (item["origin"] === "edit") {
       const source = line[i + 1];
-      out.push({ ...base, kind: "standard_edit", ...(source ? { sources: [decorationKey(source, name)] } : {}) });
+      // An edit whose source cannot be found is recorded as exactly that (order 32): its origin
+      // stays unknown, neither an ordinary edit of human material nor AI content.
+      out.push({ ...base, kind: "standard_edit", ...(source ? { sources: [decorationKey(source, name)] } : { detail: { source_unestablished: true } }) });
     }
   }
   return out;
 }
 
-// The design material the product's records say was generated or edited since origin recording
-// began, with the operation each should have in the history. For the bounded background check.
+// ---- Shared library material made from generated content (order 32) ---------------------------------
+// A catalog picture copied from a customer's generated card, a library track published from a
+// music generation and a synthesized voice sample each keep, in their own product row, where they
+// come from. That row proves the copy; the origin itself is proven by the source's own record,
+// which is answered first. Uploads keep no such link and answer nothing.
+const catalogOperation = (assetId: string): string => `catalog:asset:${assetId}`;
+const voiceOperation = (voiceId: string, language: string, generatedAt: string): string => `voice_sample:${voiceId}:${language}:${Date.parse(generatedAt)}`;
+
+async function catalogAssetOperations(id: string, key: ContentKey, since: string | null): Promise<OperationInput[]> {
+  if (!UUID.test(id)) return [];
+  const row = await one("media_assets", "id, purpose, metadata, created_at", "id", id);
+  const metadata = (row?.["metadata"] && typeof row["metadata"] === "object" ? row["metadata"] : {}) as Row;
+  const card = text(metadata["source_card_id"]);
+  if (!row || !card || !UUID.test(card) || earlier(row, since)) return [];
+  const cardKey: ContentKey = { product: "create_card", contentRef: `card:${card}` };
+  const source = await RESOLVERS["create_card|card"]!(card, cardKey, since);
+  // The picture is an unchanged copy: it takes whatever origin its card has (unknown without one).
+  return [...source, { ...key, media: "image", kind: "export", operationKey: catalogOperation(id), sources: [cardKey], ...when(row) }];
+}
+
+async function trackOperations(track: Row, name: "library" | "book_file", since: string | null): Promise<OperationInput[]> {
+  const id = String(track["id"]);
+  if (earlier(track, since)) return [];
+  const draft = await one("admin_music_drafts", "id, music_operation_id, created_by", "published_track_id", id);
+  const operation = draft ? text(draft["music_operation_id"]) : null;
+  // A track that was uploaded, or whose generation is not recorded with it, answers nothing.
+  if (!operation || !UUID.test(operation)) return [];
+  const musicKey: ContentKey = { product: "music", contentRef: `operation:${operation}` };
+  const source = await RESOLVERS["music|operation"]!(operation, musicKey, since);
+  const path = text(track["storage_path"]);
+  const key: ContentKey = name === "library" ? { product: "music", contentRef: `track:${id}` } : { product: "memory_book", contentRef: `file:${path ?? ""}`.slice(0, 500) };
+  return [...source, {
+    ...key, media: "audio", kind: "export", operationKey: `${name === "library" ? "music" : "memory_book"}:track:${id}`,
+    userId: text(track["created_by"]), sources: [musicKey], ...when(track),
+  }];
+}
+
+// The design and library material the product's records say was generated, copied from generated
+// content or edited since origin recording began, with the operation each should have in the
+// history. For the bounded background check.
 export async function designOperationIndex(since: string | null, max: number): Promise<Array<{ key: ContentKey; operationKey: string }>> {
   const db = await service();
   const from = since ?? "1970-01-01T00:00:00Z";
-  const half = Math.max(1, Math.floor(max / 2));
-  const [assets, decorations] = await Promise.all([
+  const half = Math.max(1, Math.floor(max / 5));
+  const [assets, decorations, copies, tracks, voices] = await Promise.all([
     db.from("site_design_assets").select("id").eq("origin", "ai").gte("created_at", from).order("created_at", { ascending: false }).limit(half),
     db.from("memory_book_decorations").select("id, path").in("origin", ["ai", "edit"]).gte("created_at", from).order("created_at", { ascending: false }).limit(half),
+    db.from("media_assets").select("id").eq("purpose", "catalog_background").not("metadata->>source_card_id", "is", null).gte("created_at", from).order("created_at", { ascending: false }).limit(half),
+    db.from("admin_music_drafts").select("published_track_id").not("published_track_id", "is", null).not("music_operation_id", "is", null).gte("updated_at", from).order("updated_at", { ascending: false }).limit(half),
+    db.from("voice_previews").select("voice_id, language, generated_at").gte("generated_at", from).order("generated_at", { ascending: false }).limit(half),
   ]);
-  if (assets.error || decorations.error) throw new Error("product_record_unavailable");
+  if (assets.error || decorations.error || copies.error || tracks.error || voices.error) throw new Error("product_record_unavailable");
   const out: Array<{ key: ContentKey; operationKey: string }> = [];
+  for (const row of (copies.data ?? []) as Row[]) {
+    out.push({ key: { product: "create_card", contentRef: `catalog_asset:${String(row["id"])}` }, operationKey: catalogOperation(String(row["id"])) });
+  }
+  for (const row of (tracks.data ?? []) as Row[]) {
+    const id = String(row["published_track_id"]);
+    out.push({ key: { product: "music", contentRef: `track:${id}` }, operationKey: `music:track:${id}` });
+  }
+  for (const row of (voices.data ?? []) as Row[]) {
+    const generated = text(row["generated_at"]);
+    if (!generated) continue;
+    const voice = String(row["voice_id"]), language = String(row["language"]);
+    out.push({ key: { product: "other", contentRef: `voice_sample:${voice}:${language}`.slice(0, 500) }, operationKey: voiceOperation(voice, language, generated) });
+  }
   for (const row of (assets.data ?? []) as Row[]) {
     out.push({ key: { product: "site_design", contentRef: `asset:${String(row["id"])}` }, operationKey: `site_design:asset:${String(row["id"])}` });
   }
@@ -214,6 +270,9 @@ const RESOLVERS: Record<string, Resolver> = {
       const decoration = await one("memory_book_decorations", DECORATION_COLUMNS, "path", path);
       return decoration ? decorationOperations(decoration, "book_file", since) : [];
     }
+    // A track of the shared music library, by the file reference a book stores for it (order 32).
+    const track = await one("music_tracks", "id, storage_path, created_by, created_at", "storage_path", path);
+    if (track) return trackOperations(track, "book_file", since);
     const [design, background, page, music] = await Promise.all([
       one("memory_book_designs", "id, user_id, book_id, source, created_at", "path", path),
       // Every background "Improve Page" created is kept with the moment it was made.
@@ -247,6 +306,27 @@ const RESOLVERS: Record<string, Resolver> = {
     const generation = (row["generation"] && typeof row["generation"] === "object" ? row["generation"] : {}) as Row;
     const generator = text(generation["generatorKey"]);
     return [{ ...key, media: "image", kind: "ai_generate", operationKey: `site_design:asset:${id}`, userId: text(row["created_by"]), ...(generator ? { generator } : {}), ...when(row) }];
+  },
+  // A catalog picture copied unchanged from a customer's generated card (order 32).
+  "create_card|catalog_asset": catalogAssetOperations,
+  // A library track published from a recorded music generation (order 32).
+  "music|track": async (id, _key, since) => {
+    if (!UUID.test(id)) return [];
+    const track = await one("music_tracks", "id, storage_path, created_by, created_at", "id", id);
+    return track ? trackOperations(track, "library", since) : [];
+  },
+  // A synthesized voice sample: every row of the sample table is a voice engine's output (order 32).
+  "other|voice_sample": async (id, key, since) => {
+    const at = id.indexOf(":");
+    const voice = id.slice(0, at), language = id.slice(at + 1);
+    if (at <= 0 || !UUID.test(voice) || !/^[a-z-]{2,12}$/i.test(language)) return [];
+    const db = await service();
+    const { data, error } = await db.from("voice_previews").select("voice_id, language, model_key, generated_at").eq("voice_id", voice).eq("language", language).limit(1);
+    if (error) throw new Error("product_record_unavailable");
+    const row = ((data ?? []) as Row[])[0];
+    const generated = row ? text(row["generated_at"]) : null;
+    if (!row || !generated || earlier({ created_at: generated }, since)) return [];
+    return [{ ...key, media: "audio", kind: "ai_generate", operationKey: voiceOperation(voice, language, generated), generator: text(row["model_key"]), occurredAt: generated }];
   },
   // A library decoration under its own name: saved from the generator, or edited from another one.
   "site_design|decoration": async (id, _key, since) => {

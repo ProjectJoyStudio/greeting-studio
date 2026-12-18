@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .common import ICONS, MarkingError, Unavailable, icon_box, icon_tone, limit, match_payload, payload_bits, run
+from .common import MarkingError, Unavailable, icon_box, icon_file, icon_style, limit, luminance, match_payload, payload_bits, run, tone_for
 
 FORMATS = ("mp4", "mov")
 _videoseal = None
@@ -57,24 +57,31 @@ def _encode_options(target_format):
             "-f", "mov" if target_format == "mov" else "mp4"]
 
 
-def icon_video(data, fmt):
+def icon_video(data, fmt, params=None):
     if fmt not in FORMATS:
         raise MarkingError("video_format_not_supported")
+    style = icon_style(params)
+    with Image.open(icon_file(style, "black")) as shape:
+        aspect = shape.size[0] / shape.size[1]
     with tempfile.TemporaryDirectory(prefix="marking-") as directory:
         root = Path(directory)
         source, target = root / f"in.{fmt}", root / f"out.{fmt}"
         source.write_bytes(data)
         meta = _probe(source)
-        x, y, size = icon_box(meta["width"], meta["height"])
-        indices = _sample(meta)
+        x, y, width, height = icon_box(meta["width"], meta["height"], style, aspect)
+        indices = _sample(meta, 12)
         before = _frames(source, meta, indices)
         if not before:
             raise MarkingError("video_unreadable")
-        # One colour for the whole film, from the average background under the icon.
-        tone = icon_tone(np.mean([f[y:y + size, x:x + size].mean(axis=(0, 1)) for f in before], axis=0))
-        icon_file = ICONS / f"ai-{tone}.png"
-        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source), "-i", str(icon_file),
-             "-filter_complex", f"[1:v]scale={size}:{size}:flags=lanczos[icon];[0:v][icon]overlay={x}:{y}:format=auto[out]",
+        # One colour for the whole film (order 32): the one that stays visible on every sampled
+        # frame, so the icon never changes colour during playback; a fixed colour is used as chosen.
+        if style["tone"] == "auto":
+            tone = tone_for([luminance(f[y:y + height, x:x + width].mean(axis=(0, 1))) for f in before])
+        else:
+            tone = style["tone"]
+        icon_path = icon_file(style, tone)
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source), "-i", str(icon_path),
+             "-filter_complex", f"[1:v]scale={width}:{height}:flags=lanczos[icon];[0:v][icon]overlay={x}:{y}:format=auto[out]",
              "-map", "[out]", "-map", "0:a?", "-c:a", "copy", "-fps_mode", "passthrough", *_encode_options(fmt), str(target)],
             limit("MARKING_VIDEO_TIMEOUT_SECONDS", 1500, 3600))
         out = target.read_bytes()
@@ -84,18 +91,18 @@ def icon_video(data, fmt):
     # Verification on the encoded film: the same frames show the icon in the box and the film elsewhere.
     if (after_meta["width"], after_meta["height"]) != (meta["width"], meta["height"]) or len(after) != len(before):
         raise MarkingError("icon_not_verified")
-    icon = np.asarray(Image.open(icon_file).convert("RGBA").resize((size, size), Image.LANCZOS), dtype=np.float64)
+    icon = np.asarray(Image.open(icon_path).convert("RGBA").resize((width, height), Image.LANCZOS), dtype=np.float64)
     alpha = icon[..., 3:4] / 255
     for original, marked in zip(before, after):
-        region = original[y:y + size, x:x + size]
+        region = original[y:y + height, x:x + width]
         expected = icon[..., :3] * alpha + region * (1 - alpha)
-        got = marked[y:y + size, x:x + size]
+        got = marked[y:y + height, x:x + width]
         outside = np.ones(original.shape[:2], dtype=bool)
-        outside[y:y + size, x:x + size] = False
+        outside[y:y + height, x:x + width] = False
         if not (np.abs(got - expected).mean() <= 14 and np.abs(got - expected).mean() < np.abs(got - region).mean()
                 and np.abs(marked - original)[outside].mean() <= 8):
             raise MarkingError("icon_not_verified")
-    return out, {"verified": True, "tone": tone, "box": [x, y, size], "frames_checked": len(after)}
+    return out, {"verified": True, "tone": tone, "box": [x, y, width, height], "icon": style["kind"], "frames_checked": len(after)}
 
 
 def _model():

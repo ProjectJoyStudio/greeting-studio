@@ -4,7 +4,7 @@ import io
 import numpy as np
 from PIL import Image, ImageOps
 
-from .common import ICONS, MarkingError, icon_box, icon_tone, limit, match_payload, payload_bits
+from .common import MarkingError, icon_box, icon_file, icon_style, icon_tone, limit, match_payload, payload_bits
 
 FORMATS = {"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 _trustmark = None
@@ -44,27 +44,33 @@ def _save(image, source, fmt, data):
     return out.getvalue()
 
 
-def _draw_icon(rgba):
+def _draw_icon(rgba, style):
     """Draws the official icon into an upright RGBA picture. Returns the picture, its box and tone."""
-    x, y, size = icon_box(*rgba.size)
-    region = np.asarray(rgba.crop((x, y, x + size, y + size)).convert("RGBA"), dtype=np.float64)
-    alpha = region[..., 3:4] / 255
-    weight = alpha.sum()
-    mean = (region[..., :3] * alpha).sum(axis=(0, 1)) / weight if weight > 0 else np.zeros(3)
-    tone = icon_tone(mean) if weight > 0 else "black"
-    icon = Image.open(ICONS / f"ai-{tone}.png").convert("RGBA").resize((size, size), Image.LANCZOS)
+    with Image.open(icon_file(style, "black")) as shape:
+        aspect = shape.size[0] / shape.size[1]
+    x, y, width, height = icon_box(*rgba.size, style, aspect)
+    if style["tone"] == "auto":
+        region = np.asarray(rgba.crop((x, y, x + width, y + height)).convert("RGBA"), dtype=np.float64)
+        alpha = region[..., 3:4] / 255
+        weight = alpha.sum()
+        mean = (region[..., :3] * alpha).sum(axis=(0, 1)) / weight if weight > 0 else np.zeros(3)
+        tone = icon_tone(mean) if weight > 0 else "black"
+    else:
+        tone = style["tone"]
+    icon = Image.open(icon_file(style, tone)).convert("RGBA").resize((width, height), Image.LANCZOS)
     marked = rgba.copy()
     marked.alpha_composite(icon, (x, y))
-    return marked, (x, y, size), tone
+    return marked, (x, y, width, height), tone
 
 
-def icon_image(data, fmt):
+def icon_image(data, fmt, params=None):
+    style = icon_style(params)
     source = _open(data, fmt)
     # Upright pixels: the icon lands in the corner the viewer sees. The orientation tag is dropped
     # by exif_transpose because the pixels are now stored upright.
     upright = ImageOps.exif_transpose(source)
     has_alpha = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
-    marked, box, tone = _draw_icon(upright.convert("RGBA"))
+    marked, box, tone = _draw_icon(upright.convert("RGBA"), style)
     result = marked if has_alpha and fmt != "jpeg" else marked.convert("RGB")
     result.info.update({k: v for k, v in upright.info.items() if k in ("dpi",)})
     out = _save(_with_exif(result, upright), source, fmt, data)
@@ -76,16 +82,16 @@ def icon_image(data, fmt):
     got = np.asarray(check, dtype=np.float64)[..., :3]
     want = np.asarray(marked, dtype=np.float64)[..., :3]
     orig = np.asarray(upright.convert("RGBA"), dtype=np.float64)[..., :3]
-    x, y, size = box
+    x, y, width, height = box
     inside = np.zeros(got.shape[:2], dtype=bool)
-    inside[y:y + size, x:x + size] = True
+    inside[y:y + height, x:x + width] = True
     lossy = fmt == "jpeg" or (fmt == "webp" and b"VP8L" not in data[:64])
     to_expected = np.abs(got - want)[inside].mean()
     to_original = np.abs(got - orig)[inside].mean()
     drift = np.abs(got - orig)[~inside].mean() if (~inside).any() else 0.0
     if not (to_expected <= (10 if lossy else 1) and to_expected < to_original and drift <= (6 if lossy else 0.01)):
         raise MarkingError("icon_not_verified")
-    return out, {"verified": True, "tone": tone, "box": list(box)}
+    return out, {"verified": True, "tone": tone, "box": list(box), "icon": style["kind"]}
 
 
 def _with_exif(result, upright):

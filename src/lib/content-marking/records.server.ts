@@ -6,6 +6,7 @@ import {
   type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
   type OperationKind, type Origin, type OriginState,
 } from "./model";
+import { REVIEW_REASON, productHasReview, ruleFor, type MarkingPolicy } from "./policy.server";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
@@ -215,11 +216,12 @@ export interface MarkingRecordRow extends OriginState {
   userId: string | null;
   projectId: string | null;
   orderId: string | null;
+  failureReason: string | null;
 }
 export async function readMarkingRecord(recordId: string): Promise<MarkingRecordRow | null> {
   const db = await service();
   const { data, error } = await db.from("content_marking_records")
-    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials, attempts, product, provenance_id, user_id, project_id, order_id")
+    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials, attempts, product, provenance_id, user_id, project_id, order_id, failure_reason")
     .eq("id", recordId).maybeSingle();
   if (error) fail("reading a marking record", error);
   if (!data) return null;
@@ -229,6 +231,7 @@ export async function readMarkingRecord(recordId: string): Promise<MarkingRecord
     attempts: Number(data.attempts ?? 0),
     product: String(data.product), provenanceId: String(data.provenance_id),
     userId: data.user_id ?? null, projectId: data.project_id ?? null, orderId: data.order_id ?? null,
+    failureReason: data.failure_reason ?? null,
   };
 }
 
@@ -287,14 +290,24 @@ export async function readRecordCost(recordId: string): Promise<{ amount: number
 // Content without a provenance record gets no decision: unknown material is never labelled by default.
 // `embedded` = the file is a part of a composed page that carries the visible disclosure itself
 // (order 30.2); its output reference must then differ from the same file handed out by itself.
-export async function decideAndRecord(key: ContentKey, outputRef: string, embedded = false): Promise<DecisionRecord> {
+// `policy` = the saved administrative rules (order 32). Under an administrator's "review" rule
+// the central decision is kept as the reason, but every channel waits for a person; such a
+// decision has its own rule version, so it never replaces a finished one.
+export async function decideAndRecord(key: ContentKey, outputRef: string, embedded = false, policy?: MarkingPolicy | null): Promise<DecisionRecord> {
   const db = await service();
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await readProvenance(key);
     if (!row) return { status: "no_provenance", recordId: null, recordStatus: null, decision: null };
-    const decision = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing, ...(embedded ? { embedded: true } : {}) });
+    const central = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing, ...(embedded ? { embedded: true } : {}) });
+    const rule = central.outcome === "mark"
+      ? await ruleFor(policy, { provenanceId: row.id, version: row.version, product: key.product, media: row.media, origin: row.origin }, outputRef)
+      : { version: MARKING_RULE_VERSION, review: false };
+    const held = (c: MarkingDecision["visible"]): MarkingDecision["visible"] => (c === "required" ? "review" : c);
+    const decision: MarkingDecision = rule.review
+      ? { ...central, ruleVersion: rule.version, outcome: "review", visible: held(central.visible), watermark: held(central.watermark), credentials: held(central.credentials), reasons: [...central.reasons, REVIEW_REASON] }
+      : central;
     const { data, error } = await db.rpc("content_marking_decide", {
-      p_provenance_id: row.id, p_output_ref: outputRef, p_expected_version: row.version, p_rule_version: MARKING_RULE_VERSION,
+      p_provenance_id: row.id, p_output_ref: outputRef, p_expected_version: row.version, p_rule_version: rule.version,
       p_outcome: decision.outcome, p_visible: decision.visible, p_watermark: decision.watermark, p_credentials: decision.credentials,
       p_reasons: decision.reasons,
     });
@@ -343,10 +356,22 @@ export interface ReleaseCheck {
 
 // The guard a release path asks before a file leaves. On an error the answer is "not allowed".
 // createdAt (when the product knows it) tells earlier content from new content without a record.
-export async function checkRelease(key: ContentKey, outputRef: string, createdAt?: string | null): Promise<ReleaseCheck> {
+// `policy`: the saved administrative rules; the check then looks at the decision made under the
+// rules that apply to this very file (the same choice decideAndRecord makes).
+export async function checkRelease(key: ContentKey, outputRef: string, createdAt?: string | null, policy?: MarkingPolicy | null): Promise<ReleaseCheck> {
   const db = await service();
+  let ruleVersion = MARKING_RULE_VERSION;
+  if (productHasReview(policy, key.product)) {
+    try {
+      const row = await readProvenance(key);
+      if (row) ruleVersion = (await ruleFor(policy, { provenanceId: row.id, version: row.version, product: key.product, media: row.media, origin: row.origin }, outputRef)).version;
+    } catch (error) {
+      console.error("Content marking: the rule of a release could not be read.", error);
+      return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null, origin: null, marked: null };
+    }
+  }
   const { data, error } = await db.rpc("content_release_check", {
-    p_product: key.product, p_content_ref: key.contentRef, p_output_ref: outputRef, p_rule_version: MARKING_RULE_VERSION,
+    p_product: key.product, p_content_ref: key.contentRef, p_output_ref: outputRef, p_rule_version: ruleVersion,
     p_created_at: createdAt ?? null,
   });
   if (error || !data) {

@@ -981,6 +981,13 @@
       "when": 1797614776904,
       "tag": "0139_ai_content_marking_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797634919377,
+      "tag": "0140_ai_content_marking_activation_readiness",
+      "breakpoints": true
     }
   ]
 }

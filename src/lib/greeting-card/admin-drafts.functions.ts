@@ -67,6 +67,9 @@ export const addUserDraftToCatalog = createServerFn({ method: "POST" })
         visibility: "public",
         processing_status: "ready",
         moderation_status: "approved",
+        // Which card this picture was copied from (an identifier only, no customer data): the
+        // durable proof of its origin for AI content marking, should the origin record be lost.
+        ...(row.source_card_id ? { metadata: { source_card_id: String(row.source_card_id) } } : {}),
       })
       .select("id")
       .single();

@@ -13,7 +13,7 @@ import { pickOne } from "@/lib/greeting-calendar/admin-model";
 import { BACKLOG_BOUNDS, QUEUE_VIEWS, engineState, type ActionResult, type BatchRow, type MarkQueueData, type MarkState } from "@/lib/content-marking/admin-model";
 import { MARKING_PRODUCTS } from "@/lib/content-marking/model";
 import {
-  approveMarkBatchFn, loadMarkQueueFn, loadMarkSecurityFn, pauseMarkBatchFn, retryMarkJobFn, saveMarkBacklogLimitsFn,
+  approveMarkBatchFn, checkMarkWorkerFn, loadMarkQueueFn, loadMarkSecurityFn, pauseMarkBatchFn, retryMarkJobFn, saveMarkBacklogLimitsFn,
 } from "@/lib/content-marking/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 import { JobCard } from "./history";
@@ -277,29 +277,54 @@ function LimitsForm({ t, data, action, lang }: { t: Tr; data: MarkQueueData; act
 }
 
 // ---- Security and Activation ----
+// Order 32: every part of the infrastructure with its state and the facts behind it, the
+// worker check (one signed question, started by hand) and what each switch still needs.
 export function MarkingSecurityPage() {
-  const { t } = useMark();
+  const { t, lang } = useMark();
   const rights = useMarkRights();
+  const client = useQueryClient();
   const load = useServerFn(loadMarkSecurityFn);
+  const check = useServerFn(checkMarkWorkerFn);
   const q = useMarkQuery(["security"], () => load());
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const ask = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const result = await check();
+      setNote(result.ok ? "act_done" : `act_${result.code}`);
+    } catch {
+      setNote("act_failed");
+    } finally {
+      await client.invalidateQueries({ queryKey: ["content-marking-admin", "security"] });
+      setBusy(false);
+    }
+  };
   return (
     <Shell t={t} title={t("nav_security")} intro={t("sec_intro")}>
       <Loaded q={q} t={t}>
         {(s) => {
           const off: MarkState = "disabled";
-          const worker: MarkState = !s.workerConfigured ? "unavailable" : s.workerUsed ? "configured" : "unverified";
-          // The certificate lives only in the worker's own secret store; the website cannot see it.
-          const certificate: MarkState = !s.workerConfigured ? "unavailable" : s.credentials === "configured" ? "configured" : "unverified";
+          const facts = (list: string[]) => list.map((f) => t(`fact_${f}`)).join("; ");
           const rows: Array<[string, MarkState, string]> = [
-            ["sec_worker", worker, s.workerConfigured ? "sec_worker_set" : "sec_worker_missing"],
-            ["sec_certificate", certificate, "sec_certificate_note"],
-            ["sec_visible", s.visible, "sec_visible_note"],
-            ["sec_watermark", s.watermark, "sec_engine_note"],
-            ["sec_credentials", s.credentials, "sec_engine_note"],
-            ["sec_scheduler", s.settings.scheduling_enabled ? "unverified" : off, "sec_locked_note"],
-            ["sec_processing", s.settings.processing_enabled ? "unverified" : off, "sec_locked_note"],
-            ["sec_enforcement", s.settings.enforced ? "unverified" : off, "sec_locked_note"],
+            ["sec_worker", s.infra.worker.state, facts(s.infra.worker.facts)],
+            ["sec_auth", s.infra.auth.state, facts(s.infra.auth.facts)],
+            ["sec_certificate", s.infra.certificate.state, `${facts(s.infra.certificate.facts)}. ${t("sec_certificate_note")}`],
+            ["sec_trust", s.infra.trust.state, facts(s.infra.trust.facts)],
+            ["sec_visible", s.visible, t("sec_visible_note")],
+            ["sec_watermark", s.watermark, t("sec_engine_note")],
+            ["sec_credentials", s.credentials, t("sec_engine_note")],
+            ["sec_scheduler", s.infra.scheduler.state, facts(s.infra.scheduler.facts)],
+            ["sec_processing", s.settings.processing_enabled ? "unverified" : off, t("sec_locked_note")],
+            ["sec_enforcement", s.settings.enforced ? "unverified" : off, t("sec_locked_note")],
           ];
+          const switches = [
+            ["sec_processing", s.settings.processing_enabled, s.readiness.processing],
+            ["sec_enforcement", s.settings.enforced, s.readiness.enforcement],
+            ["sec_scheduler", s.settings.scheduling_enabled, s.readiness.scheduling],
+          ] as const;
           return (
             <div className="space-y-5">
               <section className={card}>
@@ -311,14 +336,25 @@ export function MarkingSecurityPage() {
                 </ul>
               </section>
               <Table head={[t("sec_part"), t("sec_state"), t("sec_detail")]}>
-                {rows.map(([name, state, note]) => (
+                {rows.map(([name, state, detail]) => (
                   <tr key={name}>
                     <td className={td}>{t(name)}</td>
                     <td className={td}><StateBadge state={state} t={t} /></td>
-                    <td className={`${td} text-xs text-muted-foreground`}>{t(note)}</td>
+                    <td className={`${td} text-xs text-muted-foreground`}>{detail}</td>
                   </tr>
                 ))}
               </Table>
+              <section className={card}>
+                <h2 className={heading}>{t("sec_check_title")}</h2>
+                <p className={`${hint} mt-1 max-w-3xl`}>{t("sec_check_hint")}</p>
+                <p className={`${hint} mt-2`}>
+                  {t("sec_check_last")}: {s.workerCheck.at ? `${fmt(s.workerCheck.at, lang)} · ${t(s.workerCheck.result === "ok" ? "sec_check_ok" : "sec_check_failed")}${s.workerCheck.error ? ` (${s.workerCheck.error})` : ""}` : t("sec_check_never")}
+                </p>
+                {rights?.manage && (
+                  <button type="button" className={`${plainButton} mt-3`} disabled={busy || !s.workerConfigured} onClick={() => void ask()}>{t("sec_check_button")}</button>
+                )}
+                {note && <div className="mt-2"><ActionNote note={note} t={t} /></div>}
+              </section>
               <section className="space-y-2">
                 <h2 className={heading}>{t("eng_list")}</h2>
                 <Table head={[t("eng_engine"), t("rec_channel"), t("sec_state"), t("eng_availability")]}>
@@ -336,14 +372,21 @@ export function MarkingSecurityPage() {
               <section className={card}>
                 <h2 className={`flex items-center gap-1.5 ${heading}`}><Lock className="h-4 w-4" /> {t("act_title")}</h2>
                 <p className={`${hint} mt-1 max-w-3xl`}>{t("act_hint")}</p>
+                <h3 className="mt-3 text-xs font-semibold text-foreground">{t("ready_title")}</h3>
+                <p className={`${hint} mt-1 max-w-3xl`}>{t("ready_hint")}</p>
                 <ul className="mt-3 space-y-2">
-                  {([["sec_processing", s.settings.processing_enabled], ["sec_enforcement", s.settings.enforced], ["sec_scheduler", s.settings.scheduling_enabled]] as const).map(([name, on]) => (
-                    <li key={name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2">
-                      <span className="min-w-0 text-sm text-foreground">{t(name)}</span>
-                      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <input type="checkbox" role="switch" checked={on} disabled readOnly aria-label={t(name)} />
-                        {t("act_locked")}
-                      </label>
+                  {switches.map(([name, on, ready]) => (
+                    <li key={name} className="rounded-lg border border-border/60 bg-background px-3 py-2">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                        <span className="min-w-0 text-sm text-foreground">{t(name)}</span>
+                        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <input type="checkbox" role="switch" checked={on} disabled readOnly aria-label={t(name)} />
+                          {t("act_locked")}
+                        </label>
+                      </div>
+                      {ready.missing.length > 0 && (
+                        <p className="mt-1 text-xs text-muted-foreground">{t("ready_missing")}: {ready.missing.map((m) => t(`need_${m}`)).join("; ")}</p>
+                      )}
                     </li>
                   ))}
                 </ul>

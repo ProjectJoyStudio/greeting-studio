@@ -6,7 +6,9 @@
 // A channel counts only after its verification; an engine that is unavailable is reported, never
 // simulated. The original file is never replaced. Processing is locked off in the database until
 // the owner authorizes activation; products reach this only through products.server.ts.
-import { EngineNotStartedError, engineOrder, type MarkingEngine, type MarkingFile, type StoredMarkingFile } from "./engines";
+import { EngineNotStartedError, EngineOutcomeUncertainError, engineOrder, type MarkingEngine, type MarkingFile, type StoredMarkingFile } from "./engines";
+import { iconStyleFor, type MarkLook } from "./icon";
+import { readMarkLook } from "./policy.server";
 import { inspectFile, type FileInspection } from "./inspect";
 import { CHANNELS, disclosureFor, publicMarkingClaims, type Channel, type MarkingResults } from "./model";
 import { assessProviderMarking, providerMarkingProfile } from "./providers";
@@ -16,6 +18,11 @@ import {
 } from "./records.server";
 import { configuredEngines } from "./config.server";
 import { inspectStoredFile } from "./worker.server";
+
+// The failure reason of a record whose outside operation ended without a clear answer (a timeout,
+// a broken connection, an answer that could not be accepted). Such a record is never processed
+// again automatically: the operation may have run, and a paid one may have charged.
+export const UNCERTAIN_OUTCOME = "uncertain_external_outcome";
 
 type Subject = MarkingFile | StoredMarkingFile;
 const isStored = (file: Subject): file is StoredMarkingFile => "key" in file;
@@ -40,14 +47,23 @@ export interface ProcessInput {
   // False = engines that charge per file are not used (order 30.3: a historical file outside a
   // batch approved with a cost limit). Default: every available engine may be used.
   allowPaid?: boolean;
+  // The icon appearance saved in the administration, when the caller has just read it; read
+  // here otherwise. Never a value kept from an earlier request.
+  look?: MarkLook;
 }
 
 export interface ProcessStep {
   channel: Channel;
   engine: string | null;
-  result: "existing" | "applied" | "unavailable" | "refused" | "not_verified" | "error";
+  //  uncertain — the outside operation ended without a clear answer; not tried again automatically
+  result: "existing" | "applied" | "unavailable" | "refused" | "not_verified" | "error" | "uncertain";
   reason: string | null;
   ms: number;
+  // How the engine was configured for this run.
+  role?: "provider" | "primary" | "backup";
+  // Set on the step of an engine that ran because the one before it could not start.
+  fallbackFrom?: string;
+  fallbackReason?: string;
 }
 
 export interface ProcessOutcome {
@@ -80,6 +96,15 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
   if (!settings.processingEnabled) return none("disabled");
   const record = await readMarkingRecord(input.recordId);
   if (!record || record.outcome !== "mark") return none("skipped");
+  // The saved icon appearance. When it cannot be read nothing is claimed or drawn: the record
+  // stays waiting, so a file is never marked with an appearance that may be out of date.
+  let look: MarkLook;
+  try {
+    look = input.look ?? (await readMarkLook());
+  } catch {
+    return none("skipped");
+  }
+  const icon = iconStyleFor(look, disclosureFor(record));
   const token = await claimMarking(record.id);
   if (!token) return none("skipped");
 
@@ -96,6 +121,7 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
   let after: FileInspection | null = null;
   let failure: string | null = null;
   let marked: MarkedCopy | null = null;
+  let uncertain: string | null = null;
 
   try {
     before = await inspect(current);
@@ -106,11 +132,19 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
     for (const channel of CHANNELS) {
       if (decision[channel] !== "required") continue;
       const t0 = Date.now();
-      const step = (engine: string | null, result: ProcessStep["result"], reason: string | null = null): void => {
-        steps.push({ channel, engine, result, reason, ms: Date.now() - t0 });
+      // The engine that could not start and why, until the next engine's step records it.
+      let fellFrom: { engine: string; reason: string } | null = null;
+      const step = (engine: MarkingEngine | string | null, result: ProcessStep["result"], reason: string | null = null): void => {
+        const used = typeof engine === "string" || engine === null ? null : engine;
+        steps.push({
+          channel, engine: used ? used.id : (engine as string | null), result, reason, ms: Date.now() - t0,
+          ...(used ? { role: used.source === "provider" ? "provider" as const : (used.role ?? "primary") } : {}),
+          ...(fellFrom && used && result !== "unavailable" ? { fallbackFrom: fellFrom.engine, fallbackReason: fellFrom.reason } : {}),
+        });
       };
 
       // A machine-readable marking that is verifiably in the file is kept and not applied again.
+      if (uncertain) break;
       if (channel === "credentials" && inspection.credentials.state === "valid" && inspection.credentials.indicatesAi) {
         results.credentials = { verified: true, by: "existing", engine: "c2pa.inspection" };
         step("c2pa.inspection", "existing");
@@ -124,12 +158,12 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
       const usable = input.allowPaid === false ? available.filter((e) => e.paid !== true) : available;
       if (usable.length === 0 && available.length > 0) {
         // Only engines that charge could do this, and paid processing was not approved for the file.
-        step(available[0]?.id ?? null, "refused", "paid_processing_not_approved");
+        step(available[0] ?? null, "refused", "paid_processing_not_approved");
         continue;
       }
       if (usable.length === 0) {
         const state = fitting[0]?.availability();
-        step(fitting[0]?.id ?? null, "unavailable", state && !state.available ? state.reason : inStorage ? "no_engine_for_files_in_storage" : "no_engine_for_this_format");
+        step(fitting[0] ?? null, "unavailable", state && !state.available ? state.reason : inStorage ? "no_engine_for_files_in_storage" : "no_engine_for_this_format");
         continue;
       }
       if (!claims) { step(null, "refused", "no_disclosure"); continue; }
@@ -143,33 +177,43 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
             if (!engine.stored || !targetKey) throw new EngineNotStartedError("not_for_files_in_storage");
             const target = await targetKey(written.length);
             written.push(target);
-            const out = await engine.stored.apply(current, target, claims);
+            const out = await engine.stored.apply(current, target, claims, { icon });
             produced = out.file;
             spent = out.cost;
             verified = (await engine.stored.verify(out.file)).verified;
           } else {
-            const out = await engine.apply(current, claims);
+            const out = await engine.apply(current, claims, { icon });
             produced = out.file;
             spent = out.cost;
-            verified = (await engine.verify(out.file, { before: current })).verified;
+            verified = (await engine.verify(out.file, { before: current, icon })).verified;
           }
           if (spent) cost = { amount: (cost?.amount ?? 0) + spent.amount, currency: spent.currency };
-          if (!verified) { step(engine.id, "not_verified"); break; }
+          if (!verified) { step(engine, "not_verified"); break; }
           current = produced;
           changed = true;
           results[channel] = { verified: true, by: engine.source, engine: engine.id };
-          step(engine.id, "applied");
+          step(engine, "applied");
           if (engine.alters) inspection = await inspect(current);
           break;
         } catch (error) {
           // Only an engine that never started may be followed by the next one: no second charge.
+          // The next engine in `usable` supports this marking and this file format (filtered above).
           if (error instanceof EngineNotStartedError) {
-            step(engine.id, "unavailable", error.message.slice(0, 80) || "not_started");
+            const reason = error.message.slice(0, 80) || "not_started";
+            step(engine, "unavailable", reason);
+            fellFrom = { engine: engine.id, reason };
             if (index < usable.length - 1) continue;
             break;
           }
           console.error("Content marking: an engine failed.", engine.id, error instanceof Error ? error.message : "error");
-          step(engine.id, "error", error instanceof Error ? error.message.slice(0, 80) : "error");
+          // No clear answer from an outside operation: it may have run. Nothing else is tried
+          // for this file now, and nothing is tried again by itself later.
+          if (error instanceof EngineOutcomeUncertainError) {
+            step(engine, "uncertain", error.message.slice(0, 80) || "no_answer");
+            uncertain = `${UNCERTAIN_OUTCOME}:${channel}:${engine.id}`;
+            break;
+          }
+          step(engine, "error", error instanceof Error ? error.message.slice(0, 80) : "error");
           break;
         }
       }
@@ -184,6 +228,9 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
     console.error("Content marking: processing failed.", error instanceof Error ? error.message : "error");
     failure = error instanceof EngineNotStartedError ? `inspection_unavailable:${error.message.slice(0, 60)}` : "processing_error";
   }
+
+  // An unclear outcome fails the whole run: the original stays the file, nothing half-marked is kept.
+  if (uncertain && !failure) failure = uncertain;
 
   // The marked copy is saved as a new object before the record may finish: a record is never
   // "applied" or "verified" for a file that exists nowhere.
@@ -220,14 +267,31 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
     detail: {
       steps, errors: failure ? [failure] : problems,
       mode: isStored(original) ? "storage" : "memory",
+      // Which saved appearance the visible icon was drawn with (0 = the built-in default).
+      appearance_version: look.version, icon_kind: icon.kind,
       inspection: before ? brief(before) : null,
       result_inspection: changed && after ? brief(after) : null,
       provider_marking: before && profile ? assessProviderMarking(profile, before.credentials).state : null,
     },
   });
   const status = await finishMarking(record.id, token, failure ? { ok: false, reason: failure } : { ok: true, results });
+  // A reported cost may reach a warning threshold saved in the administration: the warning and
+  // its notifications are written now (once per period). It only informs; the result above stands
+  // and nothing is stopped, also when the warning itself cannot be written.
+  if (cost) await noteExpenseWarnings();
   const done = changed && (status === "verified" || status === "applied");
   return { status, file: done && !isStored(current) ? current : null, marked: done ? marked : null, results, steps, durationMs };
+}
+
+async function noteExpenseWarnings(): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (supabaseAdmin as any).rpc("content_marking_expense_warnings_refresh");
+    if (error) console.error("Content marking: expense warnings could not be updated.", error.message);
+  } catch (error) {
+    console.error("Content marking: expense warnings could not be updated.", error instanceof Error ? error.message : "error");
+  }
 }
 
 // Inspects a provider's file and compares it with what that provider or model says it embeds.

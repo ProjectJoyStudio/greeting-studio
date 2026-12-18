@@ -131,6 +131,12 @@ export interface MemoryBookAiDisclosure {
    * an offline package was built: a book opened from a local folder cannot read its pictures.
    */
   tones?: Record<string, "black" | "white">;
+  /**
+   * How the icon looks (order 32): the appearance saved in the administration at the moment the
+   * book data was prepared — variant, size, margin, corner, automatic or fixed colour. Absent in
+   * older packages, which show the default icon.
+   */
+  look?: import("@/lib/content-marking/icon").MarkLook;
 }
 
 export const MEMORY_BOOK_DECORATION_MIN_SIZE = 4;

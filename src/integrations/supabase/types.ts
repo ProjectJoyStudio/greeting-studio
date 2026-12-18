@@ -2123,6 +2123,80 @@ export type Database = {
         }
         Relationships: []
       }
+      content_marking_expense_warnings: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          currency: string
+          estimated: number | null
+          first_reached_at: string
+          id: string
+          last_seen_at: string
+          period: string
+          reported: number
+          scope: string
+          threshold: number
+          unknown_files: number
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          currency: string
+          estimated?: number | null
+          first_reached_at?: string
+          id?: string
+          last_seen_at?: string
+          period: string
+          reported?: number
+          scope: string
+          threshold: number
+          unknown_files?: number
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          currency?: string
+          estimated?: number | null
+          first_reached_at?: string
+          id?: string
+          last_seen_at?: string
+          period?: string
+          reported?: number
+          scope?: string
+          threshold?: number
+          unknown_files?: number
+        }
+        Relationships: []
+      }
+      content_marking_infrastructure: {
+        Row: {
+          id: boolean
+          worker_checked_at: string | null
+          worker_checked_by: string | null
+          worker_error: string | null
+          worker_report: NonNullable<Json>
+          worker_result: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          worker_checked_at?: string | null
+          worker_checked_by?: string | null
+          worker_error?: string | null
+          worker_report?: NonNullable<Json>
+          worker_result?: string | null
+        }
+        Update: {
+          id?: boolean
+          worker_checked_at?: string | null
+          worker_checked_by?: string | null
+          worker_error?: string | null
+          worker_report?: NonNullable<Json>
+          worker_result?: string | null
+        }
+        Relationships: []
+      }
       content_marking_jobs: {
         Row: {
           attempts: number
@@ -12960,6 +13034,15 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      content_marking_admin_infra_save: {
+        Args: {
+          p_admin: string
+          p_error: string
+          p_report: Json
+          p_result: string
+        }
+        Returns: Json
+      }
       content_marking_admin_job_retry: {
         Args: { p_admin: string; p_job_id: string }
         Returns: Json
@@ -12972,8 +13055,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      content_marking_admin_review_clear: {
+        Args: { p_admin: string; p_record_id: string }
+        Returns: Json
+      }
       content_marking_admin_stats: {
         Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      content_marking_admin_warning_ack: {
+        Args: { p_admin: string; p_warning_id: string }
         Returns: Json
       }
       content_marking_backlog_approve: {
@@ -13021,6 +13112,10 @@ export type Database = {
           p_visible: string
           p_watermark: string
         }
+        Returns: Json
+      }
+      content_marking_expense_warnings_refresh: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       content_marking_finish: {

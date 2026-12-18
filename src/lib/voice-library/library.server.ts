@@ -201,6 +201,9 @@ export async function generatePreview(voiceRowId: string, language: string): Pro
   }
   if (!(await recordPrimary(path))) throw new Error("r2_write_unverified");
 
+  // The moment of synthesis: stored with the sample and part of its origin record's key, so the
+  // same record can be found again from this row (AI content marking, lost-origin protection).
+  const generatedAt = new Date();
   const { error } = await db.from("voice_previews").upsert(
     {
       voice_id: voiceRowId,
@@ -212,7 +215,7 @@ export async function generatePreview(voiceRowId: string, language: string): Pro
       character_count: text.length,
       model_key: result.modelId,
       sample_text: text,
-      generated_at: new Date().toISOString(),
+      generated_at: generatedAt.toISOString(),
     },
     { onConflict: "voice_id,language" },
   );
@@ -222,7 +225,7 @@ export async function generatePreview(voiceRowId: string, language: string): Pro
     const marking = await import("@/lib/content-marking/library.server");
     const { contentKeys } = await import("@/lib/content-marking/products.server");
     await marking.noteLibraryItem(contentKeys.voiceSample(voiceRowId, language), {
-      how: "ai", operationKey: `voice_sample:${voiceRowId}:${language}:${Date.now()}`, media: "audio", provider, generator: result.modelId ?? null,
+      how: "ai", operationKey: `voice_sample:${voiceRowId}:${language}:${generatedAt.getTime()}`, media: "audio", provider, generator: result.modelId ?? null,
     });
   }
 }

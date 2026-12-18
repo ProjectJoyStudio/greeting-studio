@@ -4,16 +4,17 @@
 // links to private files.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft } from "lucide-react";
 import { CAL_UUID, pickOne } from "@/lib/greeting-calendar/admin-model";
 import { MARK_REF, RECORD_OUTCOMES, RECORD_STATUSES, RULE_MEDIA, type MarkJobRow, type MarkRecordRow } from "@/lib/content-marking/admin-model";
 import { MARKING_PRODUCTS } from "@/lib/content-marking/model";
-import { listMarkRecordsFn, loadMarkRecordFn } from "@/lib/content-marking/admin.functions";
+import { confirmMarkReviewFn, listMarkRecordsFn, loadMarkRecordFn } from "@/lib/content-marking/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 import {
   Badge, F, Fields, Id, Loaded, Pager, RangeBar, Shell, Table, card, coded, duration, field, fmt, heading, hint, link, money, plainButton, primaryButton, td,
-  useBounds, useMark, useMarkQuery, type PageProps, type Tr,
+  useBounds, useMark, useMarkQuery, useMarkRights, type PageProps, type Tr,
 } from "./shared";
 
 const statusTone = (status: string) =>
@@ -151,6 +152,26 @@ export function MarkingRecordPage({ recordId }: { recordId: string }) {
   const { t, lang } = useMark();
   const load = useServerFn(loadMarkRecordFn);
   const q = useMarkQuery(["record", recordId], () => load({ data: { recordId } }));
+  // Confirming a review by rule: Admin and Super Admin only, checked again on the server.
+  const rights = useMarkRights();
+  const client = useQueryClient();
+  const confirmReview = useServerFn(confirmMarkReviewFn);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewNote, setReviewNote] = useState<string | null>(null);
+  const confirm = async () => {
+    if (reviewBusy) return;
+    setReviewBusy(true);
+    setReviewNote(null);
+    try {
+      const result = await confirmReview({ data: { recordId } });
+      setReviewNote(result.ok ? "act_done" : `act_${result.code}`);
+    } catch {
+      setReviewNote("act_failed");
+    } finally {
+      await client.invalidateQueries({ queryKey: ["content-marking-admin", "record", recordId] });
+      setReviewBusy(false);
+    }
+  };
   return (
     <Shell t={t} title={t("rec_title")} intro={t("rec_intro")}
       back={<Link to="/admin/content-marking/history" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" /> {t("nav_history")}</Link>}>
@@ -161,6 +182,14 @@ export function MarkingRecordPage({ recordId }: { recordId: string }) {
           return (
             <div className="space-y-5">
               <ul><RecordCard r={r} t={t} lang={lang} /></ul>
+              {r.reviewByRule && (
+                <section className={`${card} border-amber-500/40`}>
+                  <h2 className={heading}>{t("rec_review_title")}</h2>
+                  <p className={`${hint} mt-1 max-w-3xl`}>{t("rec_review_hint")}</p>
+                  {rights?.manage && <button type="button" className={`${primaryButton} mt-3`} disabled={reviewBusy} onClick={() => void confirm()}>{t("rec_review_confirm")}</button>}
+                  {reviewNote && <p role="status" className={`mt-2 text-xs ${reviewNote === "act_done" ? "text-muted-foreground" : "text-destructive"}`}>{t(reviewNote) === reviewNote ? t("act_failed") : t(reviewNote)}</p>}
+                </section>
+              )}
               <section className={card}>
                 <h2 className={heading}>{t("rec_marking")}</h2>
                 <Table head={[t("rec_channel"), t("rec_decision"), t("rec_verified"), t("rec_by"), t("eng_engine")]}>
@@ -198,16 +227,20 @@ export function MarkingRecordPage({ recordId }: { recordId: string }) {
                   <F label={t("attempts")}>{r.attempts}</F>
                   <F label={t("rec_cost")}>{r.cost === null ? t("exp_not_reported") : money(r.cost, r.cost_currency, lang)}</F>
                   <F label={t("rec_mode")}>{coded(t, "mode", r.mode) ?? t("na")}</F>
+                  <F label={t("rec_appearance_version")}>{r.appearanceVersion === null ? t("na") : r.appearanceVersion === 0 ? t("rec_appearance_default") : r.appearanceVersion}</F>
                 </Fields>
               </section>
               <section className="space-y-2">
                 <h2 className={heading}>{t("rec_steps")}</h2>
                 {r.steps.length === 0 ? <p className={`${card} ${hint}`}>{t("rec_no_steps")}</p> : (
-                  <Table head={[t("rec_channel"), t("eng_engine"), t("rec_result"), t("failure"), t("rec_duration")]}>
+                  <Table head={[t("rec_channel"), t("eng_engine"), t("rec_role"), t("rec_result"), t("failure"), t("rec_fallback"), t("rec_duration")]}>
                     {r.steps.map((s, i) => (
                       <tr key={i}>
                         <td className={td}>{t(`ch_${s.channel}`)}</td><td className={td}>{s.engine ?? "—"}</td>
-                        <td className={td}>{coded(t, "step", s.result)}</td><td className={td}>{s.reason ?? "—"}</td><td className={td}>{duration(s.ms, t)}</td>
+                        <td className={td}>{s.role ? t(`role_${s.role}`) : "—"}</td>
+                        <td className={td}>{coded(t, "step", s.result)}</td><td className={td}>{s.reason ?? "—"}</td>
+                        <td className={`${td} break-all`}>{s.fallbackFrom ? `${t("rec_fallback_from")} ${s.fallbackFrom}${s.fallbackReason ? ` (${s.fallbackReason})` : ""}` : "—"}</td>
+                        <td className={td}>{duration(s.ms, t)}</td>
                       </tr>
                     ))}
                   </Table>
@@ -240,7 +273,7 @@ export function MarkingRecordPage({ recordId }: { recordId: string }) {
                       <tr key={o.id}>
                         <td className={td}>{fmt(o.created_at, lang)}</td><td className={td}>{coded(t, "op", o.kind)}</td>
                         <td className={td}>{o.provider ?? "—"}</td><td className={td}>{o.generator ?? "—"}</td>
-                        <td className={td}>{coded(t, "origin", o.origin_after)}{o.uncertain_after ? ` · ${t("uncertain")}` : ""}</td>
+                        <td className={td}>{coded(t, "origin", o.origin_after)}{o.uncertain_after ? ` · ${t("uncertain")}` : ""}{o.sourceUnestablished ? ` · ${t("rec_source_unestablished")}` : ""}</td>
                       </tr>
                     ))}
                   </Table>

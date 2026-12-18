@@ -22,7 +22,7 @@ import {
   type MemoryBookPhotoSlot,
 } from "@/lib/memory-book/pages";
 import { AiPageMark } from "@/components/content-marking/AiPreviewMark";
-import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers } from "@/lib/memory-book/ai-mark";
+import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers, pageMarkStyle } from "@/lib/memory-book/ai-mark";
 
 function fill(text: string, vars: Record<string, string | number>) {
   return Object.entries(vars).reduce(
@@ -587,6 +587,9 @@ export function MemoryBookBook({
   // Kept as one stable value: the faces below are rebuilt only when the list itself changes.
   const aiPages = useMemo(() => new Set(data.aiDisclosure?.pages ?? []), [data.aiDisclosure]);
   const aiTones = data.aiDisclosure?.tones;
+  // The appearance saved in the administration, as it arrived with the book data.
+  const aiLook = JSON.stringify(data.aiDisclosure?.look ?? null);
+  const aiStyle = useMemo(() => pageMarkStyle({ pages: [], ...(JSON.parse(aiLook) ? { look: JSON.parse(aiLook) } : {}) }), [aiLook]);
 
   const [photoPage, setPhotoPage] = useState<MemoryBookPage | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -960,13 +963,15 @@ export function MemoryBookBook({
             page: face.page,
             backgroundUrl: face.kind === "cover" ? coverUrl : face.kind === "back" ? backCoverUrl : (face.page.backgroundUrl ?? leafBackgroundUrl ?? null),
             photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null,
+            videoUrl: (id) => videos.find((v) => v.id === id)?.url ?? null,
+            decorationUrl: (id) => library.find((d) => d.id === id)?.url ?? null,
           });
-          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} stored={aiTones?.[String(number)] ?? null} fallback={pageMarkFallback(layers)} />;
+          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} stored={aiTones?.[String(number)] ?? null} fallback={pageMarkFallback(layers)} style={aiStyle} />;
         })()}
         <span aria-hidden className={`mb-page-shade pointer-events-none absolute inset-y-0 w-6 ${i % 2 === 0 ? "left-0" : "right-0 rotate-180"}`} />
       </div>
     </div>
-  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang, aiPages, aiTones]);
+  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang, aiPages, aiTones, aiStyle]);
 
   // The page is limited by the free width and, just as strictly, by the free
   // height, so the whole book always stays inside the screen.

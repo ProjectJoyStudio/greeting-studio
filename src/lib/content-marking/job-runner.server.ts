@@ -11,6 +11,7 @@
 // and says for each job whether engines that charge may be used.
 import { claimMarkingJobs, finishMarkingJob, type ClaimedJob, type JobOutcome } from "./jobs.server";
 import { establishProvenance, recoverDesignProvenance, runMarking } from "./products.server";
+import { readMarkingPolicy } from "./policy.server";
 import { checkRelease, readMarkingSettings, readRecordCost, recoverProvenance, recoverProvenanceBacklog } from "./records.server";
 
 export interface JobRunSummary {
@@ -36,7 +37,9 @@ async function runJob(job: ClaimedJob, recordingSince: string | null): Promise<J
   const recovery = await recoverProvenance(job.key);
   if (recovery.pending > 0) return { outcome: "retry", note: "provenance_recording_failed" };
   // A historical file is marked with engines that charge only inside a batch approved for that.
-  const options = { allowPaid: job.paidAllowed };
+  // The saved rules and icon appearance, read now for this job.
+  const policy = await readMarkingPolicy();
+  const options = { allowPaid: job.paidAllowed, policy };
   let run = await runMarking(item, options);
   if (run === "no_provenance") {
     // No origin record: before the job ends as "nothing to mark", the product's own generation
@@ -52,7 +55,10 @@ async function runJob(job: ClaimedJob, recordingSince: string | null): Promise<J
   // A required marking that cannot be made is a failure on record; the release check keeps holding the file.
   if (run === "not_markable") return { outcome: "failed", note: "not_in_r2" };
   if (run === "storage_unavailable") return { outcome: "retry", note: "storage_unavailable" };
-  const check = await checkRelease(job.key, ref);
+  // An outside operation without a clear answer is not repeated by the schedule: the job ends as
+  // failed with that reason and waits for an administrator's retry.
+  if (run === "uncertain") return { outcome: "failed", note: "uncertain_external_outcome" };
+  const check = await checkRelease(job.key, ref, null, policy);
   const cost = run === "processed" && check.recordId ? await readRecordCost(check.recordId).catch(() => null) : null;
   if (check.complete) return { outcome: "done", note: check.reason, cost };
   if (check.reason === "needs_review") return { outcome: "failed", note: "needs_review", cost };

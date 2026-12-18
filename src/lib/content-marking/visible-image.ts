@@ -1,76 +1,35 @@
-// Project Joy's own visible marking for pictures: draws the official EU "AI" icon (icon.ts: the
-// official outlines, 50% disc, bottom-right, black or white by contrast) into PNG and JPEG files.
+// Project Joy's own visible marking for pictures: draws the official EU AI icon (icon.ts: the
+// official outlines, in the appearance saved in the administration; by default the 50% disc,
+// bottom-right, black or white by contrast) into PNG and JPEG files.
 // Pure JavaScript on the web server. It keeps transparency, the colour profile and the photo's
 // orientation. What it cannot take (WebP, 16-bit PNG, very large pictures) it declines before
 // starting, so the marking worker's picture engine can take the file instead.
 import { jpegSegments } from "./c2pa";
 import { EngineNotStartedError, type ApplyResult, type MarkingEngine, type MarkingFile } from "./engines";
 import { sniffFormat } from "./formats";
-import { EU_ICON, VISIBLE_MARK_OPACITY, pickIconTone, visibleMarkPlacement, type IconTone, type MarkPlacement } from "./icon";
+import { DEFAULT_ICON_STYLE, flattenPath, iconGeometry, iconOpacity, pickIconTone, visibleMarkPlacement, type IconStyle, type IconTone, type MarkPlacement } from "./icon";
+
+export { flattenPath };
 
 // ---- The icon as coverage (0..1 per pixel), from the official outlines ------------------------
 
-const STEPS = 20;
-export function flattenPath(d: string): number[][] {
-  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)/g) ?? [];
-  const polys: number[][] = [];
-  let poly: number[] = [];
-  let i = 0, cmd = "", prev = "";
-  let x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0;
-  const isNum = (): boolean => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i] ?? "");
-  const num = (): number => {
-    if (!isNum()) throw new Error("icon_path");
-    return Number(tokens[i++]);
-  };
-  const close = (): void => { if (poly.length >= 6) polys.push(poly); poly = []; };
-  while (i < tokens.length) {
-    if (!isNum()) cmd = tokens[i++] ?? "";
-    else if (cmd === "M") cmd = "L";
-    else if (cmd === "m") cmd = "l";
-    const kind = cmd.toUpperCase();
-    const rel = cmd !== kind;
-    const ox = rel ? x : 0, oy = rel ? y : 0;
-    if (kind !== "M" && kind !== "Z" && poly.length === 0) poly.push(x, y);
-    if (kind === "M") { close(); x = ox + num(); y = oy + num(); sx = x; sy = y; poly.push(x, y); }
-    else if (kind === "L") { x = ox + num(); y = oy + num(); poly.push(x, y); }
-    else if (kind === "H") { x = ox + num(); poly.push(x, y); }
-    else if (kind === "V") { y = oy + num(); poly.push(x, y); }
-    else if (kind === "C" || kind === "S") {
-      let x1: number, y1: number;
-      if (kind === "C") { x1 = ox + num(); y1 = oy + num(); }
-      else { const smooth = prev === "C" || prev === "S"; x1 = smooth ? 2 * x - cx : x; y1 = smooth ? 2 * y - cy : y; }
-      const x2 = ox + num(), y2 = oy + num(), x3 = ox + num(), y3 = oy + num();
-      for (let k = 1; k <= STEPS; k++) {
-        const t = k / STEPS, u = 1 - t;
-        poly.push(u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
-      }
-      cx = x2; cy = y2; x = x3; y = y3;
-    } else if (kind === "Z") {
-      if (isNum()) throw new Error("icon_path");
-      x = sx; y = sy; close();
-    } else throw new Error("icon_path");
-    prev = kind;
-  }
-  close();
-  return polys;
-}
-
 const SUB = 4;
-function coverage(paths: readonly string[], size: number): Float32Array {
-  const scale = size / EU_ICON.size;
+// Coverage of the outlines in a box of width x height pixels that shows the icon's own box.
+function coverage(paths: readonly string[], width: number, height: number, g: { x: number; y: number; width: number; height: number }): Float32Array {
+  const kx = width / g.width, ky = height / g.height;
   const edges: { x0: number; y0: number; x1: number; y1: number }[] = [];
   for (const d of paths) {
     for (const poly of flattenPath(d)) {
       for (let j = 0; j < poly.length; j += 2) {
         const k = (j + 2) % poly.length;
-        const x0 = ((poly[j] ?? 0) - EU_ICON.x) * scale, y0 = ((poly[j + 1] ?? 0) - EU_ICON.y) * scale;
-        const x1 = ((poly[k] ?? 0) - EU_ICON.x) * scale, y1 = ((poly[k + 1] ?? 0) - EU_ICON.y) * scale;
+        const x0 = ((poly[j] ?? 0) - g.x) * kx, y0 = ((poly[j + 1] ?? 0) - g.y) * ky;
+        const x1 = ((poly[k] ?? 0) - g.x) * kx, y1 = ((poly[k + 1] ?? 0) - g.y) * ky;
         if (y0 !== y1) edges.push({ x0, y0, x1, y1 });
       }
     }
   }
-  const cov = new Float32Array(size * size);
-  for (let row = 0; row < size; row++) {
+  const cov = new Float32Array(width * height);
+  for (let row = 0; row < height; row++) {
     for (let s = 0; s < SUB; s++) {
       const yy = row + (s + 0.5) / SUB;
       const hits: { x: number; dir: number }[] = [];
@@ -84,9 +43,9 @@ function coverage(paths: readonly string[], size: number): Float32Array {
         winding += h.dir;
         if (!was && winding !== 0) from = h.x;
         else if (was && winding === 0) {
-          const a = Math.max(0, from), b = Math.min(size, h.x);
+          const a = Math.max(0, from), b = Math.min(width, h.x);
           for (let px = Math.floor(a); px < b; px++) {
-            const i = row * size + px;
+            const i = row * width + px;
             cov[i] = (cov[i] ?? 0) + (Math.min(b, px + 1) - Math.max(a, px)) / SUB;
           }
         }
@@ -125,33 +84,55 @@ function storedIndex(orientation: number, w: number, h: number, vx: number, vy: 
   return (y * w + x) * 4;
 }
 
-// Draws the icon into RGBA pixels (in place) at the bottom-right corner the viewer sees, and says
-// where (in the viewer's coordinates) and in which colour.
-export function drawIcon(rgba: Uint8Array, width: number, height: number, orientation = 1): { tone: IconTone; box: MarkPlacement; at: (vx: number, vy: number) => number } {
+// Draws the icon into RGBA pixels (in place) in the corner the viewer sees, and says where (in
+// the viewer's coordinates) and in which colour. `style` is the appearance saved in the
+// administration; without it the default icon is drawn.
+export function drawIcon(rgba: Uint8Array, width: number, height: number, orientation = 1, style: IconStyle = DEFAULT_ICON_STYLE): { tone: IconTone; box: MarkPlacement; at: (vx: number, vy: number) => number } {
   const turned = orientation >= 5 && orientation <= 8;
   const seenW = turned ? height : width, seenH = turned ? width : height;
   const at = (vx: number, vy: number): number => storedIndex(orientation, width, height, vx, vy);
-  const box = visibleMarkPlacement(seenW, seenH);
-  const size = Math.min(box.size, seenW - box.x, seenH - box.y);
-  const under = new Uint8Array(size * size * 4);
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const i = at(box.x + c, box.y + r);
-      under.set(rgba.subarray(i, i + 4), (r * size + c) * 4);
+  const box = visibleMarkPlacement(seenW, seenH, style);
+  const w = Math.min(box.width, seenW - box.x);
+  const h = Math.min(box.height, seenH - box.y);
+  let tone: IconTone;
+  if (style.tone === "auto") {
+    const under = new Uint8Array(w * h * 4);
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        const i = at(box.x + c, box.y + r);
+        under.set(rgba.subarray(i, i + 4), (r * w + c) * 4);
+      }
     }
-  }
-  const tone = pickIconTone(under);
-  const disc = coverage([EU_ICON.disc], box.size);
-  const letters = coverage(EU_ICON.letters, box.size);
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
+    tone = pickIconTone(under);
+  } else tone = style.tone;
+  const g = iconGeometry(style.kind);
+  const disc = coverage([g.art.backdrop], box.width, box.height, g);
+  const letters = coverage(g.art.glyphs, box.width, box.height, g);
+  const opacity = iconOpacity(style);
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
       const i = at(box.x + c, box.y + r);
-      const k = r * box.size + c;
-      over(rgba, i, TONES[tone].disc, Math.min(1, disc[k] ?? 0) * VISIBLE_MARK_OPACITY);
+      const k = r * box.width + c;
+      over(rgba, i, TONES[tone].disc, Math.min(1, disc[k] ?? 0) * opacity);
       over(rgba, i, TONES[tone].letters, Math.min(1, letters[k] ?? 0));
     }
   }
-  return { tone, box: { ...box, size }, at };
+  return { tone, box: { ...box, width: w, height: h, size: h }, at };
+}
+
+// The icon alone on a transparent ground, `height` pixels high: the pictures the marking worker
+// draws from (services/content-marking/icons) are made with this, from the same official outlines.
+export function renderIcon(style: IconStyle, tone: IconTone, height: number): { width: number; height: number; rgba: Uint8Array } {
+  const g = iconGeometry(style.kind);
+  const width = Math.max(1, Math.round(height * g.aspect));
+  const rgba = new Uint8Array(width * height * 4);
+  const disc = coverage([g.art.backdrop], width, height, g);
+  const letters = coverage(g.art.glyphs, width, height, g);
+  for (let k = 0; k < width * height; k++) {
+    over(rgba, k * 4, TONES[tone].disc, Math.min(1, disc[k] ?? 0) * iconOpacity(style));
+    over(rgba, k * 4, TONES[tone].letters, Math.min(1, letters[k] ?? 0));
+  }
+  return { width, height, rgba };
 }
 
 // ---- Reading and writing pictures -------------------------------------------------------------
@@ -289,9 +270,9 @@ async function encodePicture(picture: Picture, original: Uint8Array): Promise<Ui
   return insert(out, first && first.marker === 0xe0 ? first.start + 4 + first.data.length : 2, keep);
 }
 
-async function apply(file: MarkingFile): Promise<ApplyResult> {
+async function apply(file: MarkingFile, style: IconStyle): Promise<ApplyResult> {
   const picture = await decodePicture(file);
-  drawIcon(picture.rgba, picture.width, picture.height, picture.orientation);
+  drawIcon(picture.rgba, picture.width, picture.height, picture.orientation, style);
   const bytes = await encodePicture(picture, file.bytes);
   return { file: { bytes, media: "image", contentType: picture.kind === "png" ? "image/png" : "image/jpeg" } };
 }
@@ -299,16 +280,16 @@ async function apply(file: MarkingFile): Promise<ApplyResult> {
 // The icon counts as found only when the marked picture equals "the original with the icon drawn in":
 // inside the icon's box it must match that drawing (and be closer to it than to the original),
 // outside the box it must still be the original picture.
-async function verify(file: MarkingFile, context?: { before?: MarkingFile }): Promise<{ verified: boolean }> {
+async function verify(file: MarkingFile, context?: { before?: MarkingFile; icon?: IconStyle }): Promise<{ verified: boolean }> {
   if (!context?.before) return { verified: false };
   try {
     const before = await decodePicture(context.before);
     const after = await decodePicture(file);
     if (before.width !== after.width || before.height !== after.height || before.orientation !== after.orientation) return { verified: false };
     const expected = before.rgba.slice();
-    const { box, at } = drawIcon(expected, before.width, before.height, before.orientation);
+    const { box, at } = drawIcon(expected, before.width, before.height, before.orientation, context.icon ?? DEFAULT_ICON_STYLE);
     const boxed = new Uint8Array(before.width * before.height);
-    for (let r = 0; r < box.size; r++) for (let c = 0; c < box.size; c++) boxed[at(box.x + c, box.y + r) / 4] = 1;
+    for (let r = 0; r < box.height; r++) for (let c = 0; c < box.width; c++) boxed[at(box.x + c, box.y + r) / 4] = 1;
     const lossy = after.kind === "jpeg";
     let toExpected = 0, toOriginal = 0, inside = 0, outside = 0, drift = 0;
     for (let y = 0; y < before.height; y++) {
@@ -343,6 +324,6 @@ export const visibleImageEngine: MarkingEngine = {
   role: "primary",
   alters: true,
   availability: () => ({ available: true }),
-  apply: (file) => apply(file),
+  apply: (file, _claims, options) => apply(file, options?.icon ?? DEFAULT_ICON_STYLE),
   verify,
 };

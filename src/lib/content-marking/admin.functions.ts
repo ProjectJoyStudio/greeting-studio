@@ -160,3 +160,29 @@ export const setMarkGrantFn = createServerFn({ method: "POST" })
       return { ok: false };
     }
   });
+
+// ---- Order 32 ----
+
+/** Reached expense warnings and the caller's unread notifications of them. Financial data: Admin and Super Admin only. */
+export const loadMarkWarningsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => guarded(context.userId, "manage", (lib) => lib.markWarnings(context.userId)));
+
+export const acknowledgeMarkWarningFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ warningId: id }).parse(input))
+  .handler(async ({ data, context }) => managed(context.userId, (lib) => lib.acknowledgeMarkWarning(context.userId, data.warningId)));
+
+/** Confirms a file a stricter rule sent to review. It is then marked by the central rules; nothing is released here. */
+export const confirmMarkReviewFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ recordId: id }).parse(input))
+  .handler(async ({ data, context }) => managed(context.userId, (lib) => lib.confirmMarkReview(context.userId, data.recordId)));
+
+/**
+ * Asks the marking worker what its installation can do and stores the signed answer. The only
+ * place of this section that contacts the worker, and only when an administrator presses the button.
+ */
+export const checkMarkWorkerFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => managed(context.userId, (lib) => lib.checkMarkWorker(context.userId)));
