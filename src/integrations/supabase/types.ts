@@ -2003,6 +2003,68 @@ export type Database = {
           },
         ]
       }
+      content_marking_admin_config: {
+        Row: {
+          rule_version: string | null
+          section: string
+          updated_at: string
+          updated_by: string | null
+          value: NonNullable<Json>
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          rule_version?: string | null
+          section: string
+          updated_at?: string
+          updated_by?: string | null
+          value: NonNullable<Json>
+          version: number
+        }
+        Update: {
+          rule_version?: string | null
+          section?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+          version?: number
+        }
+        Relationships: []
+      }
+      content_marking_admin_config_history: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          previous: Json | null
+          rule_version: string | null
+          section: string
+          value: NonNullable<Json>
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          previous?: Json | null
+          rule_version?: string | null
+          section: string
+          value: NonNullable<Json>
+          version: number
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          previous?: Json | null
+          rule_version?: string | null
+          section?: string
+          value?: NonNullable<Json>
+          version?: number
+        }
+        Relationships: []
+      }
       content_marking_backlog_batches: {
         Row: {
           approved_at: string
@@ -12869,6 +12931,49 @@ export type Database = {
           _session_key: string
           _user_id: string
         }
+        Returns: Json
+      }
+      content_marking_admin_backlog_limits: {
+        Args: {
+          p_admin: string
+          p_batch_max: number
+          p_concurrency: number
+          p_cost_limit: number
+        }
+        Returns: Json
+      }
+      content_marking_admin_config_save: {
+        Args: {
+          p_admin: string
+          p_expected_version: number
+          p_rule_version: string
+          p_section: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      content_marking_admin_engines: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      content_marking_admin_expenses: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      content_marking_admin_job_retry: {
+        Args: { p_admin: string; p_job_id: string }
+        Returns: Json
+      }
+      content_marking_admin_marks: {
+        Args: { p_verification: Json }
+        Returns: Json
+      }
+      content_marking_admin_monitor: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      content_marking_admin_stats: {
+        Args: { p_from: string; p_to: string }
         Returns: Json
       }
       content_marking_backlog_approve: {

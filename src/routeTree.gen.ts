@@ -100,6 +100,14 @@ import { Route as AdminCatalogPublishedRouteImport } from './routes/admin.catalo
 import { Route as AdminCatalogTaxonomyRouteImport } from './routes/admin.catalog.taxonomy'
 import { Route as AdminCatalogTranslationsRouteImport } from './routes/admin.catalog.translations'
 import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.upload'
+import { Route as AdminContentMarkingIndexRouteImport } from './routes/admin.content-marking.index'
+import { Route as AdminContentMarkingEnginesRouteImport } from './routes/admin.content-marking.engines'
+import { Route as AdminContentMarkingExpensesRouteImport } from './routes/admin.content-marking.expenses'
+import { Route as AdminContentMarkingFailuresRouteImport } from './routes/admin.content-marking.failures'
+import { Route as AdminContentMarkingMonitoringRouteImport } from './routes/admin.content-marking.monitoring'
+import { Route as AdminContentMarkingSecurityRouteImport } from './routes/admin.content-marking.security'
+import { Route as AdminContentMarkingSettingsRouteImport } from './routes/admin.content-marking.settings'
+import { Route as AdminContentMarkingStatisticsRouteImport } from './routes/admin.content-marking.statistics'
 import { Route as AdminCustomerSupportIndexRouteImport } from './routes/admin.customer-support.index'
 import { Route as AdminCustomerSupportActionsRouteImport } from './routes/admin.customer-support.actions'
 import { Route as AdminCustomerSupportAiRouteImport } from './routes/admin.customer-support.ai'
@@ -149,6 +157,8 @@ import { Route as AdminCatalogBackgroundsNewRouteImport } from './routes/admin.c
 import { Route as AdminCatalogVariantsIndexRouteImport } from './routes/admin.catalog.variants.index'
 import { Route as AdminCatalogVariantsIdRouteImport } from './routes/admin.catalog.variants.$id'
 import { Route as AdminCatalogVariantsNewRouteImport } from './routes/admin.catalog.variants.new'
+import { Route as AdminContentMarkingHistoryIndexRouteImport } from './routes/admin.content-marking.history.index'
+import { Route as AdminContentMarkingHistoryRecordIdRouteImport } from './routes/admin.content-marking.history.$recordId'
 import { Route as AdminCustomerSupportAssistanceIndexRouteImport } from './routes/admin.customer-support.assistance.index'
 import { Route as AdminCustomerSupportAssistanceSessionIdRouteImport } from './routes/admin.customer-support.assistance.$sessionId'
 import { Route as AdminCustomerSupportChatIndexRouteImport } from './routes/admin.customer-support.chat.index'
@@ -628,6 +638,54 @@ const AdminCatalogUploadRoute = AdminCatalogUploadRouteImport.update({
   path: '/upload',
   getParentRoute: () => AdminCatalogRoute,
 } as any)
+const AdminContentMarkingIndexRoute =
+  AdminContentMarkingIndexRouteImport.update({
+    id: '/content-marking/',
+    path: '/content-marking/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingEnginesRoute =
+  AdminContentMarkingEnginesRouteImport.update({
+    id: '/content-marking/engines',
+    path: '/content-marking/engines',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingExpensesRoute =
+  AdminContentMarkingExpensesRouteImport.update({
+    id: '/content-marking/expenses',
+    path: '/content-marking/expenses',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingFailuresRoute =
+  AdminContentMarkingFailuresRouteImport.update({
+    id: '/content-marking/failures',
+    path: '/content-marking/failures',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingMonitoringRoute =
+  AdminContentMarkingMonitoringRouteImport.update({
+    id: '/content-marking/monitoring',
+    path: '/content-marking/monitoring',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingSecurityRoute =
+  AdminContentMarkingSecurityRouteImport.update({
+    id: '/content-marking/security',
+    path: '/content-marking/security',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingSettingsRoute =
+  AdminContentMarkingSettingsRouteImport.update({
+    id: '/content-marking/settings',
+    path: '/content-marking/settings',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingStatisticsRoute =
+  AdminContentMarkingStatisticsRouteImport.update({
+    id: '/content-marking/statistics',
+    path: '/content-marking/statistics',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminCustomerSupportIndexRoute =
   AdminCustomerSupportIndexRouteImport.update({
     id: '/customer-support/',
@@ -914,6 +972,18 @@ const AdminCatalogVariantsNewRoute = AdminCatalogVariantsNewRouteImport.update({
   path: '/variants/new',
   getParentRoute: () => AdminCatalogRoute,
 } as any)
+const AdminContentMarkingHistoryIndexRoute =
+  AdminContentMarkingHistoryIndexRouteImport.update({
+    id: '/content-marking/history/',
+    path: '/content-marking/history/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminContentMarkingHistoryRecordIdRoute =
+  AdminContentMarkingHistoryRecordIdRouteImport.update({
+    id: '/content-marking/history/$recordId',
+    path: '/content-marking/history/$recordId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminCustomerSupportAssistanceIndexRoute =
   AdminCustomerSupportAssistanceIndexRouteImport.update({
     id: '/customer-support/assistance/',
@@ -1132,6 +1202,13 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
+  '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
+  '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
+  '/admin/content-marking/monitoring': typeof AdminContentMarkingMonitoringRoute
+  '/admin/content-marking/security': typeof AdminContentMarkingSecurityRoute
+  '/admin/content-marking/settings': typeof AdminContentMarkingSettingsRoute
+  '/admin/content-marking/statistics': typeof AdminContentMarkingStatisticsRoute
   '/admin/customer-support/actions': typeof AdminCustomerSupportActionsRoute
   '/admin/customer-support/ai': typeof AdminCustomerSupportAiRoute
   '/admin/customer-support/alerts': typeof AdminCustomerSupportAlertsRoute
@@ -1173,6 +1250,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
+  '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
@@ -1181,6 +1259,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/admin/content-marking/history/$recordId': typeof AdminContentMarkingHistoryRecordIdRoute
   '/admin/customer-support/assistance/$sessionId': typeof AdminCustomerSupportAssistanceSessionIdRoute
   '/admin/customer-support/chat/$chatId': typeof AdminCustomerSupportChatChatIdRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
@@ -1194,6 +1273,7 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
+  '/admin/content-marking/history/': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance/': typeof AdminCustomerSupportAssistanceIndexRoute
   '/admin/customer-support/chat/': typeof AdminCustomerSupportChatIndexRoute
   '/admin/customer-support/customers/': typeof AdminCustomerSupportCustomersIndexRoute
@@ -1291,6 +1371,13 @@ export interface FileRoutesByTo {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
+  '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
+  '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
+  '/admin/content-marking/monitoring': typeof AdminContentMarkingMonitoringRoute
+  '/admin/content-marking/security': typeof AdminContentMarkingSecurityRoute
+  '/admin/content-marking/settings': typeof AdminContentMarkingSettingsRoute
+  '/admin/content-marking/statistics': typeof AdminContentMarkingStatisticsRoute
   '/admin/customer-support/actions': typeof AdminCustomerSupportActionsRoute
   '/admin/customer-support/ai': typeof AdminCustomerSupportAiRoute
   '/admin/customer-support/alerts': typeof AdminCustomerSupportAlertsRoute
@@ -1332,6 +1419,7 @@ export interface FileRoutesByTo {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog': typeof AdminCatalogIndexRoute
+  '/admin/content-marking': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar': typeof AdminGreetingCalendarIndexRoute
   '/admin/voice-settings': typeof AdminVoiceSettingsIndexRoute
@@ -1340,6 +1428,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/admin/content-marking/history/$recordId': typeof AdminContentMarkingHistoryRecordIdRoute
   '/admin/customer-support/assistance/$sessionId': typeof AdminCustomerSupportAssistanceSessionIdRoute
   '/admin/customer-support/chat/$chatId': typeof AdminCustomerSupportChatChatIdRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
@@ -1353,6 +1442,7 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants': typeof AdminCatalogVariantsIndexRoute
+  '/admin/content-marking/history': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance': typeof AdminCustomerSupportAssistanceIndexRoute
   '/admin/customer-support/chat': typeof AdminCustomerSupportChatIndexRoute
   '/admin/customer-support/customers': typeof AdminCustomerSupportCustomersIndexRoute
@@ -1455,6 +1545,13 @@ export interface FileRoutesById {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
+  '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
+  '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
+  '/admin/content-marking/monitoring': typeof AdminContentMarkingMonitoringRoute
+  '/admin/content-marking/security': typeof AdminContentMarkingSecurityRoute
+  '/admin/content-marking/settings': typeof AdminContentMarkingSettingsRoute
+  '/admin/content-marking/statistics': typeof AdminContentMarkingStatisticsRoute
   '/admin/customer-support/actions': typeof AdminCustomerSupportActionsRoute
   '/admin/customer-support/ai': typeof AdminCustomerSupportAiRoute
   '/admin/customer-support/alerts': typeof AdminCustomerSupportAlertsRoute
@@ -1496,6 +1593,7 @@ export interface FileRoutesById {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book_/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
+  '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
@@ -1504,6 +1602,7 @@ export interface FileRoutesById {
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
   '/admin/catalog/variants/$id': typeof AdminCatalogVariantsIdRoute
   '/admin/catalog/variants/new': typeof AdminCatalogVariantsNewRoute
+  '/admin/content-marking/history/$recordId': typeof AdminContentMarkingHistoryRecordIdRoute
   '/admin/customer-support/assistance/$sessionId': typeof AdminCustomerSupportAssistanceSessionIdRoute
   '/admin/customer-support/chat/$chatId': typeof AdminCustomerSupportChatChatIdRoute
   '/admin/customer-support/customers/$userId': typeof AdminCustomerSupportCustomersUserIdRoute
@@ -1517,6 +1616,7 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
+  '/admin/content-marking/history/': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance/': typeof AdminCustomerSupportAssistanceIndexRoute
   '/admin/customer-support/chat/': typeof AdminCustomerSupportChatIndexRoute
   '/admin/customer-support/customers/': typeof AdminCustomerSupportCustomersIndexRoute
@@ -1620,6 +1720,13 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/content-marking/engines'
+    | '/admin/content-marking/expenses'
+    | '/admin/content-marking/failures'
+    | '/admin/content-marking/monitoring'
+    | '/admin/content-marking/security'
+    | '/admin/content-marking/settings'
+    | '/admin/content-marking/statistics'
     | '/admin/customer-support/actions'
     | '/admin/customer-support/ai'
     | '/admin/customer-support/alerts'
@@ -1661,6 +1768,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
     | '/admin/catalog/'
+    | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
     | '/admin/voice-settings/'
@@ -1669,6 +1777,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/admin/content-marking/history/$recordId'
     | '/admin/customer-support/assistance/$sessionId'
     | '/admin/customer-support/chat/$chatId'
     | '/admin/customer-support/customers/$userId'
@@ -1682,6 +1791,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
+    | '/admin/content-marking/history/'
     | '/admin/customer-support/assistance/'
     | '/admin/customer-support/chat/'
     | '/admin/customer-support/customers/'
@@ -1779,6 +1889,13 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/content-marking/engines'
+    | '/admin/content-marking/expenses'
+    | '/admin/content-marking/failures'
+    | '/admin/content-marking/monitoring'
+    | '/admin/content-marking/security'
+    | '/admin/content-marking/settings'
+    | '/admin/content-marking/statistics'
     | '/admin/customer-support/actions'
     | '/admin/customer-support/ai'
     | '/admin/customer-support/alerts'
@@ -1820,6 +1937,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
     | '/admin/catalog'
+    | '/admin/content-marking'
     | '/admin/customer-support'
     | '/admin/greeting-calendar'
     | '/admin/voice-settings'
@@ -1828,6 +1946,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/admin/content-marking/history/$recordId'
     | '/admin/customer-support/assistance/$sessionId'
     | '/admin/customer-support/chat/$chatId'
     | '/admin/customer-support/customers/$userId'
@@ -1841,6 +1960,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants'
+    | '/admin/content-marking/history'
     | '/admin/customer-support/assistance'
     | '/admin/customer-support/chat'
     | '/admin/customer-support/customers'
@@ -1942,6 +2062,13 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/content-marking/engines'
+    | '/admin/content-marking/expenses'
+    | '/admin/content-marking/failures'
+    | '/admin/content-marking/monitoring'
+    | '/admin/content-marking/security'
+    | '/admin/content-marking/settings'
+    | '/admin/content-marking/statistics'
     | '/admin/customer-support/actions'
     | '/admin/customer-support/ai'
     | '/admin/customer-support/alerts'
@@ -1983,6 +2110,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book_/share/$token'
     | '/admin/catalog/'
+    | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
     | '/admin/voice-settings/'
@@ -1991,6 +2119,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/backgrounds/new'
     | '/admin/catalog/variants/$id'
     | '/admin/catalog/variants/new'
+    | '/admin/content-marking/history/$recordId'
     | '/admin/customer-support/assistance/$sessionId'
     | '/admin/customer-support/chat/$chatId'
     | '/admin/customer-support/customers/$userId'
@@ -2004,6 +2133,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
     | '/admin/catalog/variants/'
+    | '/admin/content-marking/history/'
     | '/admin/customer-support/assistance/'
     | '/admin/customer-support/chat/'
     | '/admin/customer-support/customers/'
@@ -2712,6 +2842,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCatalogUploadRouteImport
       parentRoute: typeof AdminCatalogRoute
     }
+    '/admin/content-marking/': {
+      id: '/admin/content-marking/'
+      path: '/content-marking'
+      fullPath: '/admin/content-marking/'
+      preLoaderRoute: typeof AdminContentMarkingIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/engines': {
+      id: '/admin/content-marking/engines'
+      path: '/content-marking/engines'
+      fullPath: '/admin/content-marking/engines'
+      preLoaderRoute: typeof AdminContentMarkingEnginesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/expenses': {
+      id: '/admin/content-marking/expenses'
+      path: '/content-marking/expenses'
+      fullPath: '/admin/content-marking/expenses'
+      preLoaderRoute: typeof AdminContentMarkingExpensesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/failures': {
+      id: '/admin/content-marking/failures'
+      path: '/content-marking/failures'
+      fullPath: '/admin/content-marking/failures'
+      preLoaderRoute: typeof AdminContentMarkingFailuresRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/monitoring': {
+      id: '/admin/content-marking/monitoring'
+      path: '/content-marking/monitoring'
+      fullPath: '/admin/content-marking/monitoring'
+      preLoaderRoute: typeof AdminContentMarkingMonitoringRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/security': {
+      id: '/admin/content-marking/security'
+      path: '/content-marking/security'
+      fullPath: '/admin/content-marking/security'
+      preLoaderRoute: typeof AdminContentMarkingSecurityRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/settings': {
+      id: '/admin/content-marking/settings'
+      path: '/content-marking/settings'
+      fullPath: '/admin/content-marking/settings'
+      preLoaderRoute: typeof AdminContentMarkingSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/statistics': {
+      id: '/admin/content-marking/statistics'
+      path: '/content-marking/statistics'
+      fullPath: '/admin/content-marking/statistics'
+      preLoaderRoute: typeof AdminContentMarkingStatisticsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/customer-support/': {
       id: '/admin/customer-support/'
       path: '/customer-support'
@@ -3055,6 +3241,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCatalogVariantsNewRouteImport
       parentRoute: typeof AdminCatalogRoute
     }
+    '/admin/content-marking/history/': {
+      id: '/admin/content-marking/history/'
+      path: '/content-marking/history'
+      fullPath: '/admin/content-marking/history/'
+      preLoaderRoute: typeof AdminContentMarkingHistoryIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content-marking/history/$recordId': {
+      id: '/admin/content-marking/history/$recordId'
+      path: '/content-marking/history/$recordId'
+      fullPath: '/admin/content-marking/history/$recordId'
+      preLoaderRoute: typeof AdminContentMarkingHistoryRecordIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/customer-support/assistance/': {
       id: '/admin/customer-support/assistance/'
       path: '/customer-support/assistance'
@@ -3286,6 +3486,13 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminContentMarkingEnginesRoute: typeof AdminContentMarkingEnginesRoute
+  AdminContentMarkingExpensesRoute: typeof AdminContentMarkingExpensesRoute
+  AdminContentMarkingFailuresRoute: typeof AdminContentMarkingFailuresRoute
+  AdminContentMarkingMonitoringRoute: typeof AdminContentMarkingMonitoringRoute
+  AdminContentMarkingSecurityRoute: typeof AdminContentMarkingSecurityRoute
+  AdminContentMarkingSettingsRoute: typeof AdminContentMarkingSettingsRoute
+  AdminContentMarkingStatisticsRoute: typeof AdminContentMarkingStatisticsRoute
   AdminCustomerSupportActionsRoute: typeof AdminCustomerSupportActionsRoute
   AdminCustomerSupportAiRoute: typeof AdminCustomerSupportAiRoute
   AdminCustomerSupportAlertsRoute: typeof AdminCustomerSupportAlertsRoute
@@ -3304,9 +3511,11 @@ interface AdminRouteChildren {
   AdminGreetingCalendarUnacknowledgedRoute: typeof AdminGreetingCalendarUnacknowledgedRoute
   AdminVoiceSettingsLibraryRoute: typeof AdminVoiceSettingsLibraryRoute
   AdminVoiceSettingsTestingRoute: typeof AdminVoiceSettingsTestingRoute
+  AdminContentMarkingIndexRoute: typeof AdminContentMarkingIndexRoute
   AdminCustomerSupportIndexRoute: typeof AdminCustomerSupportIndexRoute
   AdminGreetingCalendarIndexRoute: typeof AdminGreetingCalendarIndexRoute
   AdminVoiceSettingsIndexRoute: typeof AdminVoiceSettingsIndexRoute
+  AdminContentMarkingHistoryRecordIdRoute: typeof AdminContentMarkingHistoryRecordIdRoute
   AdminCustomerSupportAssistanceSessionIdRoute: typeof AdminCustomerSupportAssistanceSessionIdRoute
   AdminCustomerSupportChatChatIdRoute: typeof AdminCustomerSupportChatChatIdRoute
   AdminCustomerSupportCustomersUserIdRoute: typeof AdminCustomerSupportCustomersUserIdRoute
@@ -3318,6 +3527,7 @@ interface AdminRouteChildren {
   AdminGreetingCalendarCustomersUserIdRoute: typeof AdminGreetingCalendarCustomersUserIdRoute
   AdminGreetingCalendarEventsEventIdRoute: typeof AdminGreetingCalendarEventsEventIdRoute
   AdminGreetingCalendarOccurrencesOccurrenceIdRoute: typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
+  AdminContentMarkingHistoryIndexRoute: typeof AdminContentMarkingHistoryIndexRoute
   AdminCustomerSupportAssistanceIndexRoute: typeof AdminCustomerSupportAssistanceIndexRoute
   AdminCustomerSupportChatIndexRoute: typeof AdminCustomerSupportChatIndexRoute
   AdminCustomerSupportCustomersIndexRoute: typeof AdminCustomerSupportCustomersIndexRoute
@@ -3362,6 +3572,13 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminContentMarkingEnginesRoute: AdminContentMarkingEnginesRoute,
+  AdminContentMarkingExpensesRoute: AdminContentMarkingExpensesRoute,
+  AdminContentMarkingFailuresRoute: AdminContentMarkingFailuresRoute,
+  AdminContentMarkingMonitoringRoute: AdminContentMarkingMonitoringRoute,
+  AdminContentMarkingSecurityRoute: AdminContentMarkingSecurityRoute,
+  AdminContentMarkingSettingsRoute: AdminContentMarkingSettingsRoute,
+  AdminContentMarkingStatisticsRoute: AdminContentMarkingStatisticsRoute,
   AdminCustomerSupportActionsRoute: AdminCustomerSupportActionsRoute,
   AdminCustomerSupportAiRoute: AdminCustomerSupportAiRoute,
   AdminCustomerSupportAlertsRoute: AdminCustomerSupportAlertsRoute,
@@ -3382,9 +3599,12 @@ const AdminRouteChildren: AdminRouteChildren = {
     AdminGreetingCalendarUnacknowledgedRoute,
   AdminVoiceSettingsLibraryRoute: AdminVoiceSettingsLibraryRoute,
   AdminVoiceSettingsTestingRoute: AdminVoiceSettingsTestingRoute,
+  AdminContentMarkingIndexRoute: AdminContentMarkingIndexRoute,
   AdminCustomerSupportIndexRoute: AdminCustomerSupportIndexRoute,
   AdminGreetingCalendarIndexRoute: AdminGreetingCalendarIndexRoute,
   AdminVoiceSettingsIndexRoute: AdminVoiceSettingsIndexRoute,
+  AdminContentMarkingHistoryRecordIdRoute:
+    AdminContentMarkingHistoryRecordIdRoute,
   AdminCustomerSupportAssistanceSessionIdRoute:
     AdminCustomerSupportAssistanceSessionIdRoute,
   AdminCustomerSupportChatChatIdRoute: AdminCustomerSupportChatChatIdRoute,
@@ -3405,6 +3625,7 @@ const AdminRouteChildren: AdminRouteChildren = {
     AdminGreetingCalendarEventsEventIdRoute,
   AdminGreetingCalendarOccurrencesOccurrenceIdRoute:
     AdminGreetingCalendarOccurrencesOccurrenceIdRoute,
+  AdminContentMarkingHistoryIndexRoute: AdminContentMarkingHistoryIndexRoute,
   AdminCustomerSupportAssistanceIndexRoute:
     AdminCustomerSupportAssistanceIndexRoute,
   AdminCustomerSupportChatIndexRoute: AdminCustomerSupportChatIndexRoute,

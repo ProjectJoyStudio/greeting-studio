@@ -14,7 +14,7 @@ import {
   claimMarking, finishMarking, readMarkingRecord, readMarkingSettings, reportProcessing, saveMarkedCopy,
   type FinishStatus, type MarkedCopy,
 } from "./records.server";
-import { MARKING_ENGINES } from "./registry";
+import { configuredEngines } from "./config.server";
 import { inspectStoredFile } from "./worker.server";
 
 type Subject = MarkingFile | StoredMarkingFile;
@@ -83,7 +83,8 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
   const token = await claimMarking(record.id);
   if (!token) return none("skipped");
 
-  const engines = input.engines ?? MARKING_ENGINES;
+  // The registered engines, in the primary and backup order saved in the administration (order 31).
+  const engines = input.engines ?? (await configuredEngines());
   const steps: ProcessStep[] = [];
   // Objects written to storage by this run; all but the final result are removed again.
   const written: string[] = [];

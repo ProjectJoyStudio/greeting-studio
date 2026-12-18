@@ -33,6 +33,7 @@ import {
   MessageSquareText,
   CalendarClock,
   LifeBuoy,
+  BadgeCheck,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -47,6 +48,8 @@ import { loadMyGiftDesignRights } from "@/lib/gift-cards/gift-cards.functions";
 import { gcal } from "@/components/admin/greeting-calendar/i18n";
 import { loadMyCalendarAdminRights } from "@/lib/greeting-calendar/admin.functions";
 import { cs } from "@/components/admin/customer-support/i18n";
+import { cm } from "@/components/admin/content-marking/i18n";
+import { loadMyMarkingAdminRights } from "@/lib/content-marking/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
 import type { Lang } from "@/lib/i18n/types";
@@ -201,6 +204,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setCalendarEntry(false); });
     return () => { active = false; };
   }, [role, myCalendarRights]);
+  // The same rule for AI Content Marking Management (Admins, or the one viewing permission).
+  const myMarkingRights = useServerFn(loadMyMarkingAdminRights);
+  const [markingEntry, setMarkingEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "editor" && role !== "admin" && role !== "super_admin") { setMarkingEntry(false); return; }
+    let active = true;
+    void myMarkingRights()
+      .then((rights) => { if (active) setMarkingEntry(rights.view); })
+      .catch(() => { if (active) setMarkingEntry(false); });
+    return () => { active = false; };
+  }, [role, myMarkingRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Customer Support: administrators and operators with individual permissions, decided on
   // the server. The same light request brings the personal counters for the menu indicator.
@@ -312,6 +326,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <CalendarClock className="h-4 w-4" />
               <span>{gcal(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {markingEntry && (
+            <Link
+              to="/admin/content-marking"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/content-marking")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <BadgeCheck className="h-4 w-4 shrink-0" />
+              <span>{cm(lang as Lang, "title")}</span>
             </Link>
           )}
           {supportEntry && (

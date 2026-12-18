@@ -1,3 +1,12 @@
+# AI Content Marking Management, administrative section (2026-12-18, order 31)
+
+- [x] Separate admin section with a landing page and eight pages: statistics, monitoring, settings, engines, expenses, history with a record page, failures and queue, security and activation
+- [x] Access decided on the server: Super Admin and Admins, Editors by one viewing permission; changes and expenses for Admins only
+- [x] Saved, versioned and audited settings: icon appearance, stricter rules, primary and backup engines, warning thresholds, batch limits
+- [x] Six languages
+- [ ] Connect the saved icon appearance and stricter rules to the marking engines, previews and offline book (not part of this order; the page says so)
+- [ ] Waits for the owner: worker hosting, signing certificate, permission to unlock processing, enforcement and scheduling
+
 # Centralized AI content marking, final corrections (2026-12-18, order 30.3)
 
 Built, switched off, nothing exercised (no tests, audits, Preview checks, worker calls or generated content, by the owner's instruction).
@@ -8,7 +17,7 @@ Built, switched off, nothing exercised (no tests, audits, Preview checks, worker
 - [x] Historical or new decided from the content's stored generation and creation records; customers' requests first, then new content, then approved historical batches; paid marking of historical files only inside a batch approved with a cost limit
 - [ ] Not verified: the rebuilt offline viewer was never opened; it also carries every viewer change made since its last build in September
 - [ ] Not covered: icon colour over a video window or a playing film; decorations and text lying over the icon; catalog pictures copied from generated cards, library music and voice samples in the lost-origin protection
-- [ ] Later order: the administrative marking section
+- [x] Later order: the administrative marking section (order 31, below)
 - [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
 
 # Centralized AI content marking, final integration (2026-12-18, order 30.2)
