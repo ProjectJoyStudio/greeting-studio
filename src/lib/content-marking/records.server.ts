@@ -1,6 +1,6 @@
-// Centralized AI content marking, stage 1: the server side of provenance and marking records.
-// Service rights only; the tables are closed to browsers. Nothing calls these functions yet —
-// provider integrations, product exports and activation belong to later orders.
+// Centralized AI content marking: the server side of provenance and marking records.
+// Service rights only; the tables are closed to browsers. No product calls these functions yet —
+// product exports and activation belong to later orders.
 import {
   MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin,
   type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
@@ -106,6 +106,73 @@ export async function recordExistingMarks(key: ContentKey, marks: ExistingMarks)
     .update({ existing_marks: { ...current.existing, ...marks }, updated_at: new Date().toISOString() })
     .eq("id", current.id).eq("version", current.version).select("id");
   if (error || !data?.length) fail("recording existing markings", error ?? "the item changed");
+}
+
+// Stores what the server found when it inspected an item's file (stage 2). `marks` holds only what
+// may count as an existing marking: verified ones, and claims that are kept as claims. Missing,
+// incomplete, invalid and unverifiable markings stay visible in `inspection`.
+export async function registerInspection(key: ContentKey, inspection: Record<string, unknown>, marks: ExistingMarks): Promise<void> {
+  const db = await service();
+  const current = await readProvenance(key);
+  if (!current) return fail("recording an inspection", "no provenance record");
+  const now = new Date().toISOString();
+  const { data, error } = await db.from("content_provenance")
+    .update({ inspection, inspected_at: now, existing_marks: marks, updated_at: now })
+    .eq("id", current.id).eq("version", current.version).select("id");
+  if (error || !data?.length) fail("recording an inspection", error ?? "the item changed");
+}
+
+export interface MarkingSettings {
+  enforced: boolean;
+  // Whether the marking engines may run. Locked off in the database until the owner authorizes it.
+  processingEnabled: boolean;
+}
+export async function readMarkingSettings(): Promise<MarkingSettings> {
+  const db = await service();
+  const { data, error } = await db.from("content_marking_settings").select("enforced, processing_enabled").maybeSingle();
+  if (error) fail("reading the settings", error);
+  return { enforced: !!data?.enforced, processingEnabled: !!data?.processing_enabled };
+}
+
+export interface MarkingRecordRow extends OriginState {
+  id: string;
+  status: string;
+  outcome: "mark" | "none" | "review";
+  ruleVersion: string;
+  provider: string | null;
+  generator: string | null;
+  visible: string;
+  watermark: string;
+  credentials: string;
+}
+export async function readMarkingRecord(recordId: string): Promise<MarkingRecordRow | null> {
+  const db = await service();
+  const { data, error } = await db.from("content_marking_records")
+    .select("id, status, outcome, rule_version, provider, generator, origin, uncertain, visible, watermark, credentials")
+    .eq("id", recordId).maybeSingle();
+  if (error) fail("reading a marking record", error);
+  if (!data) return null;
+  return {
+    id: data.id, status: data.status, outcome: data.outcome, ruleVersion: data.rule_version, provider: data.provider, generator: data.generator,
+    origin: data.origin as Origin, uncertain: data.uncertain, visible: data.visible, watermark: data.watermark, credentials: data.credentials,
+  };
+}
+
+export interface ProcessingReport {
+  durationMs: number;
+  // Null unless an engine reported what it cost.
+  cost: { amount: number; currency: string } | null;
+  detail: Record<string, unknown>;
+}
+// Saves duration, cost and step results of a claimed record. False = the lease is no longer ours.
+export async function reportProcessing(recordId: string, token: string, report: ProcessingReport): Promise<boolean> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_report", {
+    p_record_id: recordId, p_token: token, p_duration_ms: Math.round(report.durationMs),
+    p_cost: report.cost?.amount ?? null, p_currency: report.cost?.currency ?? null, p_processing: report.detail,
+  });
+  if (error) fail("reporting the processing", error);
+  return !!data;
 }
 
 export interface DecisionRecord {

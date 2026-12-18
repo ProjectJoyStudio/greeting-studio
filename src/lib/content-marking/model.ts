@@ -134,6 +134,10 @@ export interface DecisionInput extends OriginState {
   existing?: ExistingMarks;
 }
 
+// What the disclosure of AI-involved content says. The same wording rule as before, shared with the engines.
+export const disclosureFor = (state: OriginState): Disclosure =>
+  state.uncertain || state.origin === "mixed" ? "general" : state.origin === "ai_generated" ? "generated" : "modified";
+
 export function decideMarking(input: DecisionInput): MarkingDecision {
   const existing = input.existing ?? {};
   const reasons: string[] = [];
@@ -157,7 +161,7 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
     return done("not_required", "not_required", "not_required", null);
   }
 
-  const disclosure: Disclosure = input.uncertain || input.origin === "mixed" ? "general" : input.origin === "ai_generated" ? "generated" : "modified";
+  const disclosure = disclosureFor(input);
   reasons.push(`origin_${input.origin}`);
   if (input.uncertain) reasons.push("classification_uncertain_general_rule");
 
@@ -184,7 +188,8 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
 
 export interface ChannelResult {
   verified: boolean;
-  by?: "provider" | "project_joy";
+  // provider = the generator's provider; marking_service = an outside marking provider; existing = found in the file.
+  by?: "provider" | "project_joy" | "marking_service" | "existing";
   engine?: string;
 }
 export type MarkingResults = Partial<Record<Channel, ChannelResult>>;
@@ -208,7 +213,7 @@ export interface PublicMarkingClaims {
   markedAt: string;
 }
 const IPTC = "http://cv.iptc.org/newscodes/digitalsourcetype/";
-export function publicMarkingClaims(decision: MarkingDecision, markedAt: Date): PublicMarkingClaims | null {
+export function publicMarkingClaims(decision: Pick<MarkingDecision, "disclosure" | "ruleVersion">, markedAt: Date): PublicMarkingClaims | null {
   if (!decision.disclosure) return null;
   return {
     producer: "Project Joy",

@@ -10,6 +10,9 @@ const LETTER_I = "M328.11,353.74c-1.48,0-2.69-.47-3.63-1.41-.94-.94-1.41-2.15-1.
 // The disc's own box inside the official 566.93 artboard, so the drawn size is the visible size.
 const BOX = "89.28 100.72 365.49 365.49";
 
+// The official outlines and the disc's box, for engines that draw the icon into a picture.
+export const EU_ICON = { disc: DISC, letters: [LETTER_A, LETTER_I], x: 89.28, y: 100.72, size: 365.49 } as const;
+
 export type IconTone = "black" | "white";
 export const VISIBLE_MARK_OPACITY = 0.5;
 

@@ -1,9 +1,11 @@
-// Interfaces for the two ways a marking can be applied: by the provider that generated the content,
-// or by Project Joy itself. Stage 1 defines the contract only; no engine exists or is registered yet,
-// and nothing here sends a request.
+// One interface for every way a marking can be applied or checked: by the provider that generated
+// the content, by Project Joy's own engines, or by an outside marking service added later.
+// An engine never reports success on its own: the processor accepts a result only after verify().
+import type { FileFormat } from "./formats";
 import type { Channel, Media, PublicMarkingClaims } from "./model";
 
-export type MarkingSource = "provider" | "project_joy";
+// provider = the generator's own provider; marking_service = an outside marking provider (none yet).
+export type MarkingSource = "provider" | "project_joy" | "marking_service";
 
 export interface MarkingFile {
   bytes: Uint8Array;
@@ -11,21 +13,56 @@ export interface MarkingFile {
   media: Media;
 }
 
+export type EngineAvailability = { available: true } | { available: false; reason: string };
+
+export interface ApplyResult {
+  file: MarkingFile;
+  // Only when the engine really reports what the operation cost.
+  cost?: { amount: number; currency: string };
+}
+
+// Thrown by an engine that could not start: nothing was sent and nothing was charged,
+// so the next engine in the order may be tried. Any other error stops the channel.
+export class EngineNotStartedError extends Error {
+  readonly notStarted = true;
+}
+
 export interface MarkingEngine {
   id: string;
   source: MarkingSource;
   channel: Channel;
   media: readonly Media[];
-  // Provider engines only: the provider whose output they can mark or verify.
+  formats: readonly FileFormat[];
+  // Provider engines only: the provider whose output they can mark.
   provider?: string;
+  // Order among engines that are not the generator's own provider. Default: primary.
+  role?: "primary" | "backup";
+  // True when applying rewrites the picture, sound or file (which drops embedded credentials).
+  alters: boolean;
+  // Whether everything the engine needs (libraries, certificates, credentials) is in place.
+  availability(): EngineAvailability;
   // Returns the marked file. `claims` is all the engine may embed.
-  apply(file: MarkingFile, claims: PublicMarkingClaims): Promise<MarkingFile>;
-  // True only when the marking is really found in the file.
-  verify(file: MarkingFile): Promise<{ verified: boolean; indicatesAi?: boolean }>;
+  apply(file: MarkingFile, claims: PublicMarkingClaims): Promise<ApplyResult>;
+  // True only when the marking is really found in the file. `before` is the file as it was.
+  verify(file: MarkingFile, context?: { before?: MarkingFile }): Promise<{ verified: boolean; indicatesAi?: boolean }>;
 }
 
-// The engine for one channel: a provider's own marking for its content first, then Project Joy's.
-export function selectEngine(engines: readonly MarkingEngine[], channel: Channel, media: Media, provider: string | null): MarkingEngine | null {
+// Engines for one channel, in the order they may be tried: the generator's own provider first,
+// then the primary engine, then the backup. Each is tried only if the one before could not start.
+export function engineOrder(engines: readonly MarkingEngine[], channel: Channel, media: Media, provider: string | null): MarkingEngine[] {
   const fit = engines.filter((e) => e.channel === channel && e.media.includes(media));
-  return fit.find((e) => e.source === "provider" && !!provider && e.provider === provider) ?? fit.find((e) => e.source === "project_joy") ?? null;
+  const own = fit.filter((e) => e.source === "provider" && !!provider && e.provider === provider);
+  const others = fit.filter((e) => e.source !== "provider");
+  return [...own, ...others.filter((e) => e.role !== "backup"), ...others.filter((e) => e.role === "backup")];
+}
+
+export const selectEngine = (engines: readonly MarkingEngine[], channel: Channel, media: Media, provider: string | null): MarkingEngine | null =>
+  engineOrder(engines, channel, media, provider)[0] ?? null;
+
+// An engine that is part of the design but cannot run here. It never applies or verifies anything.
+export interface EngineGap {
+  id: string;
+  channel: Channel;
+  media: readonly Media[];
+  reason: string;
 }

@@ -1922,8 +1922,11 @@ export type Database = {
         Row: {
           applied_at: string | null
           attempts: number
+          cost: number | null
+          cost_currency: string | null
           created_at: string
           credentials: string
+          duration_ms: number | null
           failure_reason: string | null
           generator: string | null
           id: string
@@ -1933,6 +1936,7 @@ export type Database = {
           origin: string
           outcome: string
           output_ref: string
+          processing: NonNullable<Json>
           product: string
           project_id: string | null
           provenance_id: string
@@ -1953,8 +1957,11 @@ export type Database = {
         Insert: {
           applied_at?: string | null
           attempts?: number
+          cost?: number | null
+          cost_currency?: string | null
           created_at?: string
           credentials: string
+          duration_ms?: number | null
           failure_reason?: string | null
           generator?: string | null
           id?: string
@@ -1964,6 +1971,7 @@ export type Database = {
           origin: string
           outcome: string
           output_ref: string
+          processing?: NonNullable<Json>
           product: string
           project_id?: string | null
           provenance_id: string
@@ -1983,8 +1991,11 @@ export type Database = {
         Update: {
           applied_at?: string | null
           attempts?: number
+          cost?: number | null
+          cost_currency?: string | null
           created_at?: string
           credentials?: string
+          duration_ms?: number | null
           failure_reason?: string | null
           generator?: string | null
           id?: string
@@ -1994,6 +2005,7 @@ export type Database = {
           origin?: string
           outcome?: string
           output_ref?: string
+          processing?: NonNullable<Json>
           product?: string
           project_id?: string | null
           provenance_id?: string
@@ -2024,6 +2036,7 @@ export type Database = {
         Row: {
           enforced: boolean
           id: boolean
+          processing_enabled: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -2031,12 +2044,14 @@ export type Database = {
         Insert: {
           enforced?: boolean
           id?: boolean
+          processing_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           enforced?: boolean
           id?: boolean
+          processing_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -2049,6 +2064,8 @@ export type Database = {
           existing_marks: NonNullable<Json>
           generator: string | null
           id: string
+          inspected_at: string | null
+          inspection: NonNullable<Json>
           media: string
           order_id: string | null
           origin: string
@@ -2067,6 +2084,8 @@ export type Database = {
           existing_marks?: NonNullable<Json>
           generator?: string | null
           id?: string
+          inspected_at?: string | null
+          inspection?: NonNullable<Json>
           media: string
           order_id?: string | null
           origin?: string
@@ -2084,6 +2103,8 @@ export type Database = {
           existing_marks?: NonNullable<Json>
           generator?: string | null
           id?: string
+          inspected_at?: string | null
+          inspection?: NonNullable<Json>
           media?: string
           order_id?: string | null
           origin?: string
@@ -12495,6 +12516,17 @@ export type Database = {
           p_verification: Json
         }
         Returns: string
+      }
+      content_marking_report: {
+        Args: {
+          p_cost: number
+          p_currency: string
+          p_duration_ms: number
+          p_processing: Json
+          p_record_id: string
+          p_token: string
+        }
+        Returns: boolean
       }
       content_provenance_apply: {
         Args: {

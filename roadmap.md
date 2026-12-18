@@ -383,3 +383,10 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [ ] Not run by request: tests, Preview check, any rating, AI request, translation, DeepL quota check or cleanup. Nothing of this stage was exercised.
 - [ ] Waits on the owner: authorization of automatic cleanup (locked off in the database) and of email notifications (no email service connected); a schedule for /api/public/support-maintenance (every minute = 1,440 runs a day) when the AI assistant or cleanup is activated; confirmation of the default thresholds (overdue 60 minutes, workload 20 requests, warning at 80%).
 - [ ] Not built: protection of a single internal staff conversation from cleanup on a page; sending alert emails.
+
+# Centralized AI content marking, stage 2: provider integration and marking engines (2026-12-18, order 29)
+- [x] File inspection (format, C2PA credentials with hash and signature checks), Runware and per-model Replicate marking rules, the icon engine for PNG and JPEG pictures, one shared engine interface with primary/backup order, central processing with duration, cost, steps and errors; processing locked off.
+- [ ] Not run by request: tests, audits, any marking, inspection of a real file or provider request. Nothing of this stage was exercised.
+- [ ] Unavailable, waits on the owner: invisible watermark embedding and detection (needs a separately hosted processing worker for TrustMark / VideoSeal / AudioSeal), the icon on video (needs a video processing worker), creating content credentials (needs a signing certificate), signer trust lists.
+- [ ] Order 30: product editor, download, sharing and export integrations; then administrative pages and activation.
+
