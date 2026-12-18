@@ -387,6 +387,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 # Centralized AI content marking, stage 2: provider integration and marking engines (2026-12-18, order 29)
 - [x] File inspection (format, C2PA credentials with hash and signature checks), Runware and per-model Replicate marking rules, the icon engine for PNG and JPEG pictures, one shared engine interface with primary/backup order, central processing with duration, cost, steps and errors; processing locked off.
 - [ ] Not run by request: tests, audits, any marking, inspection of a real file or provider request. Nothing of this stage was exercised.
-- [ ] Unavailable, waits on the owner: invisible watermark embedding and detection (needs a separately hosted processing worker for TrustMark / VideoSeal / AudioSeal), the icon on video (needs a video processing worker), creating content credentials (needs a signing certificate), signer trust lists.
+- [x] Order 29.1: source of the independent marking worker (services/content-marking: TrustMark, VideoSeal, AudioSeal, icon on pictures and video, C2PA signing and validation), its signed connection to the engine list, picture icon engine extended (transparency, palette PNG, colour profile, orientation).
+- [ ] Not run by request (29.1): the worker was never built, deployed or called; no test was run.
+- [ ] Waits on the owner: approval to build and host the worker, then the website secrets MARKING_WORKER_URL and MARKING_WORKER_SECRET; Project Joy's C2PA signing certificate and key (worker host only); a trust list if signers should be reported as trusted; first-build confirmation of the library versions and calls.
 - [ ] Order 30: product editor, download, sharing and export integrations; then administrative pages and activation.
 

@@ -1,0 +1,32 @@
+{
+  "profile_version": 1,
+  "status": "prepared_not_built_not_deployed",
+  "platform": "Any container host with HTTPS in front of the container (Runware Serverless 'bring a container', RunPod, a virtual machine)",
+  "resources": {
+    "icon_and_credentials_only": { "vcpus": 2, "ram_gib": 4, "gpu": "none", "temporary_disk_gib": 4 },
+    "image_and_audio_watermark": { "vcpus": 4, "ram_gib": 8, "gpu": "optional", "temporary_disk_gib": 8 },
+    "video_watermark": { "vcpus": 4, "ram_gib": 16, "gpu": "NVIDIA, 16 GB memory or more (CPU works but is very slow)", "temporary_disk_gib": 20 },
+    "image_size_gib_estimate": 8
+  },
+  "worker_environment": {
+    "MARKING_CONCURRENCY": "1",
+    "MARKING_INPUT_MAX_BYTES": "67108864",
+    "MARKING_IMAGE_MAX_PIXELS": "64000000",
+    "MARKING_AUDIO_MAX_SECONDS": "1800",
+    "MARKING_VIDEO_MAX_SECONDS": "600",
+    "MARKING_VIDEO_MAX_PIXELS": "2073600",
+    "MARKING_VIDEO_CHUNK_FRAMES": "16",
+    "MARKING_VIDEO_TIMEOUT_SECONDS": "1500"
+  },
+  "worker_secrets": [
+    "MARKING_WORKER_SECRET (the same value as the website's secret of that name, 32 characters or more)",
+    "C2PA_SIGN_CERT_CHAIN_PEM and C2PA_SIGN_PRIVATE_KEY_PEM (only when Project Joy has its signing certificate)",
+    "C2PA_TRUST_ANCHORS_PEM (optional; without it nothing is reported as trusted)"
+  ],
+  "required_operator_configuration": [
+    "Build the image and confirm the library versions and calls on first build",
+    "Model weights are downloaded by the libraries on first use unless baked into the image or a mounted volume",
+    "HTTPS endpoint URL saved on the website as MARKING_WORKER_URL",
+    "Account-level spending limit on the host"
+  ]
+}

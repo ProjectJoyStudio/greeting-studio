@@ -10,7 +10,7 @@ import { inspectFile, type FileInspection } from "./inspect";
 import { CHANNELS, disclosureFor, publicMarkingClaims, type Channel, type MarkingResults } from "./model";
 import { assessProviderMarking, providerMarkingProfile } from "./providers";
 import { claimMarking, finishMarking, readMarkingRecord, readMarkingSettings, reportProcessing, type FinishStatus } from "./records.server";
-import { ENGINE_GAPS, MARKING_ENGINES } from "./registry";
+import { MARKING_ENGINES } from "./registry";
 
 export interface ProcessInput {
   recordId: string;
@@ -86,11 +86,11 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
         continue;
       }
 
-      const usable = engineOrder(engines, channel, inspection.media, record.provider)
-        .filter((e) => e.formats.includes(inspection.format) && e.availability().available);
+      const fitting = engineOrder(engines, channel, inspection.media, record.provider).filter((e) => e.formats.includes(inspection.format));
+      const usable = fitting.filter((e) => e.availability().available);
       if (usable.length === 0) {
-        const gap = ENGINE_GAPS.find((g) => g.channel === channel && g.media.includes(inspection.media));
-        step(null, "unavailable", gap?.reason ?? "no_engine_for_this_format");
+        const state = fitting[0]?.availability();
+        step(fitting[0]?.id ?? null, "unavailable", state && !state.available ? state.reason : "no_engine_for_this_format");
         continue;
       }
       if (!claims) { step(null, "refused", "no_disclosure"); continue; }
@@ -109,7 +109,11 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
           break;
         } catch (error) {
           // Only an engine that never started may be followed by the next one: no second charge.
-          if (error instanceof EngineNotStartedError && index < usable.length - 1) { step(engine.id, "unavailable", "not_started"); continue; }
+          if (error instanceof EngineNotStartedError) {
+            step(engine.id, "unavailable", error.message.slice(0, 80) || "not_started");
+            if (index < usable.length - 1) continue;
+            break;
+          }
           console.error("Content marking: an engine failed.", engine.id, error instanceof Error ? error.message : "error");
           step(engine.id, "error", error instanceof Error ? error.message.slice(0, 80) : "error");
           break;

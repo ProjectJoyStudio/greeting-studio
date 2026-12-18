@@ -58,11 +58,3 @@ export function engineOrder(engines: readonly MarkingEngine[], channel: Channel,
 
 export const selectEngine = (engines: readonly MarkingEngine[], channel: Channel, media: Media, provider: string | null): MarkingEngine | null =>
   engineOrder(engines, channel, media, provider)[0] ?? null;
-
-// An engine that is part of the design but cannot run here. It never applies or verifies anything.
-export interface EngineGap {
-  id: string;
-  channel: Channel;
-  media: readonly Media[];
-  reason: string;
-}

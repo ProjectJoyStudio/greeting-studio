@@ -1,4 +1,4 @@
-# Centralized AI content marking (stages 1–2, orders 28–29)
+# Centralized AI content marking (stages 1–2, orders 28–29.1)
 
 - One marking system for every product, independent of generators and providers. Products and provider adapters never decide a marking themselves: they record operations (records.server.ts) and ask decideMarking (model.ts).
 - Origin comes only from recorded server-side operations (content_provenance_operations, append-only). Never infer it from pixels, file names or metadata a customer could set. A plain upload is `unknown`; `user_original` needs proof (`established`).
@@ -10,7 +10,9 @@
 - Public markings carry only publicMarkingClaims: no user, project, order, prompt or file name.
 - Tables are service-only. Enforcement and engine processing (content_marking_settings.enforced, processing_enabled) are locked off by constraints; unlocking, product export hooks and admin pages are later, owner-authorized orders. No generator, editor, storage rule, payment or existing file is changed by this module.
 - Every engine implements MarkingEngine (engines.ts) and is listed in registry.ts; processMarking (process.server.ts) is the only path that applies markings: claim, inspect, credit what is verifiably in the file, apply only missing required channels, verify each, report duration/cost/steps. A channel counts only after verify(); never add a success path around it.
-- An engine that needs something this server lacks is an ENGINE_GAPS entry with its reason, not a stub that returns success. A next engine is tried only after EngineNotStartedError (nothing sent, nothing charged).
+- An engine that lacks something reports it through availability() or EngineNotStartedError, never through a stub that returns success. A next engine is tried only after EngineNotStartedError (nothing started, nothing charged).
+- Everything except the PNG/JPEG icon runs in the independent worker (services/content-marking) through worker.server.ts: HMAC-signed requests and answers bound to the file's SHA-256, retry only on the worker's "busy", never after a timeout. Worker engines verify by a second read-back call (watermark, credentials) or by the worker's signed statement about exactly the returned bytes (icon). Keep the wire contract (pj-marking-v1) identical on both sides.
+- The signing certificate and key exist only in the worker host's secret store; never add them to the website's secrets or the repository, never generate a certificate, and report "trusted" only when the C2PA library says so with operator-supplied trust anchors.
 - Provider statements (providers.ts) are expectations, never proof: only the inspected file counts. A watermark listed in a valid manifest is `attested` (stored as claimed), not verified, because no detector runs here. Send a marking request parameter only through markingRequestParams with the model's own input names. Never change a provider workspace setting.
 - c2pa.ts returns `valid` only when assertion hashes, the c2pa.hash.data binding and the COSE signature all check; anything it cannot check is `unverifiable`. Signer trust lists are not evaluated (`trust: not_evaluated`).
 - Valid credentials in a file must survive processing: an engine with `alters` drops them, so without a signing engine the original file is kept (would_remove_verified_credentials).

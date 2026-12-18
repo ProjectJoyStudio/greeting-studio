@@ -1,0 +1,36 @@
+# Project Joy content-marking worker
+
+Prepared source and website integration only. **Never built, deployed, invoked or verified.** The calls to
+TrustMark, AudioSeal, VideoSeal and c2pa-python are written against their published interfaces; the first build must
+confirm the versions and those calls before anything is switched on. Launch needs the owner's separate approval
+because hosting has external cost.
+
+## What it does
+
+| Operation | Media and formats | Library | Verification inside the worker |
+| --- | --- | --- | --- |
+| `icon_image` | JPEG, PNG, WebP (transparency, colour profile, orientation kept) | Pillow | re-reads the encoded file: icon in the box, picture unchanged elsewhere |
+| `icon_video` | MP4, MOV | ffmpeg | compares the same frames before and after |
+| `watermark_embed` / `watermark_detect` | JPEG, PNG, WebP | TrustMark, variant Q (MIT) | reads the payload back from the encoded file |
+| `watermark_embed` / `watermark_detect` | MP4, MOV | VideoSeal (MIT) | reads the payload back from sampled frames |
+| `watermark_embed` / `watermark_detect` | WAV, MP3, FLAC | AudioSeal (MIT) | detector probability and payload |
+| `credentials_sign` / `credentials_validate` | JPEG, PNG, WebP, MP4, MOV, WAV, MP3 | c2pa-python (MIT/Apache-2.0) | validates the signed result; a previous valid manifest becomes the parent ingredient |
+
+An operation answers with the file only after its own verification passed; otherwise it answers an error code and
+no file. The watermark payload is public and the same for every file with the same disclosure: it carries no
+user, order or file data.
+
+## Security
+
+- Every request is signed with `MARKING_WORKER_SECRET` (HMAC-SHA256) and names the SHA-256 of the file; the answer is
+  signed the same way. Requests older than five minutes are refused.
+- The worker has no database, storage, wallet or provider access and keeps nothing after a request.
+- The signing certificate and private key exist only in the host's secret store, never in this repository or the
+  website. Nothing here creates a certificate. Without trust anchors nothing is reported as trusted.
+- Limits (file size, pixels, duration, concurrency, timeouts) are environment values with hard maximums.
+
+## Deploy later (after approval)
+
+Build `services/content-marking/Dockerfile` from the repository root, run it behind HTTPS, set the secrets above,
+then save `MARKING_WORKER_URL` and `MARKING_WORKER_SECRET` on the website. Processing stays locked off in the
+database until the owner authorizes activation.

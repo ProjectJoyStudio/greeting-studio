@@ -1,0 +1,12 @@
+# Never built or run. Confirm and pin exact versions at the first build.
+# Licences: Pillow (HPND), numpy (BSD), soundfile (BSD), torch/torchaudio (BSD),
+# trustmark (MIT), audioseal (MIT), videoseal (MIT), c2pa-python (MIT/Apache-2.0).
+pillow>=10.4
+numpy>=1.26
+soundfile>=0.12
+torch>=2.3
+torchaudio>=2.3
+trustmark>=0.8
+audioseal>=0.1.4
+videoseal @ git+https://github.com/facebookresearch/videoseal.git
+c2pa-python>=0.10

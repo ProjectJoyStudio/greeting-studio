@@ -61,11 +61,12 @@ describe("engines", () => {
     const order = engineOrder([engine("backup", { role: "backup" }), engine("primary", {}), engine("own", { source: "provider", provider: "Runware" })], "watermark", "image", "Runware");
     expect(order.map((e) => e.id)).toEqual(["own", "primary", "backup"]);
   });
-  it("reports engines that cannot run as unavailable", () => {
+  it("reports worker engines as unavailable until the worker is configured", () => {
     const status = engineStatus();
     expect(status.find((s) => s.id === "pj.visible.eu-icon.image")?.available).toBe(true);
-    expect(status.filter((s) => s.channel === "watermark").every((s) => !s.available)).toBe(true);
-    expect(status.find((s) => s.id === "pj.credentials.sign")?.available).toBe(false);
+    const worker = status.filter((s) => s.id.startsWith("pj.worker."));
+    expect(worker.map((s) => s.channel).sort()).toEqual(["credentials", "credentials", "credentials", "visible", "visible", "watermark", "watermark", "watermark"]);
+    expect(worker.every((s) => !s.available && s.reason === "worker_not_configured")).toBe(true);
   });
 });
 
@@ -83,5 +84,14 @@ describe("visible icon", () => {
     expect(rgba[disc]).toBeLessThan(255);
     expect(rgba[0]).toBe(255);
     expect(rgba[((box.y - 1) * width + box.x) * 4]).toBe(255);
+  });
+  it("puts the icon in the corner the viewer sees for a turned photo", () => {
+    // Stored 300x400, shown turned (orientation 6) as 400x300: the viewer's bottom-right is the stored bottom-left.
+    const width = 300, height = 400;
+    const rgba = new Uint8Array(width * height * 4).fill(255);
+    const { box, at } = drawIcon(rgba, width, height, 6);
+    expect(at(399, 299)).toBe(((height - 1 - 399) * width + 299) * 4);
+    expect(rgba[at(box.x + Math.floor(box.size / 2), box.y + Math.floor(box.size * 0.15))]).toBeLessThan(255);
+    expect(rgba[at(0, 0)]).toBe(255);
   });
 });
