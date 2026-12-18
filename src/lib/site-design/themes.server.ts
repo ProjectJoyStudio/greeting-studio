@@ -169,6 +169,18 @@ async function freeze(design: ThemeDesign): Promise<Snapshot> {
   }
   const present = await Promise.all([...Object.values(files), ...(background ? [background] : [])].map((f) => storedFilePresent(f.bucket, f.path)));
   if (present.includes(false)) throw new Error("assets_missing");
+  // AI content marking: design material a generator made must not go on air without its origin
+  // record. A record that was lost is restored from the studio's own generation records; this
+  // never stops or changes the publication.
+  try {
+    const marking = await import("@/lib/content-marking/products.server");
+    await marking.confirmGeneratedOrigins([
+      ...ids.map((id) => marking.contentKeys.decoration(id)),
+      ...(design.backgroundAssetId ? [marking.contentKeys.siteAsset(design.backgroundAssetId)] : []),
+    ]);
+  } catch (error) {
+    console.error("Website design: origin records could not be confirmed.", error instanceof Error ? error.message : "error");
+  }
   return { design, files, background };
 }
 

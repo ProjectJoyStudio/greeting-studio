@@ -18,20 +18,25 @@ export interface JobFile {
   projectId?: string | null;
   // component = a part of a composed page (Memory Book): no visible icon of its own.
   usage?: "standalone" | "component";
+  // The product's own creation date of the item, when the caller knows it. Used only when no
+  // generation record exists; it tells a historical file from new work (order 30.3).
+  createdAt?: string | null;
 }
 
 // Writes the job for one finished file; a repeated call keeps the one job. `fresh` = the file was
 // just saved (a finished or failed job starts again); otherwise a failed job is left as it is, so
 // the number of attempts stays bounded. `requested` = a customer explicitly asked for this file
 // and its marking was missing: only then is a job from the backlog taken without an
-// administrator's approval (order 30.2). Never throws: the product's own work is already done.
+// administrator's approval (order 30.2). Whether the job is historical backlog is decided in the
+// database from the content's stored generation records, never from the moment this is called
+// (order 30.3). Never throws: the product's own work is already done.
 export async function enqueueMarkingJob(item: JobFile, fresh: boolean, requested = false): Promise<void> {
   try {
     const db = await service();
     const { error } = await db.rpc("content_marking_job_enqueue", {
       p_product: item.key.product, p_content_ref: item.key.contentRef, p_bucket: item.file.bucket, p_path: item.file.path,
       p_user: item.userId ?? null, p_project: item.projectId ?? null, p_fresh: fresh,
-      p_usage: item.usage ?? "standalone", p_requested: requested,
+      p_usage: item.usage ?? "standalone", p_requested: requested, p_created_at: item.createdAt ?? null,
     });
     if (error) console.error("Content marking: a background job could not be written.", item.key.product, error.message);
   } catch (error) {
@@ -46,6 +51,9 @@ export interface ClaimedJob {
   file: { bucket: string; path: string };
   attempts: number;
   usage: "standalone" | "component";
+  // Whether engines that charge per file may be used for this job: yes for new content, for a
+  // historical file only inside a batch an administrator approved with a cost limit.
+  paidAllowed: boolean;
 }
 
 // Takes due jobs. Empty while processing or scheduling is switched off.
@@ -59,6 +67,7 @@ export async function claimMarkingJobs(limit: number, leaseSeconds = 600): Promi
     file: { bucket: String(row["bucket"]), path: String(row["path"]) },
     attempts: Number(row["attempts"] ?? 0),
     usage: row["usage"] === "component" ? "component" : "standalone",
+    paidAllowed: row["paid_allowed"] === true,
   }));
 }
 

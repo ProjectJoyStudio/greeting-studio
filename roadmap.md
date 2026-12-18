@@ -1,3 +1,16 @@
+# Centralized AI content marking, final corrections (2026-12-18, order 30.3)
+
+Built, switched off, nothing exercised (no tests, audits, Preview checks, worker calls or generated content, by the owner's instruction).
+- [x] Offline book viewer rebuilt: one AI icon on each composed page that needs it; the icon on the package's opening page removed
+- [x] Icon black or white from the picture really under it, in previews, recipient viewing and the offline package (colour saved with the package)
+- [x] AI icon in the Memory Book page editor, from the same server decision, laid over the page only
+- [x] Lost-origin protection for website design files and decorations (generated, or edited from generated ones)
+- [x] Historical or new decided from the content's stored generation and creation records; customers' requests first, then new content, then approved historical batches; paid marking of historical files only inside a batch approved with a cost limit
+- [ ] Not verified: the rebuilt offline viewer was never opened; it also carries every viewer change made since its last build in September
+- [ ] Not covered: icon colour over a video window or a playing film; decorations and text lying over the icon; catalog pictures copied from generated cards, library music and voice samples in the lost-origin protection
+- [ ] Later order: the administrative marking section
+- [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
+
 # Centralized AI content marking, final integration (2026-12-18, order 30.2)
 
 Built, switched off, nothing exercised (no tests, audits, worker calls or generated content, by the owner's instruction).
@@ -6,7 +19,8 @@ Built, switched off, nothing exercised (no tests, audits, worker calls or genera
 - [x] Three customer messages (preparing, delayed, failed) in six languages on card, Live Card, video greeting, Memory Book and gift card delivery
 - [x] Gift card: the finished picture is saved on the server and released through the central check
 - [x] Backlog of marking jobs: never taken automatically; batches approved by a full administrator with size, concurrency and cost limits
-- [ ] Not done: rebuilding the offline book viewer files (the ZIP shows one icon on its opening page until then); the administrative page for the backlog; a customer-started restart after a final failure
+- [x] Done in order 30.3: offline book viewer rebuilt with one icon per page
+- [ ] Not done: the administrative page for the backlog; a customer-started restart after a final failure
 - [ ] Waits on the owner: worker hosting, signing certificate, authorization to switch processing, enforcement and scheduling on
 
 # Centralized AI content marking, completion (2026-12-18, order 30.1)

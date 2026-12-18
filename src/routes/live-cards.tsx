@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
-import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
+import { AiPageMark, AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
 import {
   generateLiveCardImage,
   getLiveCardSessionStatus,
@@ -680,9 +680,11 @@ function LiveCardsPage() {
                   )}
                 </div>
               )}
-              {(animation?.status === "ready" && animation.videoUrl
-                ? aiMarked("live_card", `animation:${animation.id}`)
-                : aiMarked("live_card", current?.imageUrl ? `image:${current.id}` : null)) && <AiPreviewMark />}
+              {/* Over a picture the icon is black or white by the picture under it; a playing
+                  film cannot be read, so the icon keeps its standard colour there. */}
+              {animation?.status === "ready" && animation.videoUrl
+                ? aiMarked("live_card", `animation:${animation.id}`) && <AiPreviewMark />
+                : aiMarked("live_card", current?.imageUrl ? `image:${current.id}` : null) && <AiPageMark src={current?.imageUrl ?? null} />}
               {generating && current?.imageUrl && !(animation?.status === "ready" && animation.videoUrl) && (
                 <div
                   role="status"

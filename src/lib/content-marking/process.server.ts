@@ -37,6 +37,9 @@ export interface ProcessInput {
   targetKey?: (step: number) => Promise<string>;
   // Files in storage only: removes a step's object that did not become the result.
   discard?: (key: string) => Promise<unknown>;
+  // False = engines that charge per file are not used (order 30.3: a historical file outside a
+  // batch approved with a cost limit). Default: every available engine may be used.
+  allowPaid?: boolean;
 }
 
 export interface ProcessStep {
@@ -116,7 +119,13 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
       const inStorage = isStored(current);
       const fitting = engineOrder(engines, channel, inspection.media, record.provider)
         .filter((e) => e.formats.includes(inspection.format) && (!inStorage || !!e.stored));
-      const usable = fitting.filter((e) => e.availability().available);
+      const available = fitting.filter((e) => e.availability().available);
+      const usable = input.allowPaid === false ? available.filter((e) => e.paid !== true) : available;
+      if (usable.length === 0 && available.length > 0) {
+        // Only engines that charge could do this, and paid processing was not approved for the file.
+        step(available[0]?.id ?? null, "refused", "paid_processing_not_approved");
+        continue;
+      }
       if (usable.length === 0) {
         const state = fitting[0]?.availability();
         step(fitting[0]?.id ?? null, "unavailable", state && !state.available ? state.reason : inStorage ? "no_engine_for_files_in_storage" : "no_engine_for_this_format");

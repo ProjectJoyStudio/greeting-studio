@@ -126,6 +126,11 @@ export interface MemoryBookPage {
  */
 export interface MemoryBookAiDisclosure {
   pages: number[];
+  /**
+   * The icon colour of a page ("0", "-1", "1"…), measured from the picture under the icon when
+   * an offline package was built: a book opened from a local folder cannot read its pictures.
+   */
+  tones?: Record<string, "black" | "white">;
 }
 
 export const MEMORY_BOOK_DECORATION_MIN_SIZE = 4;

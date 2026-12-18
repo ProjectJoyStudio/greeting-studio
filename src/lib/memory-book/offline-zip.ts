@@ -15,6 +15,7 @@ import {
   type OfflinePackagePlan,
 } from "./offline-package";
 import type { OfflineSaveTarget } from "./offline-save";
+import { withPackagedMarkTones } from "./ai-mark";
 
 /** One file written into the archive. */
 interface ZipEntry {
@@ -124,8 +125,12 @@ export async function saveOfflineBookPackage(
   const report = (stage: OfflineExportStage) => onProgress?.({ stage, done, total });
 
   report("loading");
+  // The colour of the AI icon of each disclosed page is measured now, from the files that go
+  // into the package: the book opened from a local folder cannot read its own pictures. Books
+  // without such pages are not touched, and a colour that cannot be measured is left out.
+  const links = new Map(plan.files.map((f) => [`${OFFLINE_ASSET_FOLDER}/${f.name}`, f.url]));
+  let dataJson = await withPackagedMarkTones(plan.dataJson, (local) => links.get(local) ?? null);
   // Decorations used as CSS masks must live inside the data itself.
-  let dataJson = plan.dataJson;
   for (const item of plan.inline) {
     dataJson = dataJson.replaceAll(item.token, await toDataUrl(item.url, item.mime, item.asset));
   }
@@ -138,7 +143,7 @@ export async function saveOfflineBookPackage(
   let failure: unknown = null;
   async function* entries(): AsyncGenerator<ZipEntry> {
     try {
-      yield { name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ENTRY_FILE}`, input: offlineEntryHtml(plan.aiDisclosed === true) };
+      yield { name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ENTRY_FILE}`, input: offlineEntryHtml() };
       yield {
         name: `${OFFLINE_PACKAGE_NAME}/${OFFLINE_ASSET_FOLDER}/book-data.js`,
         input: `window.__JOY_BOOK__ = ${dataJson};\n`,

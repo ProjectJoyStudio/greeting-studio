@@ -2066,7 +2066,9 @@ export type Database = {
           attempts: number
           backlog_batch_id: string | null
           bucket: string
+          content_created_at: string | null
           content_ref: string
+          content_time_source: string | null
           created_at: string
           enqueued_at: string
           finished_at: string | null
@@ -2078,6 +2080,7 @@ export type Database = {
           max_attempts: number
           next_attempt_at: string
           outcome: string | null
+          paid_allowed: boolean
           path: string
           product: string
           project_id: string | null
@@ -2092,7 +2095,9 @@ export type Database = {
           attempts?: number
           backlog_batch_id?: string | null
           bucket: string
+          content_created_at?: string | null
           content_ref: string
+          content_time_source?: string | null
           created_at?: string
           enqueued_at?: string
           finished_at?: string | null
@@ -2104,6 +2109,7 @@ export type Database = {
           max_attempts?: number
           next_attempt_at?: string
           outcome?: string | null
+          paid_allowed?: boolean
           path: string
           product: string
           project_id?: string | null
@@ -2117,7 +2123,9 @@ export type Database = {
           attempts?: number
           backlog_batch_id?: string | null
           bucket?: string
+          content_created_at?: string | null
           content_ref?: string
+          content_time_source?: string | null
           created_at?: string
           enqueued_at?: string
           finished_at?: string | null
@@ -2129,6 +2137,7 @@ export type Database = {
           max_attempts?: number
           next_attempt_at?: string
           outcome?: string | null
+          paid_allowed?: boolean
           path?: string
           product?: string
           project_id?: string | null
@@ -12227,7 +12236,9 @@ export type Database = {
         Row: {
           attempts: number | null
           bucket: string | null
+          content_created_at: string | null
           content_ref: string | null
+          content_time_source: string | null
           enqueued_at: string | null
           id: string | null
           path: string | null
@@ -12889,6 +12900,10 @@ export type Database = {
         Args: { p_lease_seconds: number; p_record_id: string }
         Returns: string
       }
+      content_marking_content_time: {
+        Args: { p_content_ref: string; p_created_at: string; p_product: string }
+        Returns: Record<string, unknown>
+      }
       content_marking_decide: {
         Args: {
           p_credentials: string
@@ -12919,7 +12934,9 @@ export type Database = {
           attempts: number
           backlog_batch_id: string | null
           bucket: string
+          content_created_at: string | null
           content_ref: string
+          content_time_source: string | null
           created_at: string
           enqueued_at: string
           finished_at: string | null
@@ -12931,6 +12948,7 @@ export type Database = {
           max_attempts: number
           next_attempt_at: string
           outcome: string | null
+          paid_allowed: boolean
           path: string
           product: string
           project_id: string | null
@@ -12964,6 +12982,21 @@ export type Database = {
             Args: {
               p_bucket: string
               p_content_ref: string
+              p_fresh: boolean
+              p_path: string
+              p_product: string
+              p_project: string
+              p_requested: boolean
+              p_usage: string
+              p_user: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_bucket: string
+              p_content_ref: string
+              p_created_at: string
               p_fresh: boolean
               p_path: string
               p_product: string
@@ -13026,6 +13059,10 @@ export type Database = {
           p_token: string
         }
         Returns: boolean
+      }
+      content_marking_try_timestamp: {
+        Args: { p_value: string }
+        Returns: string
       }
       content_provenance_apply: {
         Args: {

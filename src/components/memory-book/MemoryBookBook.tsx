@@ -21,7 +21,8 @@ import {
   type MemoryBookPage,
   type MemoryBookPhotoSlot,
 } from "@/lib/memory-book/pages";
-import { AiPreviewMark } from "@/components/content-marking/AiPreviewMark";
+import { AiPageMark } from "@/components/content-marking/AiPreviewMark";
+import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers } from "@/lib/memory-book/ai-mark";
 
 function fill(text: string, vars: Record<string, string | number>) {
   return Object.entries(vars).reduce(
@@ -585,6 +586,7 @@ export function MemoryBookBook({
   } = data;
   // Kept as one stable value: the faces below are rebuilt only when the list itself changes.
   const aiPages = useMemo(() => new Set(data.aiDisclosure?.pages ?? []), [data.aiDisclosure]);
+  const aiTones = data.aiDisclosure?.tones;
 
   const [photoPage, setPhotoPage] = useState<MemoryBookPage | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -947,14 +949,24 @@ export function MemoryBookBook({
           leafBackgroundUrl={leafBackgroundUrl} photos={photos} videos={videos}
           library={library} onOpenPhotos={openPhotos} onOpenVideo={openVideo}
           onTurn={turn} onCancelTurn={settleBook} frozen={false} />
-        {/* One AI disclosure for the whole composed page; its parts carry no icon of their own. */}
-        {face.kind !== "blank" && aiPages.has(face.kind === "cover" ? 0 : face.kind === "back" ? -1 : face.number) ? (
-          <AiPreviewMark tone={(face.kind === "cover" ? coverUrl : face.kind === "back" ? backCoverUrl : (face.page.backgroundUrl ?? leafBackgroundUrl)) ? "white" : "black"} />
-        ) : null}
+        {/* One AI disclosure for the whole composed page; its parts carry no icon of their own.
+            The mark colours itself from the picture under it and keeps that state to itself,
+            so it never rebuilds the pages while a leaf is turning. */}
+        {(() => {
+          if (face.kind === "blank") return null;
+          const number = face.kind === "cover" ? 0 : face.kind === "back" ? -1 : face.number;
+          if (!aiPages.has(number)) return null;
+          const layers = pageMarkLayers({
+            page: face.page,
+            backgroundUrl: face.kind === "cover" ? coverUrl : face.kind === "back" ? backCoverUrl : (face.page.backgroundUrl ?? leafBackgroundUrl ?? null),
+            photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null,
+          });
+          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} stored={aiTones?.[String(number)] ?? null} fallback={pageMarkFallback(layers)} />;
+        })()}
         <span aria-hidden className={`mb-page-shade pointer-events-none absolute inset-y-0 w-6 ${i % 2 === 0 ? "left-0" : "right-0 rotate-180"}`} />
       </div>
     </div>
-  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang, aiPages]);
+  )), [faces, coverUrl, backCoverUrl, leafBackgroundUrl, photos, videos, library, openPhotos, openVideo, turn, settleBook, lang, aiPages, aiTones]);
 
   // The page is limited by the free width and, just as strictly, by the free
   // height, so the whole book always stays inside the screen.

@@ -4,7 +4,6 @@
 // customer-facing download use these rules, so the package a customer receives
 // is built exactly like the tested stable package.
 
-import { euAiIconSvg } from "@/lib/content-marking/icon";
 import {
   clampFrame,
   clampSlot,
@@ -57,8 +56,6 @@ export interface OfflinePackagePlan {
   dataJson: string;
   files: OfflinePackageFile[];
   inline: OfflineInlineFile[];
-  /** At least one page of the book carries the visible AI disclosure (AI content marking on). */
-  aiDisclosed?: boolean;
 }
 
 /** Turns one stored page row into the page the viewer understands. */
@@ -103,15 +100,11 @@ export function offlineLeafOrder(stored: unknown, leaves: number): number[] {
 }
 
 /**
- * The page the customer double-clicks after extracting the package. When the book holds AI
- * content that needs the visible disclosure, the opening page itself carries the official icon
- * (bottom-right, over the book), so the package discloses it whatever viewer files it was built
- * with; the pages that hold such content are also listed in the book data for the viewer.
+ * The page the customer double-clicks after extracting the package. It carries no AI icon of
+ * its own: the viewer inside the package shows one on every composed page that needs it, from
+ * the list in the book data, so nothing is disclosed twice.
  */
-export function offlineEntryHtml(aiDisclosed = false): string {
-  const mark = aiDisclosed
-    ? `\n    <img alt="AI" src="data:image/svg+xml;utf8,${encodeURIComponent(euAiIconSvg("black"))}" style="position:fixed;right:12px;bottom:12px;width:44px;height:44px;pointer-events:none;z-index:2147483647" />`
-    : "";
+export function offlineEntryHtml(): string {
   return `<!doctype html>
 <html lang="ru">
   <head>
@@ -122,7 +115,7 @@ export function offlineEntryHtml(aiDisclosed = false): string {
     <link rel="stylesheet" href="${OFFLINE_ASSET_FOLDER}/book.css" />
   </head>
   <body>
-    <div id="joy-book"></div>${mark}
+    <div id="joy-book"></div>
     <script src="${OFFLINE_ASSET_FOLDER}/book-data.js"></script>
     <script src="${OFFLINE_ASSET_FOLDER}/book.js"></script>
   </body>

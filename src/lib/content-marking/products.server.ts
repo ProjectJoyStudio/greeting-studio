@@ -27,13 +27,18 @@
 //     record were both lost is recorded again, or held under enforcement until it is.
 //   * A held file is answered with the kind of hold (hold.ts), for a clear customer message.
 //   * A release never promotes backlog jobs by itself: only an explicit request for one file does.
+// Order 30.3:
+//   * Whether a job is historical is decided from the content's stored generation records (the
+//     database does it when the job is written), never from when the file was first asked for.
+//   * Website design files and decorations are covered by the same protection against lost
+//     origin records, also where they are used without a file being released.
 import { backupToReserve, recordPrimary, writePlacement } from "@/lib/storage/backup.server";
 import { R2_BUCKET_MARKER, signedCustomerUrl } from "@/lib/storage/customer-files.server";
 import { storageFor } from "@/lib/storage/registry.server";
 import type { StoredMarkingFile } from "./engines";
 import { mediaOfFormat, sniffFormat } from "./formats";
 import { activateCopy, discardCopy, findReusableCopy, noteCopyIntent, requirementOf, type CopySource } from "./copies.server";
-import { expectedOperations, hasGenerationRecord } from "./expected.server";
+import { designOperationIndex, expectedOperations, hasGenerationRecord } from "./expected.server";
 import { classifyHold, type HoldKind } from "./hold";
 import { enqueueMarkingJob, readJobState, type JobFile } from "./jobs.server";
 import { aiInvolved, decideMarking, needsVisibleDisclosure, type MarkingResults } from "./model";
@@ -114,7 +119,9 @@ export async function noteContentOperation(input: OperationInput & { final?: Con
     }
   }
   if (final) {
-    await enqueueMarkingJob({ key: { product: input.product, contentRef: input.contentRef }, file: final, userId: input.userId ?? null, projectId: input.projectId ?? null }, true);
+    // Saved in this very call: when neither the record nor its failure could be written, this
+    // moment is still the content's creation date.
+    await enqueueMarkingJob({ key: { product: input.product, contentRef: input.contentRef }, file: final, userId: input.userId ?? null, projectId: input.projectId ?? null, createdAt: new Date().toISOString() }, true);
   }
 }
 
@@ -165,6 +172,53 @@ export async function establishProvenance(key: ContentKey, recordingSince: strin
   return failed ? "unresolved" : "recorded";
 }
 
+// Items whose origin record is missing although the product keeps a generation record for them
+// (order 30.3): the product's record is asked and what it proves is recorded. For places that
+// use shared design material without releasing a file (a website theme being published, the
+// pages of a Memory Book being composed). Only items without any origin record are looked up;
+// nothing is labelled without the product's own evidence. Never throws; answers the items that
+// stay unresolved.
+export async function confirmGeneratedOrigins(keys: readonly ContentKey[], limit = 40): Promise<ContentKey[]> {
+  const unresolved: ContentKey[] = [];
+  try {
+    const candidates = keys.filter(hasGenerationRecord);
+    if (candidates.length === 0) return unresolved;
+    const known = await recordedContentRefs(candidates);
+    const open = candidates.filter((k) => !known.has(`${k.product}\n${k.contentRef}`)).slice(0, limit);
+    if (open.length === 0) return unresolved;
+    const { recordingSince } = await readMarkingSettings();
+    for (const key of open) {
+      if ((await establishProvenance(key, recordingSince)) === "unresolved") unresolved.push(key);
+    }
+  } catch (error) {
+    console.error("Content marking: generated origins could not be confirmed.", describe(error));
+  }
+  return unresolved;
+}
+
+// The same for the design material itself, without waiting for someone to use it: the website
+// design files and decorations the product's records say a generator made, or that were edited
+// from one, whose operation is missing from the history. Bounded; for the background run.
+export async function recoverDesignProvenance(limit = 20): Promise<{ checked: number; recorded: number; unresolved: number }> {
+  const summary = { checked: 0, recorded: 0, unresolved: 0 };
+  const { recordingSince } = await readMarkingSettings();
+  const index = await designOperationIndex(recordingSince, 400);
+  if (index.length === 0) return summary;
+  const absent = new Set<string>();
+  for (let i = 0; i < index.length; i += 100) {
+    for (const key of await missingOperations(index.slice(i, i + 100).map((e) => e.operationKey))) absent.add(key);
+  }
+  for (const entry of index) {
+    if (!absent.has(entry.operationKey)) continue;
+    if (summary.checked >= limit) break;
+    summary.checked++;
+    const state = await establishProvenance(entry.key, recordingSince);
+    if (state === "recorded") summary.recorded++;
+    else if (state === "unresolved") summary.unresolved++;
+  }
+  return summary;
+}
+
 // ---- The marked copy ----------------------------------------------------------------------------
 
 // Verifies and registers a new object in private R2 exactly like other customer files: size and
@@ -212,7 +266,10 @@ async function reuseCopy(record: MarkingRecordRow, source: CopySource): Promise<
 }
 
 // Decides what the file needs and, when something must be applied, runs the engines once.
-export async function runMarking(item: ReleaseItem): Promise<MarkingRun> {
+// `allowPaid: false` leaves out engines that charge per file (a historical file outside a batch
+// approved with a cost limit, order 30.3).
+export async function runMarking(item: ReleaseItem, options: { allowPaid?: boolean } = {}): Promise<MarkingRun> {
+  const paid = options.allowPaid === false ? { allowPaid: false } : {};
   const decided = await decideAndRecord(item.key, outputRef(item.file, item.use), item.use === "component");
   if (decided.status === "no_provenance" || !decided.recordId) return "no_provenance";
   if (decided.decision?.outcome !== "mark") return "not_needed";
@@ -260,6 +317,7 @@ export async function runMarking(item: ReleaseItem): Promise<MarkingRun> {
     const source: CopySource = { bucket: item.file.bucket, path: item.file.path, sha256: await sha256Of(bytes) };
     if (await reuseCopy(record, source)) return "reused";
     await processMarking({
+      ...paid,
       recordId: record.id,
       file: { bytes, contentType: fallbackType, media: mediaOfFormat(sniffFormat(bytes)) },
       save: async (result, results) => {
@@ -280,6 +338,7 @@ export async function runMarking(item: ReleaseItem): Promise<MarkingRun> {
   const source: CopySource = { bucket: item.file.bucket, path: item.file.path, sha256: stored.sha256 };
   if (await reuseCopy(record, source)) return "reused";
   await processMarking({
+    ...paid,
     recordId: record.id,
     stored,
     targetKey: (step) => intend(source, markedKey(`-${step + 1}`)),
@@ -391,7 +450,7 @@ export async function openReleaseGate(): Promise<ReleaseGate> {
       }
       const provenance = provenanceOf(check.reason, check.origin);
       if (check.reason === "check_failed") return settings.enforced ? hold(item, "check_failed", provenance, "delayed") : pass(item, "check_failed_not_enforced", provenance);
-      if (!check.complete && WAITING.has(check.reason)) await enqueueMarkingJob({ key: item.key, file: item.file, usage: item.use ?? "standalone" }, false, asked);
+      if (!check.complete && WAITING.has(check.reason)) await enqueueMarkingJob({ key: item.key, file: item.file, usage: item.use ?? "standalone", createdAt: item.createdAt ?? null }, false, asked);
       if (!check.allowed) return hold(item, check.reason, provenance, await holdFor(item, check));
       if (!check.marked) return pass(item, check.reason, provenance);
       return { allowed: true, reason: check.reason, file: { bucket: check.marked.bucket, path: check.marked.path }, marked: true, sha256: check.marked.sha256, size: check.marked.size, provenance, hold: null };

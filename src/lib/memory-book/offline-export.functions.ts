@@ -328,7 +328,6 @@ async function buildPlan(bookId: string, userId: string, recoveryVerification = 
       }
     }
     return {
-        aiDisclosed: Boolean(aiDisclosure?.pages.length),
         dataJson: JSON.stringify({
           ...(aiDisclosure ? { aiDisclosure } : {}),
           pages,

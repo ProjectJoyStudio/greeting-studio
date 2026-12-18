@@ -65,7 +65,12 @@ export async function bookAiDisclosure(bookId: string, userId: string): Promise<
     const background = text(page["background_path"]);
     if (background) paths.add(background);
   }
-  const { refs } = await marking.disclosingContent([...paths].map((p) => marking.contentKeys.bookFile(p)));
+  const keys = [...paths].map((p) => marking.contentKeys.bookFile(p));
+  // A design, page background or decoration a generator made whose origin record was lost is
+  // recorded again from the product's own generation records before the pages are decided, so
+  // the page editor shows the same as the finished book. Family photos are never looked up.
+  await marking.confirmGeneratedOrigins(keys.filter((k) => !/\/(photos|videos|materials)\//.test(k.contentRef)));
+  const { refs } = await marking.disclosingContent(keys);
   const discloses = (path: string | null | undefined): boolean => {
     if (!path) return false;
     const key = marking.contentKeys.bookFile(path);

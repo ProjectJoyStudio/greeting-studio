@@ -6,8 +6,11 @@
 // Order 30.2: backlog jobs are handed out only inside an approved batch (the database decides);
 // a job that cannot be completed ends as "failed" with its reason, never silently cancelled;
 // what an attempt cost is reported with the job, so an approved batch stops at its cost limit.
+// Order 30.3: the database decides which jobs are historical from the content's stored generation
+// records, takes customers' requests first, then new content, then approved historical batches,
+// and says for each job whether engines that charge may be used.
 import { claimMarkingJobs, finishMarkingJob, type ClaimedJob, type JobOutcome } from "./jobs.server";
-import { establishProvenance, runMarking } from "./products.server";
+import { establishProvenance, recoverDesignProvenance, runMarking } from "./products.server";
 import { checkRelease, readMarkingSettings, readRecordCost, recoverProvenance, recoverProvenanceBacklog } from "./records.server";
 
 export interface JobRunSummary {
@@ -32,14 +35,16 @@ async function runJob(job: ClaimedJob, recordingSince: string | null): Promise<J
   // An origin record that could not be written is recorded again before anything is decided.
   const recovery = await recoverProvenance(job.key);
   if (recovery.pending > 0) return { outcome: "retry", note: "provenance_recording_failed" };
-  let run = await runMarking(item);
+  // A historical file is marked with engines that charge only inside a batch approved for that.
+  const options = { allowPaid: job.paidAllowed };
+  let run = await runMarking(item, options);
   if (run === "no_provenance") {
     // No origin record: before the job ends as "nothing to mark", the product's own generation
     // record is asked. A generator's work whose records were lost is recorded again, or waits.
     const established = await establishProvenance(job.key, recordingSince);
     if (established === "unresolved") return { outcome: "retry", note: "provenance_unresolved" };
     if (established === "nothing") return { outcome: "done", note: "no_provenance" };
-    run = await runMarking(item);
+    run = await runMarking(item, options);
     if (run === "no_provenance") return { outcome: "retry", note: "provenance_unresolved" };
   }
   // The file itself is gone: there is nothing left to mark.
@@ -64,6 +69,12 @@ export async function runMarkingJobs(options: { limit?: number; budgetMs?: numbe
   const started = Date.now();
   const budget = options.budgetMs ?? 20_000;
   summary.recoveredRecords = (await recoverProvenanceBacklog(10)).recovered;
+  // Design material whose generation the product records prove but the history lacks (order 30.3).
+  try {
+    summary.recoveredRecords += (await recoverDesignProvenance(10)).recorded;
+  } catch (error) {
+    console.error("Content marking: design origins could not be checked.", error instanceof Error ? error.message : "error");
+  }
   // One job at a time: each is claimed only when there is time left to work on it.
   for (let i = 0; i < (options.limit ?? 3) && Date.now() - started < budget; i++) {
     const [job] = await claimMarkingJobs(1);

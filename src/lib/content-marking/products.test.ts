@@ -11,7 +11,7 @@ vi.mock("./records.server", () => ({
 }));
 vi.mock("./jobs.server", () => ({ enqueueMarkingJob: vi.fn(), readJobState: vi.fn(async () => null) }));
 // The products' own generation records are not part of these tests.
-vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false) }));
+vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false), designOperationIndex: vi.fn(async () => []) }));
 vi.mock("./copies.server", () => ({ activateCopy: vi.fn(), discardCopy: vi.fn(), findReusableCopy: vi.fn(), noteCopyIntent: vi.fn(), requirementOf: vi.fn(() => "r") }));
 vi.mock("./process.server", () => ({ processMarking: vi.fn() }));
 vi.mock("./worker.server", () => ({ WORKER_MAX_BYTES: 1 }));

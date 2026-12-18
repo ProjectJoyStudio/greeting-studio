@@ -119,6 +119,10 @@ export interface OperationInput extends ContentKey {
   established?: boolean;
   // Technical facts only (sizes, formats). No prompts, names or other personal data.
   detail?: Record<string, string | number | boolean>;
+  // Only for an operation recorded later than it happened (a replayed failure, an operation
+  // found again through the product's own record): the moment it really happened. It tells
+  // earlier content from new content; the date of the record itself would not (order 30.3).
+  occurredAt?: string | null;
 }
 
 export interface OperationResult extends OriginState {
@@ -145,7 +149,7 @@ export async function recordContentOperation(input: OperationInput): Promise<Ope
       p_operation_key: input.operationKey, p_kind: input.kind,
       p_provider: input.provider ?? null, p_generator: input.generator ?? null, p_sources: sourceIds,
       p_origin: next.origin, p_uncertain: next.uncertain, p_expected_version: current?.version ?? 0,
-      p_detail: { ...(input.detail ?? {}), missing_sources: sources.length - sourceIds.length },
+      p_detail: { ...(input.detail ?? {}), ...(input.occurredAt ? { occurred_at: input.occurredAt } : {}), missing_sources: sources.length - sourceIds.length },
     });
     if (error) fail("recording an operation", error);
     if (data?.status === "conflict") continue;
@@ -376,7 +380,7 @@ export async function noteProvenanceFailure(input: OperationInput, reason: strin
   if (error) fail("recording a failed operation", error);
 }
 
-interface FailureRow { id: string; input: OperationInput }
+interface FailureRow { id: string; input: OperationInput; created_at?: string | null }
 async function replayFailures(rows: FailureRow[]): Promise<{ recovered: number; pending: number }> {
   const db = await service();
   let recovered = 0;
@@ -384,7 +388,8 @@ async function replayFailures(rows: FailureRow[]): Promise<{ recovered: number; 
   for (const row of rows) {
     try {
       // The operation key makes this safe to repeat: an operation is recorded once.
-      await recordContentOperation(row.input);
+      // The failure was kept when the operation happened: that moment is the operation's own.
+      await recordContentOperation({ ...row.input, occurredAt: row.input.occurredAt ?? row.created_at ?? null });
       const now = new Date().toISOString();
       const { error } = await db.from("content_provenance_failures").update({ status: "recovered", recovered_at: now, updated_at: now }).eq("id", row.id).eq("status", "pending");
       if (error) fail("closing a recovered operation", error);
@@ -400,7 +405,7 @@ async function replayFailures(rows: FailureRow[]): Promise<{ recovered: number; 
 // Records again what could not be recorded for one item, oldest first.
 export async function recoverProvenance(key: ContentKey): Promise<{ recovered: number; pending: number }> {
   const db = await service();
-  const { data, error } = await db.from("content_provenance_failures").select("id, input")
+  const { data, error } = await db.from("content_provenance_failures").select("id, input, created_at")
     .eq("product", key.product).eq("content_ref", key.contentRef).eq("status", "pending").order("created_at", { ascending: true }).limit(20);
   if (error) fail("reading failed operations", error);
   return replayFailures((data ?? []) as FailureRow[]);
@@ -409,7 +414,7 @@ export async function recoverProvenance(key: ContentKey): Promise<{ recovered: n
 // The same for the oldest failed operations of any item (the background run).
 export async function recoverProvenanceBacklog(limit = 20): Promise<{ recovered: number; pending: number }> {
   const db = await service();
-  const { data, error } = await db.from("content_provenance_failures").select("id, input")
+  const { data, error } = await db.from("content_provenance_failures").select("id, input, created_at")
     .eq("status", "pending").order("updated_at", { ascending: true }).limit(Math.min(Math.max(limit, 1), 100));
   if (error) fail("reading failed operations", error);
   return replayFailures((data ?? []) as FailureRow[]);

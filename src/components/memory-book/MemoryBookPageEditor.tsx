@@ -18,6 +18,9 @@ import type { CardTextDesign } from "@/lib/greeting-card/types";
 import { MemoryBookDecorations } from "@/components/memory-book/MemoryBookDecorations";
 import type { MemoryBookDecoration } from "@/lib/memory-book/decorations";
 import { listMemoryBookDecorations } from "@/lib/memory-book/decorations.functions";
+import { AiPageMark } from "@/components/content-marking/AiPreviewMark";
+import { BOOK_PAGE_ASPECT, pageMarkFallback, pageMarkLayers } from "@/lib/memory-book/ai-mark";
+import { getBookAiDisclosure } from "@/lib/memory-book/ai-disclosure.functions";
 import {
   MEMORY_BOOK_MAX_DECORATIONS_PER_PAGE,
   clampPlacedDecoration,
@@ -385,6 +388,32 @@ export function MemoryBookPageEditor({
   );
 
   useEffect(() => () => (timer.current ? clearTimeout(timer.current) : undefined), []);
+
+  // The visible AI icon of the page being edited. Which pages carry it is decided on the server
+  // by the central marking rules from the SAVED book, so it is asked again after every save and
+  // background change. The icon is laid over the page here only: it is never part of the page,
+  // of its saved state or of any file. While AI content marking is switched off the first
+  // answer is "nothing" and it is not asked again.
+  const loadAiDisclosure = useServerFn(getBookAiDisclosure);
+  const [aiPages, setAiPages] = useState<number[] | null>(null);
+  const aiAsked = useRef(false);
+  const aiActive = useRef(false);
+  const savedBackground = pages[index]?.backgroundUrl ?? null;
+  useEffect(() => {
+    if (saving || (aiAsked.current && !aiActive.current)) return;
+    aiAsked.current = true;
+    let alive = true;
+    void loadAiDisclosure({ data: { bookId } })
+      .then((res) => {
+        if (!alive) return;
+        aiActive.current = res.disclosure !== null;
+        setAiPages(res.disclosure?.pages ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [bookId, saving, savedBackground, leafBackgroundUrl, loadAiDisclosure]);
 
   // Joint assistance: a support specialist may propose the text of the page the customer
   // has open and its look, its layout, the placement of the book's own photos, the
@@ -1390,6 +1419,12 @@ export function MemoryBookPageEditor({
             </div>
           );
         })}
+        {/* One AI icon for the composed page, exactly as the finished book shows it; the
+            parts of the page carry none and nothing is drawn into the page itself. */}
+        {aiPages?.includes(index) ? (() => {
+          const layers = pageMarkLayers({ page, backgroundUrl: pageBackgroundUrl, photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null });
+          return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} fallback={pageMarkFallback(layers)} />;
+        })() : null}
       </div>
         );
         // On phones the working preview and its controls sit side by side so

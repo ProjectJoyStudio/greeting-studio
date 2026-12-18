@@ -9,7 +9,7 @@ const records = vi.hoisted(() => ({
 }));
 const jobs = vi.hoisted(() => ({ enqueueMarkingJob: vi.fn(), claimMarkingJobs: vi.fn(), finishMarkingJob: vi.fn(), readJobState: vi.fn(async () => null) }));
 // The products' own generation records are not part of these tests.
-vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false) }));
+vi.mock("./expected.server", () => ({ expectedOperations: vi.fn(async () => []), hasGenerationRecord: vi.fn(() => false), designOperationIndex: vi.fn(async () => []) }));
 vi.mock("./records.server", () => records);
 vi.mock("./jobs.server", () => jobs);
 vi.mock("./copies.server", () => ({ activateCopy: vi.fn(), discardCopy: vi.fn(), findReusableCopy: vi.fn(), noteCopyIntent: vi.fn(), requirementOf: vi.fn(() => "r") }));

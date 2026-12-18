@@ -51,6 +51,9 @@ export interface MarkingEngine {
   role?: "primary" | "backup";
   // True when applying rewrites the picture, sound or file (which drops embedded credentials).
   alters: boolean;
+  // True when the engine charges for each file (an outside marking provider). Such an engine is
+  // left out where paid processing is not permitted: historical files outside an approved batch.
+  paid?: boolean;
   // Whether everything the engine needs (libraries, certificates, credentials) is in place.
   availability(): EngineAvailability;
   // Returns the marked file. `claims` is all the engine may embed.
