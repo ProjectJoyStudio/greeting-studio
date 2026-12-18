@@ -1,3 +1,13 @@
+# Centralized AI content marking, stage 1 (2026-12-18, order 28)
+
+- [x] Shared origin record per content item with an unchangeable operation history; origin derived from server-side operations and kept through editing and export
+- [x] Central decision rules (visible disclosure, invisible watermark, content credentials, nothing required, review), recognition of verified existing markings, interfaces for provider and own marking
+- [x] Default visible mark: official European Commission AI icon, bottom-right, 50% variant, black or white by contrast
+- [x] Central marking records, duplicate protection, release guard (prepared, enforcement locked off)
+- [ ] Later orders: provider integrations, product export integrations, administrative pages, activation
+- [ ] Owner to confirm: icon size (7% of the shorter side), review for AI text, no visible icon on sound
+- [ ] Not verified at runtime (no tests, audits or generated content, as requested)
+
 # Customer support stage 7: AI assistant (order 26)
 
 Built, switched off, nothing exercised (no tests, Preview checks, AI requests or accounts, by the owner's instruction).

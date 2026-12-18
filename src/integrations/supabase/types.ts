@@ -1918,6 +1918,236 @@ export type Database = {
           },
         ]
       }
+      content_marking_records: {
+        Row: {
+          applied_at: string | null
+          attempts: number
+          created_at: string
+          credentials: string
+          failure_reason: string | null
+          generator: string | null
+          id: string
+          lease_expires_at: string | null
+          lease_token: string | null
+          order_id: string | null
+          origin: string
+          outcome: string
+          output_ref: string
+          product: string
+          project_id: string | null
+          provenance_id: string
+          provenance_version: number
+          provider: string | null
+          reasons: string[]
+          rule_version: string
+          status: string
+          uncertain: boolean
+          updated_at: string
+          user_id: string | null
+          verification: NonNullable<Json>
+          verified_at: string | null
+          visible: string
+          watermark: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_at?: string | null
+          attempts?: number
+          created_at?: string
+          credentials: string
+          failure_reason?: string | null
+          generator?: string | null
+          id?: string
+          lease_expires_at?: string | null
+          lease_token?: string | null
+          order_id?: string | null
+          origin: string
+          outcome: string
+          output_ref: string
+          product: string
+          project_id?: string | null
+          provenance_id: string
+          provenance_version: number
+          provider?: string | null
+          reasons?: string[]
+          rule_version: string
+          status: string
+          uncertain?: boolean
+          updated_at?: string
+          user_id?: string | null
+          verification?: NonNullable<Json>
+          verified_at?: string | null
+          visible: string
+          watermark: string
+        }
+        Update: {
+          applied_at?: string | null
+          attempts?: number
+          created_at?: string
+          credentials?: string
+          failure_reason?: string | null
+          generator?: string | null
+          id?: string
+          lease_expires_at?: string | null
+          lease_token?: string | null
+          order_id?: string | null
+          origin?: string
+          outcome?: string
+          output_ref?: string
+          product?: string
+          project_id?: string | null
+          provenance_id?: string
+          provenance_version?: number
+          provider?: string | null
+          reasons?: string[]
+          rule_version?: string
+          status?: string
+          uncertain?: boolean
+          updated_at?: string
+          user_id?: string | null
+          verification?: NonNullable<Json>
+          verified_at?: string | null
+          visible?: string
+          watermark?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_marking_records_provenance_id_fkey"
+            columns: ["provenance_id"]
+            isOneToOne: false
+            referencedRelation: "content_provenance"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_marking_settings: {
+        Row: {
+          enforced: boolean
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          enforced?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enforced?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      content_provenance: {
+        Row: {
+          content_ref: string
+          created_at: string
+          existing_marks: NonNullable<Json>
+          generator: string | null
+          id: string
+          media: string
+          order_id: string | null
+          origin: string
+          product: string
+          project_id: string | null
+          provider: string | null
+          uncertain: boolean
+          updated_at: string
+          user_id: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          content_ref: string
+          created_at?: string
+          existing_marks?: NonNullable<Json>
+          generator?: string | null
+          id?: string
+          media: string
+          order_id?: string | null
+          origin?: string
+          product: string
+          project_id?: string | null
+          provider?: string | null
+          uncertain?: boolean
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Update: {
+          content_ref?: string
+          created_at?: string
+          existing_marks?: NonNullable<Json>
+          generator?: string | null
+          id?: string
+          media?: string
+          order_id?: string | null
+          origin?: string
+          product?: string
+          project_id?: string | null
+          provider?: string | null
+          uncertain?: boolean
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      content_provenance_operations: {
+        Row: {
+          created_at: string
+          detail: NonNullable<Json>
+          generator: string | null
+          id: string
+          kind: string
+          operation_key: string
+          origin_after: string
+          provenance_id: string
+          provider: string | null
+          source_ids: string[]
+          uncertain_after: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          detail?: NonNullable<Json>
+          generator?: string | null
+          id?: string
+          kind: string
+          operation_key: string
+          origin_after: string
+          provenance_id: string
+          provider?: string | null
+          source_ids?: string[]
+          uncertain_after: boolean
+        }
+        Update: {
+          created_at?: string
+          detail?: NonNullable<Json>
+          generator?: string | null
+          id?: string
+          kind?: string
+          operation_key?: string
+          origin_after?: string
+          provenance_id?: string
+          provider?: string | null
+          source_ids?: string[]
+          uncertain_after?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_provenance_operations_provenance_id_fkey"
+            columns: ["provenance_id"]
+            isOneToOne: false
+            referencedRelation: "content_provenance"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       create_card_generation_log: {
         Row: {
           card_completed_at: string | null
@@ -12235,6 +12465,63 @@ export type Database = {
           _attempts_per_pack: number
           _session_key: string
           _user_id: string
+        }
+        Returns: Json
+      }
+      content_marking_claim: {
+        Args: { p_lease_seconds: number; p_record_id: string }
+        Returns: string
+      }
+      content_marking_decide: {
+        Args: {
+          p_credentials: string
+          p_expected_version: number
+          p_outcome: string
+          p_output_ref: string
+          p_provenance_id: string
+          p_reasons: string[]
+          p_rule_version: string
+          p_visible: string
+          p_watermark: string
+        }
+        Returns: Json
+      }
+      content_marking_finish: {
+        Args: {
+          p_failure: string
+          p_ok: boolean
+          p_record_id: string
+          p_token: string
+          p_verification: Json
+        }
+        Returns: string
+      }
+      content_provenance_apply: {
+        Args: {
+          p_content_ref: string
+          p_detail: Json
+          p_expected_version: number
+          p_generator: string
+          p_kind: string
+          p_media: string
+          p_operation_key: string
+          p_order: string
+          p_origin: string
+          p_product: string
+          p_project: string
+          p_provider: string
+          p_sources: string[]
+          p_uncertain: boolean
+          p_user: string
+        }
+        Returns: Json
+      }
+      content_release_check: {
+        Args: {
+          p_content_ref: string
+          p_output_ref: string
+          p_product: string
+          p_rule_version: string
         }
         Returns: Json
       }

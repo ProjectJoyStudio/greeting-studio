@@ -1,0 +1,183 @@
+// Centralized AI content marking, stage 1: the server side of provenance and marking records.
+// Service rights only; the tables are closed to browsers. Nothing calls these functions yet —
+// provider integrations, product exports and activation belong to later orders.
+import {
+  MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin,
+  type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
+  type OperationKind, type Origin, type OriginState,
+} from "./model";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any;
+async function service(): Promise<Loose> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+const fail = (what: string, error: unknown): never => {
+  console.error(`Content marking: ${what} failed.`, error);
+  throw new Error("content_marking_unavailable");
+};
+
+export interface ContentKey {
+  product: MarkingProduct;
+  // The product's own stable identifier of the item (a row ID or a storage key), never a file name from the customer.
+  contentRef: string;
+}
+
+export interface ProvenanceRow extends OriginState {
+  id: string;
+  version: number;
+  media: Media;
+  provider: string | null;
+  generator: string | null;
+  existing: ExistingMarks;
+}
+
+export async function readProvenance(key: ContentKey): Promise<ProvenanceRow | null> {
+  const db = await service();
+  const { data, error } = await db.from("content_provenance")
+    .select("id, version, media, origin, uncertain, provider, generator, existing_marks")
+    .eq("product", key.product).eq("content_ref", key.contentRef).maybeSingle();
+  if (error) fail("reading provenance", error);
+  if (!data) return null;
+  return {
+    id: data.id, version: data.version, media: data.media as Media, origin: data.origin as Origin, uncertain: data.uncertain,
+    provider: data.provider, generator: data.generator, existing: (data.existing_marks ?? {}) as ExistingMarks,
+  };
+}
+
+export interface OperationInput extends ContentKey {
+  media: Media;
+  kind: OperationKind;
+  // Unique per real operation (for example the generation job ID). A repeated key is recorded once.
+  operationKey: string;
+  userId?: string | null;
+  projectId?: string | null;
+  orderId?: string | null;
+  provider?: string | null;
+  generator?: string | null;
+  // Items this operation used. One without a record counts as unknown origin.
+  sources?: readonly ContentKey[];
+  // user_content only: the human origin is proven (recorded or typed in the app, verified capture credentials).
+  established?: boolean;
+  // Technical facts only (sizes, formats). No prompts, names or other personal data.
+  detail?: Record<string, string | number | boolean>;
+}
+
+export interface OperationResult extends OriginState {
+  id: string;
+  version: number;
+  duplicate: boolean;
+}
+
+// Records one server-side operation and the origin that follows from it.
+export async function recordContentOperation(input: OperationInput): Promise<OperationResult> {
+  const db = await service();
+  const sources = await Promise.all((input.sources ?? []).map((s) => readProvenance(s)));
+  const sourceStates = sources.map((s): OriginState => (s ? { origin: s.origin, uncertain: s.uncertain } : UNKNOWN_ORIGIN));
+  const sourceIds = sources.flatMap((s) => (s ? [s.id] : []));
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const current = await readProvenance(input);
+    const next = deriveOrigin(current ? { origin: current.origin, uncertain: current.uncertain } : null, {
+      kind: input.kind, sources: sourceStates, ...(input.established !== undefined ? { established: input.established } : {}),
+    });
+    const { data, error } = await db.rpc("content_provenance_apply", {
+      p_product: input.product, p_content_ref: input.contentRef, p_media: input.media,
+      p_user: input.userId ?? null, p_project: input.projectId ?? null, p_order: input.orderId ?? null,
+      p_operation_key: input.operationKey, p_kind: input.kind,
+      p_provider: input.provider ?? null, p_generator: input.generator ?? null, p_sources: sourceIds,
+      p_origin: next.origin, p_uncertain: next.uncertain, p_expected_version: current?.version ?? 0,
+      p_detail: { ...(input.detail ?? {}), missing_sources: sources.length - sourceIds.length },
+    });
+    if (error) fail("recording an operation", error);
+    if (data?.status === "conflict") continue;
+    return { id: data.id, version: data.version, origin: data.origin as Origin, uncertain: data.uncertain, duplicate: data.status === "duplicate" };
+  }
+  return fail("recording an operation", "the item kept changing");
+}
+
+// Stores markings the server itself verified on an item (for example a provider's content credentials).
+export async function recordExistingMarks(key: ContentKey, marks: ExistingMarks): Promise<void> {
+  const db = await service();
+  const current = await readProvenance(key);
+  if (!current) return fail("recording existing markings", "no provenance record");
+  const { data, error } = await db.from("content_provenance")
+    .update({ existing_marks: { ...current.existing, ...marks }, updated_at: new Date().toISOString() })
+    .eq("id", current.id).eq("version", current.version).select("id");
+  if (error || !data?.length) fail("recording existing markings", error ?? "the item changed");
+}
+
+export interface DecisionRecord {
+  status: "ok" | "duplicate" | "no_provenance";
+  recordId: string | null;
+  recordStatus: string | null;
+  decision: MarkingDecision | null;
+}
+
+// Decides and records what one file to be released needs. outputRef names that file (its storage key).
+// Content without a provenance record gets no decision: unknown material is never labelled by default.
+export async function decideAndRecord(key: ContentKey, outputRef: string): Promise<DecisionRecord> {
+  const db = await service();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await readProvenance(key);
+    if (!row) return { status: "no_provenance", recordId: null, recordStatus: null, decision: null };
+    const decision = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing });
+    const { data, error } = await db.rpc("content_marking_decide", {
+      p_provenance_id: row.id, p_output_ref: outputRef, p_expected_version: row.version, p_rule_version: MARKING_RULE_VERSION,
+      p_outcome: decision.outcome, p_visible: decision.visible, p_watermark: decision.watermark, p_credentials: decision.credentials,
+      p_reasons: decision.reasons,
+    });
+    if (error) fail("recording a decision", error);
+    if (data?.status === "conflict") continue;
+    if (data?.status === "missing") return { status: "no_provenance", recordId: null, recordStatus: null, decision: null };
+    return { status: data.status, recordId: data.record_id, recordStatus: data.record_status, decision };
+  }
+  return fail("recording a decision", "the item kept changing");
+}
+
+// Takes a record for marking. Null = another worker holds it, or it needs no work.
+export async function claimMarking(recordId: string, leaseSeconds = 300): Promise<string | null> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_claim", { p_record_id: recordId, p_lease_seconds: leaseSeconds });
+  if (error) fail("claiming a marking", error);
+  return (data as string | null) ?? null;
+}
+
+export type FinishStatus = "verified" | "applied" | "failed" | "stale";
+
+// Reports the result. The database marks the record verified only when every required channel is verified.
+export async function finishMarking(recordId: string, token: string, result: { ok: true; results: MarkingResults } | { ok: false; reason: string }): Promise<FinishStatus> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_marking_finish", {
+    p_record_id: recordId, p_token: token, p_ok: result.ok,
+    p_verification: result.ok ? result.results : {}, p_failure: result.ok ? null : result.reason,
+  });
+  if (error) fail("finishing a marking", error);
+  return data as FinishStatus;
+}
+
+export interface ReleaseCheck {
+  // False while enforcement is switched off: the answer is informative and nothing is blocked.
+  enforced: boolean;
+  // The file has a current decision that is verified or needs no marking.
+  complete: boolean;
+  allowed: boolean;
+  reason: string;
+  recordId: string | null;
+}
+
+// The guard a release path asks before a file leaves. On an error the answer is "not allowed".
+export async function checkRelease(key: ContentKey, outputRef: string): Promise<ReleaseCheck> {
+  const db = await service();
+  const { data, error } = await db.rpc("content_release_check", {
+    p_product: key.product, p_content_ref: key.contentRef, p_output_ref: outputRef, p_rule_version: MARKING_RULE_VERSION,
+  });
+  if (error || !data) {
+    console.error("Content marking: the release check failed.", error);
+    return { enforced: true, complete: false, allowed: false, reason: "check_failed", recordId: null };
+  }
+  return { enforced: !!data.enforced, complete: !!data.complete, allowed: !!data.allowed, reason: String(data.reason), recordId: data.record_id ?? null };
+}
+
+export type { Channel };
