@@ -5,6 +5,8 @@ import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { FirstFreeStatusCard } from "@/components/account/FirstFreeStatusCard";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
+import { CharityBox } from "@/components/charity/CharityBox";
+import { DonationHistory } from "@/components/charity/DonationHistory";
 
 export const Route = createFileRoute("/dashboard/")({
   component: DashboardHome,
@@ -42,6 +44,8 @@ function DashboardHome() {
           </div>
         ))}
       </div>
+      <CharityBox returnTo="/dashboard" className="mt-6" />
+      <DonationHistory className="mt-4" />
       <section className="mt-8 rounded-2xl border border-border/60 bg-card/70 p-6 backdrop-blur">
         <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
           {t("dash_recent")}

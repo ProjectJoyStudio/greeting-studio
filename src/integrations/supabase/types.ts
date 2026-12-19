@@ -1646,6 +1646,119 @@ export type Database = {
         }
         Relationships: []
       }
+      charity_donations: {
+        Row: {
+          amount_eur: number
+          bonus_txn_id: string | null
+          created_at: string
+          credits: number
+          currency: string
+          donation_key: string
+          from_bonus: number
+          from_purchased: number
+          id: string
+          is_test: boolean
+          origin: NonNullable<Json>
+          purchased_txn_id: string | null
+          rate_eur: number
+          status: string
+          status_changed_at: string | null
+          status_note: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_eur: number
+          bonus_txn_id?: string | null
+          created_at?: string
+          credits: number
+          currency?: string
+          donation_key: string
+          from_bonus: number
+          from_purchased: number
+          id?: string
+          is_test?: boolean
+          origin?: NonNullable<Json>
+          purchased_txn_id?: string | null
+          rate_eur: number
+          status?: string
+          status_changed_at?: string | null
+          status_note?: string | null
+          user_id: string
+        }
+        Update: {
+          amount_eur?: number
+          bonus_txn_id?: string | null
+          created_at?: string
+          credits?: number
+          currency?: string
+          donation_key?: string
+          from_bonus?: number
+          from_purchased?: number
+          id?: string
+          is_test?: boolean
+          origin?: NonNullable<Json>
+          purchased_txn_id?: string | null
+          rate_eur?: number
+          status?: string
+          status_changed_at?: string | null
+          status_note?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      charity_settings: {
+        Row: {
+          created_at: string
+          descriptions: NonNullable<Json>
+          enabled: boolean
+          id: boolean
+          illustration_bucket: string | null
+          illustration_path: string | null
+          illustration_version: number
+          owner_authorized: boolean
+          rate_eur: number | null
+          reports_path: string | null
+          titles: NonNullable<Json>
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          descriptions?: NonNullable<Json>
+          enabled?: boolean
+          id?: boolean
+          illustration_bucket?: string | null
+          illustration_path?: string | null
+          illustration_version?: number
+          owner_authorized?: boolean
+          rate_eur?: number | null
+          reports_path?: string | null
+          titles?: NonNullable<Json>
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          descriptions?: NonNullable<Json>
+          enabled?: boolean
+          id?: boolean
+          illustration_bucket?: string | null
+          illustration_path?: string | null
+          illustration_version?: number
+          owner_authorized?: boolean
+          rate_eur?: number | null
+          reports_path?: string | null
+          titles?: NonNullable<Json>
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       cleanup_object_attempts: {
         Row: {
           api_result: string | null
@@ -13376,6 +13489,25 @@ export type Database = {
         }
         Returns: Json
       }
+      charity_admin_donations: {
+        Args: { p_actor: string; p_before: string; p_limit: number }
+        Returns: Json
+      }
+      charity_admin_overview: { Args: { p_actor: string }; Returns: Json }
+      charity_admin_settings_save: {
+        Args: { p_actor: string; p_expected_version: number; p_patch: Json }
+        Returns: Json
+      }
+      charity_donate: {
+        Args: { _credits: number; _donation_key: string; _user_id: string }
+        Returns: Json
+      }
+      charity_my_donations: { Args: { _user_id: string }; Returns: Json }
+      charity_public_state: { Args: Record<PropertyKey, never>; Returns: Json }
+      charity_valid_texts: {
+        Args: { _max: number; _value: Json }
+        Returns: boolean
+      }
       checkpoint_music_operation: {
         Args: { _attempt?: Json; _id: string; _patch: Json; _token: string }
         Returns: boolean
@@ -15370,6 +15502,7 @@ export type Database = {
         | "expiration"
         | "storage_extension"
         | "gift_redemption"
+        | "charity_donation"
       generation_job_status:
         | "pending"
         | "queued"
@@ -15562,6 +15695,7 @@ export const Constants = {
         "expiration",
         "storage_extension",
         "gift_redemption",
+        "charity_donation",
       ],
       generation_job_status: [
         "pending",

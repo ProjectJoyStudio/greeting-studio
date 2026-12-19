@@ -22,6 +22,7 @@ import {
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { SectionHeading } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
+import { CharityBox } from "@/components/charity/CharityBox";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -49,6 +50,9 @@ function Index() {
   return (
     <SiteLayout>
       <Hero />
+      <div className="mx-auto max-w-3xl px-5 py-8 lg:px-8">
+        <CharityBox returnTo="/" />
+      </div>
       <Showcase />
       <HowItWorks />
       <CustomOrderCTA />

@@ -60,6 +60,7 @@ import { GIFT_CARD_I18N } from "./locales/gift-card";
 import { GREETING_CALENDAR_I18N } from "./locales/greeting-calendar";
 import { SUPPORT_I18N } from "./locales/support";
 import { CONTENT_MARKING_I18N } from "./locales/content-marking";
+import { CHARITY_I18N } from "./locales/charity";
 import { CM_DICT } from "@/lib/admin/catalog-mgmt/i18n";
 
 export { LANGS };
@@ -117,6 +118,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.en,
     ...CONTENT_MARKING_I18N.en,
     ...MEMORY_BOOK_RECOVERY.en,
+    ...CHARITY_I18N.en,
   },
   ru: {
     ...ru,
@@ -167,6 +169,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.ru,
     ...CONTENT_MARKING_I18N.ru,
     ...MEMORY_BOOK_RECOVERY.ru,
+    ...CHARITY_I18N.ru,
   },
   de: {
     ...de,
@@ -217,6 +220,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.de,
     ...CONTENT_MARKING_I18N.de,
     ...MEMORY_BOOK_RECOVERY.de,
+    ...CHARITY_I18N.de,
   },
   uk: {
     ...uk,
@@ -267,6 +271,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.uk,
     ...CONTENT_MARKING_I18N.uk,
     ...MEMORY_BOOK_RECOVERY.uk,
+    ...CHARITY_I18N.uk,
   },
   fr: {
     ...fr,
@@ -317,6 +322,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.fr,
     ...CONTENT_MARKING_I18N.fr,
     ...MEMORY_BOOK_RECOVERY.fr,
+    ...CHARITY_I18N.fr,
   },
   pl: {
     ...pl,
@@ -367,6 +373,7 @@ const DICTS: Record<Lang, Dict> = {
     ...SUPPORT_I18N.pl,
     ...CONTENT_MARKING_I18N.pl,
     ...MEMORY_BOOK_RECOVERY.pl,
+    ...CHARITY_I18N.pl,
   },
 };
 

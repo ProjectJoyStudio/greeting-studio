@@ -1030,6 +1030,13 @@
       "when": 1797688745783,
       "tag": "0146_provider_finance_stage3_warnings_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797699930775,
+      "tag": "0147_charity_donation_box_stage1",
+      "breakpoints": true
     }
   ]
 }

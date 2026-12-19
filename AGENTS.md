@@ -46,3 +46,4 @@
 - Create Card storage is pinned per order (storage_routing, server-only columns, no legacy fallback when R2 is chosen); new standard-card R2 keys use the durable SHA-256 backup path — keeps routing changes from splitting projects.
 - Music delivery, AI content marking, provider finance: see the AGENTS.md in src/lib/music, src/lib/content-marking, src/lib/provider-finance.
 - Money, prices and platform settings: authorize with is_full_admin, never is_admin (it also accepts Editor).
+- Charity donation box: see the AGENTS.md in src/lib/charity (credits move only in the database function charity_donate; donations stay off until rate, admin switch and owner authorization are all set).

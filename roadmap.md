@@ -491,3 +491,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Owner confirmed: besides the Super Admin, only Admins with an individually granted permission; Editors never.
 - [x] Order 33.1.1 (2026-12-19): expense recording for Live Cards pictures, voice generation, DeepL translation, support AI currency and RunPod Create Card rendering; optional price per second on financial accounts. Built, not exercised (owner forbade tests and Preview checks).
 - [ ] Waits on the owner: the DeepL price and currency (Customer Support, Translation Settings), the RunPod price per second (Provider Finance, Financial Settings) and the currency the AI writing service reports its costs in; until then those costs stay unknown.
+
+## Order 34: JOY charity donation box, stage 1 (2026-12-19)
+- [x] Donation box on the home page and in the account, donation window (balance, amount, review, confirmation), customer donation history, protected charity ledger, one-step safe deduction, settings record and Admin-only server interfaces for Order 34.1, six languages.
+- [ ] Not run by request: tests (a test file was written, not run), Preview checks, any donation. Nothing of this stage was exercised.
+- [ ] Waits on the owner: Order 34.1 (admin section: value of one credit in EUR, on/off switch, texts, replaceable illustration, statistics, donation list); separate authorization to activate donations; the choice between the drawn chest and a generated illustration; whether donations from test accounts should count in the public total (now they do not).
