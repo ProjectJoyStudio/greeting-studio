@@ -2,9 +2,9 @@
 // Service rights only; the tables are closed to browsers. Products reach these functions only
 // through products.server.ts (order 30); activation belongs to a later order.
 import {
-  MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin, 
+  MARKING_RULE_VERSION, UNKNOWN_ORIGIN, decideMarking, deriveOrigin, derivePurpose, readPurpose,
   type Channel, type ExistingMarks, type MarkingDecision, type MarkingProduct, type MarkingResults, type Media,
-  type OperationKind, type Origin, type OriginState,
+  type OperationKind, type Origin, type OriginState, type Purpose,
 } from "./model";
 import { REVIEW_REASON, productHasReview, ruleFor, type MarkingPolicy } from "./policy.server";
 
@@ -34,19 +34,21 @@ export interface ProvenanceRow extends OriginState {
   existing: ExistingMarks;
   // The owner recorded with the item; null for shared library content.
   userId: string | null;
+  // The documented purpose (order 32.2); null = not established.
+  purpose: Purpose | null;
 }
 
 export async function readProvenance(key: ContentKey): Promise<ProvenanceRow | null> {
   const db = await service();
   const { data, error } = await db.from("content_provenance")
-    .select("id, version, media, origin, uncertain, provider, generator, existing_marks, user_id")
+    .select("id, version, media, origin, uncertain, provider, generator, existing_marks, user_id, purpose")
     .eq("product", key.product).eq("content_ref", key.contentRef).maybeSingle();
   if (error) fail("reading provenance", error);
   if (!data) return null;
   return {
     id: data.id, version: data.version, media: data.media as Media, origin: data.origin as Origin, uncertain: data.uncertain,
     provider: data.provider, generator: data.generator, existing: (data.existing_marks ?? {}) as ExistingMarks,
-    userId: data.user_id ?? null,
+    userId: data.user_id ?? null, purpose: readPurpose(data.purpose),
   };
 }
 
@@ -60,13 +62,13 @@ export async function readProvenanceMany(keys: readonly ContentKey[]): Promise<M
     const unique = [...new Set(refs)];
     for (let i = 0; i < unique.length; i += 50) {
       const { data, error } = await db.from("content_provenance")
-        .select("id, content_ref, version, media, origin, uncertain, provider, generator, existing_marks, user_id")
+        .select("id, content_ref, version, media, origin, uncertain, provider, generator, existing_marks, user_id, purpose")
         .eq("product", product).in("content_ref", unique.slice(i, i + 50));
       if (error) fail("reading origin records", error);
       for (const row of (data ?? []) as Loose[]) {
         out.set(`${product}\n${row.content_ref}`, {
           id: row.id, version: row.version, media: row.media as Media, origin: row.origin as Origin, uncertain: row.uncertain,
-          provider: row.provider, generator: row.generator, existing: (row.existing_marks ?? {}) as ExistingMarks, userId: row.user_id ?? null,
+          provider: row.provider, generator: row.generator, existing: (row.existing_marks ?? {}) as ExistingMarks, userId: row.user_id ?? null, purpose: readPurpose(row.purpose),
         });
       }
     }
@@ -119,6 +121,8 @@ export interface OperationInput extends ContentKey {
   // user_content only: the human origin is proven (recorded or typed in the app, verified capture credentials).
   established?: boolean;
   // Technical facts only (sizes, formats). No prompts, names or other personal data.
+  // `purpose: "decoration" | "content"` documents what the creating code knows the item is for
+  // (order 32.2); leave it out when the code does not know.
   detail?: Record<string, string | number | boolean>;
   // Only for an operation recorded later than it happened (a replayed failure, an operation
   // found again through the product's own record): the moment it really happened. It tells
@@ -154,6 +158,14 @@ export async function recordContentOperation(input: OperationInput): Promise<Ope
     });
     if (error) fail("recording an operation", error);
     if (data?.status === "conflict") continue;
+    // The documented purpose after this operation. A repeated operation changes nothing.
+    if (data?.status !== "duplicate") {
+      const purpose = derivePurpose(current ? { purpose: current.purpose } : null, readPurpose(input.detail?.["purpose"]), sources.map((s) => s?.purpose ?? null));
+      if (purpose !== (current?.purpose ?? null)) {
+        const saved = await db.from("content_provenance").update({ purpose }).eq("id", data.id);
+        if (saved.error) fail("recording the purpose", saved.error);
+      }
+    }
     return { id: data.id, version: data.version, origin: data.origin as Origin, uncertain: data.uncertain, duplicate: data.status === "duplicate" };
   }
   return fail("recording an operation", "the item kept changing");
@@ -298,7 +310,7 @@ export async function decideAndRecord(key: ContentKey, outputRef: string, embedd
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await readProvenance(key);
     if (!row) return { status: "no_provenance", recordId: null, recordStatus: null, decision: null };
-    const central = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing, ...(embedded ? { embedded: true } : {}) });
+    const central = decideMarking({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing, ...(embedded ? { embedded: true, purpose: row.purpose } : {}) });
     const rule = central.outcome === "mark"
       ? await ruleFor(policy, { provenanceId: row.id, version: row.version, product: key.product, media: row.media, origin: row.origin }, outputRef)
       : { version: MARKING_RULE_VERSION, review: false };

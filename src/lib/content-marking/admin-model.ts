@@ -186,8 +186,9 @@ export type MarkMonitor = {
 export type Money = { currency: string; amount: number };
 // Three kinds of cost that are never added together (order 32.1):
 //   reported  — amount/currency: what the engine itself reported
-//   estimated — calculated from recorded usage and the saved rates, only for files without a
-//               reported cost whose every engine run has a rate
+//   estimated — calculated from recorded usage and the rate saved with each engine run when it
+//               happened (order 32.2), only for files without a reported cost whose every
+//               engine run has such a rate; a later change of a rate never changes it
 //   unknown   — processed files with neither
 export type ExpenseGroup = {
   key: string; media?: string; currency: string | null; amount: number | null; files: number; unknown: number;

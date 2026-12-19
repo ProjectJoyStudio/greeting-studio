@@ -103,8 +103,8 @@ async function insertDecoration(input: NewDecoration): Promise<string> {
     const marking = await import("@/lib/content-marking/library.server");
     const { contentKeys } = await import("@/lib/content-marking/products.server");
     const how = input.origin === "ai" ? "ai" as const : input.origin === "edit" ? "edit" as const : "upload" as const;
-    await marking.noteLibraryItem(contentKeys.decoration(id), { how, operationKey: `site_design:decoration:${id}`, media: "image", actor: input.actor, source: input.source ? contentKeys.decoration(input.source.id) : null });
-    await marking.noteLibraryItem(contentKeys.bookFile(key), { how, operationKey: `memory_book:decoration:${id}`, media: "image", actor: input.actor, source: input.source ? contentKeys.bookFile(input.source.path) : null });
+    await marking.noteLibraryItem(contentKeys.decoration(id), { how, operationKey: `site_design:decoration:${id}`, media: "image", actor: input.actor, purpose: "decoration", source: input.source ? contentKeys.decoration(input.source.id) : null });
+    await marking.noteLibraryItem(contentKeys.bookFile(key), { how, operationKey: `memory_book:decoration:${id}`, media: "image", actor: input.actor, purpose: "decoration", source: input.source ? contentKeys.bookFile(input.source.path) : null });
   }
   return id;
 }

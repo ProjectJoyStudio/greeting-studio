@@ -27,7 +27,7 @@ describe("a part of a composed page", () => {
   });
 
   it("is decided under a new rule version", () => {
-    expect(MARKING_RULE_VERSION).toBe("2026-12-19.1");
+    expect(MARKING_RULE_VERSION).toBe("2026-12-19.2");
   });
 });
 

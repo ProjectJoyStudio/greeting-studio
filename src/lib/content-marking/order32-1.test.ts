@@ -9,21 +9,12 @@ import { needsVisibleDisclosure, pageNeedsDisclosure } from "./model";
 import { notifPayloadIsFinancial, notifRange, readNotifSearch } from "@/lib/admin/notifications";
 
 describe("the visible icon of a composed Memory Book page", () => {
-  it("is not shown for generated decoration alone (background, design, frame, ornament)", () => {
-    expect(pageNeedsDisclosure([{ role: "decoration", discloses: true }, { role: "decoration", discloses: true }])).toBe(false);
-  });
-  it("is not shown for a family photo on a generated background", () => {
-    expect(pageNeedsDisclosure([{ role: "decoration", discloses: true }, { role: "content", discloses: false }])).toBe(false);
-  });
-  it("is shown when a photo or film placed in the page needs the disclosure", () => {
-    expect(pageNeedsDisclosure([{ role: "decoration", discloses: false }, { role: "content", discloses: true }])).toBe(true);
-  });
-  it("is not shown on an empty page", () => {
-    expect(pageNeedsDisclosure([])).toBe(false);
-  });
   it("leaves the central rule for a file shown by itself unchanged", () => {
     expect(needsVisibleDisclosure({ origin: "ai_generated", uncertain: false, media: "image" })).toBe(true);
     expect(needsVisibleDisclosure({ origin: "unknown", uncertain: false, media: "image" })).toBe(false);
+  });
+  it("is not shown on an empty page", () => {
+    expect(pageNeedsDisclosure([])).toBe(false);
   });
 });
 

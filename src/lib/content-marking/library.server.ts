@@ -11,7 +11,7 @@
 // human material nor AI content, and it can be told apart from a plain upload in the history.
 // Existing library content gets no record and is never labelled or reprocessed. Never throws.
 import { noteContentOperation, type ContentKey } from "./products.server";
-import type { Media } from "./model";
+import type { Media, Purpose } from "./model";
 
 export interface LibraryOrigin {
   how: "ai" | "upload" | "edit" | "copy";
@@ -23,6 +23,8 @@ export interface LibraryOrigin {
   generator?: string | null;
   // edit and copy: the item it was made from.
   source?: ContentKey | null;
+  // What the library registers the item as, when the library itself says so (order 32.2).
+  purpose?: Purpose;
 }
 
 export async function noteLibraryItem(key: ContentKey, origin: LibraryOrigin): Promise<void> {
@@ -33,6 +35,8 @@ export async function noteLibraryItem(key: ContentKey, origin: LibraryOrigin): P
     ...(origin.provider ? { provider: origin.provider } : {}),
     ...(origin.generator ? { generator: origin.generator } : {}),
     ...(origin.source && (origin.how === "edit" || origin.how === "copy") ? { sources: [origin.source] } : {}),
-    ...(!origin.source && (origin.how === "edit" || origin.how === "copy") ? { detail: { source_unestablished: true } } : {}),
+    ...((!origin.source && (origin.how === "edit" || origin.how === "copy")) || origin.purpose
+      ? { detail: { ...(!origin.source && (origin.how === "edit" || origin.how === "copy") ? { source_unestablished: true } : {}), ...(origin.purpose ? { purpose: origin.purpose } : {}) } }
+      : {}),
   });
 }

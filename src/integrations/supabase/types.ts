@@ -2480,6 +2480,7 @@ export type Database = {
           product: string
           project_id: string | null
           provider: string | null
+          purpose: string | null
           uncertain: boolean
           updated_at: string
           user_id: string | null
@@ -2500,6 +2501,7 @@ export type Database = {
           product: string
           project_id?: string | null
           provider?: string | null
+          purpose?: string | null
           uncertain?: boolean
           updated_at?: string
           user_id?: string | null
@@ -2519,6 +2521,7 @@ export type Database = {
           product?: string
           project_id?: string | null
           provider?: string | null
+          purpose?: string | null
           uncertain?: boolean
           updated_at?: string
           user_id?: string | null

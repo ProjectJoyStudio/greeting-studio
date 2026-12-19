@@ -475,3 +475,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [ ] Waits on the owner: approval to build and host the worker, then the website secrets MARKING_WORKER_URL and MARKING_WORKER_SECRET; Project Joy's C2PA signing certificate and key (worker host only); a trust list if signers should be reported as trusted; first-build confirmation of the library versions and calls.
 - [ ] Order 30: product editor, download, sharing and export integrations; then administrative pages and activation.
 
+
+## Order 32.2 (2026-12-19)
+- Done: page icon decided by recorded origin and documented purpose; rate saved with each processing operation.
+- Open, waits on the owner: how to treat covers and backgrounds a customer generates from a free description (in use: uncertain, general icon).
+- Not run by request: tests, Preview checks.

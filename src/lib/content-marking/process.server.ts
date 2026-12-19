@@ -8,7 +8,8 @@
 // the owner authorizes activation; products reach this only through products.server.ts.
 import { EngineNotStartedError, EngineOutcomeUncertainError, engineOrder, type MarkingEngine, type MarkingFile, type StoredMarkingFile } from "./engines";
 import { iconStyleFor, type MarkLook } from "./icon";
-import { readMarkLook } from "./policy.server";
+import { readEngineRates, readMarkLook } from "./policy.server";
+import type { EngineRate } from "./admin-model";
 import { inspectFile, type FileInspection } from "./inspect";
 import { CHANNELS, disclosureFor, publicMarkingClaims, type Channel, type MarkingResults } from "./model";
 import { assessProviderMarking, providerMarkingProfile } from "./providers";
@@ -64,6 +65,9 @@ export interface ProcessStep {
   // Set on the step of an engine that ran because the one before it could not start.
   fallbackFrom?: string;
   fallbackReason?: string;
+  // The calculation rate saved for this engine when it ran (order 32.2): the estimate of this
+  // run is always made with it. Absent = no rate was saved then, so the cost stays unknown.
+  rate?: EngineRate;
 }
 
 export interface ProcessOutcome {
@@ -111,6 +115,8 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
   // The registered engines, in the primary and backup order saved in the administration (order 31).
   const engines = input.engines ?? (await configuredEngines());
   const steps: ProcessStep[] = [];
+  // The calculation rates as saved at this moment, kept with the steps of this run.
+  const rates = await readEngineRates();
   // Objects written to storage by this run; all but the final result are removed again.
   const written: string[] = [];
   let results: MarkingResults = {};
@@ -136,10 +142,12 @@ export async function processMarking(input: ProcessInput): Promise<ProcessOutcom
       let fellFrom: { engine: string; reason: string } | null = null;
       const step = (engine: MarkingEngine | string | null, result: ProcessStep["result"], reason: string | null = null): void => {
         const used = typeof engine === "string" || engine === null ? null : engine;
+        const rate = used && (result === "applied" || result === "not_verified") ? rates?.[used.id] : undefined;
         steps.push({
           channel, engine: used ? used.id : (engine as string | null), result, reason, ms: Date.now() - t0,
           ...(used ? { role: used.source === "provider" ? "provider" as const : (used.role ?? "primary") } : {}),
           ...(fellFrom && used && result !== "unavailable" ? { fallbackFrom: fellFrom.engine, fallbackReason: fellFrom.reason } : {}),
+          ...(rate ? { rate } : {}),
         });
       };
 

@@ -2,7 +2,7 @@
 // Pure rules, no database and no provider: every product and every later integration asks here.
 // A change to a rule changes MARKING_RULE_VERSION, so each stored decision names the rules it used.
 
-export const MARKING_RULE_VERSION = "2026-12-19.1";
+export const MARKING_RULE_VERSION = "2026-12-19.2";
 
 export const ORIGINS = ["ai_generated", "ai_modified", "standard_edit", "user_original", "mixed", "unknown"] as const;
 export type Origin = (typeof ORIGINS)[number];
@@ -136,6 +136,9 @@ export interface DecisionInput extends OriginState {
   // background or decoration inside a Memory Book page). Only the visible channel changes: the
   // machine-readable markings of the part stay required. A file handed out by itself is never embedded.
   embedded?: boolean;
+  // Only with `embedded`: the documented purpose of the part. It never changes a channel here;
+  // it is written into the reasons, so the record shows why the page does or does not disclose.
+  purpose?: Purpose | null;
 }
 
 // What the disclosure of AI-involved content says. The same wording rule as before, shared with the engines.
@@ -179,6 +182,7 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
     if (c === "visible" && input.media === "audio") return "not_applicable";
     if (c === "visible" && input.embedded) {
       reasons.push("visible_carried_by_composition");
+      reasons.push(input.purpose === "decoration" ? "purpose_decoration_recorded" : input.purpose === "content" ? "purpose_content_recorded" : PURPOSE_UNESTABLISHED);
       return "not_required";
     }
     const mark = existing[c];
@@ -199,32 +203,68 @@ export function needsVisibleDisclosure(input: Omit<DecisionInput, "embedded">): 
   return visible === "required" || visible === "present";
 }
 
-// ---- Composed pages (order 32.1) -----------------------------------------------------------------
+// ---- Composed pages (orders 32.1 and 32.2) --------------------------------------------------------
 
 // The role a file plays inside a composed page (a Memory Book cover or page):
-//  content    — what the page shows: a photo or a film placed in it
-//  decoration — what the page is dressed with: its cover or leaf design, its background, frames,
-//               ornaments and other decorations
-// The role comes from where the book itself stores the file, never from what the file looks like
-// and never from whether people can be seen in it.
+//  content    — a photo or a film placed in it
+//  decoration — its cover or leaf design, its background, frames, ornaments and other decorations
+// The role is only where the book stores the file. It does not decide the icon by itself.
 export type PartRole = "content" | "decoration";
+
+// The documented purpose of an item, from recorded server-side operations only:
+//  decoration — recorded as decorative material (a library frame, ornament or other decoration)
+//  content    — recorded as content that is shown for what it depicts
+// null = no record establishes it. Never taken from what the file looks like, from whether
+// people can be seen in it, or from where it is placed.
+export type Purpose = "decoration" | "content";
+export const readPurpose = (value: unknown): Purpose | null => (value === "decoration" || value === "content" ? value : null);
+export const PURPOSE_UNESTABLISHED = "purpose_unestablished_general_disclosure";
+
+// The purpose of an item after one more operation. `declared` is what the creating code
+// documented for this operation, `sources` the purposes of the items it was made from.
+//  * Content stays content: made from content, or once recorded as content, it never becomes decoration.
+//  * An operation that says nothing and has no sources leaves the purpose as it was.
+//  * Decoration needs every operation to agree; otherwise the purpose is not established.
+export function derivePurpose(current: { purpose: Purpose | null } | null, declared: Purpose | null, sources: readonly (Purpose | null)[]): Purpose | null {
+  if (current?.purpose === "content" || declared === "content" || sources.includes("content")) return "content";
+  if (declared === null && sources.length === 0) return current?.purpose ?? null;
+  const now: Purpose | null = sources.every((p) => p === "decoration") ? (declared ?? (sources.length ? "decoration" : null)) : null;
+  if (!current) return now;
+  return current.purpose === now ? now : null;
+}
 
 export interface PagePart {
   role: PartRole;
   // The central decision for this file shown by itself asks for the visible disclosure.
   discloses: boolean;
+  purpose: Purpose | null;
 }
 
-// Whether a composed page carries the visible AI disclosure. Decoration made by a generator
-// (a background, a fictional landscape, flowers, a frame, an ornament, an artistic design) does
-// not put an icon on the page by itself. The page discloses when something it shows as content
-// needs the disclosure by the central rules, which is where a generated or manipulated depiction
-// is recorded. Only the page's visible icon is decided here: every part keeps its own
-// machine-readable markings, credentials and origin record, and a file handed out by itself is
-// decided by itself.
-export function pageNeedsDisclosure(parts: readonly PagePart[]): boolean {
-  return parts.some((part) => part.role === "content" && part.discloses);
+//  none      — nothing on the page asks for the visible disclosure
+//  required  — a part that needs the disclosure by the central rules is shown as content
+//  uncertain — a part needs the disclosure by the central rules, is used as decoration, and no
+//              record establishes that it is decoration: the general disclosure applies
+export type PageDisclosure = "none" | "required" | "uncertain";
+
+// The visible AI disclosure of a composed page, from each part's recorded origin (`discloses`,
+// the central decision) and documented purpose, not from its place alone:
+//  * a part recorded as decoration never puts the icon on the page, wherever it is placed;
+//  * a part recorded as content keeps its disclosure, also as a background or a decoration;
+//  * a part without a documented purpose keeps it as well: placed as content it is required,
+//    placed as decoration the classification is not established, so the existing uncertainty
+//    rule applies (general disclosure, reason recorded with the part's decision).
+// Only the page's visible icon is decided here: every part keeps its own machine-readable
+// markings, credentials and origin record, and a file handed out by itself is decided by itself.
+export function pageDisclosure(parts: readonly PagePart[]): PageDisclosure {
+  let uncertain = false;
+  for (const part of parts) {
+    if (!part.discloses || part.purpose === "decoration") continue;
+    if (part.purpose === "content" || part.role === "content") return "required";
+    uncertain = true;
+  }
+  return uncertain ? "uncertain" : "none";
 }
+export const pageNeedsDisclosure = (parts: readonly PagePart[]): boolean => pageDisclosure(parts) !== "none";
 
 // ---- Release guard ----------------------------------------------------------------------------
 

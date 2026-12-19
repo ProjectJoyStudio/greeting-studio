@@ -10,7 +10,7 @@
 //   * A changed setting never reopens a finished record: a file that was verified, or needed
 //     nothing, under the rules of its time keeps that decision (ruleFor), and a marked copy is
 //     never made again because the icon's appearance changed.
-import { appearanceSchema, rulesSchema, type MarkRules } from "./admin-model";
+import { appearanceSchema, ratesSchema, rulesSchema, type MarkRates, type MarkRules } from "./admin-model";
 import { DEFAULT_MARK_LOOK, type MarkLook } from "./icon";
 import { MARKING_RULE_VERSION, aiInvolved, type Media, type Origin } from "./model";
 
@@ -104,4 +104,20 @@ export async function ruleFor(
     if (row.rule_version === REVIEW_RULE_VERSION && row.status === "superseded" && row.failure_reason === REVIEW_CLEARED) return standard;
   }
   return { version: REVIEW_RULE_VERSION, review: true };
+}
+
+// The calculation rates saved in the administration, as they are at this moment (order 32.2).
+// A marking run reads them once and writes the rate of each engine it used into that run's own
+// record, so a later change of a rate never changes an earlier estimate. Null = they cannot be
+// read: the run then records no rate and its cost stays unknown, never guessed.
+export async function readEngineRates(): Promise<MarkRates | null> {
+  try {
+    const db = await service();
+    const { data, error } = await db.from("content_marking_admin_config").select("value").eq("section", "rates").maybeSingle();
+    if (error) return null;
+    const parsed = ratesSchema.safeParse(data?.value ?? {});
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }

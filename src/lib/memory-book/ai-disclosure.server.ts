@@ -1,12 +1,17 @@
-// The visible AI disclosure of a Memory Book, per composed page (orders 30.2 and 32.1).
-// A page is one composition. What it is dressed with (the cover or leaf design, the page
-// background, frames, ornaments and other decorations) never puts an icon on the page by itself,
-// also when a generator made it. The page shows ONE icon when something it shows as content (a
-// photo or a film placed in it) needs the visible disclosure by the central marking rules, from
-// recorded origin only: never from how a picture looks and never from whether people are in it.
-// Every part keeps its machine-readable markings and its origin record, and a file handed out by
-// itself is decided by itself. The same answer is used by the page editor, the online book and
-// the offline package. Nothing here changes the book.
+// The visible AI disclosure of a Memory Book, per composed page (orders 30.2, 32.1 and 32.2).
+// A page is one composition and shows at most ONE icon. Whether it does is decided by the
+// central rule pageDisclosure from each part's recorded origin and documented purpose, not from
+// where the part is placed alone:
+//   * what is recorded as decoration (a library frame, ornament or other decoration) never puts
+//     the icon on the page, also when a generator made it;
+//   * what needs the visible disclosure by the central rules keeps it, also when it is used as
+//     a cover, a background or a decoration;
+//   * a generated part used as decoration whose purpose no record establishes falls under the
+//     existing uncertainty rule: the general disclosure, with the reason on its decision record.
+// Never from how a picture looks and never from whether people are in it. Every part keeps its
+// machine-readable markings and its origin record, and a file handed out by itself is decided
+// by itself. The same answer is used by the page editor, the online book and the offline
+// package. Nothing here changes the book.
 import { pageNeedsDisclosure, type PagePart } from "@/lib/content-marking/model";
 import { readPlacedDecorations, type MemoryBookAiDisclosure } from "./pages";
 
@@ -75,35 +80,35 @@ export async function bookAiDisclosure(bookId: string, userId: string): Promise<
   }
   // A design, page background or decoration a generator made whose origin record was lost is
   // recorded again from the product's own generation records, so its machine-readable markings
-  // and origin stay established. It does not decide the page's icon. Family photos are never
-  // looked up.
+  // and origin stay established. Family photos are never looked up.
   await marking.confirmGeneratedOrigins(
     [...decorative].map((p) => marking.contentKeys.bookFile(p)).filter((k) => !/\/(photos|videos|materials)\//.test(k.contentRef)),
   );
-  // What the pages show: the photos and films placed in them. Only these are asked whether they
-  // carry the visible disclosure.
-  const { refs } = await marking.disclosingContent([...materials.values()].map((p) => marking.contentKeys.bookFile(p)));
-  const discloses = (path: string | null | undefined): boolean => {
-    if (!path) return false;
+  // Every part is asked the same two things from its origin record: whether the central rules
+  // want the visible disclosure for it, and what it is documented to be for.
+  const { refs, purposes } = await marking.disclosingContent([...decorative, ...materials.values()].map((p) => marking.contentKeys.bookFile(p)));
+  const part = (role: PagePart["role"], path: string): PagePart => {
     const key = marking.contentKeys.bookFile(path);
-    return refs.has(`${key.product}:${key.contentRef}`);
+    const name = `${key.product}:${key.contentRef}`;
+    return { role, discloses: refs.has(name), purpose: purposes.get(name) ?? null };
   };
 
   const byIndex = new Map<number, Row>();
   for (const page of pages) byIndex.set(Number(page["page_index"]), page);
-  const partsOf = (page: Row | undefined, design: string | null | undefined): PagePart[] => {
+  // `dressing` = the design or the page's own background this page shows.
+  const partsOf = (page: Row | undefined, dressing: string | null | undefined): PagePart[] => {
     const parts: PagePart[] = [];
-    // Decoration never discloses for the page: it is listed so the rule sees the whole page.
-    if (design) parts.push({ role: "decoration", discloses: false });
+    if (dressing) parts.push(part("decoration", dressing));
     if (!page) return parts;
     for (const d of readPlacedDecorations(page["decorations"])) {
-      if (decorations.has(d.decorationId)) parts.push({ role: "decoration", discloses: false });
+      const file = decorations.get(d.decorationId);
+      if (file) parts.push(part("decoration", file));
     }
     const film = materials.get(text(page["video_material_id"]) ?? "");
-    if (film) parts.push({ role: "content", discloses: discloses(film) });
+    if (film) parts.push(part("content", film));
     for (const slot of Array.isArray(page["slots"]) ? (page["slots"] as Row[]) : []) {
       const photo = materials.get(text(slot?.["materialId"]) ?? "");
-      if (photo) parts.push({ role: "content", discloses: discloses(photo) });
+      if (photo) parts.push(part("content", photo));
     }
     return parts;
   };

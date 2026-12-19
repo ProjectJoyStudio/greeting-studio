@@ -76,6 +76,10 @@ async function decorationSource(row: Row): Promise<Row | null> {
   return from && UUID.test(from) ? one("memory_book_decorations", DECORATION_COLUMNS, "id", from) : null;
 }
 
+// The decoration library registers its items as decorations: the same documented purpose the
+// library writes when it creates one (order 32.2).
+const asDecoration = (operations: OperationInput[]): OperationInput[] => operations.map((o) => ({ ...o, detail: { ...(o.detail ?? {}), purpose: "decoration" } }));
+
 type DecorationName = "library" | "book_file";
 const decorationKey = (row: Row, name: DecorationName): ContentKey =>
   name === "library"
@@ -286,7 +290,7 @@ const RESOLVERS: Record<string, Resolver> = {
     // A library decoration, by the file reference a book stores for it (order 30.3).
     if (path.startsWith("system/decorations/")) {
       const decoration = await one("memory_book_decorations", DECORATION_COLUMNS, "path", path);
-      return decoration ? decorationOperations(decoration, "book_file", since) : [];
+      return decoration ? asDecoration(await decorationOperations(decoration, "book_file", since)) : [];
     }
     // A track of the shared music library, by the file reference a book stores for it (order 32).
     const track = await one("music_tracks", "id, storage_path, created_by, created_at", "storage_path", path);
@@ -350,7 +354,7 @@ const RESOLVERS: Record<string, Resolver> = {
   "site_design|decoration": async (id, _key, since) => {
     if (!UUID.test(id)) return [];
     const row = await one("memory_book_decorations", DECORATION_COLUMNS, "id", id);
-    return row ? decorationOperations(row, "library", since) : [];
+    return row ? asDecoration(await decorationOperations(row, "library", since)) : [];
   },
 };
 

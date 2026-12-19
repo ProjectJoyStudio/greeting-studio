@@ -47,7 +47,7 @@ import { activateCopy, discardCopy, findReusableCopy, noteCopyIntent, requiremen
 import { designOperationIndex, expectedOperations, hasGenerationRecord } from "./expected.server";
 import { classifyHold, type HoldKind } from "./hold";
 import { enqueueMarkingJob, readJobState, type JobFile } from "./jobs.server";
-import { aiInvolved, decideMarking, disclosureFor, needsVisibleDisclosure, type Disclosure, type MarkingResults } from "./model";
+import { aiInvolved, decideMarking, disclosureFor, needsVisibleDisclosure, type Disclosure, type MarkingResults, type Purpose } from "./model";
 import { DEFAULT_MARK_LOOK, type MarkLook } from "./icon";
 import { readMarkLook, readMarkingPolicy, type MarkingPolicy } from "./policy.server";
 import { UNCERTAIN_OUTCOME, processMarking } from "./process.server";
@@ -523,17 +523,20 @@ export async function previewDisclosure(userId: string, keys: readonly ContentKe
 // While marking is off: nothing, after one settings read. Throws when the records or the saved
 // icon appearance cannot be read while marking is on: the caller must not show a page as if it
 // held no AI content. `look` is the appearance of the page's one icon (order 32).
-export async function disclosingContent(keys: readonly ContentKey[]): Promise<{ active: boolean; refs: Set<string>; look: MarkLook }> {
+export async function disclosingContent(keys: readonly ContentKey[]): Promise<{ active: boolean; refs: Set<string>; purposes: Map<string, Purpose | null>; look: MarkLook }> {
   const settings = await readMarkingSettings();
-  if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: new Set(), look: DEFAULT_MARK_LOOK };
+  if (!settings.enforced && !settings.processingEnabled) return { active: false, refs: new Set(), purposes: new Map(), look: DEFAULT_MARK_LOOK };
   const look = await readMarkLook();
   const refs = new Set<string>();
+  // The documented purpose of each recorded item (order 32.2), under the same names as `refs`.
+  const purposes = new Map<string, Purpose | null>();
   const rows = await readProvenanceMany(keys);
   for (const key of keys) {
     const row = rows.get(`${key.product}\n${key.contentRef}`);
+    if (row) purposes.set(`${key.product}:${key.contentRef}`, row.purpose);
     if (row && needsVisibleDisclosure({ origin: row.origin, uncertain: row.uncertain, media: row.media, existing: row.existing })) refs.add(`${key.product}:${key.contentRef}`);
   }
-  return { active: true, refs, look };
+  return { active: true, refs, purposes, look };
 }
 
 // One file. See openReleaseGate for several.
