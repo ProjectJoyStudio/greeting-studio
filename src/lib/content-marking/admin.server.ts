@@ -5,9 +5,9 @@
 // Writes go through database functions that check the administrator again and write the audit log.
 import {
   CONFIG_SCHEMAS, DEFAULT_APPEARANCE, DEFAULT_FINANCE, ENGINE_SLOTS, MARKING_VIEW_PERMISSION, MARK_PAGE_SIZE, NO_MARK_ADMIN_RIGHTS, RULE_MEDIA,
-  appearanceSchema, engineFitsSlot, enginesSchema, financeSchema, groupState, rulesSchema,
+  appearanceSchema, engineFitsSlot, enginesSchema, financeSchema, groupState, ratesSchema, rulesSchema,
   type ActionResult, type BacklogLimitsData, type ExpenseWarning, type InfraItem, type MarkReadiness, type MarkState, type MarkWarnings, type BatchRow, type ConfigChange, type ConfigSection, type EngineRow, type EngineSelection,
-  type MarkAdminRights, type MarkAppearance, type MarkEnginesData, type MarkExpenses, type MarkFinance, type MarkGrantRow, type MarkJobRow,
+  type MarkAdminRights, type MarkAppearance, type MarkRates, type MarkRatesData, type MarkEnginesData, type MarkExpenses, type MarkFinance, type MarkGrantRow, type MarkJobRow,
   type MarkMonitor, type MarkPage, type MarkQueueData, type MarkRecordDetail, type MarkRecordRow, type MarkRules, type MarkSecurity,
   type MarkSettingsData, type MarkStats, type MarkStep, type OriginFailureRow, type ProviderRow, type QueueView, type RecordFilters,
   type RuleMedia, type SaveResult, type Saved,
@@ -104,6 +104,7 @@ const savedAppearance = (): Promise<Saved<MarkAppearance>> => saved("appearance"
 const savedRules = (): Promise<Saved<MarkRules>> => saved("rules", parsed<MarkRules>(rulesSchema), {});
 const savedEngines = (): Promise<Saved<EngineSelection>> => saved("engines", parsed<EngineSelection>(enginesSchema), {});
 const savedFinance = (): Promise<Saved<MarkFinance>> => saved("finance", parsed<MarkFinance>(financeSchema), DEFAULT_FINANCE);
+const savedRates = (): Promise<Saved<MarkRates>> => saved("rates", parsed<MarkRates>(ratesSchema), {});
 
 export async function markSettings(): Promise<MarkSettingsData> {
   const db = await service();
@@ -139,6 +140,13 @@ export async function saveMarkConfig(adminId: string, section: ConfigSection, va
         if (id && !MARKING_ENGINES.some((e) => e.id === id && e.source !== "provider" && engineFitsSlot(e, slot))) return { ok: false, code: "invalid" };
       }
       if (selection[slot]?.primary && selection[slot]?.primary === selection[slot]?.backup) return { ok: false, code: "invalid" };
+    }
+  }
+  if (section === "rates") {
+    // A rate can be saved only for an engine that is registered.
+    const { MARKING_ENGINES } = await import("./registry");
+    for (const id of Object.keys(checked.data as MarkRates)) {
+      if (!MARKING_ENGINES.some((e) => e.id === id)) return { ok: false, code: "invalid" };
     }
   }
   const db = await service();
@@ -302,6 +310,23 @@ export async function confirmMarkReview(adminId: string, recordId: string): Prom
 }
 
 // ---- Expenses ----
+/** The saved calculation rates and the engines they can be set for (order 32.1). Financial data. */
+export async function markRates(): Promise<MarkRatesData> {
+  const [{ MARKING_ENGINES }, rates, finance] = await Promise.all([import("./registry"), savedRates(), savedFinance()]);
+  return {
+    rates, currency: finance.value.currency,
+    engines: MARKING_ENGINES.map((e) => ({ id: e.id, source: e.source, paid: e.paid === true })),
+  };
+}
+
+// ---- Historical catalog pictures (order 32.1) ----
+export async function markCatalogOrigins() {
+  return (await import("./catalog-origins.server")).catalogOriginState().catch((error) => fail("catalog origins", error));
+}
+export async function recoverMarkCatalogOrigins(adminId: string) {
+  return (await import("./catalog-origins.server")).recoverCatalogOrigins(adminId);
+}
+
 export async function markExpenses(from: string | null, to: string | null): Promise<MarkExpenses> {
   const db = await service();
   const [{ data, error }, finance] = await Promise.all([db.rpc("content_marking_admin_expenses", { p_from: from, p_to: to }), savedFinance()]);

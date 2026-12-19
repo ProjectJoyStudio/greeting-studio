@@ -1,3 +1,15 @@
+# AI content marking, corrections (2026-12-19, order 32.1)
+
+Built, switched off, nothing exercised (no tests, audits, verification builds, Preview checks or external requests, by the owner's instruction).
+- [x] Memory Book: generated decoration (background, design, frame, ornament) no longer puts the AI icon on a cover or page by itself; a photo or film placed in the page still does when it needs it; the same in the page editor, the online book and the offline package
+- [x] Icon colour: text measured line by line, decorations in their real shape, size and turn, video windows by the picture they show, films in more frames
+- [x] Historical catalog pictures: an administrator's check restores the link to a generated card only by an identical stored file fingerprint
+- [x] Calculation rates per marking engine and estimated costs, kept apart from reported and unknown costs
+- [x] Admin Notifications page reads the real notification records
+- [ ] Not verified: none of this was run; the rebuilt offline viewer was never opened
+- [ ] Not covered: a generated page background that is a realistic depiction is treated as decoration (no record tells the two apart); the two catalog pictures imported in July can be linked only after an administrator runs the check
+- [ ] Waits for the owner: worker hosting, signing certificate and trust list, permission to unlock processing, enforcement and scheduling
+
 # AI content marking, final integration and activation readiness (2026-12-18, order 32)
 
 Built, switched off, nothing exercised (no tests, audits, Preview or device checks, worker calls, external requests or paid operations, by the owner's instruction).

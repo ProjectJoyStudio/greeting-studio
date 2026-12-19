@@ -965,6 +965,7 @@ export function MemoryBookBook({
             photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null,
             videoUrl: (id) => videos.find((v) => v.id === id)?.url ?? null,
             decorationUrl: (id) => library.find((d) => d.id === id)?.url ?? null,
+            decorationIsDrawing: (id) => library.find((d) => d.id === id)?.fileType === "svg",
           });
           return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} stored={aiTones?.[String(number)] ?? null} fallback={pageMarkFallback(layers)} style={aiStyle} />;
         })()}

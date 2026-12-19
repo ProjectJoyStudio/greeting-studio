@@ -186,3 +186,24 @@ export const confirmMarkReviewFn = createServerFn({ method: "POST" })
 export const checkMarkWorkerFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => managed(context.userId, (lib) => lib.checkMarkWorker(context.userId)));
+
+// ---- Order 32.1 ----
+
+/** The saved calculation rates of the marking engines. Financial data: Admin and Super Admin only. */
+export const loadMarkRatesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => guarded(context.userId, "manage", (lib) => lib.markRates()));
+
+/** How many catalog pictures have a saved link to the card they were copied from. */
+export const loadMarkCatalogOriginsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => guarded(context.userId, "view", (lib) => lib.markCatalogOrigins()));
+
+/**
+ * Looks, for catalog pictures without a link, for the generated card picture with the identical
+ * stored file fingerprint and saves the link. Started only by this button; it reads records and
+ * the site's own stored files, changes no file and starts no processing.
+ */
+export const recoverMarkCatalogOriginsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => guarded(context.userId, "manage", (lib) => lib.recoverMarkCatalogOrigins(context.userId)));

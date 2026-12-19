@@ -74,7 +74,7 @@ export const RULE_MEDIA = ["image", "video", "audio"] as const;
 export type RuleMedia = (typeof RULE_MEDIA)[number];
 
 // ---- Saved configuration ----
-export const CONFIG_SECTIONS = ["appearance", "rules", "engines", "finance"] as const;
+export const CONFIG_SECTIONS = ["appearance", "rules", "engines", "finance", "rates"] as const;
 export type ConfigSection = (typeof CONFIG_SECTIONS)[number];
 
 // The icon is always one of the official European Commission files. What may be chosen:
@@ -132,7 +132,31 @@ export const financeSchema = z.object({ currency: z.string().regex(/^[A-Z]{3}$/)
 export type MarkFinance = z.infer<typeof financeSchema>;
 export const DEFAULT_FINANCE: MarkFinance = { currency: "USD", dailyWarning: null, monthlyWarning: null };
 
-export const CONFIG_SCHEMAS = { appearance: appearanceSchema, rules: rulesSchema, engines: enginesSchema, finance: financeSchema } as const;
+// Calculation rates of the marking engines (order 32.1): what one unit of recorded usage costs.
+// A rate only prices usage for the estimate. It never limits, stops or charges anything, and an
+// engine without a rate leaves its files "unknown".
+//   file     — each marking the engine ran on a file
+//   megabyte — the size of the file it was given
+//   minute   — the time the engine worked on it
+export const RATE_UNITS = ["file", "megabyte", "minute"] as const;
+export type RateUnit = (typeof RATE_UNITS)[number];
+export const RATE_MAX = 1_000_000;
+export const rateSchema = z.object({
+  rate: z.number().min(0).max(RATE_MAX), currency: z.string().regex(/^[A-Z]{3}$/), unit: z.enum(RATE_UNITS),
+}).strict();
+export type EngineRate = z.infer<typeof rateSchema>;
+export const ratesSchema = z.record(z.string().min(1).max(120), rateSchema);
+export type MarkRates = z.infer<typeof ratesSchema>;
+/** The recorded usage of one engine run and what it costs at a rate; null when the usage needed is not recorded. */
+export function estimateRun(rate: EngineRate, usage: { bytes: number | null; ms: number | null }): number | null {
+  if (rate.unit === "file") return rate.rate;
+  if (rate.unit === "megabyte") return usage.bytes === null ? null : (rate.rate * usage.bytes) / 1_048_576;
+  return usage.ms === null ? null : (rate.rate * usage.ms) / 60_000;
+}
+/** Financial data: Admin and Super Admin only. `engines` are the registered engines a rate can be set for. */
+export type MarkRatesData = { rates: Saved<MarkRates>; engines: Array<{ id: string; source: string; paid: boolean }>; currency: string };
+
+export const CONFIG_SCHEMAS = { appearance: appearanceSchema, rules: rulesSchema, engines: enginesSchema, finance: financeSchema, rates: ratesSchema } as const;
 export type Saved<T> = { value: T; version: number; updatedAt: string | null; ruleVersion: string | null };
 export type ConfigChange = { section: string; version: number; ruleVersion: string | null; changedBy: string | null; changedAt: string };
 export type MarkSettingsData = {
@@ -160,12 +184,22 @@ export type MarkMonitor = {
   workerConfigured: boolean;
 };
 export type Money = { currency: string; amount: number };
-export type ExpenseGroup = { key: string; media?: string; currency: string | null; amount: number | null; files: number; unknown: number };
+// Three kinds of cost that are never added together (order 32.1):
+//   reported  — amount/currency: what the engine itself reported
+//   estimated — calculated from recorded usage and the saved rates, only for files without a
+//               reported cost whose every engine run has a rate
+//   unknown   — processed files with neither
+export type ExpenseGroup = {
+  key: string; media?: string; currency: string | null; amount: number | null; files: number; unknown: number;
+  estimated: Money[]; estimated_files: number;
+};
 export type MarkExpenses = {
-  files: number; unknown: number; reported: Array<Money & { files: number }>;
+  files: number; unknown: number; reported: Array<Money & { files: number }>; estimated: Array<Money & { files: number }>;
   by_provider: ExpenseGroup[]; by_engine: ExpenseGroup[]; by_product: ExpenseGroup[];
   daily: Array<Money & { day: string; files: number }>; monthly: Array<Money & { month: string; files: number }>;
-  today: Money[]; this_month: Money[]; batches: Array<{ currency: string; spent: number; limit: number }>;
+  daily_estimated: Array<Money & { day: string; files: number }>; monthly_estimated: Array<Money & { month: string; files: number }>;
+  today: Money[]; this_month: Money[]; today_estimated: Money[]; this_month_estimated: Money[];
+  batches: Array<{ currency: string; spent: number; limit: number }>;
   finance: Saved<MarkFinance>;
 };
 // A reached warning threshold (order 32). Informative only: it never stops or cancels anything.

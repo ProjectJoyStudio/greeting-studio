@@ -5,10 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  APPEARANCE_LIMITS, ENGINE_SLOTS, MARK_CORNERS, RULE_MEDIA, RULE_MODES, engineFitsSlot, engineState,
-  type ConfigSection, type EngineSelection, type MarkAppearance, type MarkEnginesData, type MarkRules, type MarkSettingsData, type RuleMode,
+  APPEARANCE_LIMITS, ENGINE_SLOTS, MARK_CORNERS, RATE_MAX, RATE_UNITS, RULE_MEDIA, RULE_MODES, engineFitsSlot, engineState,
+  type ConfigSection, type EngineSelection, type MarkAppearance, type MarkEnginesData, type MarkRates, type MarkRatesData, type MarkRules,
+  type MarkSettingsData, type RateUnit, type RuleMode,
 } from "@/lib/content-marking/admin-model";
-import { loadMarkEnginesFn, loadMarkSettingsFn, saveMarkConfigFn } from "@/lib/content-marking/admin.functions";
+import { loadMarkEnginesFn, loadMarkRatesFn, loadMarkSettingsFn, saveMarkConfigFn } from "@/lib/content-marking/admin.functions";
 import { pickIconTone, type IconTone } from "@/lib/content-marking/icon";
 import {
   Badge, F, Fields, Id, Loaded, Shell, StateBadge, Table, card, coded, field, fmt, heading, hint, primaryButton, td,
@@ -220,6 +221,7 @@ function RulesForm({ t, data, canSave }: { t: Tr; data: MarkSettingsData; canSav
         ))}
       </Table>
       <p className={hint}>{t("rules_central_hint")} {t("rule_version")}: {data.ruleVersion}</p>
+      <p className={`${hint} max-w-3xl`}>{t("rules_book_note")}</p>
       <fieldset disabled={!canSave || busy}>
         <Table head={[t("product"), ...RULE_MEDIA.map((m) => coded(t, "media", m) ?? m)]}>
           {data.products.map((product) => (
@@ -261,6 +263,8 @@ export function MarkingEnginesPage() {
           <div className="space-y-5">
             {rights && !rights.manage && <p className={hint}>{t("read_only")}</p>}
             <SelectionForm t={t} data={data} canSave={rights?.manage === true} />
+            {/* Rates are financial data: asked for and shown only to Admins and the Super Admin. */}
+            {rights?.manage === true && <RatesSection t={t} />}
             <section className="space-y-2">
               <h2 className={heading}>{t("eng_list")}</h2>
               <p className={hint}>{t("eng_list_hint")}</p>
@@ -355,6 +359,85 @@ function SelectionForm({ t, data, canSave }: { t: Tr; data: MarkEnginesData; can
           <span className={hint}>{t("version")}: {stored.version}</span>
         </div>
       )}
+      <SaveNote note={note} t={t} />
+    </form>
+  );
+}
+
+// ---- Calculation rates (order 32.1) ----
+// What one unit of an engine's recorded usage costs, for the estimate on the expenses page. A
+// rate never limits, stops or charges anything. Admin and Super Admin only (the server decides).
+function RatesSection({ t }: { t: Tr }) {
+  const load = useServerFn(loadMarkRatesFn);
+  const q = useMarkQuery(["rates"], () => load());
+  return <Loaded q={q} t={t}>{(data) => <RatesForm t={t} data={data} />}</Loaded>;
+}
+
+type RateDraft = { rate: string; currency: string; unit: RateUnit };
+const draftsOf = (data: MarkRatesData): Record<string, RateDraft> => Object.fromEntries(data.engines.map((e) => {
+  const stored = data.rates.value[e.id];
+  return [e.id, stored ? { rate: String(stored.rate), currency: stored.currency, unit: stored.unit } : { rate: "", currency: data.currency, unit: "file" as RateUnit }];
+}));
+/** The value to save, or null when a filled row is not valid. A row without a rate is left out. */
+function ratesOf(drafts: Record<string, RateDraft>): MarkRates | null {
+  const out: MarkRates = {};
+  for (const [id, d] of Object.entries(drafts)) {
+    if (d.rate.trim() === "") continue;
+    const rate = Number(d.rate);
+    const currency = d.currency.trim().toUpperCase();
+    if (!Number.isFinite(rate) || rate < 0 || rate > RATE_MAX || !/^[A-Z]{3}$/.test(currency)) return null;
+    out[id] = { rate, currency, unit: d.unit };
+  }
+  return out;
+}
+
+function RatesForm({ t, data }: { t: Tr; data: MarkRatesData }) {
+  const stored = data.rates;
+  const [drafts, setDrafts] = useState<Record<string, RateDraft>>(() => draftsOf(data));
+  useEffect(() => { setDrafts(draftsOf(data)); }, [data]);
+  const { busy, note, run } = useSave("rates", stored.version, "rates");
+  const value = ratesOf(drafts);
+  const changed = value !== null && JSON.stringify(value) !== JSON.stringify(ratesOf(draftsOf(data)));
+  const set = (id: string, patch: Partial<RateDraft>) => setDrafts((prev) => {
+    const current = prev[id];
+    return current ? { ...prev, [id]: { ...current, ...patch } } : prev;
+  });
+  return (
+    <form className={card} onSubmit={(e) => { e.preventDefault(); if (value && changed) void run(value); }}>
+      <h2 className={heading}>{t("rates_title")}</h2>
+      <p className={`${hint} mt-1 max-w-3xl`}>{t("rates_hint")}</p>
+      <fieldset disabled={busy} className="mt-3">
+        <Table head={[t("eng_engine"), t("rate_col"), t("rate_currency"), t("rate_unit")]}>
+          {data.engines.map((e) => {
+            const d = drafts[e.id];
+            if (!d) return null;
+            return (
+              <tr key={e.id}>
+                <td className={td}><span className="break-all">{e.id}</span>{e.paid ? <> <Badge tone="warn">{t("eng_paid")}</Badge></> : null}</td>
+                <td className={td}>
+                  <input type="number" inputMode="decimal" min={0} max={RATE_MAX} step="any" className={`${field} w-32`} aria-label={`${e.id} · ${t("rate_col")}`}
+                    placeholder={t("rate_none")} value={d.rate} onChange={(ev) => set(e.id, { rate: ev.target.value })} />
+                </td>
+                <td className={td}>
+                  <input type="text" maxLength={3} className={`${field} w-20 uppercase`} aria-label={`${e.id} · ${t("rate_currency")}`}
+                    value={d.currency} onChange={(ev) => set(e.id, { currency: ev.target.value })} />
+                </td>
+                <td className={td}>
+                  <select className={field} aria-label={`${e.id} · ${t("rate_unit")}`} value={d.unit}
+                    onChange={(ev) => set(e.id, { unit: RATE_UNITS.find((u) => u === ev.target.value) ?? "file" })}>
+                    {RATE_UNITS.map((u) => <option key={u} value={u}>{t(`rate_unit_${u}`)}</option>)}
+                  </select>
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      </fieldset>
+      {value === null && <p role="alert" className="mt-2 text-xs text-destructive">{t("rate_invalid")}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" className={primaryButton} disabled={busy || !changed}>{t("save")}</button>
+        <span className={hint}>{t("version")}: {stored.version}</span>
+      </div>
       <SaveNote note={note} t={t} />
     </form>
   );

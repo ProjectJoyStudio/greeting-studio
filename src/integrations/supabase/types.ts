@@ -12505,6 +12505,23 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_notifications_list: {
+        Args: {
+          p_channel: string
+          p_from: string
+          p_limit: number
+          p_offset: number
+          p_search: string
+          p_status: string
+          p_to: string
+          p_type: string
+        }
+        Returns: Json
+      }
+      admin_notifications_stats: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       admin_protect_memory_book: {
         Args: {
           _approved: boolean
@@ -13016,6 +13033,17 @@ export type Database = {
         }
         Returns: Json
       }
+      content_marking_admin_catalog_link: {
+        Args: {
+          p_admin: string
+          p_asset: string
+          p_kind: string
+          p_proof: string
+          p_sha256: string
+          p_source: string
+        }
+        Returns: Json
+      }
       content_marking_admin_config_save: {
         Args: {
           p_admin: string
@@ -13092,6 +13120,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      content_marking_catalog_candidates: {
+        Args: { p_limit: number }
+        Returns: Json
+      }
       content_marking_claim: {
         Args: { p_lease_seconds: number; p_record_id: string }
         Returns: string
@@ -13113,6 +13145,15 @@ export type Database = {
           p_watermark: string
         }
         Returns: Json
+      }
+      content_marking_estimates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          currency: string
+          engine: string
+          record_id: string
+        }[]
       }
       content_marking_expense_warnings_refresh: {
         Args: Record<PropertyKey, never>

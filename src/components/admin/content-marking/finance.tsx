@@ -1,12 +1,14 @@
 // AI Content Marking Management: Marking Expenses (order 31). Admin and Super Admin only, checked
-// on the server. Amounts are only what the engines really reported; a processed file without a
-// reported cost is "unknown", never zero. A warning threshold informs: it never stops, pauses or
+// on the server. Reported amounts are only what the engines really reported. Order 32.1: a file
+// without a reported cost is estimated from its recorded usage when every engine that ran on it
+// has a saved calculation rate, and is "unknown" otherwise, never zero. Reported and estimated
+// amounts are shown side by side and never added. A warning threshold informs: it never stops, pauses or
 // cancels an accepted customer order. Provider balances belong to the later Provider Finance
 // Management section and are not kept here.
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FINANCE_MAX, amountIn, thresholdReached, type ExpenseGroup, type ExpenseWarning, type MarkExpenses, type MarkFinance } from "@/lib/content-marking/admin-model";
+import { FINANCE_MAX, amountIn, thresholdReached, type ExpenseGroup, type ExpenseWarning, type MarkExpenses, type MarkFinance, type Money } from "@/lib/content-marking/admin-model";
 import { acknowledgeMarkWarningFn, loadMarkExpensesFn, loadMarkWarningsFn, saveMarkConfigFn } from "@/lib/content-marking/admin.functions";
 import type { Lang } from "@/lib/i18n/types";
 import {
@@ -47,17 +49,23 @@ export function MarkingExpensesPage({ search, setSearch }: PageProps) {
                         ? <Tile label={t("exp_reported")} value={money(0, f.currency, lang)} note={t("exp_reported_note")} />
                         : x.reported.map((r) => <Tile key={r.currency} label={t("exp_reported")} value={money(r.amount, r.currency, lang)} note={`${t("exp_files")}: ${r.files}`} />)}
                       <Tile label={t("exp_unknown")} value={x.unknown} note={t("exp_unknown_note")} tone={x.unknown > 0 ? "warn" : undefined} />
-                      <Tile label={t("exp_estimated")} value="—" note={t("exp_estimated_note")} />
+                      {x.estimated.length === 0
+                        ? <Tile label={t("exp_estimated")} value="—" note={t("exp_estimated_none")} />
+                        : x.estimated.map((r) => <Tile key={r.currency} label={t("exp_estimated")} value={money(r.amount, r.currency, lang)} note={`${t("exp_estimated_how")} · ${t("exp_files")}: ${r.files}`} />)}
                       <Tile label={t("exp_today")} value={money(today, f.currency, lang)} note={f.dailyWarning !== null ? `${t("exp_threshold")}: ${money(f.dailyWarning, f.currency, lang)}` : t("exp_no_threshold")} tone={dayHit ? "warn" : undefined} />
                       <Tile label={t("exp_month")} value={money(month, f.currency, lang)} note={f.monthlyWarning !== null ? `${t("exp_threshold")}: ${money(f.monthlyWarning, f.currency, lang)}` : t("exp_no_threshold")} tone={monthHit ? "warn" : undefined} />
+                      {x.today_estimated.length > 0 && <Tile label={t("exp_today_estimated")} value={moneyList(x.today_estimated, lang)} note={t("exp_estimated_how")} />}
+                      {x.this_month_estimated.length > 0 && <Tile label={t("exp_month_estimated")} value={moneyList(x.this_month_estimated, lang)} note={t("exp_estimated_how")} />}
                     </div>
                   </section>
                   <Groups t={t} lang={lang} title={t("exp_by_provider")} first={t("provider")} rows={x.by_provider} name={(g) => g.key || t("exp_no_provider")} />
                   <Groups t={t} lang={lang} title={t("exp_by_engine")} first={t("eng_engine")} rows={x.by_engine} name={(g) => g.key || t("exp_no_engine")} />
                   <Groups t={t} lang={lang} title={t("exp_by_product")} first={t("product")} rows={x.by_product}
                     name={(g) => `${coded(t, "product", g.key)} · ${coded(t, "media", g.media ?? null) ?? t("na")}`} />
-                  <Series t={t} lang={lang} title={t("exp_daily")} first={t("exp_day")} rows={x.daily.map((d) => ({ ...d, label: d.day }))} />
-                  <Series t={t} lang={lang} title={t("exp_monthly")} first={t("exp_month_col")} rows={x.monthly.map((d) => ({ ...d, label: d.month }))} />
+                  <Series t={t} lang={lang} title={t("exp_daily")} first={t("exp_day")}
+                    reported={x.daily.map((d) => ({ ...d, label: d.day }))} estimated={x.daily_estimated.map((d) => ({ ...d, label: d.day }))} />
+                  <Series t={t} lang={lang} title={t("exp_monthly")} first={t("exp_month_col")}
+                    reported={x.monthly.map((d) => ({ ...d, label: d.month }))} estimated={x.monthly_estimated.map((d) => ({ ...d, label: d.month }))} />
                   <section className="space-y-2">
                     <h2 className={heading}>{t("exp_batches")}</h2>
                     <p className={hint}>{t("exp_batches_hint")}</p>
@@ -68,6 +76,7 @@ export function MarkingExpensesPage({ search, setSearch }: PageProps) {
                     )}
                   </section>
                   <ThresholdForm t={t} data={x} />
+                  <p className={`${card} text-xs text-muted-foreground`}>{t("exp_rates_note")}</p>
                   <p className={`${card} text-xs text-muted-foreground`}>{t("exp_finance_note")}</p>
                 </div>
               );
@@ -132,17 +141,22 @@ function Warnings({ t, lang }: { t: Tr; lang: Lang }) {
   );
 }
 
+/** Amounts of several currencies side by side; they are never converted or added. */
+const moneyList = (list: readonly Money[], lang: Lang): string => list.map((m) => money(m.amount, m.currency, lang)).join(" · ");
+
 function Groups({ t, lang, title, first, rows, name }: { t: Tr; lang: Lang; title: string; first: string; rows: ExpenseGroup[]; name: (g: ExpenseGroup) => string }) {
   return (
     <section className="space-y-2">
       <h2 className={heading}>{title}</h2>
       {rows.length === 0 ? <p className={`${card} ${hint}`}>{t("empty")}</p> : (
-        <Table head={[first, t("exp_reported"), t("exp_files"), t("exp_unknown")]}>
+        <Table head={[first, t("exp_reported"), t("exp_estimated"), t("exp_files"), t("exp_estimated_files"), t("exp_unknown")]}>
           {rows.map((g) => (
             <tr key={`${g.key}:${g.media ?? ""}`}>
               <td className={td}>{name(g)}</td>
               <td className={td}>{g.amount === null ? <Badge tone="muted">{t("exp_not_reported")}</Badge> : money(g.amount, g.currency, lang)}</td>
+              <td className={td}>{g.estimated.length === 0 ? "—" : moneyList(g.estimated, lang)}</td>
               <td className={td}>{g.files}</td>
+              <td className={td}>{g.estimated_files}</td>
               <td className={td}>{g.unknown}</td>
             </tr>
           ))}
@@ -152,14 +166,32 @@ function Groups({ t, lang, title, first, rows, name }: { t: Tr; lang: Lang; titl
   );
 }
 
-function Series({ t, lang, title, first, rows }: { t: Tr; lang: Lang; title: string; first: string; rows: Array<{ label: string; currency: string; amount: number; files: number }> }) {
+type SeriesRow = { label: string; currency: string; amount: number; files: number };
+function Series({ t, lang, title, first, reported, estimated }: { t: Tr; lang: Lang; title: string; first: string; reported: SeriesRow[]; estimated: SeriesRow[] }) {
+  // One line per period and currency, with the reported and the estimated amount in their own columns.
+  const lines = new Map<string, { label: string; currency: string; reported: SeriesRow | null; estimated: SeriesRow | null }>();
+  for (const [kind, list] of [["reported", reported], ["estimated", estimated]] as const) {
+    for (const row of list) {
+      const key = `${row.label}:${row.currency}`;
+      const line = lines.get(key) ?? { label: row.label, currency: row.currency, reported: null, estimated: null };
+      line[kind] = row;
+      lines.set(key, line);
+    }
+  }
+  const rows = [...lines.values()].sort((a, b) => b.label.localeCompare(a.label) || a.currency.localeCompare(b.currency));
   return (
     <section className="space-y-2">
       <h2 className={heading}>{title}</h2>
       {rows.length === 0 ? <p className={`${card} ${hint}`}>{t("empty")}</p> : (
-        <Table head={[first, t("exp_reported"), t("exp_files")]}>
+        <Table head={[first, t("exp_reported"), t("exp_files"), t("exp_estimated"), t("exp_estimated_files")]}>
           {rows.map((r) => (
-            <tr key={`${r.label}:${r.currency}`}><td className={td}>{r.label}</td><td className={td}>{money(r.amount, r.currency, lang)}</td><td className={td}>{r.files}</td></tr>
+            <tr key={`${r.label}:${r.currency}`}>
+              <td className={td}>{r.label}</td>
+              <td className={td}>{r.reported ? money(r.reported.amount, r.currency, lang) : "—"}</td>
+              <td className={td}>{r.reported?.files ?? 0}</td>
+              <td className={td}>{r.estimated ? money(r.estimated.amount, r.currency, lang) : "—"}</td>
+              <td className={td}>{r.estimated?.files ?? 0}</td>
+            </tr>
           ))}
         </Table>
       )}

@@ -1426,7 +1426,7 @@ export function MemoryBookPageEditor({
         {aiPages?.includes(index) ? (() => {
           const layers = pageMarkLayers({
             page, backgroundUrl: pageBackgroundUrl, photoUrl: (id) => photos.find((p) => p.id === id)?.url ?? null,
-            videoUrl: (id) => videos.find((v) => v.id === id)?.url ?? null, decorationUrl: (id) => libraryOf(id)?.url ?? null,
+            videoUrl: (id) => videos.find((v) => v.id === id)?.url ?? null, decorationUrl: (id) => libraryOf(id)?.url ?? null, decorationIsDrawing: (id) => libraryOf(id)?.fileType === "svg",
           });
           return <AiPageMark layers={layers} aspect={BOOK_PAGE_ASPECT} fallback={pageMarkFallback(layers)} style={aiStyle} />;
         })() : null}

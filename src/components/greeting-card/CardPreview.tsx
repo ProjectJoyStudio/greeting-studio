@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AiPreviewMark, previewMarkTone } from "@/components/content-marking/AiPreviewMark";
 import { DEFAULT_ICON_STYLE, SAFE_ICON_TONE, type IconStyle, type IconTone } from "@/lib/content-marking/icon";
-import { colourLuminance, markBox, textMarkLayer } from "@/lib/content-marking/mark-tone";
+import { flatLuminancesUnder, markBox, textMarkLayers } from "@/lib/content-marking/mark-tone";
 import type { CardTextDesign } from "@/lib/greeting-card/types";
 
 /** Shared renderer: artwork plus the greeting, exactly as the final card looks. */
@@ -29,16 +29,14 @@ export function CardPreview({
   const markLook = JSON.stringify(markStyle);
   const picture = useRef<HTMLImageElement | null>(null);
   // The icon's colour follows the picture AND the greeting text lying over it in that corner.
-  const overText = JSON.stringify(text.trim() ? [text, design.x, design.y, design.width, design.fontSize, design.color, design.background, design.backgroundColor] : null);
+  const overText = JSON.stringify(text.trim() ? [text, design.x, design.y, design.width, design.fontSize, design.fontFamily, design.align, design.color, design.background, design.backgroundColor, design.backgroundOpacity] : null);
   useEffect(() => {
     const image = picture.current;
     if (!aiMark || !image || !image.complete || !image.naturalWidth) return;
     const style = JSON.parse(markLook) as IconStyle;
-    const layer = textMarkLayer(text, design, 1);
+    // The greeting text as it is really laid out: only lines (or the plate) under the icon count.
     const place = markBox(1, image.clientWidth || null, style);
-    const touches = layer && layer.box.x < place.x + place.w && layer.box.x + layer.box.w > place.x && layer.box.y < place.y + place.h && layer.box.y + layer.box.h > place.y;
-    const luminance = touches && layer?.colour ? colourLuminance(layer.colour) : null;
-    setTone(previewMarkTone(image, style, luminance === null ? [] : [luminance]));
+    setTone(previewMarkTone(image, style, flatLuminancesUnder(textMarkLayers(text, design, 1), place)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiMark, markLook, overText, imageUrl, loaded]);
   return (

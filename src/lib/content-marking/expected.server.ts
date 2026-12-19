@@ -122,6 +122,24 @@ async function catalogAssetOperations(id: string, key: ContentKey, since: string
   if (!UUID.test(id)) return [];
   const row = await one("media_assets", "id, purpose, metadata, created_at", "id", id);
   const metadata = (row?.["metadata"] && typeof row["metadata"] === "object" ? row["metadata"] : {}) as Row;
+  // A link an administrator recovered for a historical picture (order 32.1): the file is
+  // byte for byte the picture of a generated card (identical SHA-256, saved with the link by
+  // content_marking_admin_catalog_link). The generation is proven by the source's own row. It is
+  // answered for earlier pictures too, because recovering it was an explicit decision, and it is
+  // dated as the historical content it is, so it never becomes a new background job.
+  const link = (metadata["source_link"] && typeof metadata["source_link"] === "object" ? metadata["source_link"] : null) as Row | null;
+  if (row && link) {
+    const kind = link["kind"] === "card" ? "card" : link["kind"] === "draft" ? "draft" : null;
+    const sourceId = text(link["id"]);
+    const proof = text(link["proof"]);
+    if (!kind || !sourceId || !UUID.test(sourceId) || (proof !== "recorded_sha256" && proof !== "computed_sha256")) return [];
+    const source = await one(kind === "card" ? "user_greeting_cards" : "user_card_drafts", "id, prompt, created_at", "id", sourceId);
+    if (!source || !text(source["prompt"])?.trim()) return [];
+    return [{
+      ...key, media: "image", kind: "ai_generate", operationKey: catalogOperation(id),
+      detail: { recovered_link: true, source_kind: kind, proof }, ...when(source),
+    }];
+  }
   const card = text(metadata["source_card_id"]);
   if (!row || !card || !UUID.test(card) || earlier(row, since)) return [];
   const cardKey: ContentKey = { product: "create_card", contentRef: `card:${card}` };

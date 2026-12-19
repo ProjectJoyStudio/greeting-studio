@@ -1,9 +1,13 @@
-// The visible AI disclosure of a Memory Book, per composed page (order 30.2).
-// A page is one composition: its background, design and decorations are parts of it. The parts
-// keep their machine-readable markings and their origin records, but carry no icon of their own
-// inside the book; instead the page shows ONE icon when any part of it needs the disclosure.
-// Which parts need it is decided by the central marking rules from recorded origin only, so a
-// page of family photos on a plain leaf never gets an icon. Nothing here changes the book.
+// The visible AI disclosure of a Memory Book, per composed page (orders 30.2 and 32.1).
+// A page is one composition. What it is dressed with (the cover or leaf design, the page
+// background, frames, ornaments and other decorations) never puts an icon on the page by itself,
+// also when a generator made it. The page shows ONE icon when something it shows as content (a
+// photo or a film placed in it) needs the visible disclosure by the central marking rules, from
+// recorded origin only: never from how a picture looks and never from whether people are in it.
+// Every part keeps its machine-readable markings and its origin record, and a file handed out by
+// itself is decided by itself. The same answer is used by the page editor, the online book and
+// the offline package. Nothing here changes the book.
+import { pageNeedsDisclosure, type PagePart } from "@/lib/content-marking/model";
 import { readPlacedDecorations, type MemoryBookAiDisclosure } from "./pages";
 
 type Row = Record<string, unknown>;
@@ -63,47 +67,61 @@ export async function bookAiDisclosure(bookId: string, userId: string): Promise<
     pathsOf("memory_book_designs", designIds), pathsOf("memory_book_decorations", [...decorationIds]), pathsOf("memory_book_materials", [...materialIds]),
   ]);
 
-  const paths = new Set<string>([...designs.values(), ...decorations.values(), ...materials.values()]);
+  // What the pages are dressed with: designs, page backgrounds and decorations.
+  const decorative = new Set<string>([...designs.values(), ...decorations.values()]);
   for (const page of pages) {
     const background = text(page["background_path"]);
-    if (background) paths.add(background);
+    if (background) decorative.add(background);
   }
-  const keys = [...paths].map((p) => marking.contentKeys.bookFile(p));
   // A design, page background or decoration a generator made whose origin record was lost is
-  // recorded again from the product's own generation records before the pages are decided, so
-  // the page editor shows the same as the finished book. Family photos are never looked up.
-  await marking.confirmGeneratedOrigins(keys.filter((k) => !/\/(photos|videos|materials)\//.test(k.contentRef)));
-  const { refs } = await marking.disclosingContent(keys);
+  // recorded again from the product's own generation records, so its machine-readable markings
+  // and origin stay established. It does not decide the page's icon. Family photos are never
+  // looked up.
+  await marking.confirmGeneratedOrigins(
+    [...decorative].map((p) => marking.contentKeys.bookFile(p)).filter((k) => !/\/(photos|videos|materials)\//.test(k.contentRef)),
+  );
+  // What the pages show: the photos and films placed in them. Only these are asked whether they
+  // carry the visible disclosure.
+  const { refs } = await marking.disclosingContent([...materials.values()].map((p) => marking.contentKeys.bookFile(p)));
   const discloses = (path: string | null | undefined): boolean => {
     if (!path) return false;
     const key = marking.contentKeys.bookFile(path);
     return refs.has(`${key.product}:${key.contentRef}`);
   };
 
-  const cover = discloses(designs.get(text(book["selected_cover_id"]) ?? ""));
-  const leaf = discloses(designs.get(text(book["selected_leaf_id"]) ?? ""));
-  // The back cover shows its own design only when one was chosen for it; otherwise the front one.
-  const backDesign = book["back_cover_overridden"] === true ? designs.get(text(book["back_cover_design_id"]) ?? "") : undefined;
-  const back = backDesign ? discloses(backDesign) : cover;
-
   const byIndex = new Map<number, Row>();
   for (const page of pages) byIndex.set(Number(page["page_index"]), page);
-  const parts = (page: Row | undefined): boolean => {
-    if (!page) return false;
-    if (readPlacedDecorations(page["decorations"]).some((d) => discloses(decorations.get(d.decorationId)))) return true;
-    if (discloses(materials.get(text(page["video_material_id"]) ?? ""))) return true;
-    return (Array.isArray(page["slots"]) ? (page["slots"] as Row[]) : []).some((slot) => discloses(materials.get(text(slot?.["materialId"]) ?? "")));
+  const partsOf = (page: Row | undefined, design: string | null | undefined): PagePart[] => {
+    const parts: PagePart[] = [];
+    // Decoration never discloses for the page: it is listed so the rule sees the whole page.
+    if (design) parts.push({ role: "decoration", discloses: false });
+    if (!page) return parts;
+    for (const d of readPlacedDecorations(page["decorations"])) {
+      if (decorations.has(d.decorationId)) parts.push({ role: "decoration", discloses: false });
+    }
+    const film = materials.get(text(page["video_material_id"]) ?? "");
+    if (film) parts.push({ role: "content", discloses: discloses(film) });
+    for (const slot of Array.isArray(page["slots"]) ? (page["slots"] as Row[]) : []) {
+      const photo = materials.get(text(slot?.["materialId"]) ?? "");
+      if (photo) parts.push({ role: "content", discloses: discloses(photo) });
+    }
+    return parts;
   };
 
+  const cover = designs.get(text(book["selected_cover_id"]) ?? "");
+  const leaf = designs.get(text(book["selected_leaf_id"]) ?? "");
+  // The back cover shows its own design only when one was chosen for it; otherwise the front one.
+  const back = book["back_cover_overridden"] === true ? designs.get(text(book["back_cover_design_id"]) ?? "") : cover;
+
   const shown: number[] = [];
-  if (cover || parts(byIndex.get(0))) shown.push(0);
-  if (back || parts(byIndex.get(-1))) shown.push(-1);
+  if (pageNeedsDisclosure(partsOf(byIndex.get(0), cover))) shown.push(0);
+  if (pageNeedsDisclosure(partsOf(byIndex.get(-1), back))) shown.push(-1);
   const inner = Math.max(0, Number(book["internal_pages"] ?? 0));
   for (let index = 1; index <= inner; index++) {
     const page = byIndex.get(index);
-    const own = page ? text(page["background_path"]) : null;
     // A page with its own background does not show the leaf design.
-    if ((own ? discloses(own) : leaf) || parts(page)) shown.push(index);
+    const own = page ? text(page["background_path"]) : null;
+    if (pageNeedsDisclosure(partsOf(page, own ?? leaf))) shown.push(index);
   }
   return { pages: shown, look };
 }

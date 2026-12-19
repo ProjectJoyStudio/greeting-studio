@@ -2,7 +2,7 @@
 // Pure rules, no database and no provider: every product and every later integration asks here.
 // A change to a rule changes MARKING_RULE_VERSION, so each stored decision names the rules it used.
 
-export const MARKING_RULE_VERSION = "2026-12-18.2";
+export const MARKING_RULE_VERSION = "2026-12-19.1";
 
 export const ORIGINS = ["ai_generated", "ai_modified", "standard_edit", "user_original", "mixed", "unknown"] as const;
 export type Origin = (typeof ORIGINS)[number];
@@ -197,6 +197,33 @@ export function decideMarking(input: DecisionInput): MarkingDecision {
 export function needsVisibleDisclosure(input: Omit<DecisionInput, "embedded">): boolean {
   const visible = decideMarking(input).visible;
   return visible === "required" || visible === "present";
+}
+
+// ---- Composed pages (order 32.1) -----------------------------------------------------------------
+
+// The role a file plays inside a composed page (a Memory Book cover or page):
+//  content    — what the page shows: a photo or a film placed in it
+//  decoration — what the page is dressed with: its cover or leaf design, its background, frames,
+//               ornaments and other decorations
+// The role comes from where the book itself stores the file, never from what the file looks like
+// and never from whether people can be seen in it.
+export type PartRole = "content" | "decoration";
+
+export interface PagePart {
+  role: PartRole;
+  // The central decision for this file shown by itself asks for the visible disclosure.
+  discloses: boolean;
+}
+
+// Whether a composed page carries the visible AI disclosure. Decoration made by a generator
+// (a background, a fictional landscape, flowers, a frame, an ornament, an artistic design) does
+// not put an icon on the page by itself. The page discloses when something it shows as content
+// needs the disclosure by the central rules, which is where a generated or manipulated depiction
+// is recorded. Only the page's visible icon is decided here: every part keeps its own
+// machine-readable markings, credentials and origin record, and a file handed out by itself is
+// decided by itself.
+export function pageNeedsDisclosure(parts: readonly PagePart[]): boolean {
+  return parts.some((part) => part.role === "content" && part.discloses);
 }
 
 // ---- Release guard ----------------------------------------------------------------------------

@@ -2,11 +2,13 @@
 // A page gets ONE icon (see ai-disclosure.server.ts). Its colour follows what is really under
 // it. Order 32: everything on the page counts — the page text, the decorations, the video window
 // (frames spread over the film), the photos of the composition and the page's background — and
-// the icon has the appearance saved in the administration. The same description is used by the
+// the icon has the appearance saved in the administration. Order 32.1: the text is measured
+// line by line, a decoration in its real shape, size and turn, and the video window by the
+// opening picture it shows on the page. The same description is used by the
 // book (preview, recipient viewing, offline package) and by the page editor, so the icon looks
 // the same everywhere. Client-safe. Nothing here changes a page or a file.
 import { iconStyleFor, safeMarkLook, SAFE_ICON_TONE, type IconStyle, type IconTone } from "@/lib/content-marking/icon";
-import { measureMarkTone, textMarkLayer, type MarkLayer } from "@/lib/content-marking/mark-tone";
+import { measureMarkTone, textMarkLayers, type MarkLayer } from "@/lib/content-marking/mark-tone";
 import { clampFrame, clampVideoFrame, findLayout, type MemoryBookAiDisclosure, type MemoryBookPage } from "./pages";
 
 /** A book page is always three wide and four high. */
@@ -25,29 +27,37 @@ export function pageMarkLayers(input: {
   videoUrl?: (materialId: string) => string | null;
   /** The picture of a library decoration, when the caller has the library. */
   decorationUrl?: (decorationId: string) => string | null;
+  /** Whether a library decoration is a drawing (SVG): only those take a chosen colour. */
+  decorationIsDrawing?: (decorationId: string) => boolean;
 }): MarkLayer[] {
   const layers: MarkLayer[] = [];
   const page = input.page;
   if (page) {
-    // The page text lies over everything else on the page.
-    const words = typeof page.text === "string" && page.textDesign ? textMarkLayer(page.text, page.textDesign, BOOK_PAGE_ASPECT) : null;
-    if (words) layers.push(words);
-    // Decorations: a picture with transparent parts, or one flat colour when it was recoloured.
-    // Their height follows the file; a square is assumed, which is what most decorations are.
+    // Decorations lie over everything else on the page, the last one on top. Each is looked at
+    // in its own shape: its real proportions, its turn and only the pixels that are not
+    // transparent. A recoloured drawing keeps its shape and takes the chosen colour.
     for (const item of [...(page.decorations ?? [])].reverse()) {
       const url = input.decorationUrl?.(item.decorationId) ?? null;
-      if (!url && !item.color) continue;
+      if (!url) continue;
       const w = item.size / 100;
+      // The height follows the file; this square only says where the middle is.
       const h = w * BOOK_PAGE_ASPECT;
-      const box = { x: item.x / 100 - w / 2, y: item.y / 100 - h / 2, w, h };
-      layers.push(item.color ? { url: "", colour: item.color, partial: true, box } : { url: url ?? "", partial: true, box });
+      const drawing = input.decorationIsDrawing ? input.decorationIsDrawing(item.decorationId) : /\.svg(\?|#|$)/i.test(url);
+      layers.push({
+        url, natural: true, partial: true, turn: item.rotation || 0, box: { x: item.x / 100 - w / 2, y: item.y / 100 - h / 2, w, h },
+        ...(item.color && drawing ? { tint: item.color } : {}),
+      });
     }
     if (page.videoMaterialId) {
       const video = clampVideoFrame(page.videoFrame);
-      // A video window: frames spread over the film decide one colour for its whole length.
       // Without the film (or when its pixels cannot be read) the icon keeps its safe colour.
-      layers.push({ url: "", video: input.videoUrl?.(page.videoMaterialId) ?? "", box: { x: video.x / 100, y: video.y / 100, w: video.width / 100, h: video.height / 100 } });
+      // On the page the window only ever shows the film's opening picture (it plays in its own
+      // viewer), so that picture decides.
+      layers.push({ url: "", video: input.videoUrl?.(page.videoMaterialId) ?? "", still: true, box: { x: video.x / 100, y: video.y / 100, w: video.width / 100, h: video.height / 100 } });
     }
+    // The page text lies under the video window and the decorations and over the photos: each
+    // line of letters as it is really laid out, and the plate behind the text when it has one.
+    if (typeof page.text === "string" && page.textDesign) layers.push(...textMarkLayers(page.text, page.textDesign, BOOK_PAGE_ASPECT));
     const layout = findLayout(page.layout);
     if (layout) {
       const frame = clampFrame(page.frame);
@@ -78,7 +88,7 @@ export const pageMarkFallback = (_layers?: readonly MarkLayer[]): IconTone => SA
 interface PackagedBook {
   pages?: Record<string, MemoryBookPage>;
   materials?: Array<{ id: string; url: string; kind?: string }>;
-  library?: Array<{ id: string; url: string | null }>;
+  library?: Array<{ id: string; url: string | null; fileType?: string }>;
   coverUrl?: string | null;
   backCoverUrl?: string | null;
   leafBackgroundUrl?: string | null;
@@ -103,6 +113,7 @@ export async function withPackagedMarkTones(dataJson: string, remote: (localUrl:
     // A fixed colour chosen in the administration needs no measuring.
     if (style.tone !== "auto") return dataJson;
     const decorations = new Map((book.library ?? []).map((d) => [d.id, d.url]));
+    const drawings = new Set((book.library ?? []).filter((d) => d.fileType === "svg").map((d) => d.id));
     const tones: Record<string, IconTone> = {};
     for (const index of shown) {
       const page = book.pages?.[String(index)] ?? null;
@@ -110,6 +121,7 @@ export async function withPackagedMarkTones(dataJson: string, remote: (localUrl:
       const layers = pageMarkLayers({
         page, backgroundUrl: link(background), photoUrl: (id) => link(photos.get(id)), videoUrl: (id) => link(photos.get(id)),
         decorationUrl: (id) => { const url = decorations.get(id); return url && !url.startsWith("__") ? link(url) : null; },
+        decorationIsDrawing: (id) => drawings.has(id),
       });
       const tone = await measureMarkTone(layers, BOOK_PAGE_ASPECT, null, style);
       if (tone === "black" || tone === "white") tones[String(index)] = tone;

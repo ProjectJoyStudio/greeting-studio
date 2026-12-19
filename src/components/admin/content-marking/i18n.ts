@@ -5,6 +5,7 @@ import { L, type Texts } from "./i18n-base";
 import { CM_PAGES } from "./i18n-pages";
 import { CM_QUEUE } from "./i18n-queue";
 import { CM_READINESS } from "./i18n-readiness";
+import { CM_CORRECTIONS } from "./i18n-corrections";
 
 const CM: Texts = {
   title: L("AI Content Marking Management", "Управление маркировкой ИИ-контента", "Verwaltung der KI-Kennzeichnung", "Керування маркуванням ШІ-контенту", "Gestion du marquage des contenus IA", "Zarządzanie oznaczaniem treści AI"),
@@ -217,7 +218,7 @@ const CM: Texts = {
   state_disabled_text: L("Switched off and locked until the owner authorizes activation.", "Выключено и заблокировано до разрешения владельца.", "Ausgeschaltet und gesperrt, bis der Eigentümer die Aktivierung genehmigt.", "Вимкнено й заблоковано до дозволу власника.", "Désactivé et verrouillé jusqu'à l'autorisation du propriétaire.", "Wyłączone i zablokowane do czasu zgody właściciela."),
 };
 
-const ALL: Texts = { ...CM, ...CM_PAGES, ...CM_QUEUE, ...CM_READINESS };
+const ALL: Texts = { ...CM, ...CM_PAGES, ...CM_QUEUE, ...CM_READINESS, ...CM_CORRECTIONS };
 
 /** A text of this section; the key itself when there is none (callers use that to show a stored code as it is). */
 export const cm = (lang: Lang, key: string): string => ALL[key]?.[lang] ?? ALL[key]?.en ?? key;

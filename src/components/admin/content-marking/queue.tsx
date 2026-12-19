@@ -13,8 +13,10 @@ import { pickOne } from "@/lib/greeting-calendar/admin-model";
 import { BACKLOG_BOUNDS, QUEUE_VIEWS, engineState, type ActionResult, type BatchRow, type MarkQueueData, type MarkState } from "@/lib/content-marking/admin-model";
 import { MARKING_PRODUCTS } from "@/lib/content-marking/model";
 import {
-  approveMarkBatchFn, checkMarkWorkerFn, loadMarkQueueFn, loadMarkSecurityFn, pauseMarkBatchFn, retryMarkJobFn, saveMarkBacklogLimitsFn,
+  approveMarkBatchFn, checkMarkWorkerFn, loadMarkCatalogOriginsFn, loadMarkQueueFn, loadMarkSecurityFn, pauseMarkBatchFn,
+  recoverMarkCatalogOriginsFn, retryMarkJobFn, saveMarkBacklogLimitsFn,
 } from "@/lib/content-marking/admin.functions";
+import type { CatalogOriginSummary } from "@/lib/content-marking/catalog-origins";
 import type { Lang } from "@/lib/i18n/types";
 import { JobCard } from "./history";
 import {
@@ -48,6 +50,63 @@ const ActionNote = ({ note, t }: { note: string | null; t: Tr }) => {
   const text = t(note);
   return <p role="status" className={`text-xs ${note === "act_done" ? "text-muted-foreground" : "text-destructive"}`}>{text === note ? t("act_failed") : text}</p>;
 };
+
+/**
+ * Historical catalog pictures without a link to the card they were copied from (order 32.1).
+ * The button compares stored file fingerprints only; it labels nothing by guess, changes no file
+ * and starts no processing. Offered to Admin and Super Admin; the server checks again.
+ */
+function CatalogOrigins({ t, manage }: { t: Tr; manage: boolean }) {
+  const client = useQueryClient();
+  const load = useServerFn(loadMarkCatalogOriginsFn);
+  const recover = useServerFn(recoverMarkCatalogOriginsFn);
+  const q = useMarkQuery(["catalog-origins"], () => load());
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CatalogOriginSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    setResult(null);
+    try {
+      const answer = await recover();
+      if (answer.ok) setResult(answer.data); else setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      await client.invalidateQueries({ queryKey: ["content-marking-admin", "catalog-origins"] });
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={`${card} space-y-2`}>
+      <h2 className={heading}>{t("cat_title")}</h2>
+      <p className={`${hint} max-w-3xl`}>{t("cat_hint")}</p>
+      <Loaded q={q} t={t}>
+        {(state) => (
+          <Fields>
+            <F label={t("cat_unlinked")}>{state.unlinked}</F>
+            <F label={t("cat_linked")}>{state.linked}</F>
+          </Fields>
+        )}
+      </Loaded>
+      {manage && <button type="button" className={plainButton} disabled={busy} onClick={() => void run()}>{t("cat_run")}</button>}
+      {result && (
+        <div role="status">
+          <Fields>
+            <F label={t("cat_checked")}>{result.checked}</F>
+            <F label={t("cat_linked_now")}>{result.linked}</F>
+            <F label={t("cat_no_fingerprint")}>{result.noFingerprint}</F>
+            <F label={t("cat_no_source")}>{result.noSource}</F>
+            <F label={t("cat_failed")}>{result.failed}</F>
+          </Fields>
+        </div>
+      )}
+      {failed && <p role="alert" className="text-xs text-destructive">{t("act_failed")}</p>}
+    </section>
+  );
+}
 
 export function MarkingFailuresPage({ search, setSearch }: PageProps) {
   const { t, lang } = useMark();
@@ -121,6 +180,7 @@ export function MarkingFailuresPage({ search, setSearch }: PageProps) {
                   </ul>
                 )}
                 <Pager t={t} page={data.origin.page} pageSize={data.origin.pageSize} total={data.origin.total} onPage={onPage} />
+                <CatalogOrigins t={t} manage={manage} />
               </>
             )}
 
