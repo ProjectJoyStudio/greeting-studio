@@ -7935,6 +7935,130 @@ export type Database = {
         }
         Relationships: []
       }
+      provider_finance_accounts: {
+        Row: {
+          account_ref: string | null
+          adapter_key: string | null
+          billing_method: string
+          billing_unit: string
+          created_at: string
+          created_by: string | null
+          currency: string
+          dashboard_url: string | null
+          data_source: string
+          id: string
+          monitoring: boolean
+          provider_key: string
+          provider_name: string
+          reference_amount: number | null
+          refresh_minutes: number
+          service_name: string
+          updated_at: string
+          updated_by: string | null
+          urgent_percent: number
+          version: number
+          warning_percent: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_ref?: string | null
+          adapter_key?: string | null
+          billing_method: string
+          billing_unit: string
+          created_at?: string
+          created_by?: string | null
+          currency: string
+          dashboard_url?: string | null
+          data_source: string
+          id?: string
+          monitoring?: boolean
+          provider_key: string
+          provider_name: string
+          reference_amount?: number | null
+          refresh_minutes?: number
+          service_name: string
+          updated_at?: string
+          updated_by?: string | null
+          urgent_percent?: number
+          version?: number
+          warning_percent?: number
+        }
+        Update: {
+          account_ref?: string | null
+          adapter_key?: string | null
+          billing_method?: string
+          billing_unit?: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          dashboard_url?: string | null
+          data_source?: string
+          id?: string
+          monitoring?: boolean
+          provider_key?: string
+          provider_name?: string
+          reference_amount?: number | null
+          refresh_minutes?: number
+          service_name?: string
+          updated_at?: string
+          updated_by?: string | null
+          urgent_percent?: number
+          version?: number
+          warning_percent?: number
+        }
+        Relationships: []
+      }
+      provider_finance_readings: {
+        Row: {
+          account_id: string
+          amount: number | null
+          created_at: string
+          currency: string | null
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          observed_at: string
+          recorded_by: string | null
+          source: string | null
+          unit: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount?: number | null
+          created_at?: string
+          currency?: string | null
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          observed_at: string
+          recorded_by?: string | null
+          source?: string | null
+          unit?: string | null
+        }
+        Update: {
+          account_id?: string
+          amount?: number | null
+          created_at?: string
+          currency?: string | null
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          observed_at?: string
+          recorded_by?: string | null
+          source?: string | null
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_readings_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pvg_deferred_file_removals: {
         Row: {
           attempts: number
@@ -13838,6 +13962,24 @@ export type Database = {
       product_tariff: {
         Args: { _key: string; _product: string }
         Returns: number
+      }
+      provider_finance_account_save: {
+        Args: {
+          p_actor: string
+          p_expected_version: number
+          p_id: string
+          p_part: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      provider_finance_can: {
+        Args: { p_need: string; p_user: string }
+        Returns: boolean
+      }
+      provider_finance_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       publish_music_operation_draft: {
         Args: {

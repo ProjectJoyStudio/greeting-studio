@@ -34,6 +34,7 @@ import {
   CalendarClock,
   LifeBuoy,
   BadgeCheck,
+  Landmark,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -51,6 +52,8 @@ import { cs } from "@/components/admin/customer-support/i18n";
 import { cm } from "@/components/admin/content-marking/i18n";
 import { loadMyMarkingAdminRights } from "@/lib/content-marking/admin.functions";
 import { MarkWarningBell } from "@/components/admin/content-marking/bell";
+import { pf } from "@/components/admin/provider-finance/i18n";
+import { loadMyProviderFinanceRights } from "@/lib/provider-finance/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
 import type { Lang } from "@/lib/i18n/types";
@@ -218,6 +221,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) { setMarkingEntry(false); setMarkingManage(false); } });
     return () => { active = false; };
   }, [role, myMarkingRights]);
+  // Provider Finance Management: the Super Admin, or an Admin holding the individual permission.
+  const myFinanceRights = useServerFn(loadMyProviderFinanceRights);
+  const [financeEntry, setFinanceEntry] = useState(false);
+  useEffect(() => {
+    if (role !== "admin" && role !== "super_admin") { setFinanceEntry(false); return; }
+    let active = true;
+    void myFinanceRights()
+      .then((rights) => { if (active) setFinanceEntry(rights.view); })
+      .catch(() => { if (active) setFinanceEntry(false); });
+    return () => { active = false; };
+  }, [role, myFinanceRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Customer Support: administrators and operators with individual permissions, decided on
   // the server. The same light request brings the personal counters for the menu indicator.
@@ -342,6 +356,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <BadgeCheck className="h-4 w-4 shrink-0" />
               <span>{cm(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {financeEntry && (
+            <Link
+              to="/admin/provider-finance"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/provider-finance")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Landmark className="h-4 w-4 shrink-0" />
+              <span>{pf(lang as Lang, "title")}</span>
             </Link>
           )}
           {supportEntry && (

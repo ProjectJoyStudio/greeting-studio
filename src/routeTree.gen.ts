@@ -126,6 +126,14 @@ import { Route as AdminGreetingCalendarNotificationsRouteImport } from './routes
 import { Route as AdminGreetingCalendarSettingsRouteImport } from './routes/admin.greeting-calendar.settings'
 import { Route as AdminGreetingCalendarStatisticsRouteImport } from './routes/admin.greeting-calendar.statistics'
 import { Route as AdminGreetingCalendarUnacknowledgedRouteImport } from './routes/admin.greeting-calendar.unacknowledged'
+import { Route as AdminProviderFinanceIndexRouteImport } from './routes/admin.provider-finance.index'
+import { Route as AdminProviderFinanceBalancesRouteImport } from './routes/admin.provider-finance.balances'
+import { Route as AdminProviderFinanceExpensesRouteImport } from './routes/admin.provider-finance.expenses'
+import { Route as AdminProviderFinanceOverviewRouteImport } from './routes/admin.provider-finance.overview'
+import { Route as AdminProviderFinanceProvidersRouteImport } from './routes/admin.provider-finance.providers'
+import { Route as AdminProviderFinanceSettingsRouteImport } from './routes/admin.provider-finance.settings'
+import { Route as AdminProviderFinanceTopUpsRouteImport } from './routes/admin.provider-finance.top-ups'
+import { Route as AdminProviderFinanceWarningsRouteImport } from './routes/admin.provider-finance.warnings'
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
@@ -793,6 +801,54 @@ const AdminGreetingCalendarUnacknowledgedRoute =
     path: '/greeting-calendar/unacknowledged',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminProviderFinanceIndexRoute =
+  AdminProviderFinanceIndexRouteImport.update({
+    id: '/provider-finance/',
+    path: '/provider-finance/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceBalancesRoute =
+  AdminProviderFinanceBalancesRouteImport.update({
+    id: '/provider-finance/balances',
+    path: '/provider-finance/balances',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceExpensesRoute =
+  AdminProviderFinanceExpensesRouteImport.update({
+    id: '/provider-finance/expenses',
+    path: '/provider-finance/expenses',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceOverviewRoute =
+  AdminProviderFinanceOverviewRouteImport.update({
+    id: '/provider-finance/overview',
+    path: '/provider-finance/overview',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceProvidersRoute =
+  AdminProviderFinanceProvidersRouteImport.update({
+    id: '/provider-finance/providers',
+    path: '/provider-finance/providers',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceSettingsRoute =
+  AdminProviderFinanceSettingsRouteImport.update({
+    id: '/provider-finance/settings',
+    path: '/provider-finance/settings',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceTopUpsRoute =
+  AdminProviderFinanceTopUpsRouteImport.update({
+    id: '/provider-finance/top-ups',
+    path: '/provider-finance/top-ups',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminProviderFinanceWarningsRoute =
+  AdminProviderFinanceWarningsRouteImport.update({
+    id: '/provider-finance/warnings',
+    path: '/provider-finance/warnings',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminVoiceSettingsIndexRoute = AdminVoiceSettingsIndexRouteImport.update({
   id: '/voice-settings/',
   path: '/voice-settings/',
@@ -1225,6 +1281,13 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
+  '/admin/provider-finance/balances': typeof AdminProviderFinanceBalancesRoute
+  '/admin/provider-finance/expenses': typeof AdminProviderFinanceExpensesRoute
+  '/admin/provider-finance/overview': typeof AdminProviderFinanceOverviewRoute
+  '/admin/provider-finance/providers': typeof AdminProviderFinanceProvidersRoute
+  '/admin/provider-finance/settings': typeof AdminProviderFinanceSettingsRoute
+  '/admin/provider-finance/top-ups': typeof AdminProviderFinanceTopUpsRoute
+  '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1253,6 +1316,7 @@ export interface FileRoutesByFullPath {
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
+  '/admin/provider-finance/': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
   '/dashboard/memory-books/': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
@@ -1394,6 +1458,13 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
+  '/admin/provider-finance/balances': typeof AdminProviderFinanceBalancesRoute
+  '/admin/provider-finance/expenses': typeof AdminProviderFinanceExpensesRoute
+  '/admin/provider-finance/overview': typeof AdminProviderFinanceOverviewRoute
+  '/admin/provider-finance/providers': typeof AdminProviderFinanceProvidersRoute
+  '/admin/provider-finance/settings': typeof AdminProviderFinanceSettingsRoute
+  '/admin/provider-finance/top-ups': typeof AdminProviderFinanceTopUpsRoute
+  '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1422,6 +1493,7 @@ export interface FileRoutesByTo {
   '/admin/content-marking': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar': typeof AdminGreetingCalendarIndexRoute
+  '/admin/provider-finance': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings': typeof AdminVoiceSettingsIndexRoute
   '/dashboard/memory-books': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
@@ -1568,6 +1640,13 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/settings': typeof AdminGreetingCalendarSettingsRoute
   '/admin/greeting-calendar/statistics': typeof AdminGreetingCalendarStatisticsRoute
   '/admin/greeting-calendar/unacknowledged': typeof AdminGreetingCalendarUnacknowledgedRoute
+  '/admin/provider-finance/balances': typeof AdminProviderFinanceBalancesRoute
+  '/admin/provider-finance/expenses': typeof AdminProviderFinanceExpensesRoute
+  '/admin/provider-finance/overview': typeof AdminProviderFinanceOverviewRoute
+  '/admin/provider-finance/providers': typeof AdminProviderFinanceProvidersRoute
+  '/admin/provider-finance/settings': typeof AdminProviderFinanceSettingsRoute
+  '/admin/provider-finance/top-ups': typeof AdminProviderFinanceTopUpsRoute
+  '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1596,6 +1675,7 @@ export interface FileRoutesById {
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
+  '/admin/provider-finance/': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
   '/dashboard/memory-books/': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
@@ -1743,6 +1823,13 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
+    | '/admin/provider-finance/balances'
+    | '/admin/provider-finance/expenses'
+    | '/admin/provider-finance/overview'
+    | '/admin/provider-finance/providers'
+    | '/admin/provider-finance/settings'
+    | '/admin/provider-finance/top-ups'
+    | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
     | '/api/public/content-marking-jobs'
@@ -1771,6 +1858,7 @@ export interface FileRouteTypes {
     | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
+    | '/admin/provider-finance/'
     | '/admin/voice-settings/'
     | '/dashboard/memory-books/'
     | '/admin/catalog/backgrounds/$id'
@@ -1912,6 +2000,13 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
+    | '/admin/provider-finance/balances'
+    | '/admin/provider-finance/expenses'
+    | '/admin/provider-finance/overview'
+    | '/admin/provider-finance/providers'
+    | '/admin/provider-finance/settings'
+    | '/admin/provider-finance/top-ups'
+    | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
     | '/api/public/content-marking-jobs'
@@ -1940,6 +2035,7 @@ export interface FileRouteTypes {
     | '/admin/content-marking'
     | '/admin/customer-support'
     | '/admin/greeting-calendar'
+    | '/admin/provider-finance'
     | '/admin/voice-settings'
     | '/dashboard/memory-books'
     | '/admin/catalog/backgrounds/$id'
@@ -2085,6 +2181,13 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/settings'
     | '/admin/greeting-calendar/statistics'
     | '/admin/greeting-calendar/unacknowledged'
+    | '/admin/provider-finance/balances'
+    | '/admin/provider-finance/expenses'
+    | '/admin/provider-finance/overview'
+    | '/admin/provider-finance/providers'
+    | '/admin/provider-finance/settings'
+    | '/admin/provider-finance/top-ups'
+    | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
     | '/api/public/content-marking-jobs'
@@ -2113,6 +2216,7 @@ export interface FileRouteTypes {
     | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
+    | '/admin/provider-finance/'
     | '/admin/voice-settings/'
     | '/dashboard/memory-books/'
     | '/admin/catalog/backgrounds/$id'
@@ -3024,6 +3128,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminGreetingCalendarUnacknowledgedRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/provider-finance/': {
+      id: '/admin/provider-finance/'
+      path: '/provider-finance'
+      fullPath: '/admin/provider-finance/'
+      preLoaderRoute: typeof AdminProviderFinanceIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/balances': {
+      id: '/admin/provider-finance/balances'
+      path: '/provider-finance/balances'
+      fullPath: '/admin/provider-finance/balances'
+      preLoaderRoute: typeof AdminProviderFinanceBalancesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/expenses': {
+      id: '/admin/provider-finance/expenses'
+      path: '/provider-finance/expenses'
+      fullPath: '/admin/provider-finance/expenses'
+      preLoaderRoute: typeof AdminProviderFinanceExpensesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/overview': {
+      id: '/admin/provider-finance/overview'
+      path: '/provider-finance/overview'
+      fullPath: '/admin/provider-finance/overview'
+      preLoaderRoute: typeof AdminProviderFinanceOverviewRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/providers': {
+      id: '/admin/provider-finance/providers'
+      path: '/provider-finance/providers'
+      fullPath: '/admin/provider-finance/providers'
+      preLoaderRoute: typeof AdminProviderFinanceProvidersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/settings': {
+      id: '/admin/provider-finance/settings'
+      path: '/provider-finance/settings'
+      fullPath: '/admin/provider-finance/settings'
+      preLoaderRoute: typeof AdminProviderFinanceSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/top-ups': {
+      id: '/admin/provider-finance/top-ups'
+      path: '/provider-finance/top-ups'
+      fullPath: '/admin/provider-finance/top-ups'
+      preLoaderRoute: typeof AdminProviderFinanceTopUpsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/provider-finance/warnings': {
+      id: '/admin/provider-finance/warnings'
+      path: '/provider-finance/warnings'
+      fullPath: '/admin/provider-finance/warnings'
+      preLoaderRoute: typeof AdminProviderFinanceWarningsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/voice-settings/': {
       id: '/admin/voice-settings/'
       path: '/voice-settings'
@@ -3509,11 +3669,19 @@ interface AdminRouteChildren {
   AdminGreetingCalendarSettingsRoute: typeof AdminGreetingCalendarSettingsRoute
   AdminGreetingCalendarStatisticsRoute: typeof AdminGreetingCalendarStatisticsRoute
   AdminGreetingCalendarUnacknowledgedRoute: typeof AdminGreetingCalendarUnacknowledgedRoute
+  AdminProviderFinanceBalancesRoute: typeof AdminProviderFinanceBalancesRoute
+  AdminProviderFinanceExpensesRoute: typeof AdminProviderFinanceExpensesRoute
+  AdminProviderFinanceOverviewRoute: typeof AdminProviderFinanceOverviewRoute
+  AdminProviderFinanceProvidersRoute: typeof AdminProviderFinanceProvidersRoute
+  AdminProviderFinanceSettingsRoute: typeof AdminProviderFinanceSettingsRoute
+  AdminProviderFinanceTopUpsRoute: typeof AdminProviderFinanceTopUpsRoute
+  AdminProviderFinanceWarningsRoute: typeof AdminProviderFinanceWarningsRoute
   AdminVoiceSettingsLibraryRoute: typeof AdminVoiceSettingsLibraryRoute
   AdminVoiceSettingsTestingRoute: typeof AdminVoiceSettingsTestingRoute
   AdminContentMarkingIndexRoute: typeof AdminContentMarkingIndexRoute
   AdminCustomerSupportIndexRoute: typeof AdminCustomerSupportIndexRoute
   AdminGreetingCalendarIndexRoute: typeof AdminGreetingCalendarIndexRoute
+  AdminProviderFinanceIndexRoute: typeof AdminProviderFinanceIndexRoute
   AdminVoiceSettingsIndexRoute: typeof AdminVoiceSettingsIndexRoute
   AdminContentMarkingHistoryRecordIdRoute: typeof AdminContentMarkingHistoryRecordIdRoute
   AdminCustomerSupportAssistanceSessionIdRoute: typeof AdminCustomerSupportAssistanceSessionIdRoute
@@ -3597,11 +3765,19 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminGreetingCalendarStatisticsRoute: AdminGreetingCalendarStatisticsRoute,
   AdminGreetingCalendarUnacknowledgedRoute:
     AdminGreetingCalendarUnacknowledgedRoute,
+  AdminProviderFinanceBalancesRoute: AdminProviderFinanceBalancesRoute,
+  AdminProviderFinanceExpensesRoute: AdminProviderFinanceExpensesRoute,
+  AdminProviderFinanceOverviewRoute: AdminProviderFinanceOverviewRoute,
+  AdminProviderFinanceProvidersRoute: AdminProviderFinanceProvidersRoute,
+  AdminProviderFinanceSettingsRoute: AdminProviderFinanceSettingsRoute,
+  AdminProviderFinanceTopUpsRoute: AdminProviderFinanceTopUpsRoute,
+  AdminProviderFinanceWarningsRoute: AdminProviderFinanceWarningsRoute,
   AdminVoiceSettingsLibraryRoute: AdminVoiceSettingsLibraryRoute,
   AdminVoiceSettingsTestingRoute: AdminVoiceSettingsTestingRoute,
   AdminContentMarkingIndexRoute: AdminContentMarkingIndexRoute,
   AdminCustomerSupportIndexRoute: AdminCustomerSupportIndexRoute,
   AdminGreetingCalendarIndexRoute: AdminGreetingCalendarIndexRoute,
+  AdminProviderFinanceIndexRoute: AdminProviderFinanceIndexRoute,
   AdminVoiceSettingsIndexRoute: AdminVoiceSettingsIndexRoute,
   AdminContentMarkingHistoryRecordIdRoute:
     AdminContentMarkingHistoryRecordIdRoute,

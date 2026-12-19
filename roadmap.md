@@ -480,3 +480,10 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - Done: page icon decided by recorded origin and documented purpose; rate saved with each processing operation.
 - Done: owner clarified that free-description covers and backgrounds follow recorded purpose and centralized rules; unestablished purpose stays uncertain regardless of placement.
 - Not run by request: tests, Preview checks.
+
+## Order 33: Provider Finance Management, stage 1 (2026-12-19)
+- [x] Separate admin section with landing page and seven pages; provider financial registry (several accounts per provider); financial settings (reference amount, 50 % / 25 % thresholds, refresh interval, monitoring); common adapter interface (no adapter registered); two individual permissions for Admins; audit log; six languages.
+- [ ] Not run by request: tests, Preview checks, any save. Nothing of this stage was exercised.
+- [ ] Order 33.1: financial data connections, balance reconciliation, manual balance records, expenses, top-up history.
+- [ ] Order 33.2: warning evaluation and the admin header bell.
+- [x] Owner confirmed: besides the Super Admin, only Admins with an individually granted permission; Editors never.
