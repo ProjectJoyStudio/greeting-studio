@@ -502,3 +502,7 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [ ] Not run by request: tests (written, not run), Preview checks, any donation, upload, translation, report or collection action. Nothing of this stage was exercised.
 - [ ] Waits on the owner: the value of one credit in EUR and the collection target (Appearance and Settings), the administrator's switch, and the separate owner authorization to activate donations.
 - [ ] Not built: undoing a mistaken transfer confirmation; removing old illustration and photo files from storage.
+
+## Order 34.2: four charity corrections (2026-12-19)
+- [ ] Correction of mistaken transfer confirmations; safe cleanup of unused charity pictures; country and currency lists; report pages.
+- [ ] Owner's additions before the database change: pictures in saved report snapshots of the action history stay protected; illustration replacement gets the same removal lock and removal-state check as report saving.
