@@ -1037,6 +1037,20 @@
       "when": 1797699930775,
       "tag": "0147_charity_donation_box_stage1",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1797702204340,
+      "tag": "0148_charity_administration_collections_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1797703318474,
+      "tag": "0149_charity_donate_open_collection_once",
+      "breakpoints": true
     }
   ]
 }

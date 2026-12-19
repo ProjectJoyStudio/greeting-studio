@@ -6,23 +6,26 @@ const LANG_CODES: readonly Lang[] = ["en", "ru", "uk", "pl", "de", "fr"];
 
 export type CharityTexts = Partial<Record<Lang, string>>;
 
-/** What every visitor may see: the total of donated credits and the box texts. */
+/** What every visitor may see: the current collection in credits and the box texts. Never money. */
 export interface CharityPublicState {
-  totalCredits: number;
-  /** True only when the administrator switched donations on, set the value of a credit and the owner authorized them. */
+  /** Credits of the current collection (not the lifetime total). */
+  collectionCredits: number;
+  /** Target of the current collection in credits; null until an administrator sets one. */
+  collectionTarget: number | null;
+  /** True only when the value of a credit and the collection target are set, the switch is on and the owner authorized donations. */
   open: boolean;
   titles: CharityTexts;
   descriptions: CharityTexts;
-  /** Set once an administrator has replaced the built-in illustration (Order 34.1). */
+  /** Further customer-facing information, shown on the public reports page. */
+  infos: CharityTexts;
+  /** Set once an administrator has replaced the built-in illustration. */
   illustrationVersion: number | null;
-  /** A page of this website with the public reports; null until that page exists. */
-  reportsPath: string | null;
 }
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-function texts(value: unknown): CharityTexts {
+export function texts(value: unknown): CharityTexts {
   const source = record(value);
   const out: CharityTexts = {};
   for (const code of LANG_CODES) {
@@ -34,19 +37,41 @@ function texts(value: unknown): CharityTexts {
 
 const wholeNumber = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+const targetOf = (value: unknown): number | null => (wholeNumber(value) > 0 ? wholeNumber(value) : null);
 
 export function parsePublicState(value: unknown): CharityPublicState {
   const source = record(value);
   const version = source["illustration_version"];
-  const path = source["reports_path"];
   return {
-    totalCredits: wholeNumber(source["total_credits"]),
+    collectionCredits: wholeNumber(source["collection_credits"]),
+    collectionTarget: targetOf(source["collection_target"]),
     open: source["open"] === true,
     titles: texts(source["titles"]),
     descriptions: texts(source["descriptions"]),
+    infos: texts(source["infos"]),
     illustrationVersion: typeof version === "number" ? version : null,
-    reportsPath: typeof path === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path) ? path : null,
   };
+}
+
+/**
+ * How far the current collection is, in whole percent. The target is a threshold, not a limit:
+ * a collection may hold more than its target, and the indicator then stays at 100.
+ * Null while no target is set — an unknown target is never shown as progress.
+ */
+export function collectionProgress(collected: number, target: number | null): number | null {
+  if (target === null || target <= 0) return null;
+  return Math.min(100, Math.max(0, Math.floor((collected / target) * 100)));
+}
+
+/** Credits still missing to reach the target; 0 once it is reached, null without a target. */
+export function collectionRemaining(collected: number, target: number | null): number | null {
+  if (target === null || target <= 0) return null;
+  return Math.max(0, target - collected);
+}
+
+/** The text of the visitor's language, then English, then any language that has one. */
+export function textIn(value: CharityTexts, lang: Lang): string {
+  return value[lang] ?? value.en ?? LANG_CODES.map((code) => value[code]).find((text) => Boolean(text)) ?? "";
 }
 
 export type DonationInputError = "empty" | "not_whole" | "too_small" | "over_balance";
@@ -104,113 +129,86 @@ export function parseMyDonations(value: unknown): MyDonations {
   return { total: wholeNumber(source["total"]), count: wholeNumber(source["count"]), items };
 }
 
-// ---- Prepared for the administrative section (Order 34.1) ----
+// ---- The administrative section (Order 34.1) ----
 
 export interface CharityAdminSettings {
   enabled: boolean;
   ownerAuthorized: boolean;
   /** Exact decimal as text, e.g. "0.050000"; null while no value is set. */
   rateEur: string | null;
+  /** Target of the next collection in credits; null while none is set. */
+  collectionTarget: number | null;
   titles: CharityTexts;
   descriptions: CharityTexts;
+  infos: CharityTexts;
   hasIllustration: boolean;
-  reportsPath: string | null;
+  illustrationVersion: number;
   version: number;
 }
 
-export interface CharityAdminStats {
-  donations: number;
-  donors: number;
-  credits: number;
-  fromPurchased: number;
-  fromBonus: number;
-  /** Exact decimal as text. */
-  amountEur: string;
-  reversed: number;
-  testDonations: number;
-  testCredits: number;
-}
-
-export interface CharityAdminDonation {
+export interface CharityCurrentCollection {
   id: string;
-  userId: string;
-  credits: number;
-  fromPurchased: number;
-  fromBonus: number;
-  /** "not_established" when the wallet records cannot tell bonus, gift and promotional credits apart. */
-  bonusOrigin: string | null;
-  rateEur: string;
-  amountEur: string;
-  status: DonationStatus;
-  isTest: boolean;
-  createdAt: string;
+  number: number;
+  targetCredits: number | null;
+  collectedCredits: number;
+  openedAt: string;
 }
 
 export interface CharitySettingsPatch {
   enabled?: boolean;
   /** Decimal text with up to six places, or null to clear. */
   rateEur?: string | null;
+  /** Whole credits, or null to clear. */
+  collectionTarget?: number | null;
   titles?: CharityTexts;
   descriptions?: CharityTexts;
-  reportsPath?: string | null;
+  infos?: CharityTexts;
 }
 
-export type CharityAdminError = "forbidden" | "invalid" | "invalid_rate" | "rate_required" | "conflict" | "failed";
+export type CharityAdminError =
+  | "forbidden" | "invalid" | "invalid_rate" | "invalid_target" | "rate_required" | "target_required" | "conflict" | "failed";
+
+/** The accepted range and precision of the value of one credit, as the database checks it. */
+export const RATE_RULE = { min: "0.000001", max: "1000", decimals: 6 } as const;
+export const TARGET_MAX = 1_000_000_000;
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-export function parseAdminOverview(value: unknown): { settings: CharityAdminSettings; stats: CharityAdminStats } {
+export function parseCurrentCollection(value: unknown): CharityCurrentCollection | null {
+  const c = record(value);
+  const id = text(c["id"]);
+  if (!id) return null;
+  return {
+    id,
+    number: wholeNumber(c["number"]),
+    targetCredits: targetOf(c["target_credits"]),
+    collectedCredits: wholeNumber(c["collected_credits"]),
+    openedAt: text(c["opened_at"]),
+  };
+}
+
+export function parseAdminOverview(value: unknown): { settings: CharityAdminSettings; current: CharityCurrentCollection | null } {
   const source = record(value);
   const s = record(source["settings"]);
-  const st = record(source["stats"]);
   const rate = s["rate_eur"];
-  const path = s["reports_path"];
   return {
     settings: {
       enabled: s["enabled"] === true,
       ownerAuthorized: s["owner_authorized"] === true,
       rateEur: typeof rate === "string" ? rate : null,
+      collectionTarget: targetOf(s["collection_target"]),
       titles: texts(s["titles"]),
       descriptions: texts(s["descriptions"]),
+      infos: texts(s["infos"]),
       hasIllustration: s["has_illustration"] === true,
-      reportsPath: typeof path === "string" ? path : null,
+      illustrationVersion: wholeNumber(s["illustration_version"]),
       version: wholeNumber(s["version"]),
     },
-    stats: {
-      donations: wholeNumber(st["donations"]),
-      donors: wholeNumber(st["donors"]),
-      credits: wholeNumber(st["credits"]),
-      fromPurchased: wholeNumber(st["from_purchased"]),
-      fromBonus: wholeNumber(st["from_bonus"]),
-      amountEur: text(st["amount_eur"]) || "0",
-      reversed: wholeNumber(st["reversed"]),
-      testDonations: wholeNumber(st["test_donations"]),
-      testCredits: wholeNumber(st["test_credits"]),
-    },
+    current: parseCurrentCollection(source["current"]),
   };
 }
 
-export function parseAdminDonations(value: unknown): CharityAdminDonation[] {
-  const rows = record(value)["items"];
-  const out: CharityAdminDonation[] = [];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const r = record(row);
-    const id = text(r["id"]);
-    if (!id) continue;
-    const origin = record(r["origin"])["bonus_balance_origin"];
-    out.push({
-      id,
-      userId: text(r["user_id"]),
-      credits: wholeNumber(r["credits"]),
-      fromPurchased: wholeNumber(r["from_purchased"]),
-      fromBonus: wholeNumber(r["from_bonus"]),
-      bonusOrigin: typeof origin === "string" ? origin : null,
-      rateEur: text(r["rate_eur"]),
-      amountEur: text(r["amount_eur"]),
-      status: r["status"] === "reversed" ? "reversed" : "completed",
-      isTest: r["is_test"] === true,
-      createdAt: text(r["created_at"]),
-    });
-  }
-  return out;
+/** The four things donations need. The owner's authorization is never set by the website. */
+export function donationPrerequisites(s: Pick<CharityAdminSettings, "rateEur" | "collectionTarget" | "enabled" | "ownerAuthorized">) {
+  return { rate: s.rateEur !== null, target: s.collectionTarget !== null, enabled: s.enabled, owner: s.ownerAuthorized };
 }

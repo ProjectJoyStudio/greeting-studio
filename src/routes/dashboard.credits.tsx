@@ -49,7 +49,10 @@ function CreditsPage() {
                 <td className="py-2 pr-4 text-xs text-muted-foreground">
                   {new Date(tx.created_at).toLocaleString()}
                 </td>
-                <td className="py-2 pr-4 text-xs">{tx.description ?? tx.txn_type}</td>
+                <td className="py-2 pr-4 text-xs">
+                  {/* The stored record is unchanged; only its label follows the reader's language. */}
+                  {tx.txn_type === "charity_donation" ? t("charity_wallet_entry") : (tx.description ?? tx.txn_type)}
+                </td>
                 <td
                   className={`py-2 pr-4 text-right font-medium ${
                     tx.amount < 0 ? "text-destructive" : "text-emerald-600"

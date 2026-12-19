@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as CharityReportsRouteImport } from './routes/charity-reports'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as CreateCardRouteImport } from './routes/create-card'
@@ -100,6 +101,12 @@ import { Route as AdminCatalogPublishedRouteImport } from './routes/admin.catalo
 import { Route as AdminCatalogTaxonomyRouteImport } from './routes/admin.catalog.taxonomy'
 import { Route as AdminCatalogTranslationsRouteImport } from './routes/admin.catalog.translations'
 import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.upload'
+import { Route as AdminCharityIndexRouteImport } from './routes/admin.charity.index'
+import { Route as AdminCharityCollectionsRouteImport } from './routes/admin.charity.collections'
+import { Route as AdminCharityDonationsRouteImport } from './routes/admin.charity.donations'
+import { Route as AdminCharityReportsRouteImport } from './routes/admin.charity.reports'
+import { Route as AdminCharitySettingsRouteImport } from './routes/admin.charity.settings'
+import { Route as AdminCharityStatisticsRouteImport } from './routes/admin.charity.statistics'
 import { Route as AdminContentMarkingIndexRouteImport } from './routes/admin.content-marking.index'
 import { Route as AdminContentMarkingEnginesRouteImport } from './routes/admin.content-marking.engines'
 import { Route as AdminContentMarkingExpensesRouteImport } from './routes/admin.content-marking.expenses'
@@ -208,6 +215,11 @@ const AdminRoute = AdminRouteImport.update({
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CharityReportsRoute = CharityReportsRouteImport.update({
+  id: '/charity-reports',
+  path: '/charity-reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -646,6 +658,36 @@ const AdminCatalogUploadRoute = AdminCatalogUploadRouteImport.update({
   id: '/upload',
   path: '/upload',
   getParentRoute: () => AdminCatalogRoute,
+} as any)
+const AdminCharityIndexRoute = AdminCharityIndexRouteImport.update({
+  id: '/charity/',
+  path: '/charity/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCharityCollectionsRoute = AdminCharityCollectionsRouteImport.update({
+  id: '/charity/collections',
+  path: '/charity/collections',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCharityDonationsRoute = AdminCharityDonationsRouteImport.update({
+  id: '/charity/donations',
+  path: '/charity/donations',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCharityReportsRoute = AdminCharityReportsRouteImport.update({
+  id: '/charity/reports',
+  path: '/charity/reports',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCharitySettingsRoute = AdminCharitySettingsRouteImport.update({
+  id: '/charity/settings',
+  path: '/charity/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCharityStatisticsRoute = AdminCharityStatisticsRouteImport.update({
+  id: '/charity/statistics',
+  path: '/charity/statistics',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminContentMarkingIndexRoute =
   AdminContentMarkingIndexRouteImport.update({
@@ -1179,6 +1221,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/calendar': typeof CalendarRouteWithChildren
+  '/charity-reports': typeof CharityReportsRoute
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -1265,6 +1308,11 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/charity/collections': typeof AdminCharityCollectionsRoute
+  '/admin/charity/donations': typeof AdminCharityDonationsRoute
+  '/admin/charity/reports': typeof AdminCharityReportsRoute
+  '/admin/charity/settings': typeof AdminCharitySettingsRoute
+  '/admin/charity/statistics': typeof AdminCharityStatisticsRoute
   '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
   '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
   '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
@@ -1321,6 +1369,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
+  '/admin/charity/': typeof AdminCharityIndexRoute
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
@@ -1360,6 +1409,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/calendar': typeof CalendarRouteWithChildren
+  '/charity-reports': typeof CharityReportsRoute
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -1443,6 +1493,11 @@ export interface FileRoutesByTo {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/charity/collections': typeof AdminCharityCollectionsRoute
+  '/admin/charity/donations': typeof AdminCharityDonationsRoute
+  '/admin/charity/reports': typeof AdminCharityReportsRoute
+  '/admin/charity/settings': typeof AdminCharitySettingsRoute
+  '/admin/charity/statistics': typeof AdminCharityStatisticsRoute
   '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
   '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
   '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
@@ -1499,6 +1554,7 @@ export interface FileRoutesByTo {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog': typeof AdminCatalogIndexRoute
+  '/admin/charity': typeof AdminCharityIndexRoute
   '/admin/content-marking': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar': typeof AdminGreetingCalendarIndexRoute
@@ -1540,6 +1596,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/admin': typeof AdminRouteWithChildren
   '/calendar': typeof CalendarRouteWithChildren
+  '/charity-reports': typeof CharityReportsRoute
   '/contact': typeof ContactRoute
   '/create': typeof CreateRoute
   '/create-card': typeof CreateCardRoute
@@ -1626,6 +1683,11 @@ export interface FileRoutesById {
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
+  '/admin/charity/collections': typeof AdminCharityCollectionsRoute
+  '/admin/charity/donations': typeof AdminCharityDonationsRoute
+  '/admin/charity/reports': typeof AdminCharityReportsRoute
+  '/admin/charity/settings': typeof AdminCharitySettingsRoute
+  '/admin/charity/statistics': typeof AdminCharityStatisticsRoute
   '/admin/content-marking/engines': typeof AdminContentMarkingEnginesRoute
   '/admin/content-marking/expenses': typeof AdminContentMarkingExpensesRoute
   '/admin/content-marking/failures': typeof AdminContentMarkingFailuresRoute
@@ -1682,6 +1744,7 @@ export interface FileRoutesById {
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book_/share/$token': typeof MemoryBookShareTokenRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
+  '/admin/charity/': typeof AdminCharityIndexRoute
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
   '/admin/customer-support/': typeof AdminCustomerSupportIndexRoute
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
@@ -1724,6 +1787,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/calendar'
+    | '/charity-reports'
     | '/contact'
     | '/create'
     | '/create-card'
@@ -1810,6 +1874,11 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/charity/collections'
+    | '/admin/charity/donations'
+    | '/admin/charity/reports'
+    | '/admin/charity/settings'
+    | '/admin/charity/statistics'
     | '/admin/content-marking/engines'
     | '/admin/content-marking/expenses'
     | '/admin/content-marking/failures'
@@ -1866,6 +1935,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
     | '/admin/catalog/'
+    | '/admin/charity/'
     | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
@@ -1905,6 +1975,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/calendar'
+    | '/charity-reports'
     | '/contact'
     | '/create'
     | '/create-card'
@@ -1988,6 +2059,11 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/charity/collections'
+    | '/admin/charity/donations'
+    | '/admin/charity/reports'
+    | '/admin/charity/settings'
+    | '/admin/charity/statistics'
     | '/admin/content-marking/engines'
     | '/admin/content-marking/expenses'
     | '/admin/content-marking/failures'
@@ -2044,6 +2120,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
     | '/admin/catalog'
+    | '/admin/charity'
     | '/admin/content-marking'
     | '/admin/customer-support'
     | '/admin/greeting-calendar'
@@ -2084,6 +2161,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/calendar'
+    | '/charity-reports'
     | '/contact'
     | '/create'
     | '/create-card'
@@ -2170,6 +2248,11 @@ export interface FileRouteTypes {
     | '/admin/catalog/taxonomy'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
+    | '/admin/charity/collections'
+    | '/admin/charity/donations'
+    | '/admin/charity/reports'
+    | '/admin/charity/settings'
+    | '/admin/charity/statistics'
     | '/admin/content-marking/engines'
     | '/admin/content-marking/expenses'
     | '/admin/content-marking/failures'
@@ -2226,6 +2309,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/working'
     | '/memory-book_/share/$token'
     | '/admin/catalog/'
+    | '/admin/charity/'
     | '/admin/content-marking/'
     | '/admin/customer-support/'
     | '/admin/greeting-calendar/'
@@ -2267,6 +2351,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AdminRoute: typeof AdminRouteWithChildren
   CalendarRoute: typeof CalendarRouteWithChildren
+  CharityReportsRoute: typeof CharityReportsRoute
   ContactRoute: typeof ContactRoute
   CreateRoute: typeof CreateRoute
   CreateCardRoute: typeof CreateCardRoute
@@ -2349,6 +2434,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/charity-reports': {
+      id: '/charity-reports'
+      path: '/charity-reports'
+      fullPath: '/charity-reports'
+      preLoaderRoute: typeof CharityReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -2959,6 +3051,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/catalog/upload'
       preLoaderRoute: typeof AdminCatalogUploadRouteImport
       parentRoute: typeof AdminCatalogRoute
+    }
+    '/admin/charity/': {
+      id: '/admin/charity/'
+      path: '/charity'
+      fullPath: '/admin/charity/'
+      preLoaderRoute: typeof AdminCharityIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/charity/collections': {
+      id: '/admin/charity/collections'
+      path: '/charity/collections'
+      fullPath: '/admin/charity/collections'
+      preLoaderRoute: typeof AdminCharityCollectionsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/charity/donations': {
+      id: '/admin/charity/donations'
+      path: '/charity/donations'
+      fullPath: '/admin/charity/donations'
+      preLoaderRoute: typeof AdminCharityDonationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/charity/reports': {
+      id: '/admin/charity/reports'
+      path: '/charity/reports'
+      fullPath: '/admin/charity/reports'
+      preLoaderRoute: typeof AdminCharityReportsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/charity/settings': {
+      id: '/admin/charity/settings'
+      path: '/charity/settings'
+      fullPath: '/admin/charity/settings'
+      preLoaderRoute: typeof AdminCharitySettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/charity/statistics': {
+      id: '/admin/charity/statistics'
+      path: '/charity/statistics'
+      fullPath: '/admin/charity/statistics'
+      preLoaderRoute: typeof AdminCharityStatisticsRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/content-marking/': {
       id: '/admin/content-marking/'
@@ -3667,6 +3801,11 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminCharityCollectionsRoute: typeof AdminCharityCollectionsRoute
+  AdminCharityDonationsRoute: typeof AdminCharityDonationsRoute
+  AdminCharityReportsRoute: typeof AdminCharityReportsRoute
+  AdminCharitySettingsRoute: typeof AdminCharitySettingsRoute
+  AdminCharityStatisticsRoute: typeof AdminCharityStatisticsRoute
   AdminContentMarkingEnginesRoute: typeof AdminContentMarkingEnginesRoute
   AdminContentMarkingExpensesRoute: typeof AdminContentMarkingExpensesRoute
   AdminContentMarkingFailuresRoute: typeof AdminContentMarkingFailuresRoute
@@ -3699,6 +3838,7 @@ interface AdminRouteChildren {
   AdminProviderFinanceWarningsRoute: typeof AdminProviderFinanceWarningsRoute
   AdminVoiceSettingsLibraryRoute: typeof AdminVoiceSettingsLibraryRoute
   AdminVoiceSettingsTestingRoute: typeof AdminVoiceSettingsTestingRoute
+  AdminCharityIndexRoute: typeof AdminCharityIndexRoute
   AdminContentMarkingIndexRoute: typeof AdminContentMarkingIndexRoute
   AdminCustomerSupportIndexRoute: typeof AdminCustomerSupportIndexRoute
   AdminGreetingCalendarIndexRoute: typeof AdminGreetingCalendarIndexRoute
@@ -3761,6 +3901,11 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminCharityCollectionsRoute: AdminCharityCollectionsRoute,
+  AdminCharityDonationsRoute: AdminCharityDonationsRoute,
+  AdminCharityReportsRoute: AdminCharityReportsRoute,
+  AdminCharitySettingsRoute: AdminCharitySettingsRoute,
+  AdminCharityStatisticsRoute: AdminCharityStatisticsRoute,
   AdminContentMarkingEnginesRoute: AdminContentMarkingEnginesRoute,
   AdminContentMarkingExpensesRoute: AdminContentMarkingExpensesRoute,
   AdminContentMarkingFailuresRoute: AdminContentMarkingFailuresRoute,
@@ -3795,6 +3940,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminProviderFinanceWarningsRoute: AdminProviderFinanceWarningsRoute,
   AdminVoiceSettingsLibraryRoute: AdminVoiceSettingsLibraryRoute,
   AdminVoiceSettingsTestingRoute: AdminVoiceSettingsTestingRoute,
+  AdminCharityIndexRoute: AdminCharityIndexRoute,
   AdminContentMarkingIndexRoute: AdminContentMarkingIndexRoute,
   AdminCustomerSupportIndexRoute: AdminCustomerSupportIndexRoute,
   AdminGreetingCalendarIndexRoute: AdminGreetingCalendarIndexRoute,
@@ -3917,6 +4063,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AdminRoute: AdminRouteWithChildren,
   CalendarRoute: CalendarRouteWithChildren,
+  CharityReportsRoute: CharityReportsRoute,
   ContactRoute: ContactRoute,
   CreateRoute: CreateRoute,
   CreateCardRoute: CreateCardRoute,

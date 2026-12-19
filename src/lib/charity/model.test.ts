@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDonationAmount, parsePublicState } from "./model";
+import { collectionProgress, collectionRemaining, donationPrerequisites, parseDonationAmount, parsePublicState } from "./model";
 
 describe("donation amount", () => {
   it("accepts any whole number of credits up to the available balance", () => {
@@ -21,16 +21,39 @@ describe("donation amount", () => {
 });
 
 describe("public charity state", () => {
-  it("is closed and shows no reports link unless the server says otherwise", () => {
-    const state = parsePublicState({ total_credits: 120, titles: {}, descriptions: {} });
+  it("is closed and has no target unless the server says otherwise", () => {
+    const state = parsePublicState({ collection_credits: 120, titles: {}, descriptions: {} });
     expect(state.open).toBe(false);
-    expect(state.reportsPath).toBeNull();
-    expect(state.totalCredits).toBe(120);
+    expect(state.collectionTarget).toBeNull();
+    expect(state.collectionCredits).toBe(120);
   });
 
-  it("never accepts a reports link that leaves the website", () => {
-    expect(parsePublicState({ reports_path: "//evil.example" }).reportsPath).toBeNull();
-    expect(parsePublicState({ reports_path: "https://evil.example" }).reportsPath).toBeNull();
-    expect(parsePublicState({ reports_path: "/charity-reports" }).reportsPath).toBe("/charity-reports");
+  it("shows the current collection, not the lifetime total", () => {
+    const state = parsePublicState({ total_credits: 25_000, collection_credits: 40, collection_target: 10_000 });
+    expect(state.collectionCredits).toBe(40);
+    expect(state.collectionTarget).toBe(10_000);
+  });
+});
+
+describe("collection target", () => {
+  it("is a threshold, not a limit: 9,990 + 15 towards 10,000 holds 10,005 and shows a full indicator", () => {
+    expect(collectionProgress(9_990, 10_000)).toBe(99);
+    expect(collectionProgress(10_005, 10_000)).toBe(100);
+    expect(collectionRemaining(9_990, 10_000)).toBe(10);
+    expect(collectionRemaining(10_005, 10_000)).toBe(0);
+  });
+
+  it("shows no progress while no target is set", () => {
+    expect(collectionProgress(50, null)).toBeNull();
+    expect(collectionRemaining(50, null)).toBeNull();
+  });
+});
+
+describe("donation prerequisites", () => {
+  it("names the value of a credit, the target, the switch and the owner's authorization separately", () => {
+    expect(donationPrerequisites({ rateEur: "0.05", collectionTarget: 10_000, enabled: true, ownerAuthorized: false }))
+      .toEqual({ rate: true, target: true, enabled: true, owner: false });
+    expect(donationPrerequisites({ rateEur: null, collectionTarget: null, enabled: false, ownerAuthorized: false }))
+      .toEqual({ rate: false, target: false, enabled: false, owner: false });
   });
 });

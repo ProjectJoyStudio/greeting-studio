@@ -35,6 +35,7 @@ import {
   LifeBuoy,
   BadgeCheck,
   Landmark,
+  HeartHandshake,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -54,6 +55,7 @@ import { loadMyMarkingAdminRights } from "@/lib/content-marking/admin.functions"
 import { MarkWarningBell } from "@/components/admin/content-marking/bell";
 import { FinanceBell } from "@/components/admin/provider-finance/bell";
 import { pf } from "@/components/admin/provider-finance/i18n";
+import { ch } from "@/components/admin/charity/i18n";
 import { loadMyProviderFinanceRights } from "@/lib/provider-finance/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
@@ -370,6 +372,20 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Landmark className="h-4 w-4 shrink-0" />
               <span>{pf(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {/* JOY Charity Donation Box: Admins and the Super Admin. The entry is a convenience; the server authorizes every page. */}
+          {(role === "admin" || role === "super_admin") && (
+            <Link
+              to="/admin/charity"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/charity")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <HeartHandshake className="h-4 w-4 shrink-0" />
+              <span>{ch(lang as Lang, "title")}</span>
             </Link>
           )}
           {supportEntry && (

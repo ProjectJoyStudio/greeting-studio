@@ -495,4 +495,10 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 ## Order 34: JOY charity donation box, stage 1 (2026-12-19)
 - [x] Donation box on the home page and in the account, donation window (balance, amount, review, confirmation), customer donation history, protected charity ledger, one-step safe deduction, settings record and Admin-only server interfaces for Order 34.1, six languages.
 - [ ] Not run by request: tests (a test file was written, not run), Preview checks, any donation. Nothing of this stage was exercised.
-- [ ] Waits on the owner: Order 34.1 (admin section: value of one credit in EUR, on/off switch, texts, replaceable illustration, statistics, donation list); separate authorization to activate donations; (owner chose the drawn chest for now); whether donations from test accounts should count in the public total (now they do not).
+- [x] Owner chose the drawn chest; test-account donations stay out of public totals and collections (Order 34.1).
+
+## Order 34.1: JOY charity administration, collection cycles and public reports (2026-12-19)
+- [x] Admin section "JOY Charity Donation Box" with five pages (General Statistics, Donation History with CSV export, Collection Management, Public Charity Reports, Appearance and Settings); collection cycles with a configurable target, automatic and early closure, manual transfer confirmations; public page /charity-reports; box shows the current collection, target and progress; replaceable illustration; wallet history label in six languages.
+- [ ] Not run by request: tests (written, not run), Preview checks, any donation, upload, translation, report or collection action. Nothing of this stage was exercised.
+- [ ] Waits on the owner: the value of one credit in EUR and the collection target (Appearance and Settings), the administrator's switch, and the separate owner authorization to activate donations.
+- [ ] Not built: undoing a mistaken transfer confirmation; removing old illustration and photo files from storage.
