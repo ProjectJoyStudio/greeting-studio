@@ -38,6 +38,8 @@ export type FinanceAccount = {
   version: number; updatedAt: string; readings: FinanceReading[];
   /** Price of one second of compute in the account's currency; null = not set. Prices future time-billed operations only. */
   ratePerSecond: number | null;
+  /** Whether the website may ask this account's provider for financial data (manual refresh and schedule). */
+  syncEnabled: boolean;
   /** True when the website's recorded operations of this provider are charged to this account. */
   receivesOperations: boolean;
   /** State of the provider connection; null when no request was ever claimed. */
@@ -64,7 +66,7 @@ export type SyncState = {
   status: SyncStatus; lastAttemptAt: string | null; lastSuccessAt: string | null; lastErrorAt: string | null;
   lastErrorCode: string | null; errorsTotal: number; nextRetryAt: string | null;
 };
-export type SyncOutcome = { ok: true } | { ok: false; code: "forbidden" | "disabled" | "busy" | "not_due" | "not_automatic" | "not_monitored" | "not_found" | "no_adapter" | "failed" };
+export type SyncOutcome = { ok: true } | { ok: false; code: "forbidden" | "disabled" | "busy" | "not_due" | "not_automatic" | "not_monitored" | "sync_off" | "not_found" | "no_adapter" | "failed" };
 export type UsageRecord = { files: number; bytes: number | null };
 /**
  * The parts of a calculated balance: the newest confirmed or provider-reported balance, plus the
@@ -91,6 +93,33 @@ export function calcDoubts(c: CalcInfo): CalcDoubt[] {
   if (!c.linked) doubts.push("not_linked");
   return doubts;
 }
+
+// ---- Financial warnings (order 33.2) ----
+export const WARNING_KINDS = ["balance", "quota", "unknown", "outdated", "incomplete_expenses", "sync_failed"] as const;
+export type WarningKind = (typeof WARNING_KINDS)[number];
+/** In rising order. "attention" is for missing, outdated or incomplete data; the others are funding levels. */
+export const WARNING_LEVELS = ["attention", "warning", "urgent", "critical"] as const;
+export type WarningLevel = (typeof WARNING_LEVELS)[number];
+export const WARNING_EVENTS = ["opened", "escalated", "lowered", "resolved"] as const;
+export type WarningEventKind = (typeof WARNING_EVENTS)[number];
+/** Where the recorded value came from. A calculated value is never a confirmation of sufficient funds. */
+export const WARNING_RELIABILITIES = ["reported", "manual", "calculated", "quota"] as const;
+export type WarningReliability = (typeof WARNING_RELIABILITIES)[number];
+export type WarningEvent = { event: WarningEventKind; level: WarningLevel; at: string };
+export type FinanceWarning = {
+  id: string; accountId: string; providerName: string; serviceName: string; kind: WarningKind; level: WarningLevel; firstLevel: WarningLevel;
+  /** The recorded balance or remaining quota; null when none is recorded (never zero). */
+  amount: number | null; currency: string | null; unit: string | null;
+  /** The reference funding amount, or the quota's total. */
+  reference: number | null; thresholdPercent: number | null; remainingPercent: number | null;
+  reliability: WarningReliability | null; outdated: boolean; valueAt: string | null;
+  errorCode: string | null; unknownCount: number | null;
+  openedAt: string; updatedAt: string; resolvedAt: string | null; events: WarningEvent[];
+};
+export type FinanceWarnings = { open: FinanceWarning[]; resolved: FinanceWarning[]; now: string };
+/** The header indicator: open low-balance or quota warnings, other open warnings, monitored accounts. */
+export type FinanceBell = { funds: number; other: number; accounts: number };
+export const syncSetSchema = z.object({ id: z.string().uuid(), enabled: z.boolean(), expectedVersion: z.number().int().min(0).max(1_000_000) });
 
 // ---- Recorded entries ----
 export type FinanceTopUp = {

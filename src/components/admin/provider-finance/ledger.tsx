@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import type { Lang } from "@/lib/i18n/types";
 import {
-  loadProviderFinanceExpensesFn, loadProviderFinanceLedgerFn, loadProviderFinanceTopUpsFn, refreshProviderFinanceAccountFn,
+  loadProviderFinanceExpensesFn, loadProviderFinanceLedgerFn, loadProviderFinanceTopUpsFn, refreshProviderFinanceAccountFn, setProviderFinanceSyncFn,
 } from "@/lib/provider-finance/admin.functions";
 import {
   EXPENSE_GROUPINGS, EXPENSE_PERIODS, READING_KINDS, accountStanding, calcDoubts, expenseKey, groupExpenses, readingOf, remainingPercent,
@@ -203,7 +203,20 @@ function Connection({ account, data, canManage, t, lang }: { account: FinanceAcc
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const sync = account.sync;
-  const possible = data.syncEnabled && account.dataSource === "api" && account.monitoring && adapterReads(adapterOf(account, data));
+  const switchSync = useServerFn(setProviderFinanceSyncFn);
+  const possible = data.syncEnabled && account.syncEnabled && account.dataSource === "api" && account.monitoring && adapterReads(adapterOf(account, data));
+  /** Switches the provider updates of this account on or off; the server checks the right and writes the audit record. */
+  async function toggle() {
+    setBusy(true);
+    let code: string | null;
+    try {
+      const result = await switchSync({ data: { id: account.id, enabled: !account.syncEnabled, expectedVersion: account.version } });
+      code = result.ok ? null : result.code;
+    } catch { code = "failed"; }
+    await client.invalidateQueries({ queryKey: FINANCE_QUERY_KEY });
+    setStatus(code === null ? { kind: "saved" } : { kind: "error", code });
+    setBusy(false);
+  }
   async function run() {
     setBusy(true);
     let code: string | null;
@@ -220,6 +233,7 @@ function Connection({ account, data, canManage, t, lang }: { account: FinanceAcc
       <h3 className={heading}>{t("sync_title")}</h3>
       <Fields>
         <F label={t("col_source")}>{t(`source_${account.dataSource}`)}<span className={`${hint} block`}>{connectionText(account, data, t)}</span></F>
+        {account.dataSource === "api" && <F label={t("sync_account")}>{t(account.syncEnabled ? "sync_account_on" : "sync_account_off")}</F>}
         <F label={t("sync_state")}>{t(`sync_status_${sync?.status ?? "never"}`)}</F>
         <F label={t("col_updated")}>{fmt(sync?.lastSuccessAt, lang) ?? t("never")}</F>
         <F label={t("sync_last_error")}>
@@ -238,6 +252,7 @@ function Connection({ account, data, canManage, t, lang }: { account: FinanceAcc
       {canManage && account.dataSource === "api" && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <button type="button" className={plainButton} disabled={!possible || busy} onClick={() => void run()}>{t("sync_refresh")}</button>
+          <button type="button" className={plainButton} disabled={busy} onClick={() => void toggle()}>{t(account.syncEnabled ? "sync_switch_off" : "sync_switch_on")}</button>
           <StatusLine status={status} t={t} />
         </div>
       )}

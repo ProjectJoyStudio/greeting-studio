@@ -1,8 +1,8 @@
-// Synchronization of financial data with providers (order 33.1): one manual refresh of an account
-// and the centralized scheduled run. EXTERNAL SYNCHRONIZATION IS SWITCHED OFF: the database switch
-// provider_finance_sync_config.enabled cannot be true, so provider_finance_sync_claim refuses
-// every request before an adapter is called. Nothing here is needed for manual records: confirmed
-// balances, top-ups and corrections never pass through this file.
+// Synchronization of financial data with providers (orders 33.1 and 33.2): one manual refresh of
+// an account and the centralized scheduled run. Read-only requests, authorized by the owner in
+// order 33.2. The database decides whether a request may start: the global switch, the account's
+// own switch (sync_enabled), monitoring, one request at a time and the retry limits. Nothing here
+// is needed for manual records: confirmed balances, top-ups and corrections never pass through this file.
 import { adapterFor, type FinanceAdapter } from "./adapters.server";
 import type { BillingMethod, SyncOutcome } from "./model";
 
@@ -15,7 +15,7 @@ async function service(): Promise<Loose> {
 const DAY_MS = 86_400_000;
 /** Whole UTC days asked from a provider's usage report on each run. Finished days are stored once. */
 const EXPENSE_DAYS = 7;
-const CLAIM_CODES = ["disabled", "busy", "not_due", "not_automatic", "not_monitored", "not_found"] as const;
+const CLAIM_CODES = ["disabled", "busy", "not_due", "not_automatic", "not_monitored", "sync_off", "not_found"] as const;
 
 export async function syncEnabled(): Promise<boolean> {
   const { data } = await (await service()).from("provider_finance_sync_config").select("enabled").eq("id", true).maybeSingle();
@@ -83,11 +83,11 @@ export async function syncAccount(accountId: string, trigger: "manual" | "schedu
   return result.ok && !finished.error ? { ok: true } : { ok: false, code: "failed" };
 }
 
-/** The centralized scheduled run: every monitored automatic account that is due, one after another. */
+/** The centralized scheduled run: every monitored automatic account whose updates are switched on and that is due, one after another. */
 export async function syncDueAccounts(limit = 25): Promise<{ checked: number; refreshed: number }> {
   if (!(await syncEnabled())) return { checked: 0, refreshed: 0 };
   const db = await service();
-  const { data } = await db.from("provider_finance_accounts").select("id").eq("data_source", "api").eq("monitoring", true).order("id").limit(limit);
+  const { data } = await db.from("provider_finance_accounts").select("id").eq("data_source", "api").eq("monitoring", true).eq("sync_enabled", true).order("id").limit(limit);
   let refreshed = 0;
   const rows = (data ?? []) as Array<{ id: string }>;
   for (const row of rows) if ((await syncAccount(row.id, "schedule")).ok) refreshed += 1;

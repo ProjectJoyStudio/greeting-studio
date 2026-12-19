@@ -6,6 +6,7 @@ import { PF_BALANCES } from "./i18n-balances";
 import { PF_ENTRIES } from "./i18n-entries";
 import { PF_LEDGER } from "./i18n-ledger";
 import { PF_PAGES } from "./i18n-pages";
+import { PF_WARNINGS } from "./i18n-warnings";
 
 const PF: Texts = {
   title: L("Provider Finance Management", "Управление финансами провайдеров", "Finanzverwaltung der Anbieter", "Керування фінансами провайдерів", "Gestion financière des fournisseurs", "Zarządzanie finansami dostawców"),
@@ -105,8 +106,8 @@ const PF: Texts = {
   monitoring_off: L("Monitoring off", "Наблюдение выключено", "Überwachung aus", "Спостереження вимкнено", "Surveillance désactivée", "Monitorowanie wyłączone"),
 };
 
-// The order 33.1 files come last: where they repeat a key, their wording replaces the stage 1 wording.
-const ALL: Texts = { ...PF, ...PF_PAGES, ...PF_BALANCES, ...PF_LEDGER, ...PF_ENTRIES };
+// Later orders come last: where they repeat a key, their wording replaces the earlier wording.
+const ALL: Texts = { ...PF, ...PF_PAGES, ...PF_BALANCES, ...PF_LEDGER, ...PF_ENTRIES, ...PF_WARNINGS };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */
 export const pf = (lang: Lang, key: string): string => ALL[key]?.[lang] ?? ALL[key]?.en ?? key;

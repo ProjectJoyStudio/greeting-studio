@@ -7955,6 +7955,7 @@ export type Database = {
           reference_amount: number | null
           refresh_minutes: number
           service_name: string
+          sync_enabled: boolean
           updated_at: string
           updated_by: string | null
           urgent_percent: number
@@ -7981,6 +7982,7 @@ export type Database = {
           reference_amount?: number | null
           refresh_minutes?: number
           service_name: string
+          sync_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
           urgent_percent?: number
@@ -8006,6 +8008,7 @@ export type Database = {
           reference_amount?: number | null
           refresh_minutes?: number
           service_name?: string
+          sync_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
           urgent_percent?: number
@@ -8326,6 +8329,90 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "provider_finance_topups_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_warning_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: string
+          level: string
+          snapshot: NonNullable<Json>
+          warning_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: string
+          level: string
+          snapshot?: NonNullable<Json>
+          warning_id: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: string
+          level?: string
+          snapshot?: NonNullable<Json>
+          warning_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_warning_events_warning_id_fkey"
+            columns: ["warning_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_warnings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_warnings: {
+        Row: {
+          account_id: string
+          evidence_at: string | null
+          first_level: string
+          id: string
+          kind: string
+          level: string
+          opened_at: string
+          resolved_at: string | null
+          snapshot: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          evidence_at?: string | null
+          first_level: string
+          id?: string
+          kind: string
+          level: string
+          opened_at?: string
+          resolved_at?: string | null
+          snapshot?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          evidence_at?: string | null
+          first_level?: string
+          id?: string
+          kind?: string
+          level?: string
+          opened_at?: string
+          resolved_at?: string | null
+          snapshot?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_warnings_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "provider_finance_accounts"
@@ -14423,6 +14510,15 @@ export type Database = {
         }
         Returns: Json
       }
+      provider_finance_sync_set: {
+        Args: {
+          p_actor: string
+          p_enabled: boolean
+          p_expected_version: number
+          p_id: string
+        }
+        Returns: Json
+      }
       provider_finance_topup_record: {
         Args: {
           p_account: string
@@ -14434,6 +14530,25 @@ export type Database = {
           p_receipt_ref: string
           p_transaction_ref: string
         }
+        Returns: Json
+      }
+      provider_finance_warning_apply: {
+        Args: {
+          p_account: string
+          p_evidence_at: string
+          p_kind: string
+          p_level: string
+          p_reliable: boolean
+          p_snapshot: Json
+        }
+        Returns: undefined
+      }
+      provider_finance_warning_notify: {
+        Args: { p_level: string; p_warning: string }
+        Returns: undefined
+      }
+      provider_finance_warnings_evaluate: {
+        Args: { p_engines: Json }
         Returns: Json
       }
       publish_music_operation_draft: {

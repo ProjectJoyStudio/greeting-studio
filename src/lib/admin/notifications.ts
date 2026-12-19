@@ -95,4 +95,4 @@ export function notifRange(from: string | undefined, to: string | undefined): { 
  * Whether the stored details of a notification are financial (marking expense warnings carry
  * amounts): those are shown to Admins and the Super Admin only, never to an Editor.
  */
-export const notifPayloadIsFinancial = (type: string): boolean => type.startsWith("content_marking.");
+export const notifPayloadIsFinancial = (type: string): boolean => type.startsWith("content_marking.") || type.startsWith("provider_finance.");

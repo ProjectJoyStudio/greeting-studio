@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Callback for the centralized synchronization of provider finance data (order 33.1). No schedule
- * calls it: external synchronization is locked off in the database, and while it is off every
- * request is refused before anything else happens. Once the owner authorizes synchronization,
- * only the platform's managed schedule may call it. It returns counts only, never financial data.
+ * Callback of the centralized schedule for provider finance data (orders 33.1 and 33.2). Only the
+ * platform's managed schedule may call it. Each call refreshes the accounts that are due (the
+ * database refuses everything else: switched-off accounts, duplicates, retries not yet due) and
+ * then brings the financial warnings up to date. It returns counts only, never financial data.
  */
 export const Route = createFileRoute("/api/public/provider-finance-sync")({
   server: {
@@ -17,7 +17,11 @@ export const Route = createFileRoute("/api/public/provider-finance-sync")({
           const { authenticateCronRequest } = await import("@/integrations/supabase/cron-auth");
           const denied = await authenticateCronRequest(request);
           if (denied) return denied;
-          return Response.json(await syncDueAccounts(), { headers });
+          const done = await syncDueAccounts();
+          // Also when nothing was due: information becomes outdated by time alone.
+          const { evaluateWarnings } = await import("@/lib/provider-finance/warnings.server");
+          await evaluateWarnings();
+          return Response.json(done, { headers });
         } catch {
           return Response.json({ error: "sync_failed" }, { status: 503, headers });
         }

@@ -102,7 +102,7 @@ function accountRow(row: Record<string, unknown>): FinanceAccount | null {
     refreshMinutes: Number(row["refresh_minutes"]), monitoring: row["monitoring"] === true, version: Number(row["version"]),
     updatedAt: String(row["updated_at"]), ratePerSecond: amount(row["rate_per_second"]),
     readings: readings.map(readingRow).filter((r): r is FinanceReading => r !== null),
-    receivesOperations: row["receives_operations"] === true, sync: null, calculated: null, usage: null,
+    syncEnabled: row["sync_enabled"] === true, receivesOperations: row["receives_operations"] === true, sync: null, calculated: null, usage: null,
   };
 }
 
@@ -337,6 +337,18 @@ export async function saveFinanceConnection(actor: string, value: unknown): Prom
   });
   if (error || !data) {
     console.error("A provider finance connection could not be saved.", error);
+    return { ok: false, code: "failed" };
+  }
+  if (data.ok === true) return { ok: true, id: String(data.id), version: Number(data.version) };
+  return { ok: false, code: oneOf(SAVE_CODES, data.error) ?? "failed" };
+}
+
+/** Switches the provider updates of one account on or off. Checked again and audited in the database. */
+export async function saveFinanceSync(actor: string, id: string, enabled: boolean, expectedVersion: number): Promise<FinanceSaveResult> {
+  const db = await service();
+  const { data, error } = await db.rpc("provider_finance_sync_set", { p_actor: actor, p_id: id, p_enabled: enabled, p_expected_version: expectedVersion });
+  if (error || !data) {
+    console.error("The provider updates of a finance account could not be switched.", error);
     return { ok: false, code: "failed" };
   }
   if (data.ok === true) return { ok: true, id: String(data.id), version: Number(data.version) };

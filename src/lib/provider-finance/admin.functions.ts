@@ -1,17 +1,19 @@
 // Provider Finance Management server functions (orders 33 and 33.1). Every one checks the caller
 // on the server: the Super Admin, or an Admin holding the individual permission. The pages only
 // reflect that. Recording a top-up or a balance starts no payment and changes no customer credit;
-// a refresh contacts a provider only when the database allows it, and it does not today.
+// a refresh makes read-only requests to a provider only when the database allows it.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  EXPENSE_PERIODS, FINANCE_PERMISSIONS, NO_FINANCE_RIGHTS, connectionSchema, entrySchema,
-  type ExpenseReport, type FinanceData, type FinanceEntryResult, type FinanceGrantRow, type FinanceLedger, type FinanceResult, type FinanceRights,
+  EXPENSE_PERIODS, FINANCE_PERMISSIONS, NO_FINANCE_RIGHTS, connectionSchema, entrySchema, syncSetSchema,
+  type ExpenseReport, type FinanceBell, type FinanceData, type FinanceWarnings, type FinanceEntryResult, type FinanceGrantRow, type FinanceLedger, type FinanceResult, type FinanceRights,
   type FinanceSaveResult, type FinanceTopUpPage, type SyncOutcome,
 } from "./model";
 
 const api = () => import("./admin.server");
+/** Brings the warnings up to date after a change. Never throws and never blocks the change itself. */
+const reevaluate = async () => (await import("./warnings.server")).evaluateWarnings();
 const forbidden = (err: unknown) => err instanceof Error && err.message === "forbidden";
 
 /** The caller's own rights, for showing or hiding the admin entry and the controls. */
@@ -44,7 +46,9 @@ export const saveProviderFinanceAccountFn = createServerFn({ method: "POST" })
     try {
       const lib = await api();
       await lib.requireFinance(context.userId, "manage");
-      return await lib.saveFinanceAccount(context.userId, data.id, data.part, data.value, data.expectedVersion);
+      const saved = await lib.saveFinanceAccount(context.userId, data.id, data.part, data.value, data.expectedVersion);
+      if (saved.ok) await reevaluate();
+      return saved;
     } catch (err) {
       return { ok: false, code: forbidden(err) ? "forbidden" : "failed" };
     }
@@ -125,7 +129,9 @@ export const recordProviderFinanceEntryFn = createServerFn({ method: "POST" })
     try {
       const lib = await api();
       await lib.requireFinance(context.userId, "manage");
-      return await lib.recordFinanceEntry(context.userId, data);
+      const recorded = await lib.recordFinanceEntry(context.userId, data);
+      if (recorded.ok) await reevaluate();
+      return recorded;
     } catch (err) {
       return { ok: false, code: forbidden(err) ? "forbidden" : "failed" };
     }
@@ -138,13 +144,15 @@ export const saveProviderFinanceConnectionFn = createServerFn({ method: "POST" }
     try {
       const lib = await api();
       await lib.requireFinance(context.userId, "manage");
-      return await lib.saveFinanceConnection(context.userId, data);
+      const saved = await lib.saveFinanceConnection(context.userId, data);
+      if (saved.ok) await reevaluate();
+      return saved;
     } catch (err) {
       return { ok: false, code: forbidden(err) ? "forbidden" : "failed" };
     }
   });
 
-/** A manual refresh of one account. Refused by the database while external synchronization is switched off. */
+/** A manual read-only refresh of one account. The database refuses it when updates are switched off for the account. */
 export const refreshProviderFinanceAccountFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ accountId: z.string().uuid() }).parse(input))
@@ -152,8 +160,53 @@ export const refreshProviderFinanceAccountFn = createServerFn({ method: "POST" }
     try {
       await (await api()).requireFinance(context.userId, "manage");
       const { syncAccount } = await import("./sync.server");
-      return await syncAccount(data.accountId, "manual");
+      const outcome = await syncAccount(data.accountId, "manual");
+      // A success and a recorded failure both change what the warnings must show.
+      if (outcome.ok || outcome.code === "failed") await reevaluate();
+      return outcome;
     } catch (err) {
       return { ok: false, code: forbidden(err) ? "forbidden" : "failed" };
+    }
+  });
+
+// ---- Order 33.2: per-account updates switch, financial warnings, header indicator ----
+export const setProviderFinanceSyncFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => syncSetSchema.parse(input))
+  .handler(async ({ data, context }): Promise<FinanceSaveResult> => {
+    try {
+      const lib = await api();
+      await lib.requireFinance(context.userId, "manage");
+      const saved = await lib.saveFinanceSync(context.userId, data.id, data.enabled, data.expectedVersion);
+      if (saved.ok) await reevaluate();
+      return saved;
+    } catch (err) {
+      return { ok: false, code: forbidden(err) ? "forbidden" : "failed" };
+    }
+  });
+
+/** Open and resolved warnings with their history. Evaluated from the recorded data first; no provider is contacted. */
+export const loadProviderFinanceWarningsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<FinanceResult<FinanceWarnings>> => {
+    try {
+      await (await api()).requireFinance(context.userId, "view");
+      const lib = await import("./warnings.server");
+      await lib.evaluateWarnings();
+      return { ok: true, data: await lib.listWarnings() };
+    } catch (err) {
+      return { ok: false, code: forbidden(err) ? "forbidden" : "unavailable" };
+    }
+  });
+
+/** Counts for the admin header indicator. Answered only to administrators who may view provider finance. */
+export const loadProviderFinanceBellFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<FinanceResult<FinanceBell>> => {
+    try {
+      await (await api()).requireFinance(context.userId, "view");
+      return { ok: true, data: await (await import("./warnings.server")).bellState() };
+    } catch (err) {
+      return { ok: false, code: forbidden(err) ? "forbidden" : "unavailable" };
     }
   });

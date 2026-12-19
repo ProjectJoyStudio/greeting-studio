@@ -52,6 +52,7 @@ import { cs } from "@/components/admin/customer-support/i18n";
 import { cm } from "@/components/admin/content-marking/i18n";
 import { loadMyMarkingAdminRights } from "@/lib/content-marking/admin.functions";
 import { MarkWarningBell } from "@/components/admin/content-marking/bell";
+import { FinanceBell } from "@/components/admin/provider-finance/bell";
 import { pf } from "@/components/admin/provider-finance/i18n";
 import { loadMyProviderFinanceRights } from "@/lib/provider-finance/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
@@ -433,6 +434,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             />
           </div>
           <div className="ml-auto flex items-center gap-3">
+            <FinanceBell enabled={financeEntry} />
             <MarkWarningBell enabled={markingManage} />
             <button
               type="button"
