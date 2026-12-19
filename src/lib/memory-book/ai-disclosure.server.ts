@@ -6,7 +6,7 @@
 //     the icon on the page, also when a generator made it;
 //   * what needs the visible disclosure by the central rules keeps it, also when it is used as
 //     a cover, a background or a decoration;
-//   * a generated part used as decoration whose purpose no record establishes falls under the
+//   * a generated part whose purpose no record establishes, regardless of placement, uses the
 //     existing uncertainty rule: the general disclosure, with the reason on its decision record.
 // Never from how a picture looks and never from whether people are in it. Every part keeps its
 // machine-readable markings and its origin record, and a file handed out by itself is decided

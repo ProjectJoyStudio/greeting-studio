@@ -241,25 +241,24 @@ export interface PagePart {
 }
 
 //  none      — nothing on the page asks for the visible disclosure
-//  required  — a part that needs the disclosure by the central rules is shown as content
-//  uncertain — a part needs the disclosure by the central rules, is used as decoration, and no
-//              record establishes that it is decoration: the general disclosure applies
+//  required  — a part needs disclosure and its documented purpose is content
+//  uncertain — a part needs disclosure but its purpose is not established:
+//              the existing uncertainty rule applies, regardless of placement
 export type PageDisclosure = "none" | "required" | "uncertain";
 
 // The visible AI disclosure of a composed page, from each part's recorded origin (`discloses`,
 // the central decision) and documented purpose, not from its place alone:
 //  * a part recorded as decoration never puts the icon on the page, wherever it is placed;
 //  * a part recorded as content keeps its disclosure, also as a background or a decoration;
-//  * a part without a documented purpose keeps it as well: placed as content it is required,
-//    placed as decoration the classification is not established, so the existing uncertainty
-//    rule applies (general disclosure, reason recorded with the part's decision).
+//  * a part without a documented purpose uses the existing uncertainty rule regardless of
+//    placement (general disclosure, reason recorded with the part's decision).
 // Only the page's visible icon is decided here: every part keeps its own machine-readable
 // markings, credentials and origin record, and a file handed out by itself is decided by itself.
 export function pageDisclosure(parts: readonly PagePart[]): PageDisclosure {
   let uncertain = false;
   for (const part of parts) {
     if (!part.discloses || part.purpose === "decoration") continue;
-    if (part.purpose === "content" || part.role === "content") return "required";
+    if (part.purpose === "content") return "required";
     uncertain = true;
   }
   return uncertain ? "uncertain" : "none";

@@ -478,5 +478,5 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 ## Order 32.2 (2026-12-19)
 - Done: page icon decided by recorded origin and documented purpose; rate saved with each processing operation.
-- Open, waits on the owner: how to treat covers and backgrounds a customer generates from a free description (in use: uncertain, general icon).
+- Done: owner clarified that free-description covers and backgrounds follow recorded purpose and centralized rules; unestablished purpose stays uncertain regardless of placement.
 - Not run by request: tests, Preview checks.

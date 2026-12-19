@@ -9,10 +9,11 @@ describe("the visible disclosure of a composed page", () => {
   });
   it("is kept for content that needs it, also when it is used as a background or decoration", () => {
     expect(pageDisclosure([{ role: "decoration", discloses: true, purpose: "content" }])).toBe("required");
-    expect(pageDisclosure([{ role: "content", discloses: true, purpose: null }])).toBe("required");
+    expect(pageDisclosure([{ role: "content", discloses: true, purpose: "content" }])).toBe("required");
   });
-  it("uses the uncertainty rule when a generated part used as decoration has no documented purpose", () => {
+  it("uses the uncertainty rule for unestablished purpose regardless of placement", () => {
     expect(pageDisclosure([{ role: "decoration", discloses: true, purpose: null }])).toBe("uncertain");
+    expect(pageDisclosure([{ role: "content", discloses: true, purpose: null }])).toBe("uncertain");
   });
   it("is not shown for parts the central rules do not disclose (family photos, unknown origin)", () => {
     expect(pageDisclosure([{ role: "content", discloses: false, purpose: null }, { role: "decoration", discloses: false, purpose: null }])).toBe("none");
