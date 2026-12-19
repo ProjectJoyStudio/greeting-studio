@@ -1,0 +1,75 @@
+// Texts of confirmed balances, corrections and the calculated balance (order 33.1), six languages.
+import { L, type Texts } from "./i18n-base";
+
+export const PF_LEDGER: Texts = {
+  f_note: L("Note", "Примечание", "Notiz", "Примітка", "Note", "Notatka"),
+  optional: L("Optional", "Необязательно", "Optional", "Необов'язково", "Facultatif", "Opcjonalnie"),
+  col_amount: L("Amount", "Сумма", "Betrag", "Сума", "Montant", "Kwota"),
+  col_recorded: L("Recorded", "Записано", "Erfasst", "Записано", "Enregistré", "Zapisano"),
+  all_accounts: L("All accounts", "Все счета", "Alle Konten", "Усі рахунки", "Tous les comptes", "Wszystkie konta"),
+  show_older: L("Show older", "Показать более ранние", "Ältere anzeigen", "Показати раніші", "Afficher les plus anciens", "Pokaż starsze"),
+  entry_cancel: L("Cancel entry", "Отменить запись", "Eintrag stornieren", "Скасувати запис", "Annuler la saisie", "Anuluj wpis"),
+  entry_cancel_reason: L("Reason for cancelling", "Причина отмены", "Grund der Stornierung", "Причина скасування", "Motif de l'annulation", "Powód anulowania"),
+  entry_cancel_confirm: L("Cancel this entry", "Отменить эту запись", "Diesen Eintrag stornieren", "Скасувати цей запис", "Annuler cette saisie", "Anuluj ten wpis"),
+  err_invalid_reason: L("Give a reason of at least three characters.", "Укажите причину не короче трёх символов.", "Geben Sie einen Grund mit mindestens drei Zeichen an.", "Вкажіть причину не коротше трьох символів.", "Indiquez un motif d'au moins trois caractères.", "Podaj powód o długości co najmniej trzech znaków."),
+
+  // ---- Confirmed balance ----
+  confirm_title: L("Confirm balance", "Подтвердить баланс", "Guthaben bestätigen", "Підтвердити баланс", "Confirmer le solde", "Potwierdź saldo"),
+  confirm_text: L(
+    "Enter the balance exactly as the provider's dashboard shows it. It becomes the starting point of the calculated balance: top-ups and expenses dated up to that moment are already inside it and are not counted again.",
+    "Введите баланс в точности как в кабинете провайдера. Он становится отправной точкой расчётного баланса: пополнения и расходы до этого момента уже входят в него и повторно не учитываются.",
+    "Tragen Sie das Guthaben genau so ein, wie es das Dashboard des Anbieters zeigt. Es wird zum Ausgangspunkt des berechneten Guthabens: Aufladungen und Ausgaben bis zu diesem Zeitpunkt sind bereits enthalten und werden nicht erneut gezählt.",
+    "Введіть баланс точно як у кабінеті провайдера. Він стає відправною точкою розрахункового балансу: поповнення та витрати до цього моменту вже входять у нього й повторно не враховуються.",
+    "Saisissez le solde exactement tel que le tableau de bord du fournisseur l'affiche. Il devient le point de départ du solde calculé : les recharges et dépenses datées jusqu'à ce moment y sont déjà incluses et ne sont pas recomptées.",
+    "Wpisz saldo dokładnie tak, jak pokazuje je panel dostawcy. Staje się ono punktem wyjścia salda obliczonego: doładowania i wydatki do tej chwili są już w nim zawarte i nie są liczone ponownie."),
+  confirm_amount: L("Balance", "Баланс", "Guthaben", "Баланс", "Solde", "Saldo"),
+  confirm_amount_note: L("May be negative when the provider shows a debt. Enter 0 only when the dashboard shows 0.", "Может быть отрицательным, если провайдер показывает долг. Вводите 0, только если в кабинете показан 0.", "Kann negativ sein, wenn der Anbieter Schulden anzeigt. 0 nur eintragen, wenn das Dashboard 0 zeigt.", "Може бути від'ємним, якщо провайдер показує борг. Вводьте 0, лише якщо в кабінеті показано 0.", "Peut être négatif si le fournisseur affiche une dette. Saisissez 0 seulement si le tableau de bord affiche 0.", "Może być ujemne, gdy dostawca pokazuje dług. Wpisz 0 tylko wtedy, gdy panel pokazuje 0."),
+  confirm_at: L("Seen at", "Момент просмотра", "Gesehen am", "Момент перегляду", "Constaté le", "Odczytano"),
+  confirm_at_note: L("When you read the balance, in your own time zone. Not in the future.", "Когда вы посмотрели баланс, в вашем часовом поясе. Не в будущем.", "Wann Sie das Guthaben abgelesen haben, in Ihrer Zeitzone. Nicht in der Zukunft.", "Коли ви подивилися баланс, у вашому часовому поясі. Не в майбутньому.", "Moment où vous avez lu le solde, dans votre fuseau horaire. Pas dans le futur.", "Kiedy odczytano saldo, w Twojej strefie czasowej. Nie w przyszłości."),
+  confirm_save: L("Record confirmed balance", "Записать подтверждённый баланс", "Bestätigtes Guthaben erfassen", "Записати підтверджений баланс", "Enregistrer le solde confirmé", "Zapisz potwierdzone saldo"),
+  err_invalid_balance: L("Enter the balance as a number and a moment that is not in the future.", "Введите баланс числом и момент не в будущем.", "Geben Sie das Guthaben als Zahl und einen Zeitpunkt ein, der nicht in der Zukunft liegt.", "Введіть баланс числом і момент не в майбутньому.", "Saisissez le solde en chiffres et un moment qui n'est pas dans le futur.", "Wpisz saldo jako liczbę i chwilę, która nie jest w przyszłości."),
+  err_duplicate_balance: L("A confirmed balance is already recorded for exactly this moment.", "На этот момент уже записан подтверждённый баланс.", "Für genau diesen Zeitpunkt ist bereits ein bestätigtes Guthaben erfasst.", "На цей момент уже записано підтверджений баланс.", "Un solde confirmé est déjà enregistré pour ce moment précis.", "Dla tej chwili zapisano już potwierdzone saldo."),
+
+  // ---- Correction ----
+  adjust_title: L("Record correction", "Записать корректировку", "Korrektur erfassen", "Записати коригування", "Enregistrer une correction", "Zapisz korektę"),
+  adjust_text: L(
+    "A correction moves the calculated balance by an amount you can explain, for example a provider refund or a fee. It is kept in the history with its reason and cannot be changed afterwards.",
+    "Корректировка сдвигает расчётный баланс на сумму, которую вы можете объяснить, например возврат от провайдера или комиссию. Она сохраняется в истории с причиной и позже не изменяется.",
+    "Eine Korrektur verschiebt das berechnete Guthaben um einen Betrag, den Sie begründen können, etwa eine Erstattung oder eine Gebühr. Sie bleibt mit ihrem Grund im Verlauf und kann später nicht geändert werden.",
+    "Коригування зсуває розрахунковий баланс на суму, яку ви можете пояснити, наприклад повернення від провайдера або комісію. Воно зберігається в історії з причиною й пізніше не змінюється.",
+    "Une correction déplace le solde calculé d'un montant que vous pouvez expliquer, par exemple un remboursement ou des frais. Elle reste dans l'historique avec son motif et ne peut plus être modifiée.",
+    "Korekta przesuwa saldo obliczone o kwotę, którą potrafisz wyjaśnić, np. zwrot od dostawcy lub opłatę. Pozostaje w historii z powodem i nie można jej później zmienić."),
+  adjust_amount: L("Correction", "Корректировка", "Korrektur", "Коригування", "Correction", "Korekta"),
+  adjust_amount_note: L("Positive adds to the balance, negative (with a minus) reduces it.", "Положительная увеличивает баланс, отрицательная (с минусом) уменьшает.", "Positiv erhöht das Guthaben, negativ (mit Minus) verringert es.", "Додатне збільшує баланс, від'ємне (з мінусом) зменшує.", "Positive : augmente le solde ; négative (avec un moins) : le réduit.", "Dodatnia zwiększa saldo, ujemna (z minusem) zmniejsza."),
+  adjust_at: L("Effective at", "Действует с", "Wirksam ab", "Діє з", "Effective le", "Obowiązuje od"),
+  adjust_at_note: L("It counts only when later than the newest confirmed balance.", "Учитывается, только если позже последнего подтверждённого баланса.", "Zählt nur, wenn später als das neueste bestätigte Guthaben.", "Враховується, лише якщо пізніше останнього підтвердженого балансу.", "Compte seulement si elle est postérieure au dernier solde confirmé.", "Liczy się tylko, gdy jest późniejsza niż najnowsze potwierdzone saldo."),
+  adjust_reason: L("Reason", "Причина", "Grund", "Причина", "Motif", "Powód"),
+  adjust_save: L("Record correction", "Записать корректировку", "Korrektur erfassen", "Записати коригування", "Enregistrer la correction", "Zapisz korektę"),
+  err_invalid_adjustment: L("Enter a correction other than 0, a reason of at least three characters and a moment that is not in the future.", "Введите корректировку, не равную 0, причину не короче трёх символов и момент не в будущем.", "Geben Sie eine Korrektur ungleich 0, einen Grund mit mindestens drei Zeichen und einen Zeitpunkt ein, der nicht in der Zukunft liegt.", "Введіть коригування, не рівне 0, причину не коротше трьох символів і момент не в майбутньому.", "Saisissez une correction différente de 0, un motif d'au moins trois caractères et un moment qui n'est pas dans le futur.", "Wpisz korektę inną niż 0, powód o długości co najmniej trzech znaków i chwilę, która nie jest w przyszłości."),
+  err_duplicate_adjustment: L("The same correction is already recorded.", "Такая корректировка уже записана.", "Dieselbe Korrektur ist bereits erfasst.", "Таке коригування вже записано.", "La même correction est déjà enregistrée.", "Taka sama korekta jest już zapisana."),
+
+  // ---- History ----
+  history_title: L("History", "История", "Verlauf", "Історія", "Historique", "Historia"),
+  history_adjustments: L("Corrections", "Корректировки", "Korrekturen", "Коригування", "Corrections", "Korekty"),
+  history_confirmations: L("Confirmed balances", "Подтверждённые балансы", "Bestätigte Guthaben", "Підтверджені баланси", "Soldes confirmés", "Potwierdzone salda"),
+  history_none: L("Nothing recorded.", "Записей нет.", "Nichts erfasst.", "Записів немає.", "Rien d'enregistré.", "Brak zapisów."),
+
+  // ---- Calculated balance ----
+  calc_title: L("How the calculated balance was reached", "Как получен расчётный баланс", "So ergibt sich das berechnete Guthaben", "Як отримано розрахунковий баланс", "Comment le solde calculé est obtenu", "Jak powstało saldo obliczone"),
+  calc_none: L("Needs a confirmed or provider-reported balance to start from.", "Нужен подтверждённый или сообщённый провайдером баланс как отправная точка.", "Benötigt ein bestätigtes oder vom Anbieter gemeldetes Guthaben als Ausgangspunkt.", "Потрібен підтверджений або повідомлений провайдером баланс як відправна точка.", "Nécessite un solde confirmé ou communiqué par le fournisseur comme point de départ.", "Wymaga potwierdzonego lub podanego przez dostawcę salda jako punktu wyjścia."),
+  calc_topups: L("Top-ups recorded after it", "Пополнения после него", "Danach erfasste Aufladungen", "Поповнення після нього", "Recharges enregistrées après", "Doładowania zapisane po nim"),
+  calc_adjustments: L("Corrections after it", "Корректировки после него", "Korrekturen danach", "Коригування після нього", "Corrections après", "Korekty po nim"),
+  calc_summaries: L("Provider expense totals after it", "Итоги расходов от провайдера после него", "Ausgabensummen des Anbieters danach", "Підсумки витрат від провайдера після нього", "Totaux de dépenses du fournisseur après", "Sumy wydatków dostawcy po nim"),
+  calc_operations: L("Recorded operations after it", "Записанные операции после него", "Aufgezeichnete Vorgänge danach", "Записані операції після нього", "Opérations enregistrées après", "Zapisane operacje po nim"),
+  calc_rule: L(
+    "Nothing dated at or before the starting balance is counted, and an operation inside a period that has a provider total is not counted next to that total.",
+    "Ничего с датой не позже отправного баланса не учитывается, а операция внутри периода, по которому есть итог от провайдера, не считается рядом с этим итогом.",
+    "Nichts mit Datum bis zum Ausgangsguthaben wird gezählt, und ein Vorgang in einem Zeitraum mit Anbietersumme wird nicht zusätzlich zu dieser Summe gezählt.",
+    "Нічого з датою не пізніше відправного балансу не враховується, а операція всередині періоду, за яким є підсумок від провайдера, не рахується поруч із цим підсумком.",
+    "Rien de daté jusqu'au solde de départ n'est compté, et une opération située dans une période dotée d'un total fournisseur n'est pas comptée en plus de ce total.",
+    "Nic z datą do salda wyjściowego nie jest liczone, a operacja w okresie, który ma sumę dostawcy, nie jest liczona obok tej sumy."),
+  doubt_unknown: L("{n} operations after the starting balance have no recorded cost and are not subtracted. The real balance is lower.", "У {n} операций после отправного баланса стоимость не записана, они не вычтены. Реальный баланс ниже.", "{n} Vorgänge nach dem Ausgangsguthaben haben keine aufgezeichneten Kosten und sind nicht abgezogen. Das tatsächliche Guthaben ist niedriger.", "У {n} операцій після відправного балансу вартість не записано, їх не віднято. Реальний баланс нижчий.", "{n} opérations après le solde de départ n'ont pas de coût enregistré et ne sont pas déduites. Le solde réel est plus bas.", "{n} operacji po saldzie wyjściowym nie ma zapisanego kosztu i nie zostało odjętych. Rzeczywiste saldo jest niższe."),
+  doubt_estimated: L("{n} subtracted operations carry a cost estimated when they happened, not one the provider reported.", "У {n} вычтенных операций стоимость оценена в момент выполнения, а не сообщена провайдером.", "{n} abgezogene Vorgänge tragen zum Zeitpunkt geschätzte, nicht vom Anbieter gemeldete Kosten.", "У {n} віднятих операцій вартість оцінено в момент виконання, а не повідомлено провайдером.", "{n} opérations déduites portent un coût estimé au moment de l'opération, non communiqué par le fournisseur.", "{n} odjętych operacji ma koszt oszacowany w chwili wykonania, a nie podany przez dostawcę."),
+  doubt_other_currency: L("{n} entries are in another currency or have no recorded currency and are left out: nothing is converted.", "{n} записей в другой валюте или без записанной валюты не учтены: пересчёт не выполняется.", "{n} Einträge in anderer Währung oder ohne aufgezeichnete Währung bleiben außen vor: nichts wird umgerechnet.", "{n} записів в іншій валюті або без записаної валюти не враховано: перерахунок не виконується.", "{n} écritures dans une autre devise ou sans devise enregistrée sont exclues : rien n'est converti.", "{n} wpisów w innej walucie lub bez zapisanej waluty pominięto: niczego się nie przelicza."),
+  doubt_not_linked: L("The website's recorded operations of this provider are not charged to this account, so only top-ups, corrections and provider totals are counted.", "Записанные сайтом операции этого провайдера не отнесены на этот счёт, поэтому учтены только пополнения, корректировки и итоги от провайдера.", "Die aufgezeichneten Vorgänge der Website bei diesem Anbieter sind diesem Konto nicht zugeordnet; gezählt werden nur Aufladungen, Korrekturen und Anbietersummen.", "Записані сайтом операції цього провайдера не віднесено на цей рахунок, тому враховано лише поповнення, коригування та підсумки від провайдера.", "Les opérations enregistrées par le site chez ce fournisseur ne sont pas imputées à ce compte : seuls les recharges, corrections et totaux fournisseur sont comptés.", "Zapisane przez serwis operacje tego dostawcy nie są przypisane do tego konta, więc liczone są tylko doładowania, korekty i sumy dostawcy."),
+};

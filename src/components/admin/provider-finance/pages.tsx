@@ -1,17 +1,14 @@
-// Provider Finance Management: landing page and the read-only pages (overview, balances,
-// expenses, top-up history, warnings). Every value comes from recorded data; where nothing is
-// recorded the page says so. Stage 1 connects no provider data (orders 33.1 and 33.2).
+// Provider Finance Management: landing page, Financial Overview and Financial Warnings. Every
+// value comes from recorded data; where nothing is recorded the page says so. Balances, expenses
+// and top-ups are in ledger.tsx (order 33.1); warnings are evaluated from order 33.2.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { BellRing, Building2, History, LayoutDashboard, Receipt, Settings, Wallet } from "lucide-react";
 import { loadProviderFinanceGrantsFn, setProviderFinanceGrantFn } from "@/lib/provider-finance/admin.functions";
+import { accountStanding, type FinanceData, type FinanceGrantRow, type FinancePermission } from "@/lib/provider-finance/model";
 import {
-  READING_KINDS, accountStanding, readingOf, remainingPercent,
-  type FinanceAccount, type FinanceData, type FinanceGrantRow, type FinancePermission,
-} from "@/lib/provider-finance/model";
-import {
-  AccountName, Empty, F, Fields, Loaded, MonitoringBadge, Shell, StageNote, StateBadge, Table, Tile, card, fmt, heading, hint, link,
+  AccountName, Empty, Loaded, MonitoringBadge, Shell, StageNote, StateBadge, Table, Tile, card, connectionText, fmt, heading, hint, link,
   money, readingText, td, tiles, useFinance, useFinanceRights, usePf, type Tr,
 } from "./shared";
 
@@ -126,14 +123,6 @@ const EmptyWithLink = ({ t }: { t: Tr }) => (
   </div>
 );
 
-/** How the account's chosen data source is connected today. */
-function connection(account: FinanceAccount, data: FinanceData, t: Tr): string {
-  if (account.dataSource === "manual") return t("conn_manual");
-  if (account.dataSource === "calculated") return t("conn_calculated");
-  const adapter = data.adapters.find((a) => (account.adapterKey ? a.key === account.adapterKey : false));
-  return adapter ? adapter.label : t("conn_api_none");
-}
-
 export function FinanceOverviewPage() {
   const { lang } = usePf();
   return (
@@ -155,7 +144,7 @@ export function FinanceOverviewPage() {
                 <tr key={account.id}>
                   <td className={td}><AccountName account={account} /></td>
                   <td className={td}>{t(`method_${account.billingMethod}`)}</td>
-                  <td className={td}>{t(`source_${account.dataSource}`)}<span className={`${hint} block`}>{connection(account, data, t)}</span></td>
+                  <td className={td}>{t(`source_${account.dataSource}`)}<span className={`${hint} block`}>{connectionText(account, data, t)}</span></td>
                   <td className={td}><StateBadge state={standing.state} t={t} /></td>
                   <td className={`${td} tabular-nums`}>{readingText(standing.reading, lang, t)}</td>
                   <td className={td}>{fmt(standing.reading?.observedAt, lang) ?? t("never")}</td>
@@ -168,82 +157,6 @@ export function FinanceOverviewPage() {
         );
       }}
     </Page>
-  );
-}
-
-export function FinanceBalancesPage() {
-  const { lang } = usePf();
-  return (
-    <Page title="nav_balances" intro="balances_intro" note="balances_note">
-      {(data, t) => (
-        <div className="space-y-3">
-          {data.accounts.map((account) => {
-            const standing = accountStanding(account, data.now);
-            const share = remainingPercent(account.referenceAmount, standing.reading && standing.reading.kind !== "subscription" && standing.reading.kind !== "quota" ? standing.reading.amount : null);
-            return (
-              <section key={account.id} className={card} aria-label={`${account.providerName} ${account.serviceName}`}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-                  <AccountName account={account} />
-                  <StateBadge state={standing.state} t={t} />
-                </div>
-                <Fields>
-                  {READING_KINDS.map((kind) => {
-                    const reading = readingOf(account, kind);
-                    return (
-                      <F key={kind} label={t(`kind_${kind}`)}>
-                        <span className="tabular-nums">{readingText(reading, lang, t)}</span>
-                        {reading && <span className={`${hint} block`}>{fmt(reading.observedAt, lang)}</span>}
-                      </F>
-                    );
-                  })}
-                  <F label={t("reference_amount")}>{account.referenceAmount === null ? t("not_set") : money(account.referenceAmount, account.currency, lang, t)}</F>
-                  <F label={t("reference_share")}>{share === null ? t("no_data") : `${share} %`}</F>
-                  <F label={t("col_updated")}>{fmt(standing.reading?.observedAt, lang) ?? t("never")}</F>
-                </Fields>
-              </section>
-            );
-          })}
-          <p className={hint}>{t("currency_note")}</p>
-        </div>
-      )}
-    </Page>
-  );
-}
-
-export function FinanceExpensesPage() {
-  return (
-    <Page title="nav_expenses" intro="expenses_intro" note="expenses_note">
-      {(data, t) => (
-        <Table head={[t("col_account"), t("col_currency"), t("col_unit"), t("col_billing"), t("col_expenses")]}>
-          {data.accounts.map((account) => (
-            <tr key={account.id}>
-              <td className={td}><AccountName account={account} /></td>
-              <td className={td}>{account.currency}</td>
-              <td className={td}>{account.billingUnit}</td>
-              <td className={td}>{t(`method_${account.billingMethod}`)}</td>
-              <td className={`${td} text-muted-foreground`}>{t("not_connected")}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
-    </Page>
-  );
-}
-
-export function FinanceTopUpsPage() {
-  const { t } = usePf();
-  const rights = useFinanceRights();
-  return (
-    <Shell t={t} title={t("nav_topups")} intro={t("topups_intro")}>
-      {rights === null && <p className={hint}>{t("loading")}</p>}
-      {rights && !rights.view && <p role="alert" className={`${card} text-sm text-destructive`}>{t("forbidden")}</p>}
-      {rights?.view && (
-        <>
-          <StageNote>{t("topups_note")}</StageNote>
-          <p className={`${card} text-sm text-muted-foreground`}>{t("topups_empty")}</p>
-        </>
-      )}
-    </Shell>
   );
 }
 

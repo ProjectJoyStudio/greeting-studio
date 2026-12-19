@@ -2,6 +2,9 @@
 // The page texts are in i18n-pages.ts; this file holds the navigation and the shared words.
 import type { Lang } from "@/lib/i18n/types";
 import { L, type Texts } from "./i18n-base";
+import { PF_BALANCES } from "./i18n-balances";
+import { PF_ENTRIES } from "./i18n-entries";
+import { PF_LEDGER } from "./i18n-ledger";
 import { PF_PAGES } from "./i18n-pages";
 
 const PF: Texts = {
@@ -102,7 +105,8 @@ const PF: Texts = {
   monitoring_off: L("Monitoring off", "Наблюдение выключено", "Überwachung aus", "Спостереження вимкнено", "Surveillance désactivée", "Monitorowanie wyłączone"),
 };
 
-const ALL: Texts = { ...PF, ...PF_PAGES };
+// The order 33.1 files come last: where they repeat a key, their wording replaces the stage 1 wording.
+const ALL: Texts = { ...PF, ...PF_PAGES, ...PF_BALANCES, ...PF_LEDGER, ...PF_ENTRIES };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */
 export const pf = (lang: Lang, key: string): string => ALL[key]?.[lang] ?? ALL[key]?.en ?? key;

@@ -484,6 +484,7 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 ## Order 33: Provider Finance Management, stage 1 (2026-12-19)
 - [x] Separate admin section with landing page and seven pages; provider financial registry (several accounts per provider); financial settings (reference amount, 50 % / 25 % thresholds, refresh interval, monitoring); common adapter interface (no adapter registered); two individual permissions for Admins; audit log; six languages.
 - [ ] Not run by request: tests, Preview checks, any save. Nothing of this stage was exercised.
-- [ ] Order 33.1: financial data connections, balance reconciliation, manual balance records, expenses, top-up history.
+- [x] Order 33.1 (2026-12-19): provider adapters (Runware Models API, Runware Serverless, DeepL, Replicate, R2, B2), expenses read from existing cost records, top-up history, confirmed and calculated balances with corrections, synchronization bookkeeping. Built, not exercised (owner forbade tests and Preview checks).
+- [ ] Waits on the owner: authorization to switch external synchronization on (needs a migration lifting the `enabled = false` constraint and a managed schedule for `/api/public/provider-finance-sync`).
 - [ ] Order 33.2: warning evaluation and the admin header bell.
 - [x] Owner confirmed: besides the Super Admin, only Admins with an individually granted permission; Editors never.

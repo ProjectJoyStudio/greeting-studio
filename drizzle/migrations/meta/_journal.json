@@ -1009,6 +1009,13 @@
       "when": 1797684873269,
       "tag": "0143_provider_finance_stage1",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797686150334,
+      "tag": "0144_provider_finance_stage2",
+      "breakpoints": true
     }
   ]
 }

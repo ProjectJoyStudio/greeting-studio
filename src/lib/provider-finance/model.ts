@@ -1,4 +1,4 @@
-// Provider Finance Management (order 33, stage 1): browser-safe types, permitted values and the
+// Provider Finance Management (orders 33 and 33.1): browser-safe types, permitted values and the
 // reading of recorded financial information. Nothing here contacts a provider or changes a balance.
 import { z } from "zod";
 
@@ -36,9 +36,139 @@ export type FinanceAccount = {
   currency: string; billingUnit: string; billingMethod: BillingMethod; dataSource: DataSource; adapterKey: string | null;
   referenceAmount: number | null; warningPercent: number; urgentPercent: number; refreshMinutes: number; monitoring: boolean;
   version: number; updatedAt: string; readings: FinanceReading[];
+  /** True when the website's recorded operations of this provider are charged to this account. */
+  receivesOperations: boolean;
+  /** State of the provider connection; null when no request was ever claimed. */
+  sync: SyncState | null;
+  /** How the calculated balance was reached; null without a confirmed or provider-reported balance. */
+  calculated: CalcInfo | null;
+  /** What the website itself recorded as used with this provider (storage); never a provider figure. */
+  usage: UsageRecord | null;
 };
-export type AdapterInfo = { key: string; label: string; balance: boolean; expenses: boolean; plan: boolean };
-export type FinanceData = { accounts: FinanceAccount[]; knownProviders: string[]; adapters: AdapterInfo[]; now: string };
+export type AdapterInfo = {
+  key: string; label: string; providerKeys: string[];
+  balance: boolean; expenses: boolean; plan: boolean; records: boolean;
+};
+export type FinanceData = {
+  accounts: FinanceAccount[]; knownProviders: string[]; adapters: AdapterInfo[]; now: string;
+  /** The global switch of external synchronization. Locked off until separately authorized. */
+  syncEnabled: boolean;
+};
+
+// ---- Synchronization, calculated balances and the website's own usage records (order 33.1) ----
+export const SYNC_STATUSES = ["never", "running", "ok", "failed"] as const;
+export type SyncStatus = (typeof SYNC_STATUSES)[number];
+export type SyncState = {
+  status: SyncStatus; lastAttemptAt: string | null; lastSuccessAt: string | null; lastErrorAt: string | null;
+  lastErrorCode: string | null; errorsTotal: number; nextRetryAt: string | null;
+};
+export type SyncOutcome = { ok: true } | { ok: false; code: "forbidden" | "disabled" | "busy" | "not_due" | "not_automatic" | "not_monitored" | "not_found" | "no_adapter" | "failed" };
+export type UsageRecord = { files: number; bytes: number | null };
+/**
+ * The parts of a calculated balance: the newest confirmed or provider-reported balance, plus the
+ * top-ups and corrections recorded after it, minus the expenses after it. Entries dated at or
+ * before that balance are already inside it and are not counted again.
+ */
+export type CalcInfo = {
+  baseKind: "manual" | "reported"; baseAmount: number; baseAt: string;
+  /** False when the website's operations are charged to another account of the provider, or to none. */
+  linked: boolean;
+  topups: number; topupsCount: number; topupsOther: number;
+  adjustments: number; adjustmentsCount: number;
+  summaries: number; summariesCount: number; summariesOther: number;
+  operations: number; operationsCount: number; estimatedCount: number; unknownCount: number; otherCount: number;
+  amount: number;
+};
+/** Why a calculated balance is not exact. An empty list means every part was known. */
+export type CalcDoubt = "estimated" | "unknown" | "other_currency" | "not_linked";
+export function calcDoubts(c: CalcInfo): CalcDoubt[] {
+  const doubts: CalcDoubt[] = [];
+  if (c.unknownCount > 0) doubts.push("unknown");
+  if (c.estimatedCount > 0) doubts.push("estimated");
+  if (c.otherCount > 0 || c.topupsOther > 0 || c.summariesOther > 0) doubts.push("other_currency");
+  if (!c.linked) doubts.push("not_linked");
+  return doubts;
+}
+
+// ---- Recorded entries ----
+export type FinanceTopUp = {
+  id: string; accountId: string; amount: number; currency: string; occurredAt: string; transactionRef: string;
+  receiptRef: string | null; note: string | null; createdAt: string; cancelledAt: string | null; cancelReason: string | null;
+};
+export type FinanceAdjustment = { id: string; accountId: string; amount: number; currency: string; reason: string; effectiveAt: string; createdAt: string };
+export type FinanceConfirmation = { amount: number; currency: string | null; observedAt: string; note: string | null };
+export type FinanceLedger = { adjustments: FinanceAdjustment[]; confirmations: FinanceConfirmation[] };
+export const TOPUP_PAGE = 50;
+export type FinanceTopUpPage = { rows: FinanceTopUp[]; more: boolean };
+export type FinanceEntryResult = { ok: true; id: string } | { ok: false; code: "forbidden" | "invalid" | "duplicate" | "not_found" | "failed" };
+
+// ---- Expenses read from the website's existing cost records ----
+export const EXPENSE_BASES = ["reported", "estimated", "unknown"] as const;
+/** reported = the provider stated the cost; estimated = calculated when the operation happened, from the rate then in force; unknown = no cost was recorded. */
+export type ExpenseBasis = (typeof EXPENSE_BASES)[number];
+export type ExpenseRow = {
+  accountId: string | null; providerKey: string; service: string; product: string; source: string; basis: ExpenseBasis;
+  currency: string | null; unit: string | null;
+  /** Inside a period that already has a provider total for the account: detail of that total, never added to it. */
+  covered: boolean;
+  operations: number; amount: number | null; quantity: number | null;
+};
+export type ExpenseSummary = {
+  id: string; accountId: string; from: string; to: string; amount: number; currency: string; source: "provider" | "manual";
+  reference: string | null; note: string | null; createdAt: string;
+};
+export type ExpenseReport = { rows: ExpenseRow[]; summaries: ExpenseSummary[]; from: string | null; to: string | null };
+export const EXPENSE_PERIODS = ["7d", "30d", "90d", "month", "prev_month", "all"] as const;
+export type ExpensePeriod = (typeof EXPENSE_PERIODS)[number];
+/** The half-open window [from, to) of a period, in UTC; null = no bound. */
+export function periodBounds(period: ExpensePeriod, now: string): { from: string | null; to: string | null } {
+  const at = new Date(now);
+  const day = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
+  const iso = (ms: number) => new Date(ms).toISOString();
+  if (period === "all") return { from: null, to: null };
+  if (period === "month") return { from: iso(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)), to: null };
+  if (period === "prev_month") return { from: iso(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)), to: iso(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)) };
+  const days = period === "7d" ? 7 : period === "30d" ? 30 : 90;
+  return { from: iso(day - (days - 1) * 86_400_000), to: null };
+}
+
+export const EXPENSE_GROUPINGS = ["provider", "service", "product"] as const;
+export type ExpenseGrouping = (typeof EXPENSE_GROUPINGS)[number];
+export type ExpenseMoney = { currency: string | null; reported: number | null; estimated: number | null };
+export type ExpenseGroup = {
+  key: string; operations: number; unknown: number; covered: number;
+  /** One entry per currency. Amounts of different currencies are never added together. */
+  money: ExpenseMoney[];
+  quantities: Array<{ unit: string; quantity: number }>;
+};
+/** The group a row belongs to; a service is named together with its provider. */
+export const expenseKey = (row: Pick<ExpenseRow, "providerKey" | "service" | "product">, by: ExpenseGrouping): string =>
+  by === "provider" ? row.providerKey : by === "service" ? `${row.providerKey} · ${row.service}` : row.product;
+/**
+ * Groups expense rows for display. Reported and estimated amounts stay in separate columns, an
+ * unknown cost is counted and never becomes 0, and operations already inside a provider total
+ * ("covered") are only counted, so that nothing is added twice.
+ */
+export function groupExpenses(rows: readonly ExpenseRow[], by: ExpenseGrouping): ExpenseGroup[] {
+  const groups = new Map<string, ExpenseGroup>();
+  for (const row of rows) {
+    const key = expenseKey(row, by);
+    let group = groups.get(key);
+    if (!group) { group = { key, operations: 0, unknown: 0, covered: 0, money: [], quantities: [] }; groups.set(key, group); }
+    group.operations += row.operations;
+    if (row.quantity !== null && row.unit) {
+      const q = group.quantities.find((x) => x.unit === row.unit);
+      if (q) q.quantity += row.quantity; else group.quantities.push({ unit: row.unit, quantity: row.quantity });
+    }
+    if (row.covered) { group.covered += row.operations; continue; }
+    if (row.basis === "unknown" || row.amount === null) { group.unknown += row.operations; continue; }
+    let money = group.money.find((m) => m.currency === row.currency);
+    if (!money) { money = { currency: row.currency, reported: null, estimated: null }; group.money.push(money); }
+    if (row.basis === "reported") money.reported = (money.reported ?? 0) + row.amount;
+    else money.estimated = (money.estimated ?? 0) + row.amount;
+  }
+  return [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
 
 // ---- What an administrator may save ----
 const name = z.string().trim().min(1).max(80);
@@ -62,6 +192,42 @@ export const settingsSchema = z.object({
   monitoring: z.boolean(),
 }).refine((s) => s.urgentPercent < s.warningPercent);
 export type AccountSettings = z.infer<typeof settingsSchema>;
+
+// Entries of order 33.1. Each is checked again in the database function that records it.
+const id = z.string().uuid();
+const when = z.string().datetime({ offset: true });
+const code3 = z.string().regex(/^[A-Z]{3}$/);
+const optional = (max: number) => z.string().trim().min(1).max(max).nullable();
+const LIMIT = 1_000_000_000_000;
+/** A balance read from the provider's dashboard. It may be negative (a debt); it is never assumed. */
+export const balanceSchema = z.object({ accountId: id, amount: z.number().finite().min(-LIMIT).max(LIMIT), observedAt: when, note: optional(500) });
+/** A completed external top-up. Recording it starts no payment and changes no customer credit. */
+export const topUpSchema = z.object({
+  accountId: id, amount: z.number().positive().finite().max(LIMIT), currency: code3, occurredAt: when,
+  transactionRef: z.string().trim().min(1).max(120), receiptRef: optional(200), note: optional(500),
+});
+export const adjustmentSchema = z.object({
+  accountId: id, amount: z.number().finite().min(-LIMIT).max(LIMIT).refine((n) => n !== 0),
+  reason: z.string().trim().min(3).max(500), effectiveAt: when,
+});
+/** A provider-billed expense total for a period (an invoice or a statement), entered by hand. */
+export const summarySchema = z.object({
+  accountId: id, from: when, to: when, amount: z.number().finite().min(0).max(LIMIT), currency: code3,
+  reference: optional(200), note: optional(500),
+}).refine((s) => Date.parse(s.to) > Date.parse(s.from));
+export const cancelSchema = z.object({ kind: z.enum(["topup", "summary"]), id, reason: z.string().trim().min(3).max(500) });
+export const connectionSchema = z.object({
+  id, adapterKey: z.string().regex(/^[a-z0-9_-]{1,60}$/).nullable(), receivesOperations: z.boolean(),
+  expectedVersion: z.number().int().min(0).max(1_000_000),
+});
+export const entrySchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("balance"), value: balanceSchema }),
+  z.object({ type: z.literal("topup"), value: topUpSchema }),
+  z.object({ type: z.literal("adjustment"), value: adjustmentSchema }),
+  z.object({ type: z.literal("summary"), value: summarySchema }),
+  z.object({ type: z.literal("cancel"), value: cancelSchema }),
+]);
+export type FinanceEntry = z.infer<typeof entrySchema>;
 
 /** The registry key of a provider, from its name: "Runware" -> "runware", "Lovable AI" -> "lovable-ai". */
 export function providerKeyOf(providerName: string): string | null {

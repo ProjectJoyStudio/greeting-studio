@@ -7950,6 +7950,7 @@ export type Database = {
           monitoring: boolean
           provider_key: string
           provider_name: string
+          receives_operations: boolean
           reference_amount: number | null
           refresh_minutes: number
           service_name: string
@@ -7974,6 +7975,7 @@ export type Database = {
           monitoring?: boolean
           provider_key: string
           provider_name: string
+          receives_operations?: boolean
           reference_amount?: number | null
           refresh_minutes?: number
           service_name: string
@@ -7997,6 +7999,7 @@ export type Database = {
           monitoring?: boolean
           provider_key?: string
           provider_name?: string
+          receives_operations?: boolean
           reference_amount?: number | null
           refresh_minutes?: number
           service_name?: string
@@ -8007,6 +8010,108 @@ export type Database = {
           warning_percent?: number
         }
         Relationships: []
+      }
+      provider_finance_adjustments: {
+        Row: {
+          account_id: string
+          amount: number
+          created_at: string
+          currency: string
+          effective_at: string
+          id: string
+          reason: string
+          recorded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          created_at?: string
+          currency: string
+          effective_at: string
+          id?: string
+          reason: string
+          recorded_by: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          created_at?: string
+          currency?: string
+          effective_at?: string
+          id?: string
+          reason?: string
+          recorded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_adjustments_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_expense_summaries: {
+        Row: {
+          account_id: string
+          amount: number
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          currency: string
+          id: string
+          note: string | null
+          period_from: string
+          period_to: string
+          recorded_by: string | null
+          reference: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          currency: string
+          id?: string
+          note?: string | null
+          period_from: string
+          period_to: string
+          recorded_by?: string | null
+          reference?: string | null
+          source: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          note?: string | null
+          period_from?: string
+          period_to?: string
+          recorded_by?: string | null
+          reference?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_expense_summaries_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       provider_finance_readings: {
         Row: {
@@ -8052,6 +8157,172 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "provider_finance_readings_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_sync: {
+        Row: {
+          account_id: string
+          attempts: number
+          errors_total: number
+          last_attempt_at: string | null
+          last_error_at: string | null
+          last_error_code: string | null
+          last_success_at: string | null
+          last_trigger: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_retry_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          attempts?: number
+          errors_total?: number
+          last_attempt_at?: string | null
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          last_trigger?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_retry_at?: string | null
+          status?: string
+        }
+        Update: {
+          account_id?: string
+          attempts?: number
+          errors_total?: number
+          last_attempt_at?: string | null
+          last_error_at?: string | null
+          last_error_code?: string | null
+          last_success_at?: string | null
+          last_trigger?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_retry_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_sync_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_sync_config: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          max_attempts: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          max_attempts?: number
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          max_attempts?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      provider_finance_sync_errors: {
+        Row: {
+          account_id: string
+          code: string
+          created_at: string
+          id: string
+          trigger: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          code: string
+          created_at?: string
+          id?: string
+          trigger?: string | null
+        }
+        Update: {
+          account_id?: string
+          code?: string
+          created_at?: string
+          id?: string
+          trigger?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_sync_errors_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provider_finance_topups: {
+        Row: {
+          account_id: string
+          amount: number
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          currency: string
+          id: string
+          note: string | null
+          occurred_at: string
+          receipt_ref: string | null
+          recorded_by: string
+          transaction_ref: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          currency: string
+          id?: string
+          note?: string | null
+          occurred_at: string
+          receipt_ref?: string | null
+          recorded_by: string
+          transaction_ref: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          note?: string | null
+          occurred_at?: string
+          receipt_ref?: string | null
+          recorded_by?: string
+          transaction_ref?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_finance_topups_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "provider_finance_accounts"
@@ -13973,12 +14244,124 @@ export type Database = {
         }
         Returns: Json
       }
+      provider_finance_adjustment_record: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_amount: number
+          p_effective_at: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      provider_finance_balance_confirm: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_amount: number
+          p_note: string
+          p_observed_at: string
+        }
+        Returns: Json
+      }
+      provider_finance_calculated: { Args: { p_engines: Json }; Returns: Json }
       provider_finance_can: {
         Args: { p_need: string; p_user: string }
         Returns: boolean
       }
+      provider_finance_connection_save: {
+        Args: {
+          p_actor: string
+          p_adapter_key: string
+          p_expected_version: number
+          p_id: string
+          p_receives: boolean
+        }
+        Returns: Json
+      }
+      provider_finance_entry_cancel: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_kind: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      provider_finance_expenses: {
+        Args: { p_engines: Json; p_from: string; p_to: string }
+        Returns: Json
+      }
+      provider_finance_key: { Args: { p: string }; Returns: string }
+      provider_finance_operation_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_id: string
+          provider_key: string
+        }[]
+      }
+      provider_finance_operation_costs: {
+        Args: { p_engines: Json; p_from: string; p_to: string }
+        Returns: {
+          amount: number
+          at: string
+          basis: string
+          currency: string
+          product: string
+          provider_key: string
+          quantity: number
+          service: string
+          source: string
+          unit: string
+        }[]
+      }
       provider_finance_overview: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      provider_finance_storage_usage: {
+        Args: { p_provider: string }
+        Returns: Json
+      }
+      provider_finance_summary_record: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_amount: number
+          p_currency: string
+          p_from: string
+          p_note: string
+          p_reference: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      provider_finance_sync_claim: {
+        Args: { p_account: string; p_trigger: string }
+        Returns: Json
+      }
+      provider_finance_sync_finish: {
+        Args: {
+          p_account: string
+          p_error: string
+          p_ok: boolean
+          p_readings: Json
+          p_summaries: Json
+          p_token: string
+        }
+        Returns: Json
+      }
+      provider_finance_topup_record: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_amount: number
+          p_currency: string
+          p_note: string
+          p_occurred_at: string
+          p_receipt_ref: string
+          p_transaction_ref: string
+        }
         Returns: Json
       }
       publish_music_operation_draft: {
