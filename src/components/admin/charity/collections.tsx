@@ -7,8 +7,9 @@ import { useServerFn } from "@tanstack/react-start";
 
 import {
   COLLECTION_PAGE_SIZE, parseConfirmedCredits, type CollectionStatus, type CompletedCollection, type CurrentCollection, type ReportRef,
+  type TransferConfirmation,
 } from "@/lib/charity/admin-model";
-import { closeCharityCollectionFn, confirmCharityTransferFn, loadCharityCollectionsFn } from "@/lib/charity/admin.functions";
+import { closeCharityCollectionFn, confirmCharityTransferFn, correctCharityTransferFn, loadCharityCollectionsFn } from "@/lib/charity/admin.functions";
 import { collectionProgress, collectionRemaining, textIn } from "@/lib/charity/model";
 import type { Lang } from "@/lib/i18n/types";
 
@@ -174,6 +175,69 @@ function ConfirmTransfer({ c, reports, t, lang }: { c: CompletedCollection; repo
   );
 }
 
+/**
+ * One recorded confirmation. A mistaken one is reversed by a separate correction record: the confirmation
+ * itself stays, its credits return to "awaiting transfer", and the right amount can be confirmed again.
+ */
+function Confirmation({ x, report, t, lang }: { x: TransferConfirmation; report: ReportRef | undefined; t: Tr; lang: Lang }) {
+  const correct = useServerFn(correctCharityTransferFn);
+  const refresh = useRefreshCharity();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+
+  async function submit() {
+    if (reason.trim().length < 3) { setStatus({ kind: "error", code: "invalid_reason" }); return; }
+    if (!sure) { setStatus({ kind: "error", code: "confirmation_required" }); return; }
+    setBusy(true);
+    let code: string | null = null;
+    try {
+      const result = await correct({ data: { confirmationId: x.id, reason: reason.trim(), confirmed: true } });
+      if (!result.ok) code = result.code;
+    } catch { code = "failed"; }
+    await refresh();
+    setBusy(false);
+    if (code) { setStatus({ kind: "error", code }); return; }
+    setOpen(false); setReason(""); setSure(false); setStatus(IDLE);
+  }
+
+  return (
+    <li className="space-y-1">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={x.correction ? "text-muted-foreground line-through" : ""}>
+          {fmt(x.confirmed_at, lang)} · {credits(x.credits, lang)} {t("credits_unit")}{report ? ` · ${reportName(report, lang, t)}` : ""}{x.note ? ` · ${x.note}` : ""}
+        </span>
+        {x.correction && <Badge tone="warn">{t("corrected_badge")}</Badge>}
+        {!x.correction && !open && <button type="button" className={`${link} text-xs`} onClick={() => setOpen(true)}>{t("correct_open")}</button>}
+      </p>
+      {x.correction && <p className={hint}>{t("corrected_at")}: {fmt(x.correction.corrected_at, lang)} · {t("correct_reason")}: {x.correction.reason}</p>}
+      {x.report_review && (
+        <p role="note" className="rounded-md border border-border/60 bg-muted/40 p-2 text-xs text-foreground">
+          {t("correct_report_notice")} <Link to="/admin/charity/reports" className={link}>{t("nav_reports")}</Link>
+        </p>
+      )}
+      {open && (
+        <div className="space-y-2 rounded-xl border border-destructive/30 p-3">
+          <p className="text-xs text-foreground">{t("correct_text")}</p>
+          <Field label={t("correct_reason")}>
+            <textarea className={area} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+          <label className="flex items-start gap-2 text-xs text-foreground">
+            <input type="checkbox" className="mt-0.5" checked={sure} onChange={(e) => setSure(e.target.checked)} /> {t("correct_sure")} ({credits(x.credits, lang)} {t("credits_unit")})
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={dangerButton} disabled={busy || !sure} onClick={() => void submit()}>{t("correct_do")}</button>
+            <button type="button" className={plainButton} disabled={busy} onClick={() => { setOpen(false); setStatus(IDLE); }}>{t("cancel")}</button>
+          </div>
+          <StatusLine status={status} t={t} />
+        </div>
+      )}
+    </li>
+  );
+}
+
 function Completed({ c, reports, t, lang }: { c: CompletedCollection; reports: ReportRef[]; t: Tr; lang: Lang }) {
   const n = (value: number) => credits(value, lang);
   const remaining = c.collected_credits - c.transferred_credits;
@@ -208,15 +272,10 @@ function Completed({ c, reports, t, lang }: { c: CompletedCollection; reports: R
       <div className="mt-3 border-t border-border/60 pt-2">
         <p className="text-[11px] font-medium text-muted-foreground">{t("confirmations")}</p>
         {c.confirmations.length === 0 ? <p className={hint}>{t("none")}</p> : (
-          <ul className="mt-1 space-y-0.5 text-xs text-foreground">
-            {c.confirmations.map((x) => {
-              const report = [...c.reports, ...reports].find((r) => r.id === x.report_id);
-              return (
-                <li key={x.id}>
-                  {fmt(x.confirmed_at, lang)} · {n(x.credits)} {t("credits_unit")}{report ? ` · ${reportName(report, lang, t)}` : ""}{x.note ? ` · ${x.note}` : ""}
-                </li>
-              );
-            })}
+          <ul className="mt-1 space-y-2 text-xs text-foreground">
+            {c.confirmations.map((x) => (
+              <Confirmation key={x.id} x={x} report={[...c.reports, ...reports].find((r) => r.id === x.report_id)} t={t} lang={lang} />
+            ))}
           </ul>
         )}
       </div>

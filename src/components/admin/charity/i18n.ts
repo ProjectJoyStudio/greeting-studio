@@ -4,6 +4,7 @@
 import type { Lang } from "@/lib/i18n/types";
 import { L, type Texts } from "@/components/admin/provider-finance/i18n-base";
 import { CH_PAGES } from "./i18n-pages";
+import { CH_CORRECTIONS } from "./i18n-corrections";
 
 const CH: Texts = {
   title: L("JOY Charity Donation Box", "Копилка добра JOY", "JOY Spendenbox", "Скарбничка добра JOY", "Tirelire solidaire JOY", "Skarbonka dobra JOY"),
@@ -199,7 +200,7 @@ const CH: Texts = {
   err_incomplete: L("The report lacks required fields and was not published.", "В отчёте не заполнены обязательные поля, он не опубликован.", "Dem Bericht fehlen Pflichtfelder; er wurde nicht veröffentlicht.", "У звіті не заповнено обов'язкові поля, його не опубліковано.", "Il manque des champs obligatoires ; le rapport n'a pas été publié.", "W raporcie brakuje wymaganych pól; nie został opublikowany."),
 };
 
-const ALL: Texts = { ...CH, ...CH_PAGES };
+const ALL: Texts = { ...CH, ...CH_PAGES, ...CH_CORRECTIONS };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */
 export const ch = (lang: Lang, key: string): string => ALL[key]?.[lang] ?? ALL[key]?.en ?? key;

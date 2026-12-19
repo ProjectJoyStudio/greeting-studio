@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { createFileRoute, type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import { ReportCard } from "@/components/charity/ReportCard";
 import { PageHeader } from "@/components/site/PageHeader";
 import { SiteLayout } from "@/components/site/SiteLayout";
+import { PUBLIC_REPORT_PAGE_SIZE, pageCount } from "@/lib/charity/admin-model";
 import { textIn } from "@/lib/charity/model";
 import { charityReportsQuery } from "@/lib/charity/public-state";
 import { useI18n } from "@/lib/i18n";
@@ -14,6 +15,12 @@ const DESCRIPTION = "Public reports about the real transfers Project Joy has mad
 
 // The one public page with the charity reports. Open without registration; only published reports are returned.
 export const Route = createFileRoute("/charity-reports")({
+  // The first page has no page number in its address.
+  validateSearch: (search: Record<string, unknown>): { page?: number } => {
+    const page = Number(search["page"]);
+    return Number.isInteger(page) && page > 1 && page <= 100_000 ? { page } : {};
+  },
+  loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
   head: () => ({
     meta: [
       { title: TITLE },
@@ -24,7 +31,7 @@ export const Route = createFileRoute("/charity-reports")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(charityReportsQuery),
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(charityReportsQuery(deps.page)),
   component: CharityReportsPage,
   errorComponent: ReportsError,
   notFoundComponent: () => <ReportsFrame><p className="text-sm text-muted-foreground">—</p></ReportsFrame>,
@@ -59,9 +66,30 @@ function ReportsError({ reset }: ErrorComponentProps) {
   );
 }
 
+/** Compact page controls: previous, position, next. Every published report stays reachable. */
+function ReportPages({ page, pages }: { page: number; pages: number }) {
+  const { t } = useI18n();
+  if (pages <= 1 && page <= 1) return null;
+  const step = "inline-flex min-h-10 items-center rounded-full border border-border/70 bg-card px-4 text-sm font-medium text-foreground";
+  const off = `${step} pointer-events-none opacity-40`;
+  const target = (n: number) => (n > 1 ? { page: n } : {});
+  const previous = Math.min(page - 1, pages);
+  return (
+    <nav aria-label={t("charity_pages_label")} className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      {page > 1 ? <Link to="/charity-reports" search={target(previous)} className={step}>{t("charity_page_prev")}</Link>
+        : <span aria-disabled="true" className={off}>{t("charity_page_prev")}</span>}
+      <span className="text-sm text-muted-foreground">{t("charity_page")} {Math.min(page, pages)} / {pages}</span>
+      {page < pages ? <Link to="/charity-reports" search={target(page + 1)} className={step}>{t("charity_page_next")}</Link>
+        : <span aria-disabled="true" className={off}>{t("charity_page_next")}</span>}
+    </nav>
+  );
+}
+
 function CharityReportsPage() {
   const { t, lang } = useI18n();
-  const { data } = useSuspenseQuery(charityReportsQuery);
+  const page = Route.useSearch().page ?? 1;
+  const { data } = useSuspenseQuery(charityReportsQuery(page));
+  const pages = pageCount(data.total, PUBLIC_REPORT_PAGE_SIZE);
   const number = (value: number) => new Intl.NumberFormat(lang).format(value);
   const info = textIn(data.infos, lang);
   return (
@@ -79,7 +107,7 @@ function CharityReportsPage() {
         </div>
       </dl>
 
-      {data.reports.length === 0 ? (
+      {data.total === 0 ? (
         <p className="rounded-3xl border border-dashed border-border/70 bg-card/60 p-6 text-center text-sm text-muted-foreground">
           {t("charity_reports_empty")}
         </p>
@@ -90,6 +118,7 @@ function CharityReportsPage() {
           ))}
         </div>
       )}
+      <ReportPages page={page} pages={pages} />
     </ReportsFrame>
   );
 }

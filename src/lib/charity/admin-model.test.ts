@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  creditsReconcile, donationsCsv, missingForPublication, originalAmount, parseConfirmedCredits, rangeBounds, EMPTY_REPORT,
+  creditsReconcile, donationsCsv, effectiveConfirmed, missingForPublication, originalAmount, pageCount, parseConfirmedCredits, rangeBounds,
+  transferStatusOf, EMPTY_REPORT,
   type AdminDonation, type CharityStats,
 } from "./admin-model";
+import { COUNTRY_CODES, CURRENCY_CODES, codeOptions } from "./reference-data";
 
 const lifetime = (patch: Partial<CharityStats["lifetime"]>): CharityStats["lifetime"] => ({
   current_credits: 0, awaiting_credits: 0, transferred_credits: 0, completed_collections: 0,
@@ -82,5 +84,49 @@ describe("accounting export", () => {
     const lines = donationsCsv([row]).replace("\uFEFF", "").trim().split("\r\n");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe("d1,u1,2026-12-19T10:00:00+00:00,15,10,5,not_established,0.050000,0.75,completed,no,3,p1,b1");
+  });
+});
+
+describe("correction of a mistaken confirmation (Order 34.2)", () => {
+  const confirmation = (credits: number, corrected: boolean) =>
+    ({ credits, correction: corrected ? { id: "x", reason: "typing error", corrected_at: "2026-12-19T10:00:00Z", corrected_by: "a" } : null });
+
+  it("returns the mistaken credits to awaiting transfer and lets the right amount be confirmed", () => {
+    // 10,000 was confirmed instead of 1,000: after the correction and the new confirmation only 1,000 counts.
+    expect(effectiveConfirmed([confirmation(10_000, true), confirmation(1_000, false)])).toBe(1_000);
+    expect(effectiveConfirmed([confirmation(10_000, true)])).toBe(0);
+  });
+
+  it("recalculates the collection's transfer status from what is still confirmed", () => {
+    expect(transferStatusOf(10_005, 10_005)).toBe("transferred");
+    expect(transferStatusOf(10_005, 1_000)).toBe("partially_transferred");
+    expect(transferStatusOf(10_005, 0)).toBe("awaiting_transfer");
+  });
+});
+
+describe("country and currency lists (Order 34.2)", () => {
+  it("stores two-letter country codes and three-letter currency codes, each once", () => {
+    expect(COUNTRY_CODES.every((c) => /^[A-Z]{2}$/.test(c))).toBe(true);
+    expect(CURRENCY_CODES.every((c) => /^[A-Z]{3}$/.test(c))).toBe(true);
+    expect(new Set(COUNTRY_CODES).size).toBe(COUNTRY_CODES.length);
+    expect(new Set(CURRENCY_CODES).size).toBe(CURRENCY_CODES.length);
+  });
+
+  it("keeps a previously saved value that is not in the reference list", () => {
+    expect(codeOptions("currency", "en", "HRK").some((o) => o.code === "HRK")).toBe(true);
+    expect(codeOptions("country", "en", "PL").filter((o) => o.code === "PL")).toHaveLength(1);
+  });
+
+  it("names a country in the reader's language and keeps the code as the value", () => {
+    expect(codeOptions("country", "en").find((o) => o.code === "PL")?.name).toBe("Poland");
+    expect(codeOptions("country", "de").find((o) => o.code === "PL")?.name).toBe("Polen");
+  });
+});
+
+describe("report pages (Order 34.2)", () => {
+  it("reaches every report: the last page holds the remainder", () => {
+    expect(pageCount(0, 10)).toBe(1);
+    expect(pageCount(200, 10)).toBe(20);
+    expect(pageCount(201, 10)).toBe(21);
   });
 });

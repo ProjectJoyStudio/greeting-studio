@@ -501,8 +501,9 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Admin section "JOY Charity Donation Box" with five pages (General Statistics, Donation History with CSV export, Collection Management, Public Charity Reports, Appearance and Settings); collection cycles with a configurable target, automatic and early closure, manual transfer confirmations; public page /charity-reports; box shows the current collection, target and progress; replaceable illustration; wallet history label in six languages.
 - [ ] Not run by request: tests (written, not run), Preview checks, any donation, upload, translation, report or collection action. Nothing of this stage was exercised.
 - [ ] Waits on the owner: the value of one credit in EUR and the collection target (Appearance and Settings), the administrator's switch, and the separate owner authorization to activate donations.
-- [ ] Not built: undoing a mistaken transfer confirmation; removing old illustration and photo files from storage.
 
 ## Order 34.2: four charity corrections (2026-12-19)
-- [ ] Correction of mistaken transfer confirmations; safe cleanup of unused charity pictures; country and currency lists; report pages.
-- [ ] Owner's additions before the database change: pictures in saved report snapshots of the action history stay protected; illustration replacement gets the same removal lock and removal-state check as report saving.
+- [x] Correction of mistaken transfer confirmations (separate protected record); cleanup of unused charity pictures (built, never executed); searchable country and currency lists; report pages for administrators and visitors.
+- [x] Owner's additions: pictures in saved report versions of the action history stay protected; illustration replacement has the same removal lock and removal-state check as report saving.
+- [ ] Not run by request: tests (written, not run), Preview checks, any correction, upload, report action or file deletion. Nothing of this stage was exercised.
+- [ ] Waits on the owner: authorization before any real picture deletion.

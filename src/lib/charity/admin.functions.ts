@@ -7,8 +7,9 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import {
-  COLLECTION_PAGE_SIZE, DONATION_PAGE_SIZE, ILLUSTRATION_MAX_BYTES, REPORT_PHOTOS_MAX, REPORT_PHOTO_MAX_BYTES,
+  COLLECTION_PAGE_SIZE, DONATION_PAGE_SIZE, ILLUSTRATION_MAX_BYTES, REPORT_PAGE_SIZE, REPORT_PHOTOS_MAX, REPORT_PHOTO_MAX_BYTES,
   type AdminRead, type AdminWrite, type CharityStats, type CollectionsData, type DonationPage, type PublicReports, type ReportPhoto, type ReportsData,
+  type UnusedFiles,
 } from "./admin-model";
 
 const server = () => import("./admin.server");
@@ -68,6 +69,33 @@ export const confirmCharityTransferFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<AdminWrite> => (await server()).confirmTransfer(context.userId, data));
 
+/** Reverses a mistaken confirmation. The administrator's explicit confirmation and a reason are required. */
+export const correctCharityTransferFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ confirmationId: id, reason: z.string().trim().min(3).max(500), confirmed: z.literal(true) }).parse(input))
+  .handler(async ({ data, context }): Promise<AdminWrite<{ reportPublished: boolean }>> =>
+    (await server()).correctTransfer(context.userId, data.confirmationId, data.reason),
+  );
+
+// ---- Unused pictures ----
+
+export const loadCharityUnusedFilesFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminRead<UnusedFiles>> => (await import("./file-removal.server")).unusedCharityFiles(context.userId));
+
+/** Permanent deletion of ONE unused picture. Runs only when an administrator asks for it and confirms it. */
+export const deleteCharityFileFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ fileId: id, confirmation: z.literal("DELETE") }).parse(input))
+  .handler(async ({ data, context }): Promise<AdminWrite> => {
+    try {
+      return await (await import("./file-removal.server")).deleteCharityFile(context.userId, data.fileId);
+    } catch (err) {
+      console.error("Charity picture deletion failed:", err);
+      return { ok: false, code: "failed" };
+    }
+  });
+
 // ---- Illustration ----
 
 export const loadCharityIllustrationFn = createServerFn({ method: "GET" }).handler(
@@ -116,7 +144,10 @@ const filled = (value: Partial<Record<string, string>>) =>
 
 export const loadCharityReportsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<AdminRead<ReportsData>> => (await server()).charityReports(context.userId));
+  .inputValidator((input) => z.object({ page: z.number().int().min(1).max(100_000) }).parse(input))
+  .handler(async ({ data, context }): Promise<AdminRead<ReportsData>> =>
+    (await server()).charityReports(context.userId, REPORT_PAGE_SIZE, (data.page - 1) * REPORT_PAGE_SIZE),
+  );
 
 export const saveCharityReportFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -146,18 +177,18 @@ export const uploadCharityReportPhotoFn = createServerFn({ method: "POST" })
     (await server()).uploadReportPhoto(context.userId, data.dataBase64),
   );
 
-/** The public reports page. No sign-in: it returns published reports and totals in credits only. */
-export const loadPublicCharityReportsFn = createServerFn({ method: "GET" }).handler(
-  async (): Promise<{ ok: true; data: PublicReports } | { ok: false }> => {
+/** The public reports page, one page at a time. No sign-in: it returns published reports and totals in credits only. */
+export const loadPublicCharityReportsFn = createServerFn({ method: "GET" })
+  .inputValidator((input) => z.object({ page: z.number().int().min(1).max(100_000) }).parse(input))
+  .handler(async ({ data }): Promise<{ ok: true; data: PublicReports } | { ok: false }> => {
     try {
-      const data = await (await server()).publicCharityReports();
-      return data ? { ok: true, data } : { ok: false };
+      const reports = await (await server()).publicCharityReports(data.page);
+      return reports ? { ok: true, data: reports } : { ok: false };
     } catch (err) {
       console.error("Public charity reports could not be read:", err);
       return { ok: false };
     }
-  },
-);
+  });
 
 /** Translation of one text into the other languages — only when an administrator asks for it. */
 export const translateCharityTextFn = createServerFn({ method: "POST" })

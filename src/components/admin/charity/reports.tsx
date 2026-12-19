@@ -1,22 +1,24 @@
 // Public Charity Reports: a simple publishing tool for reports about real external transfers. It is not
 // a payment or accounting system. Visitors read only the last published version of a report; saving,
 // publishing, unpublishing or archiving a report never confirms a transfer and never changes a collection.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Trash2 } from "lucide-react";
 
 import { ReportCard } from "@/components/charity/ReportCard";
 import {
-  EMPTY_REPORT, REPORT_PHOTOS_MAX, REPORT_PHOTO_MAX_BYTES, countryName, missingForPublication,
+  EMPTY_REPORT, REPORT_PAGE_SIZE, REPORT_PHOTOS_MAX, REPORT_PHOTO_MAX_BYTES, countryName, missingForPublication,
   type AdminReport, type CollectionOption, type ReportContent, type ReportStatus, type ReportsData,
 } from "@/lib/charity/admin-model";
 import { charityReportActionFn, loadCharityReportsFn, saveCharityReportFn, uploadCharityReportPhotoFn } from "@/lib/charity/admin.functions";
 import { textIn } from "@/lib/charity/model";
+import { codeOptions } from "@/lib/charity/reference-data";
 import type { Lang } from "@/lib/i18n/types";
 
+import { CodeSelect } from "./code-select";
 import {
-  Badge, Field, IDLE, LangTabs, LangText, Loaded, Note, Shell, StatusLine, card, credits, dangerButton, fileToBase64, fmt, heading, hint, plainButton, primaryButton,
-  useCharityQuery, useCh, useRefreshCharity, wide, type Status, type Tr,
+  Badge, Field, IDLE, LangTabs, LangText, Loaded, Note, Pager, Shell, StatusLine, card, credits, dangerButton, fileToBase64, fmt, heading, hint, plainButton, primaryButton,
+  useCharityQuery, useCh, useRefreshCharity, wide, type PageProps, type Status, type Tr,
 } from "./shared";
 
 const statusTone = (status: ReportStatus) => (status === "published" ? "good" : status === "archived" ? "muted" : "warn");
@@ -46,6 +48,9 @@ function Editor({ report, options, urls, t, lang, onClose }: {
   const archived = state.status === "archived";
   const missing = missingForPublication(c);
   const locked = new Set((report?.collections ?? []).filter((x) => x.confirmed_credits > 0).map((x) => x.id));
+  // A value saved earlier stays in its list even when the reference list does not hold it.
+  const countries = useMemo(() => codeOptions("country", lang, c.country), [lang, c.country]);
+  const currencies = useMemo(() => codeOptions("currency", lang, c.currency), [lang, c.currency]);
   const set = (patch: Partial<ReportContent>) => setDraft((d) => ({ ...d, content: { ...d.content, ...patch } }));
 
   async function saveDraft(): Promise<Draft | null> {
@@ -135,15 +140,15 @@ function Editor({ report, options, urls, t, lang, onClose }: {
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label={t("r_foundation")}><input className={wide} maxLength={200} value={c.foundation} onChange={(e) => set({ foundation: e.target.value })} /></Field>
-          <Field label={t("r_country")} note={c.country.length === 2 ? countryName(c.country, lang) : t("r_country_note")}>
-            <input className={wide} maxLength={2} value={c.country} onChange={(e) => set({ country: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} placeholder="PL" />
+          <Field label={t("r_country")} note={t("r_country_note")}>
+            <CodeSelect label={t("r_country")} value={c.country} options={countries} onChange={(country) => set({ country })} t={t} />
           </Field>
           <Field label={t("r_date")} note={t("r_date_note")}><input type="date" className={wide} value={c.transfer_date} onChange={(e) => set({ transfer_date: e.target.value })} /></Field>
           <Field label={t("r_amount")} note={t("r_amount_note")}>
             <input className={wide} inputMode="decimal" maxLength={15} value={c.amount} onChange={(e) => set({ amount: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") })} />
           </Field>
           <Field label={t("r_currency")} note={t("r_currency_note")}>
-            <input className={wide} maxLength={3} value={c.currency} onChange={(e) => set({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} placeholder="EUR" />
+            <CodeSelect label={t("r_currency")} value={c.currency} options={currencies} onChange={(currency) => set({ currency })} t={t} />
           </Field>
           <Field label={t("r_website")} note={t("r_website_note")}>
             <input className={wide} type="url" maxLength={300} value={c.website} onChange={(e) => set({ website: e.target.value.trim() })} placeholder="https://" />
@@ -235,7 +240,8 @@ function ReportList({ data, t, lang, onOpen }: { data: ReportsData; t: Tr; lang:
                   {r.status === "published" && r.changed && <Badge tone="warn">{t("rep_changed")}</Badge>}
                 </div>
                 <p className={`${hint} mt-1`}>
-                  {[r.content.foundation, r.content.transfer_date, r.content.amount ? `${r.content.amount} ${r.content.currency}` : ""].filter(Boolean).join(" · ") || t("rep_empty_fields")}
+                  {[r.content.foundation, r.content.country ? countryName(r.content.country, lang) : "", r.content.transfer_date,
+                    r.content.amount ? `${r.content.amount} ${r.content.currency}` : ""].filter(Boolean).join(" · ") || t("rep_empty_fields")}
                 </p>
                 <p className={`${hint} mt-0.5`}>
                   {t("r_published_at")}: {fmt(r.first_published_at, lang) ?? t("never")} · {t("r_updated_at")}: {fmt(r.published_at, lang) ?? t("never")}
@@ -251,17 +257,25 @@ function ReportList({ data, t, lang, onOpen }: { data: ReportsData; t: Tr; lang:
   );
 }
 
-export function CharityReportsAdminPage() {
+export function CharityReportsAdminPage({ search, setSearch }: PageProps) {
   const { t, lang } = useCh();
   const load = useServerFn(loadCharityReportsFn);
-  const q = useCharityQuery(["reports"], () => load());
+  const page = search.page ?? 1;
+  const q = useCharityQuery(["reports", page], () => load({ data: { page } }));
   const [open, setOpen] = useState<string | "new" | null>(null);
   return (
     <Shell t={t} title={t("nav_reports")} intro={t("reports_intro")}>
       <Note>{t("reports_note")}</Note>
       <Loaded q={q} t={t}>
         {(data) => {
-          if (open === null) return <ReportList data={data} t={t} lang={lang} onOpen={setOpen} />;
+          if (open === null) {
+            return (
+              <>
+                <ReportList data={data} t={t} lang={lang} onOpen={setOpen} />
+                <Pager t={t} page={page} pageSize={REPORT_PAGE_SIZE} total={data.total} onPage={(next) => setSearch({ page: next > 1 ? next : undefined })} />
+              </>
+            );
+          }
           const report = open === "new" ? null : data.reports.find((r) => r.id === open) ?? null;
           // The editor keeps its own working copy; it is opened afresh for each report.
           return <Editor key={open} report={report} options={data.collection_options} urls={data.photo_urls} t={t} lang={lang} onClose={() => setOpen(null)} />;

@@ -35,11 +35,11 @@ export function useCharityIllustration(version: number | null) {
   });
 }
 
-/** The public reports page: published reports and lifetime totals in credits. */
-export const charityReportsQuery = queryOptions({
-  queryKey: ["charity-public-reports"] as const,
+/** One page of the public reports: published reports and lifetime totals in credits. */
+export const charityReportsQuery = (page: number) => queryOptions({
+  queryKey: ["charity-public-reports", page] as const,
   queryFn: async () => {
-    const result = await loadPublicCharityReportsFn();
+    const result = await loadPublicCharityReportsFn({ data: { page } });
     if (!result.ok) throw new Error("unavailable");
     return result.data;
   },

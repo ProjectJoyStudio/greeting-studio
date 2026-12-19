@@ -1790,6 +1790,103 @@ export type Database = {
         }
         Relationships: []
       }
+      charity_file_removals: {
+        Row: {
+          attempts: number
+          b2_state: string
+          completed_at: string | null
+          created_at: string
+          file_id: string
+          id: string
+          last_actor: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          object_key: string
+          r2_state: string
+          requested_by: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          file_id: string
+          id?: string
+          last_actor: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key: string
+          r2_state?: string
+          requested_by: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          b2_state?: string
+          completed_at?: string | null
+          created_at?: string
+          file_id?: string
+          id?: string
+          last_actor?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          object_key?: string
+          r2_state?: string
+          requested_by?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charity_file_removals_file_id_fkey"
+            columns: ["file_id"]
+            isOneToOne: true
+            referencedRelation: "charity_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      charity_files: {
+        Row: {
+          bucket: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          path: string
+          removal_state: string | null
+          removed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bucket?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          path: string
+          removal_state?: string | null
+          removed_at?: string | null
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          path?: string
+          removal_state?: string | null
+          removed_at?: string | null
+        }
+        Relationships: []
+      }
       charity_report_collections: {
         Row: {
           added_at: string
@@ -1973,6 +2070,52 @@ export type Database = {
             columns: ["report_id"]
             isOneToOne: false
             referencedRelation: "charity_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      charity_transfer_corrections: {
+        Row: {
+          collection_id: string
+          confirmation_id: string
+          corrected_at: string
+          corrected_by: string
+          credits: number
+          id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          collection_id: string
+          confirmation_id: string
+          corrected_at?: string
+          corrected_by: string
+          credits: number
+          id?: string
+          reason: string
+        }
+        Update: {
+          collection_id?: string
+          confirmation_id?: string
+          corrected_at?: string
+          corrected_by?: string
+          credits?: number
+          id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charity_transfer_corrections_collection_id_fkey"
+            columns: ["collection_id"]
+            isOneToOne: false
+            referencedRelation: "charity_collections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charity_transfer_corrections_confirmation_id_fkey"
+            columns: ["confirmation_id"]
+            isOneToOne: true
+            referencedRelation: "charity_transfer_confirmations"
             referencedColumns: ["id"]
           },
         ]
@@ -13747,6 +13890,10 @@ export type Database = {
         }
         Returns: Json
       }
+      charity_admin_report_list: {
+        Args: { p_actor: string; p_limit: number; p_offset: number }
+        Returns: Json
+      }
       charity_admin_report_save: {
         Args: {
           p_actor: string
@@ -13777,12 +13924,57 @@ export type Database = {
         }
         Returns: Json
       }
+      charity_admin_transfer_correct: {
+        Args: {
+          p_actor: string
+          p_confirmation_id: string
+          p_confirmed: boolean
+          p_reason: string
+        }
+        Returns: Json
+      }
+      charity_admin_unused_files: {
+        Args: { p_actor: string; p_limit: number; p_offset: number }
+        Returns: Json
+      }
       charity_collection_open: { Args: { p_target: number }; Returns: string }
       charity_donate: {
         Args: { _credits: number; _donation_key: string; _user_id: string }
         Returns: Json
       }
+      charity_file_claim_removal: {
+        Args: { p_actor: string; p_file: string; p_token: string }
+        Returns: Json
+      }
+      charity_file_finish_removal: {
+        Args: {
+          p_actor: string
+          p_b2: string
+          p_error: string
+          p_operation: string
+          p_r2: string
+          p_token: string
+          p_touched: boolean
+        }
+        Returns: string
+      }
+      charity_file_in_report_history: {
+        Args: { p_path: string }
+        Returns: boolean
+      }
+      charity_file_references: {
+        Args: { p_path: string }
+        Returns: {
+          detail: string
+          kind: string
+          ref_id: string
+        }[]
+      }
       charity_my_donations: { Args: { _user_id: string }; Returns: Json }
+      charity_public_report_page: {
+        Args: { p_limit: number; p_offset: number }
+        Returns: Json
+      }
       charity_public_reports: {
         Args: Record<PropertyKey, never>
         Returns: Json

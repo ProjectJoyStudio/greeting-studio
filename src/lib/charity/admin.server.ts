@@ -4,7 +4,7 @@
 import type { Lang } from "@/lib/i18n/types";
 
 import {
-  EXPORT_MAX_ROWS, ILLUSTRATION_MAX_BYTES, REPORT_PHOTO_MAX_BYTES, donationsCsv, reportContentOf,
+  EXPORT_MAX_ROWS, ILLUSTRATION_MAX_BYTES, PUBLIC_REPORT_PAGE_SIZE, REPORT_PHOTO_MAX_BYTES, donationsCsv, reportContentOf,
   type AdminDonation, type AdminRead, type AdminReport, type AdminWrite, type CharityStats, type CollectionsData,
   type DonationFilters, type DonationPage, type PublicReport, type PublicReports, type ReportContent, type ReportPhoto, type ReportsData,
 } from "./admin-model";
@@ -103,9 +103,19 @@ export const confirmTransfer = (actor: string, input: { collectionId: string; re
     p_note: input.note, p_request_key: input.requestKey,
   }));
 
+/**
+ * Reverses one mistaken confirmation through a separate correction record. The database keeps the original
+ * confirmation, returns its credits to "awaiting transfer" and writes the audit entry in one transaction.
+ */
+export async function correctTransfer(actor: string, confirmationId: string, reason: string): Promise<AdminWrite<{ reportPublished: boolean }>> {
+  const result = await write("charity_admin_transfer_correct", { p_actor: actor, p_confirmation_id: confirmationId, p_reason: reason, p_confirmed: true });
+  if (!result.ok) return result;
+  return { ok: true, reportPublished: result.answer["report_published"] === true };
+}
+
 // ---- Pictures: the existing protected system file store (working area with automatic backup) ----
 
-async function storePicture(folder: "illustration" | "reports", dataBase64: string, maxBytes: number): Promise<{ ok: true; photo: ReportPhoto } | { ok: false; code: string }> {
+async function storePicture(actor: string, folder: "illustration" | "reports", dataBase64: string, maxBytes: number): Promise<{ ok: true; photo: ReportPhoto } | { ok: false; code: string }> {
   const files = await import("@/lib/site-design/files.server");
   let bytes: Uint8Array;
   try {
@@ -117,6 +127,13 @@ async function storePicture(folder: "illustration" | "reports", dataBase64: stri
   const info = files.inspectImage(bytes);
   if (!info || info.width > 6000 || info.height > 6000) return { ok: false, code: "bad_image" };
   const path = `system/charity/${folder}/${crypto.randomUUID()}.${info.type === "jpeg" ? "jpg" : info.type}`;
+  // The picture is listed before it is written, so no stored file is ever unknown to the cleanup list.
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const listed = await supabaseAdmin.from("charity_files").insert({ kind: folder === "illustration" ? "illustration" : "report_photo", path, created_by: actor });
+  if (listed.error) {
+    console.error("Charity picture could not be listed:", listed.error.message);
+    return { ok: false, code: "storage_unavailable" };
+  }
   try {
     await files.storeSystemFile(path, bytes, info.mime);
   } catch (err) {
@@ -149,7 +166,7 @@ export async function charityIllustrationUrl(): Promise<{ url: string | null; ve
 /** Stores the new picture first and only then points the box at it: a failure leaves the previous picture in place. */
 export async function replaceIllustration(actor: string, dataBase64: string, expectedVersion: number): Promise<AdminWrite> {
   if (!(await isFullAdmin(actor))) return { ok: false, code: "forbidden" };
-  const stored = await storePicture("illustration", dataBase64, ILLUSTRATION_MAX_BYTES);
+  const stored = await storePicture(actor, "illustration", dataBase64, ILLUSTRATION_MAX_BYTES);
   if (!stored.ok) return stored;
   return plain(write("charity_admin_illustration_set", {
     p_actor: actor, p_bucket: stored.photo.bucket, p_path: stored.photo.path, p_expected_version: expectedVersion,
@@ -161,7 +178,7 @@ export const restoreDefaultIllustration = (actor: string, expectedVersion: numbe
 
 export async function uploadReportPhoto(actor: string, dataBase64: string): Promise<AdminWrite<{ photo: ReportPhoto; url: string | null }>> {
   if (!(await isFullAdmin(actor))) return { ok: false, code: "forbidden" };
-  const stored = await storePicture("reports", dataBase64, REPORT_PHOTO_MAX_BYTES);
+  const stored = await storePicture(actor, "reports", dataBase64, REPORT_PHOTO_MAX_BYTES);
   if (!stored.ok) return stored;
   const [url] = await sign([stored.photo], 60 * 60 * 6);
   return { ok: true, photo: stored.photo, url: url ?? null };
@@ -169,8 +186,9 @@ export async function uploadReportPhoto(actor: string, dataBase64: string): Prom
 
 // ---- Public reports ----
 
-export async function charityReports(actor: string): Promise<AdminRead<ReportsData>> {
-  const result = await read("charity_admin_reports", { p_actor: actor }, (a) => ({
+export async function charityReports(actor: string, limit: number, offset: number): Promise<AdminRead<ReportsData>> {
+  const result = await read("charity_admin_report_list", { p_actor: actor, p_limit: limit, p_offset: offset }, (a) => ({
+    total: typeof a["total"] === "number" ? a["total"] : 0,
     reports: list(a["reports"]).map((r) => ({ ...(r as AdminReport), content: reportContentOf(obj(r)["content"]) })),
     collection_options: list(a["collection_options"]) as ReportsData["collection_options"],
     photo_urls: {} as Record<string, string>,
@@ -200,8 +218,8 @@ export const reportAction = (actor: string, id: string, action: "publish" | "unp
   plain(write("charity_admin_report_action", { p_actor: actor, p_id: id, p_action: action, p_expected_version: expectedVersion }));
 
 /** What every visitor may read: published reports and lifetime totals in credits. Never a draft, a rate or a person. */
-export async function publicCharityReports(): Promise<PublicReports | null> {
-  const { data, error } = await call("charity_public_reports");
+export async function publicCharityReports(page: number): Promise<PublicReports | null> {
+  const { data, error } = await call("charity_public_report_page", { p_limit: PUBLIC_REPORT_PAGE_SIZE, p_offset: (page - 1) * PUBLIC_REPORT_PAGE_SIZE });
   if (error) {
     console.error("Public charity reports could not be read:", error.message);
     return null;
@@ -235,6 +253,8 @@ export async function publicCharityReports(): Promise<PublicReports | null> {
     total_credits: typeof a["total_credits"] === "number" ? a["total_credits"] : 0,
     completed_collections: typeof a["completed_collections"] === "number" ? a["completed_collections"] : 0,
     infos: texts(a["infos"]),
+    total: typeof a["total"] === "number" ? a["total"] : 0,
+    page,
     reports,
   };
 }

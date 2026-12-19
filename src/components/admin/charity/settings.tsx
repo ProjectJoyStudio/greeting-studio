@@ -13,6 +13,7 @@ import { useCharityIllustration } from "@/lib/charity/public-state";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 
+import { UnusedFiles } from "./files";
 import { Availability, useCharityOverview } from "./home";
 import {
   Field, IDLE, LangTabs, LangText, Loaded, Shell, StatusLine, card, credits, eur, fileToBase64, heading, hint, plainButton, primaryButton,
@@ -243,6 +244,7 @@ export function CharitySettingsPage() {
             <Rate settings={data.settings} save={save} t={t} />
             <Target settings={data.settings} current={data.current} save={save} t={t} lang={lang} />
             <Illustration settings={data.settings} t={t} />
+            <UnusedFiles t={t} lang={lang} />
             <Texts settings={data.settings} save={save} t={t} lang={lang} />
           </>
         )}

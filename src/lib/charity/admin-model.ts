@@ -152,6 +152,10 @@ export interface TransferConfirmation {
   note: string | null;
   confirmed_at: string;
   confirmed_by: string;
+  /** The separate record that reversed this confirmation; the confirmation itself is never changed. */
+  correction: { id: string; reason: string; corrected_at: string; corrected_by: string } | null;
+  /** The linked report was last published before the correction and may still describe the mistaken amount. */
+  report_review: boolean;
 }
 
 export interface CurrentCollection {
@@ -202,6 +206,37 @@ export function parseConfirmedCredits(raw: string, remaining: number): { ok: tru
   if (Number(value) > remaining) return { ok: false, error: "over_remaining" };
   return { ok: true, credits: Number(value) };
 }
+
+/** Credits that count as transferred: every confirmation that was not corrected. */
+export const effectiveConfirmed = (confirmations: Array<Pick<TransferConfirmation, "credits" | "correction">>): number =>
+  confirmations.reduce((sum, c) => sum + (c.correction ? 0 : c.credits), 0);
+
+/** The transfer status a completed collection has for its confirmed credits; the database enforces the same rule. */
+export function transferStatusOf(collected: number, transferred: number): Exclude<CollectionStatus, "active"> {
+  if (transferred >= collected) return "transferred";
+  return transferred > 0 ? "partially_transferred" : "awaiting_transfer";
+}
+
+// ---- Pages ----
+
+export const REPORT_PAGE_SIZE = 20;
+export const PUBLIC_REPORT_PAGE_SIZE = 10;
+export const pageCount = (total: number, pageSize: number): number => Math.max(1, Math.ceil(total / pageSize));
+
+// ---- Unused pictures ----
+
+export interface UnusedFile {
+  id: string;
+  kind: "illustration" | "report_photo";
+  created_at: string;
+  removal_state: "deleting" | "partial" | null;
+  /** Old enough to be deleted (or a deletion that must be finished). */
+  eligible: boolean;
+  busy: boolean;
+  /** A short-lived address of the picture, while the file is intact. */
+  url: string | null;
+}
+export interface UnusedFiles { total: number; grace_hours: number; items: UnusedFile[] }
 
 // ---- Public reports ----
 
@@ -283,6 +318,8 @@ export interface AdminReport {
 export interface CollectionOption { id: string; number: number; status: CollectionStatus; collected_credits: number; closed_at: string | null }
 
 export interface ReportsData {
+  /** Every report in any status; `reports` holds one page of them. */
+  total: number;
   reports: AdminReport[];
   collection_options: CollectionOption[];
   /** Short-lived addresses of the stored photographs, by storage path. */
@@ -303,6 +340,9 @@ export interface PublicReports {
   total_credits: number;
   completed_collections: number;
   infos: CharityTexts;
+  /** Published reports in total; `reports` holds one page of them. */
+  total: number;
+  page: number;
   reports: PublicReport[];
 }
 
