@@ -7950,6 +7950,7 @@ export type Database = {
           monitoring: boolean
           provider_key: string
           provider_name: string
+          rate_per_second: number | null
           receives_operations: boolean
           reference_amount: number | null
           refresh_minutes: number
@@ -7975,6 +7976,7 @@ export type Database = {
           monitoring?: boolean
           provider_key: string
           provider_name: string
+          rate_per_second?: number | null
           receives_operations?: boolean
           reference_amount?: number | null
           refresh_minutes?: number
@@ -7999,6 +8001,7 @@ export type Database = {
           monitoring?: boolean
           provider_key?: string
           provider_name?: string
+          rate_per_second?: number | null
           receives_operations?: boolean
           reference_amount?: number | null
           refresh_minutes?: number
@@ -8329,6 +8332,67 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      provider_operation_expenses: {
+        Row: {
+          amount: number | null
+          basis: string | null
+          created_at: string
+          currency: string | null
+          engine: string | null
+          id: string
+          occurred_at: string
+          operation_id: string | null
+          operation_key: string
+          product: string
+          provider: string | null
+          quantity: number | null
+          rate: number | null
+          rate_unit: string | null
+          service: string | null
+          source: string
+          unit: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          basis?: string | null
+          created_at?: string
+          currency?: string | null
+          engine?: string | null
+          id?: string
+          occurred_at?: string
+          operation_id?: string | null
+          operation_key: string
+          product?: string
+          provider?: string | null
+          quantity?: number | null
+          rate?: number | null
+          rate_unit?: string | null
+          service?: string | null
+          source: string
+          unit?: string | null
+        }
+        Update: {
+          amount?: number | null
+          basis?: string | null
+          created_at?: string
+          currency?: string | null
+          engine?: string | null
+          id?: string
+          occurred_at?: string
+          operation_id?: string | null
+          operation_key?: string
+          product?: string
+          provider?: string | null
+          quantity?: number | null
+          rate?: number | null
+          rate_unit?: string | null
+          service?: string | null
+          source?: string
+          unit?: string | null
+        }
+        Relationships: []
       }
       pvg_deferred_file_removals: {
         Row: {
@@ -10338,6 +10402,7 @@ export type Database = {
           chars_in: number
           chars_out: number
           cost: number | null
+          cost_currency: string | null
           cost_source: string | null
           created_at: string
           error_code: string | null
@@ -10361,6 +10426,7 @@ export type Database = {
           chars_in?: number
           chars_out?: number
           cost?: number | null
+          cost_currency?: string | null
           cost_source?: string | null
           created_at?: string
           error_code?: string | null
@@ -10383,6 +10449,7 @@ export type Database = {
           chars_in?: number
           chars_out?: number
           cost?: number | null
+          cost_currency?: string | null
           cost_source?: string | null
           created_at?: string
           error_code?: string | null
@@ -14288,6 +14355,10 @@ export type Database = {
         }
         Returns: Json
       }
+      provider_finance_expense_recording_since: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       provider_finance_expenses: {
         Args: { p_engines: Json; p_from: string; p_to: string }
         Returns: Json
@@ -14315,6 +14386,7 @@ export type Database = {
           unit: string
         }[]
       }
+      provider_finance_operation_note: { Args: { p: Json }; Returns: boolean }
       provider_finance_overview: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -14762,6 +14834,7 @@ export type Database = {
         Args: {
           _chars_out: number
           _cost: number
+          _currency?: string
           _run: string
           _tokens_in: number
           _tokens_out: number

@@ -508,6 +508,8 @@ export interface RunwareSpeechOutput {
   extension: string;
   air: string;
   cost: number | null;
+  /** The identifier this request was sent under. */
+  taskUUID: string;
 }
 
 /**
@@ -585,6 +587,7 @@ export async function runwareSynthesizeSpeech(
     extension: "mp3",
     air: model.air,
     cost: Number.isFinite(cost) ? cost : null,
+    taskUUID,
   };
 }
 

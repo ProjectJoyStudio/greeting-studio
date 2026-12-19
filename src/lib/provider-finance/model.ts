@@ -36,6 +36,8 @@ export type FinanceAccount = {
   currency: string; billingUnit: string; billingMethod: BillingMethod; dataSource: DataSource; adapterKey: string | null;
   referenceAmount: number | null; warningPercent: number; urgentPercent: number; refreshMinutes: number; monitoring: boolean;
   version: number; updatedAt: string; readings: FinanceReading[];
+  /** Price of one second of compute in the account's currency; null = not set. Prices future time-billed operations only. */
+  ratePerSecond: number | null;
   /** True when the website's recorded operations of this provider are charged to this account. */
   receivesOperations: boolean;
   /** State of the provider connection; null when no request was ever claimed. */
@@ -190,6 +192,8 @@ export const settingsSchema = z.object({
   urgentPercent: z.number().gt(0).lt(100),
   refreshMinutes: z.number().int().min(REFRESH_BOUNDS.min).max(REFRESH_BOUNDS.max),
   monitoring: z.boolean(),
+  // Optional price per second of compute; null = not set. A setting only: it never changes a recorded expense.
+  ratePerSecond: z.number().positive().max(1000).nullable().optional(),
 }).refine((s) => s.urgentPercent < s.warningPercent);
 export type AccountSettings = z.infer<typeof settingsSchema>;
 

@@ -100,7 +100,7 @@ function accountRow(row: Record<string, unknown>): FinanceAccount | null {
     billingUnit: String(row["billing_unit"]), billingMethod, dataSource, adapterKey: text(row["adapter_key"]),
     referenceAmount: amount(row["reference_amount"]), warningPercent: Number(row["warning_percent"]), urgentPercent: Number(row["urgent_percent"]),
     refreshMinutes: Number(row["refresh_minutes"]), monitoring: row["monitoring"] === true, version: Number(row["version"]),
-    updatedAt: String(row["updated_at"]),
+    updatedAt: String(row["updated_at"]), ratePerSecond: amount(row["rate_per_second"]),
     readings: readings.map(readingRow).filter((r): r is FinanceReading => r !== null),
     receivesOperations: row["receives_operations"] === true, sync: null, calculated: null, usage: null,
   };
@@ -359,7 +359,8 @@ export async function saveFinanceAccount(actor: string, id: string | null, part:
   } else {
     const checked = settingsSchema.safeParse(value);
     if (!checked.success || id === null) return { ok: false, code: "invalid" };
-    payload = { ...checked.data };
+    const { ratePerSecond, ...rest } = checked.data;
+    payload = { ...rest, ...(ratePerSecond === undefined ? {} : { ratePerSecond }) };
   }
   const db = await service();
   const { data, error } = await db.rpc("provider_finance_account_save", {

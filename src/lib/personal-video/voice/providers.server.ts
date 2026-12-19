@@ -30,6 +30,10 @@ export interface SynthesisResult {
   modelId: string;
   /** Voice credits the studio reported for this request, when it reports them. */
   creditsUsed: number | null;
+  /** The studio's own identifier of the request, when it gives one. */
+  operationId?: string | null;
+  /** The price of the request in US dollars, when the studio itself states it. */
+  costUsd?: number | null;
 }
 
 /** One enrollment recording sent to the studio to clone a voice profile. */
@@ -142,6 +146,7 @@ const elevenLabs: VoiceEngine = {
       durationSeconds: Math.round(durationSeconds * 100) / 100,
       modelId: model,
       creditsUsed: Number.isFinite(reported) && reported > 0 ? reported : null,
+      operationId: res.headers.get("request-id"),
     };
   },
   async cloneVoice({ name, description, samples }) {
@@ -218,6 +223,8 @@ const runwareFishTts: VoiceEngine = {
       durationSeconds: mp3DurationSeconds(result.audio),
       modelId: RUNWARE_SPEECH_MODELS["rw_fish_s21_pro"]?.air ?? "rw_fish_s21_pro",
       creditsUsed: null,
+      operationId: result.taskUUID,
+      costUsd: result.cost !== null && result.cost > 0 ? result.cost : null,
     };
   },
 };
@@ -229,9 +236,62 @@ const ENGINES: Record<string, VoiceEngine> = {
 
 export const DEFAULT_VOICE_PROVIDER = elevenLabs.id;
 
+/** The provider that bills an engine's requests, as named in the provider list. */
+const BILLED_BY: Record<string, string> = { [elevenLabs.id]: "ElevenLabs", [runwareFishTts.id]: "Runware" };
+
+/**
+ * Provider finance: the cost of one finished voice request, recorded once. Every voice request of
+ * the website passes through here (orders, samples, tests), so none is counted twice or missed.
+ * A cost the studio states is recorded as reported; credits are priced with the price per 1000
+ * credits an administrator entered for the model, as it is at this moment, and recorded as an
+ * estimate with that rate; anything else stays unknown. Never interrupts the request.
+ */
+async function noteVoiceExpense(engineId: string, request: SynthesisRequest, result: SynthesisResult): Promise<void> {
+  try {
+    const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
+    const characters = Math.min(request.text.length, PVG_VOICE_MAX_CHARS);
+    const base = {
+      source: "voice" as const, key: crypto.randomUUID(), product: "voice", provider: BILLED_BY[engineId] ?? null, engine: engineId,
+      service: result.modelId || engineId, operationId: result.operationId ?? null,
+    };
+    if (typeof result.costUsd === "number" && result.costUsd > 0) {
+      await noteOperationExpense({ ...base, quantity: characters, unit: "character", cost: { amount: result.costUsd, currency: "USD", basis: "reported" } });
+      return;
+    }
+    let cost: { amount: number; currency: string; basis: "estimated"; rate: number; rateUnit: string } | null = null;
+    let credits: number | null = result.creditsUsed;
+    if (engineId === elevenLabs.id) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data } = await supabaseAdmin.from("voice_models").select("credit_multiplier, usd_per_1000_credits")
+        .eq("provider", engineId).eq("model_key", result.modelId).maybeSingle();
+      const rate = data?.usd_per_1000_credits === null || data?.usd_per_1000_credits === undefined ? NaN : Number(data.usd_per_1000_credits);
+      const multiplier = data?.credit_multiplier === null || data?.credit_multiplier === undefined ? NaN : Number(data.credit_multiplier);
+      // Credits the studio did not report are counted the way the model's own setting counts them.
+      if (credits === null && Number.isFinite(multiplier) && multiplier > 0) credits = Math.round(characters * multiplier);
+      if (credits !== null && Number.isFinite(rate) && rate >= 0) {
+        cost = { amount: Math.round((credits * rate) / 1000 * 1e6) / 1e6, currency: "USD", basis: "estimated", rate, rateUnit: "1000 credits" };
+      }
+    }
+    await noteOperationExpense({
+      ...base, cost,
+      ...(credits !== null ? { quantity: credits, unit: "credit" } : { quantity: characters, unit: "character" }),
+    });
+  } catch (err) {
+    console.error("Provider finance: the expense of a voice request could not be recorded; it stays unknown.", err instanceof Error ? err.message : err);
+  }
+}
+
 export function getVoiceEngine(provider: string = DEFAULT_VOICE_PROVIDER): VoiceEngine {
   const engine = ENGINES[provider] ?? ENGINES[DEFAULT_VOICE_PROVIDER];
   if (!engine) throw new Error("voice_service_unavailable");
-  return engine;
+  // The same engine, with the expense of each finished request recorded once.
+  return {
+    ...engine,
+    async synthesize(request) {
+      const result = await engine.synthesize(request);
+      await noteVoiceExpense(engine.id, request, result);
+      return result;
+    },
+  };
 }
 

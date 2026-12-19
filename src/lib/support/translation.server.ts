@@ -167,7 +167,7 @@ export async function runTranslations(kind: TrKind, scopeId: string, target: Sup
   let error: string | null = null;
   try {
     const { deeplTranslateDetect } = await import("@/lib/translation/deepl.server");
-    const answers = await deeplTranslateDetect(prepared.map((p) => p.xml), DEEPL_TARGET[target]);
+    const answers = await deeplTranslateDetect(prepared.map((p) => p.xml), DEEPL_TARGET[target], "support");
     results = prepared.map((p, index) => {
       const answer = answers[index];
       const text = answer ? restoreText(answer.text, p.tokens) : null;

@@ -488,3 +488,5 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [ ] Waits on the owner: authorization to switch external synchronization on (needs a migration lifting the `enabled = false` constraint and a managed schedule for `/api/public/provider-finance-sync`).
 - [ ] Order 33.2: warning evaluation and the admin header bell.
 - [x] Owner confirmed: besides the Super Admin, only Admins with an individually granted permission; Editors never.
+- [x] Order 33.1.1 (2026-12-19): expense recording for Live Cards pictures, voice generation, DeepL translation, support AI currency and RunPod Create Card rendering; optional price per second on financial accounts. Built, not exercised (owner forbade tests and Preview checks).
+- [ ] Waits on the owner: the DeepL price and currency (Customer Support, Translation Settings), the RunPod price per second (Provider Finance, Financial Settings) and the currency the AI writing service reports its costs in; until then those costs stay unknown.

@@ -58,7 +58,7 @@ function stripWrapper(text: string): string {
 
 async function viaDeepl(texts: string[], source: Lang, target: Lang): Promise<string[]> {
   const { deeplTranslate } = await import("./deepl.server");
-  return deeplTranslate(texts, DEEPL_SOURCE[source] ?? "RU", DEEPL_TARGET[target] ?? target.toUpperCase());
+  return deeplTranslate(texts, DEEPL_SOURCE[source] ?? "RU", DEEPL_TARGET[target] ?? target.toUpperCase(), "catalog");
 }
 
 async function viaRunware(

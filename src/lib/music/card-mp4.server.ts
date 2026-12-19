@@ -74,6 +74,17 @@ async function processCardMp4(id: string) {
     } else { throw new Error("card_mp4_provider_identity_missing"); }
     // RunPod reports run/queue time but not a per-job price; cost_usd stays unknown (null).
     const timing = { ...(Number.isSafeInteger(result.executionTime) ? { provider_execution_ms: result.executionTime } : {}), ...(Number.isSafeInteger(result.delayTime) ? { provider_delay_ms: result.delayTime } : {}) };
+    // Provider finance: once the job has ended, its recorded rendering time is priced with the price
+    // per second of the RunPod account as it is at this moment and kept as an estimate; without that
+    // price, or without a reported time, the cost stays unknown. Recorded once per job; a later
+    // price change never alters it. The finished film's length is never used. Never interrupts the job.
+    if (Number.isSafeInteger(result.executionTime) && ["FAILED", "CANCELLED", "TIMED_OUT", "COMPLETED"].includes(result.status ?? "")) {
+      const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
+      await noteOperationExpense({
+        source: "create_card_mp4", key: job.id, product: "create_card", provider: "RunPod", service: "Create Card MP4",
+        operationId: job.provider_job_id ?? result.id ?? null, quantity: (result.executionTime ?? 0) / 1000, unit: "second", priceFrom: "account_second",
+      });
+    }
     if (result.status === "FAILED" || result.status === "CANCELLED" || result.status === "TIMED_OUT") {
       await update({ ...timing, status: "failed", error_code: "card_mp4_processing_failed", completed_at: new Date().toISOString() }); return;
     }

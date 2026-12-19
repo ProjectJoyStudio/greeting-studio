@@ -20,6 +20,30 @@ function endpoint(key: string): string {
     : "https://api.deepl.com/v2/translate";
 }
 
+/** Which part of the website asked for a translation; shown with its expense. */
+export type TranslationArea = "support" | "catalog" | "other";
+
+/**
+ * Provider finance: the expense of one answered DeepL request, recorded once. Both request
+ * functions below are the only places DeepL is asked to translate, so support, catalog and every
+ * other feature are counted exactly once here. The characters sent are priced in the database with
+ * the DeepL price an administrator entered, as it is at this moment; without a price the cost
+ * stays unknown. Never interrupts the translation.
+ */
+async function noteTranslationExpense(texts: string[], area: TranslationArea): Promise<void> {
+  try {
+    const characters = texts.reduce((sum, text) => sum + Array.from(text).length, 0);
+    if (characters <= 0) return;
+    const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
+    await noteOperationExpense({
+      source: "translation", key: crypto.randomUUID(), product: area === "other" ? "" : area, provider: "DeepL",
+      service: `translation:${area}`, quantity: characters, unit: "character", priceFrom: "translation_settings",
+    });
+  } catch {
+    // The translation itself succeeded; its cost stays unknown.
+  }
+}
+
 /**
  * Translate a batch of strings into one target language.
  * Order of the returned array matches the input order.
@@ -28,6 +52,7 @@ export async function deeplTranslate(
   texts: string[],
   sourceLang: string,
   targetLang: string,
+  area: TranslationArea = "other",
 ): Promise<string[]> {
   const key = process.env.DEEPL_API_KEY;
   if (!key) {
@@ -67,6 +92,7 @@ export async function deeplTranslate(
 
   const json = (await res.json()) as { translations?: Array<{ text: string }> };
   const out = json.translations?.map((t) => t.text) ?? [];
+  await noteTranslationExpense(texts, area);
   if (out.length !== texts.length) {
     throw new TranslationError("unknown", "Unexpected response from the translation service.");
   }
@@ -82,6 +108,7 @@ export async function deeplTranslate(
 export async function deeplTranslateDetect(
   texts: string[],
   targetLang: string,
+  area: TranslationArea = "other",
 ): Promise<Array<{ text: string; detected: string | null }>> {
   const key = process.env.DEEPL_API_KEY;
   if (!key) {
@@ -123,6 +150,7 @@ export async function deeplTranslateDetect(
 
   const json = (await res.json()) as { translations?: Array<{ text: string; detected_source_language?: string }> };
   const out = json.translations?.map((t) => ({ text: t.text, detected: t.detected_source_language ?? null })) ?? [];
+  await noteTranslationExpense(texts, area);
   if (out.length !== texts.length) {
     throw new TranslationError("unknown", "Unexpected response from the translation service.");
   }

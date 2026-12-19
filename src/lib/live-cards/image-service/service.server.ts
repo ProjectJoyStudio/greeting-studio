@@ -76,6 +76,10 @@ type EngineRender = {
   fileExtension: string;
   model: string;
   costUsd?: number;
+  /** reported = the provider stated the amount; estimated = a configured price per picture. */
+  costBasis?: "reported" | "estimated";
+  /** The provider's own identifier of the request, when it gave one. */
+  operationId?: string;
 };
 
 type EngineFailure = { code: string; message: string };
@@ -97,6 +101,8 @@ async function renderWithEngine(
       contentType: rendered.contentType,
       fileExtension: rendered.fileExtension,
       model: rendered.model,
+      // The price per generation an administrator entered for this added model, when there is one.
+      ...(typeof added.costUsd === "number" && added.costUsd > 0 ? { costUsd: added.costUsd, costBasis: "estimated" as const } : {}),
     };
   }
   if (added && added.provider !== "Runware") {
@@ -117,7 +123,9 @@ async function renderWithEngine(
       contentType: rendered.contentType,
       fileExtension: rendered.fileExtension,
       model: rendered.model,
-      costUsd: rendered.costUsd,
+      // Runware states the price of the request; an absent or zero figure is not a known cost.
+      ...(rendered.costUsd > 0 ? { costUsd: rendered.costUsd, costBasis: "reported" as const } : {}),
+      operationId: rendered.taskUUID,
     };
   }
 
@@ -148,6 +156,7 @@ async function renderWithEngine(
     fileExtension: rendered.fileExtension,
     model: rendered.model,
     costUsd: primaryCostUsd(),
+    costBasis: "estimated",
   };
 }
 
@@ -217,6 +226,21 @@ export async function createLiveCardImage(input: {
             status: "succeeded",
             costUsd: rendered.costUsd ?? null,
           });
+          // Provider finance: the cost of this picture, recorded once under the attempt's identity.
+          // Without a stated or configured price it is recorded as unknown. Never interrupts the order.
+          {
+            const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
+            await noteOperationExpense({
+              source: "live_card_image", key: input.attempt.id, product: "live_card", engine: key, service: rendered.model,
+              operationId: rendered.operationId ?? null, quantity: 1, unit: "picture",
+              cost: typeof rendered.costUsd === "number" && rendered.costUsd > 0 && rendered.costBasis
+                ? {
+                    amount: rendered.costUsd, currency: "USD", basis: rendered.costBasis,
+                    ...(rendered.costBasis === "estimated" ? { rate: rendered.costUsd, rateUnit: "picture" } : {}),
+                  }
+                : null,
+            });
+          }
           return {
             url: rendered.url,
             ...(rendered.bytes ? { bytes: rendered.bytes } : {}),

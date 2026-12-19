@@ -35,6 +35,7 @@ function SettingsForm({ account, t, canManage }: { account: FinanceAccount; t: T
   const [urgent, setUrgent] = useState(String(account.urgentPercent));
   const [refresh, setRefresh] = useState(String(account.refreshMinutes));
   const [monitoring, setMonitoring] = useState(account.monitoring);
+  const [perSecond, setPerSecond] = useState(account.ratePerSecond === null ? "" : String(account.ratePerSecond));
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [busy, setBusy] = useState(false);
   const refreshChoices = [...new Set([...REFRESH_CHOICES, account.refreshMinutes])].sort((a, b) => a - b);
@@ -44,6 +45,7 @@ function SettingsForm({ account, t, canManage }: { account: FinanceAccount; t: T
       referenceAmount: reference.trim() === "" ? null : Number(reference.replace(",", ".")),
       warningPercent: Number(warning.replace(",", ".")), urgentPercent: Number(urgent.replace(",", ".")),
       refreshMinutes: Number(refresh), monitoring,
+      ratePerSecond: perSecond.trim() === "" ? null : Number(perSecond.replace(",", ".")),
     };
     if (!settingsSchema.safeParse(value).success) { setStatus({ kind: "error", code: "invalid_settings" }); return; }
     setBusy(true);
@@ -71,6 +73,9 @@ function SettingsForm({ account, t, canManage }: { account: FinanceAccount; t: T
           <select className={wide} value={refresh} onChange={(e) => setRefresh(e.target.value)}>
             {refreshChoices.map((m) => <option key={m} value={m}>{REFRESH_CHOICES.includes(m as (typeof REFRESH_CHOICES)[number]) ? t(`refresh_${m}`) : `${m} ${t("minutes")}`}</option>)}
           </select>
+        </Field>
+        <Field label={`${t("rate_per_second")} (${account.currency})`} note={t("rate_per_second_note")}>
+          <input className={wide} inputMode="decimal" value={perSecond} onChange={(e) => setPerSecond(e.target.value)} placeholder={t("not_set")} />
         </Field>
         <label className="flex items-center gap-2 text-sm text-foreground sm:col-span-2 lg:col-span-4">
           <input type="checkbox" checked={monitoring} onChange={(e) => setMonitoring(e.target.checked)} /> {t("monitoring_label")}
