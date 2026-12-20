@@ -22,11 +22,11 @@ import {
 type Origin = "manual" | "imported";
 type Cursor = { at: string; id: string } | null;
 
-function when(iso: string, lang: Lang, timeZone: string): string {
+export function when(iso: string, lang: Lang, timeZone: string): string {
   try { return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(iso)); } catch { return iso; }
 }
 /** The record's calendar day in the accounting time zone, as the date field wants it. */
-function dayOf(iso: string, timeZone: string): string {
+export function dayOf(iso: string, timeZone: string): string {
   try {
     const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
     const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";

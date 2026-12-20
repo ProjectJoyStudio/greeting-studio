@@ -24,21 +24,26 @@ export function entryOf(v: EntryValue): Omit<IncomeEntry, "clientKey"> | null {
   };
 }
 
-export function EntryFields({ value, onChange, sources, categories, t, lang }: {
-  value: EntryValue; onChange: (next: EntryValue) => void; sources: IncomeSource[]; categories: IncomeCategory[]; t: Tr; lang: Lang;
+/** The three labels that differ between income and expenses; the income wording is the default. */
+export interface EntryLabels { source: string; category: string; date: string }
+type Choice = Pick<IncomeSource, "id" | "name">;
+export function EntryFields({ value, onChange, sources, categories, t, lang, labels }: {
+  value: EntryValue; onChange: (next: EntryValue) => void; sources: Choice[]; categories: Pick<IncomeCategory, "id" | "name">[];
+  t: Tr; lang: Lang; labels?: EntryLabels;
 }) {
+  const names = labels ?? { source: t("field_source"), category: t("field_category"), date: t("field_date") };
   const set = (patch: Partial<EntryValue>) => onChange({ ...value, ...patch });
   const currencies = useMemo(() => codeOptions("currency", lang, value.currency), [lang, value.currency]);
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t("field_source")}>
+        <Field label={names.source}>
           <select className={wide} value={value.sourceId} onChange={(e) => set({ sourceId: e.target.value })}>
             <option value="">{t("choose")}</option>
             {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </Field>
-        <Field label={t("field_category")}>
+        <Field label={names.category}>
           <select className={wide} value={value.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
             <option value="">{t("choose")}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -50,7 +55,7 @@ export function EntryFields({ value, onChange, sources, categories, t, lang }: {
         <Field label={t("field_currency")}>
           <CodeSelect label={t("field_currency")} value={value.currency} options={currencies} onChange={(currency) => set({ currency })} t={t} />
         </Field>
-        <Field label={t("field_date")}>
+        <Field label={names.date}>
           <input type="date" className={wide} value={value.date} onChange={(e) => set({ date: e.target.value })} />
         </Field>
         <Field label={t("field_reference")}>

@@ -19,6 +19,7 @@ describe("accounting access", () => {
     expect(hasAccounting(accountant, "view_expenses")).toBe(false);
     expect(hasAccounting(accountant, "manage_settings")).toBe(false);
     expect(sectionState(accountant, "settings")).toBe("no_access");
+    expect(sectionState(accountant, "expenses")).toBe("no_access");
   });
 
   it("lets nobody in without a grant", () => {

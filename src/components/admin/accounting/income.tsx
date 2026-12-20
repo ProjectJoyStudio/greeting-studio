@@ -8,9 +8,9 @@ import { addIncomeFn, loadIncomeFn, prepareIncomeTotalsFn } from "@/lib/accounti
 import {
   BREAKDOWNS, INCOME_AVAILABILITY, INCOME_PERIODS, breakdownOf, connectionState, isDateText, isIncomeNature,
   summarizeIncome,
-  type Breakdown, type CurrencySummary, type IncomeData, type IncomePatch, type IncomeSearch, type Money,
+  type Breakdown, type CurrencySummary, type IncomeData, type IncomePatch, type IncomePeriod, type IncomeSearch, type Money,
 } from "@/lib/accounting/income";
-import { hasAccounting } from "@/lib/accounting/model";
+import { hasAccounting, type AccountingRights } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { EntryFields, emptyEntry, entryOf, type EntryValue } from "./income-entry";
@@ -22,7 +22,7 @@ import {
 
 const money = (amount: string, currency: string) => `${amount} ${currency}`;
 
-function MoneyText({ m, currency, t }: { m: Money; currency: string; t: Tr }) {
+export function MoneyText({ m, currency, t }: { m: Money; currency: string; t: Tr }) {
   if (m.count === 0) return <span className="text-muted-foreground">—</span>;
   const known = m.count - m.unknown;
   if (known <= 0 || m.amount === null) return <span className="text-muted-foreground">{t("amount_unknown")} ({m.count})</span>;
@@ -34,7 +34,7 @@ function MoneyText({ m, currency, t }: { m: Money; currency: string; t: Tr }) {
   );
 }
 
-function Line({ label, children, strong, indent }: { label: string; children: ReactNode; strong?: boolean; indent?: boolean }) {
+export function Line({ label, children, strong, indent }: { label: string; children: ReactNode; strong?: boolean; indent?: boolean }) {
   return (
     <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1 ${strong ? "border-t border-border/60 pt-2 font-semibold" : ""}`}>
       <dt className={`min-w-0 text-sm ${indent ? "pl-4 text-muted-foreground" : "text-foreground"}`}>{label}</dt>
@@ -86,7 +86,10 @@ function SummaryCard({ s, t }: { s: CurrencySummary; t: Tr }) {
   );
 }
 
-function PeriodBar({ search, setSearch, t }: { search: IncomeSearch; setSearch: (patch: IncomePatch) => void; t: Tr }) {
+export function PeriodBar({ search, setSearch, t }: {
+  search: { period?: IncomePeriod; from?: string; to?: string };
+  setSearch: (patch: { period?: IncomePeriod | null; from?: string | null; to?: string | null }) => void; t: Tr;
+}) {
   const period = search.period ?? "month";
   const [from, setFrom] = useState(search.from ?? "");
   const [to, setTo] = useState(search.to ?? "");
@@ -119,7 +122,7 @@ function PeriodBar({ search, setSearch, t }: { search: IncomeSearch; setSearch: 
 }
 
 /** Shown instead of figures when the totals are not prepared for the accounting time zone. */
-function NotReady({ data, t }: { data: IncomeData; t: Tr }) {
+export function NotReady({ data, t }: { data: { rights: AccountingRights }; t: Tr }) {
   const step = useServerFn(prepareIncomeTotalsFn);
   const refresh = useRefreshAccounting();
   const [busy, setBusy] = useState(false);
@@ -152,7 +155,7 @@ function NotReady({ data, t }: { data: IncomeData; t: Tr }) {
   );
 }
 
-function bucketLabel(bucket: string, byDay: boolean, lang: Lang): string {
+export function bucketLabel(bucket: string, byDay: boolean, lang: Lang): string {
   try {
     const date = new Date(`${bucket}T00:00:00Z`);
     return new Intl.DateTimeFormat(lang, byDay ? { dateStyle: "medium", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" }).format(date);

@@ -1,4 +1,4 @@
-# Project Joy Accounting (src/lib/accounting, Orders 35 and 35.1)
+# Project Joy Accounting (src/lib/accounting, Orders 35–35.2)
 
 - Access is one rule, in the database function `accounting_can`: the Super Admin always, anyone else only an active row in `accounting_access` holding exactly that permission. No role (Admin, Editor, support operator) gives access, and no setting may restrict the Super Admin — never add a check that makes the Super Admin depend on a grant. Why: the owner must never have to give rights to themselves.
 - Every server function reads rights fresh through `requireAccounting` and every change is checked again inside its `accounting_*` database function, which writes `admin_audit_log` (previous and new value) in the same transaction. Rights are never cached, so a revoked right stops at once.
@@ -21,3 +21,14 @@
 - Manual income needs a chosen active source and income category (nothing is preselected or assumed) and a form key against double submission. Only manual income can be corrected, by a linked record with a reason (`accounting_income_correct`); automatic records follow their source.
 - Net receipts are shown only when nothing needed is unknown: no missing amount, and a recorded fee for every automatically recorded payment. Fees, tax, payouts and exchange rates are never derived or assumed.
 - Rights: `view_income` (summary), `view_income_details` (single records), `edit_records` (manual entry), `correct_records` (corrections). Viewing never includes creating or correcting.
+
+## Expenses and Provider Finance (Order 35.2)
+
+- Accounting READS Provider Finance (accounts, readings, top-ups, expense totals, adjustments, operation costs) through its own `accounting_*` database functions, which check the accounting right. Never copy those rows into `accounting_records`, never write to a `provider_finance_*` table, never call an adapter or a provider from here. Why: a top-up is entered once, and a cancellation there must show here by itself.
+- Every provider account is an accounting source by `provider_finance_accounts.id` (`accounting_provider_source`, created on first use). No page, branch or key for one named provider.
+- Three different things, never added together: money paid in (top-ups, payments — money_out), consumption (cost), and balances (neither). A top-up is not an expense on top of the consumption it pays for; a balance is never income.
+- One month of one account counts once: by its confirmed statement (`document_confirmed_expense` with `period_start`, one in force per account and month), else by the provider's own figures (expense totals + operations with a stated cost), with estimates shown apart. Statement, provider figures and estimates are never summed; the difference is shown separately. An operation inside a provider total is left out (`accounting_provider_usage`, same rule as Provider Finance).
+- Provider consumption exists by whole months only (`accounting_provider_months`, derived, refreshed one month per call). Never spread a monthly figure over days; a month not consolidated is named as missing, not shown as zero. The page never scans operations; only the reconciliation of one account and month does.
+- A manual expense is the cost (`document_confirmed_expense`); its payment is a second, linked record (`monetary_payment`, `relates_to`). Payments never exceed what is unpaid. Manual expenses are refused on provider-linked and connection sources. An expense or statement with payments is corrected only after its payments.
+- Reconciliation balances are used only when recorded within three days of the month's edges; without an opening balance nothing is calculated.
+- Rights: `view_expenses` (summary and reconciliation view), `view_expense_details`, `edit_records` (expenses, payments), `correct_records`, `confirm_reconciliations` (statements, consolidation refresh). None of them gives anything in Provider Finance.

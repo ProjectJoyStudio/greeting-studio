@@ -254,6 +254,66 @@ export type Database = {
           },
         ]
       }
+      accounting_provider_months: {
+        Row: {
+          account_id: string
+          computed_at: string
+          computed_by: string | null
+          currency: string
+          estimated_ops: number | null
+          month: string
+          ops_count: number
+          other_ops: number
+          reported_ops: number | null
+          summaries: number | null
+          summaries_count: number
+          summaries_other: number
+          time_zone: string
+          unknown_ops: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          computed_at?: string
+          computed_by?: string | null
+          currency: string
+          estimated_ops?: number | null
+          month: string
+          ops_count?: number
+          other_ops?: number
+          reported_ops?: number | null
+          summaries?: number | null
+          summaries_count?: number
+          summaries_other?: number
+          time_zone: string
+          unknown_ops?: number
+        }
+        Update: {
+          account_id?: string
+          computed_at?: string
+          computed_by?: string | null
+          currency?: string
+          estimated_ops?: number | null
+          month?: string
+          ops_count?: number
+          other_ops?: number
+          reported_ops?: number | null
+          summaries?: number | null
+          summaries_count?: number
+          summaries_other?: number
+          time_zone?: string
+          unknown_ops?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_provider_months_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_record_documents: {
         Row: {
           created_at: string
@@ -295,6 +355,7 @@ export type Database = {
           credits: number | null
           currency: string | null
           customer_id: string | null
+          document_date: string | null
           exchange_rate: number | null
           exchange_rate_date: string | null
           exchange_rate_source: string | null
@@ -305,6 +366,8 @@ export type Database = {
           note: string | null
           occurred_at: string
           origin: string
+          period_end: string | null
+          period_start: string | null
           reason: string | null
           relates_to: string | null
           reporting_amount: number | null
@@ -324,6 +387,7 @@ export type Database = {
           credits?: number | null
           currency?: string | null
           customer_id?: string | null
+          document_date?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
           exchange_rate_source?: string | null
@@ -334,6 +398,8 @@ export type Database = {
           note?: string | null
           occurred_at: string
           origin: string
+          period_end?: string | null
+          period_start?: string | null
           reason?: string | null
           relates_to?: string | null
           reporting_amount?: number | null
@@ -352,6 +418,7 @@ export type Database = {
           credits?: number | null
           currency?: string | null
           customer_id?: string | null
+          document_date?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
           exchange_rate_source?: string | null
@@ -362,6 +429,8 @@ export type Database = {
           note?: string | null
           occurred_at?: string
           origin?: string
+          period_end?: string | null
+          period_start?: string | null
           reason?: string | null
           relates_to?: string | null
           reporting_amount?: number | null
@@ -14015,6 +14084,47 @@ export type Database = {
         Returns: Json
       }
       accounting_connection_source: { Args: { p_key: string }; Returns: string }
+      accounting_day_moment: {
+        Args: { p_day: string; p_zone: string }
+        Returns: string
+      }
+      accounting_expense_add: {
+        Args: { p_actor: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_expense_correct: {
+        Args: { p_actor: string; p_record: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_expense_normalize: {
+        Args: { p_value: Json; p_zone: string }
+        Returns: Json
+      }
+      accounting_expense_pay: {
+        Args: { p_actor: string; p_record: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_expense_records: {
+        Args: {
+          p_actor: string
+          p_before_at: string
+          p_before_id: string
+          p_filter: Json
+          p_from: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: Json
+      }
+      accounting_expenses_summary: {
+        Args: {
+          p_actor: string
+          p_from: string
+          p_period: string
+          p_to: string
+        }
+        Returns: Json
+      }
       accounting_find_user: {
         Args: { p_actor: string; p_email: string }
         Returns: Json
@@ -14083,11 +14193,65 @@ export type Database = {
           unknown_count: number
         }[]
       }
+      accounting_period_range: {
+        Args: { p_from: string; p_period: string; p_to: string }
+        Returns: Json
+      }
       accounting_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
+      accounting_provider_consolidate: {
+        Args: { p_actor: string; p_engines: Json; p_month: string }
+        Returns: Json
+      }
+      accounting_provider_source: {
+        Args: { p_account: string }
+        Returns: string
+      }
+      accounting_provider_topups: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_before_at: string
+          p_before_id: string
+          p_from: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: Json
+      }
+      accounting_provider_usage: {
+        Args: {
+          p_account: string
+          p_engines: Json
+          p_from: string
+          p_to: string
+        }
+        Returns: {
+          account_id: string
+          estimated_ops: number
+          ops_count: number
+          other_ops: number
+          reported_ops: number
+          summaries: number
+          summaries_count: number
+          summaries_other: number
+          unknown_ops: number
+        }[]
+      }
+      accounting_reconciliation: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_engines: Json
+          p_month: string
+        }
+        Returns: Json
+      }
       accounting_record_add: {
         Args: { p_actor: string; p_value: Json }
         Returns: Json
       }
+      accounting_record_in_force: { Args: { p_id: string }; Returns: boolean }
+      accounting_record_paid: { Args: { p_id: string }; Returns: number }
       accounting_record_snapshot: { Args: { p_id: string }; Returns: Json }
       accounting_rights: { Args: { p_user: string }; Returns: Json }
       accounting_settings_save: {
@@ -14102,6 +14266,19 @@ export type Database = {
           p_value: Json
         }
         Returns: Json
+      }
+      accounting_statement_confirm: {
+        Args: {
+          p_account: string
+          p_actor: string
+          p_month: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      accounting_statement_in_force: {
+        Args: { p_account: string; p_month: string }
+        Returns: string
       }
       accounting_totals_add: {
         Args: {

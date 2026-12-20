@@ -1,0 +1,245 @@
+// Project Joy Accounting, Expenses, server side (Order 35.2). Reached only through expenses.functions.ts
+// and the consolidation route. Provider Finance is read through database functions that check the
+// accounting right themselves: an accountant sees the financial summaries of provider accounts without
+// any right in Provider Finance, and never a key, a generator or a setting. No provider is contacted.
+import { isIncomePeriod } from "./income";
+import { isExpenseNature } from "./expenses";
+import type {
+  BalanceReading, ConsolidateResult, ExpenseCategory, ExpenseCorrection, ExpenseEntry, ExpensePayment, ExpenseRecord,
+  ExpenseRecordsPage, ExpenseRecordsQuery, ExpenseRow, ExpenseSeriesRow, ExpenseSource, ExpensesData, ExpensesQuery, MovementTotal,
+  OutstandingTotal, ProviderAccount, ProviderMonth, ProviderUsage, Reconciliation, StatementHistoryRow, StatementInForce,
+  StatementInput, StatementRef, TopupRecord, TopupTotal, TopupsPage, TopupsQuery,
+} from "./expenses";
+import type { AccountingRights, AccountingSave } from "./model";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any;
+async function service(): Promise<Loose> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+/** Which provider each generator key belongs to — the same map Provider Finance uses for its own expenses. */
+async function engines(): Promise<Record<string, string>> {
+  const { engineProviders } = await import("@/lib/provider-finance/admin.server");
+  return engineProviders();
+}
+type Raw = Record<string, unknown>;
+const text = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
+const count = (v: unknown): number => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : 0;
+  return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+};
+const decimal = (v: unknown): string | null => (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? v : null);
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Raw[]) : []);
+const object = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
+
+function answer(result: { data: unknown; error: unknown }): Raw {
+  if (result.error || !result.data || typeof result.data !== "object") throw new Error("unavailable");
+  const row = result.data as Raw;
+  if (row["ok"] !== true) throw new Error(text(row["error"]) === "forbidden" ? "forbidden" : "unavailable");
+  return row;
+}
+function saved(result: { data: unknown; error: unknown }): AccountingSave {
+  if (result.error || !result.data || typeof result.data !== "object") return { ok: false, code: "failed" };
+  const row = result.data as Raw;
+  return row["ok"] === true ? { ok: true } : { ok: false, code: text(row["error"]) ?? "failed" };
+}
+const reading = (v: unknown): BalanceReading | null => {
+  const r = object(v);
+  const amount = r ? decimal(r["amount"]) : null;
+  const at = r ? text(r["at"]) : null;
+  return r && amount !== null && at ? { amount, at, kind: String(r["kind"]) } : null;
+};
+const usage = (v: unknown): ProviderUsage => {
+  const r = object(v) ?? {};
+  return {
+    summaries: decimal(r["summaries"]), summariesCount: count(r["summariesCount"]), summariesOther: count(r["summariesOther"]),
+    reportedOps: decimal(r["reportedOps"]), estimatedOps: decimal(r["estimatedOps"]), opsCount: count(r["opsCount"]),
+    unknownOps: count(r["unknownOps"]), otherOps: count(r["otherOps"]),
+  };
+};
+const account = (r: Raw): Omit<ProviderAccount, "balance"> => ({
+  id: String(r["id"]), providerName: String(r["providerName"]), serviceName: String(r["serviceName"]), currency: String(r["currency"]),
+  billingMethod: String(r["billingMethod"]), monitoring: r["monitoring"] === true,
+});
+const movement = (v: unknown): MovementTotal => {
+  const r = object(v) ?? {};
+  return { amount: decimal(r["amount"]), count: count(r["count"]), other: count(r["other"]) };
+};
+
+export async function expensesData(actor: string, rights: AccountingRights, query: ExpensesQuery): Promise<ExpensesData> {
+  const db = await service();
+  const row = answer(await db.rpc("accounting_expenses_summary", {
+    p_actor: actor, p_period: query.period, p_from: query.period === "custom" ? query.from : null,
+    p_to: query.period === "custom" ? query.to : null,
+  }));
+  const rows: ExpenseRow[] = [];
+  for (const r of list(row["rows"])) {
+    const nature = r["nature"];
+    if (!isExpenseNature(nature)) continue;
+    rows.push({
+      nature, sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), currency: text(r["currency"]),
+      confirmed: r["confirmed"] === true, amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]),
+    });
+  }
+  const series: ExpenseSeriesRow[] = [];
+  for (const r of list(row["series"])) {
+    const nature = r["nature"];
+    const bucket = text(r["bucket"]);
+    if (!isExpenseNature(nature) || !bucket) continue;
+    series.push({ bucket, nature, currency: text(r["currency"]), confirmed: r["confirmed"] === true, amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]) });
+  }
+  const sources: ExpenseSource[] = list(row["sources"]).map((r) => ({
+    id: String(r["id"]), sourceType: String(r["sourceType"]), name: String(r["name"]), active: r["active"] === true,
+    providerAccountId: text(r["providerAccountId"]), automatic: r["automatic"] === true,
+  }));
+  const categories: ExpenseCategory[] = list(row["categories"]).map((r) => ({ id: String(r["id"]), name: String(r["name"]), active: r["active"] === true }));
+  const accounts: ProviderAccount[] = list(row["accounts"]).map((r) => ({ ...account(r), balance: reading(r["balance"]) }));
+  const topups: TopupTotal[] = list(row["topups"]).map((r) => ({
+    accountId: String(r["accountId"]), currency: String(r["currency"]), amount: decimal(r["amount"]), count: count(r["count"]),
+  }));
+  const months: ProviderMonth[] = list(row["months"]).map((r) => ({
+    ...usage(r), accountId: String(r["accountId"]), month: String(r["month"]), currency: String(r["currency"]), computedAt: String(r["computedAt"]),
+  }));
+  const statements: StatementRef[] = list(row["statements"]).map((r) => ({
+    id: String(r["id"]), accountId: String(r["accountId"]), month: String(r["month"]), amount: decimal(r["amount"]),
+    currency: text(r["currency"]), reference: text(r["reference"]), documentDate: text(r["documentDate"]), paid: decimal(r["paid"]),
+  }));
+  const outstanding: OutstandingTotal[] = list(row["outstanding"]).map((r) => ({ currency: String(r["currency"]), amount: decimal(r["amount"]), count: count(r["count"]) }));
+  const period = row["period"];
+  const from = text(row["from"]);
+  const to = text(row["to"]);
+  const firstMonth = text(row["firstMonth"]);
+  const lastMonth = text(row["lastMonth"]);
+  if (!isIncomePeriod(period) || !from || !to || !firstMonth || !lastMonth) throw new Error("unavailable");
+  return {
+    rights, period, from, to, today: text(row["today"]) ?? to, byDay: row["byDay"] === true, timeZone: String(row["timeZone"]),
+    reportingCurrency: String(row["reportingCurrency"]), ready: row["ready"] === true, firstMonth, lastMonth,
+    wholeMonths: row["wholeMonths"] === true, rows, series, sources, categories, accounts, topups, months, statements, outstanding,
+  };
+}
+
+export async function expenseRecords(actor: string, query: ExpenseRecordsQuery): Promise<ExpenseRecordsPage> {
+  const db = await service();
+  const row = answer(await db.rpc("accounting_expense_records", {
+    p_actor: actor, p_from: query.from, p_to: query.to,
+    p_filter: { nature: query.nature, sourceId: query.sourceId, categoryId: query.categoryId },
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+  }));
+  const limit = count(row["limit"]) || 25;
+  const rows: ExpenseRecord[] = [];
+  for (const r of list(row["rows"]).slice(0, limit)) {
+    const nature = r["nature"];
+    const occurredAt = text(r["occurredAt"]);
+    if (!isExpenseNature(nature) || !occurredAt) continue;
+    rows.push({
+      id: String(r["id"]), nature, amount: decimal(r["amount"]), currency: text(r["currency"]), occurredAt, origin: String(r["origin"]),
+      sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), sourceRef: text(r["sourceRef"]), note: text(r["note"]),
+      reason: text(r["reason"]), isVoid: r["isVoid"] === true, correctsId: text(r["correctsId"]), correctedBy: text(r["correctedBy"]),
+      relatesTo: text(r["relatesTo"]), periodStart: text(r["periodStart"]), documentDate: text(r["documentDate"]), paid: decimal(r["paid"]),
+      createdAt: text(r["createdAt"]) ?? occurredAt, createdBy: text(r["createdBy"]),
+    });
+  }
+  return { rows, more: row["more"] === true, timeZone: String(row["timeZone"]) };
+}
+
+export async function providerTopups(actor: string, query: TopupsQuery): Promise<TopupsPage> {
+  const db = await service();
+  const row = answer(await db.rpc("accounting_provider_topups", {
+    p_actor: actor, p_from: query.from, p_to: query.to, p_account: query.accountId,
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+  }));
+  const limit = count(row["limit"]) || 25;
+  const rows: TopupRecord[] = [];
+  for (const r of list(row["rows"]).slice(0, limit)) {
+    const occurredAt = text(r["occurredAt"]);
+    if (!occurredAt) continue;
+    rows.push({
+      id: String(r["id"]), accountId: String(r["accountId"]), amount: decimal(r["amount"]), currency: String(r["currency"]), occurredAt,
+      transactionRef: text(r["transactionRef"]), receiptRef: text(r["receiptRef"]), note: text(r["note"]),
+      recordedAt: text(r["recordedAt"]) ?? occurredAt, recordedBy: text(r["recordedBy"]),
+    });
+  }
+  return { rows, more: row["more"] === true, timeZone: String(row["timeZone"]) };
+}
+
+export async function reconciliation(actor: string, accountId: string, month: string): Promise<Reconciliation> {
+  const db = await service();
+  const row = answer(await db.rpc("accounting_reconciliation", { p_actor: actor, p_account: accountId, p_month: month, p_engines: await engines() }));
+  const acc = object(row["account"]);
+  const monthFrom = text(row["monthFrom"]);
+  const monthTo = text(row["monthTo"]);
+  if (!acc || !monthFrom || !monthTo) throw new Error("unavailable");
+  const span = object(row["span"]);
+  const st = object(row["statement"]);
+  const statement: StatementInForce | null = st ? {
+    id: String(st["id"]), amount: decimal(st["amount"]), currency: text(st["currency"]), reference: text(st["reference"]),
+    documentDate: text(st["documentDate"]), note: text(st["note"]), confirmedAt: String(st["confirmedAt"]), confirmedBy: text(st["confirmedBy"]),
+    isCorrection: st["isCorrection"] === true, paid: decimal(st["paid"]),
+  } : null;
+  const history: StatementHistoryRow[] = list(row["history"]).map((r) => ({
+    id: String(r["id"]), amount: decimal(r["amount"]), currency: text(r["currency"]), reference: text(r["reference"]),
+    documentDate: text(r["documentDate"]), isVoid: r["isVoid"] === true, reason: text(r["reason"]), correctsId: text(r["correctsId"]),
+    createdAt: String(r["createdAt"]), createdBy: text(r["createdBy"]),
+  }));
+  const until = span ? text(span["until"]) : null;
+  return {
+    timeZone: String(row["timeZone"]), month: String(row["month"]), monthFrom, monthTo, account: account(acc),
+    opening: reading(row["opening"]), closing: reading(row["closing"]), topups: movement(row["topups"]), adjustments: movement(row["adjustments"]),
+    usage: usage(row["usage"]),
+    span: span && until ? { until, topups: decimal(span["topups"]) ?? "0", adjustments: decimal(span["adjustments"]) ?? "0", usage: usage(span["usage"]) } : null,
+    statement, history,
+  };
+}
+
+/** Refreshes the monthly consolidation of provider consumption, one month per database call. */
+export async function consolidateMonths(actor: string | null, months: string[]): Promise<ConsolidateResult> {
+  const db = await service();
+  const map = await engines();
+  let done = 0;
+  for (const month of months) {
+    const result = await db.rpc("accounting_provider_consolidate", { p_actor: actor, p_month: month, p_engines: map });
+    if (result.error || !result.data || typeof result.data !== "object") return { ok: false, code: "failed" };
+    const row = result.data as Raw;
+    if (row["ok"] !== true) return { ok: false, code: text(row["error"]) ?? "failed" };
+    done += 1;
+  }
+  return { ok: true, months: done };
+}
+/**
+ * The site's own refresh of the current and the previous month, for a schedule. No schedule exists:
+ * creating one needs the owner's authorization. It reads stored records only.
+ */
+export async function consolidateRecentMonths(): Promise<ConsolidateResult> {
+  const now = new Date();
+  const first = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString().slice(0, 10);
+  return consolidateMonths(null, [first(-1), first(0)]);
+}
+
+export async function addExpense(actor: string, e: ExpenseEntry): Promise<AccountingSave> {
+  if (e.paid && !e.paymentDate) return { ok: false, code: "invalid_payment_date" };
+  const db = await service();
+  return saved(await db.rpc("accounting_expense_add", { p_actor: actor, p_value: {
+    sourceId: e.sourceId, categoryId: e.categoryId, amount: e.amount, currency: e.currency, date: e.date, reference: e.reference,
+    note: e.note, paid: e.paid, paymentDate: e.paid ? e.paymentDate : null, clientKey: e.clientKey,
+  } }));
+}
+export async function payExpense(actor: string, p: ExpensePayment): Promise<AccountingSave> {
+  const db = await service();
+  return saved(await db.rpc("accounting_expense_pay", {
+    p_actor: actor, p_record: p.recordId, p_value: { amount: p.amount, date: p.date, reference: p.reference, clientKey: p.clientKey },
+  }));
+}
+export async function correctExpense(actor: string, c: ExpenseCorrection): Promise<AccountingSave> {
+  if (c.action === "replace" && !c.entry && !c.change) return { ok: false, code: "invalid" };
+  const db = await service();
+  const values = c.action === "cancel" ? {} : c.entry ?? c.change ?? {};
+  return saved(await db.rpc("accounting_expense_correct", { p_actor: actor, p_record: c.recordId, p_value: { ...values, action: c.action, reason: c.reason } }));
+}
+export async function confirmStatement(actor: string, s: StatementInput): Promise<AccountingSave> {
+  const db = await service();
+  return saved(await db.rpc("accounting_statement_confirm", {
+    p_actor: actor, p_account: s.accountId, p_month: s.month,
+    p_value: { amount: s.amount, currency: s.currency, date: s.date, reference: s.reference, note: s.note, clientKey: s.clientKey },
+  }));
+}

@@ -1072,6 +1072,13 @@
       "when": 1797767869047,
       "tag": "0152_accounting_stage2_income",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797769839922,
+      "tag": "0153_accounting_stage3_expenses",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,287 @@
+// Accounting: Expenses (Order 35.2). Recorded business expenses by category, the money actually paid,
+// what is still unpaid, payment fees, and every Provider Finance account with what was paid into it and
+// what it consumed. Costs, payments and top-ups are different things and are shown apart, never added.
+// The page only reflects the server: every read and change is authorized there.
+import { useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+
+import { addExpenseFn, consolidateProviderMonthsFn, loadExpensesFn } from "@/lib/accounting/expenses.functions";
+import {
+  EXPENSE_BREAKDOWNS, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
+  type ExpenseBreakdown, type ExpenseSummary, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderLine,
+} from "@/lib/accounting/expenses";
+import { isDateText } from "@/lib/accounting/income";
+import { hasAccounting } from "@/lib/accounting/model";
+import type { Lang } from "@/lib/i18n/types";
+
+import { expenseLabels } from "./expenses-forms";
+import { ExpenseRecords } from "./expenses-records";
+import { Reconcile } from "./expenses-reconcile";
+import { Line, MoneyText, NotReady, PeriodBar, bucketLabel } from "./income";
+import { EntryFields, emptyEntry, entryOf, type EntryValue } from "./income-entry";
+import { when } from "./income-records";
+import {
+  Field, IDLE, Loaded, Note, Shell, StatusLine, card, chip, heading, hint, plainButton, primaryButton,
+  useAccountingQuery, useAc, useRefreshAccounting, wide, type Status, type Tr,
+} from "./shared";
+
+function SummaryCard({ s, data, t }: { s: ExpenseSummary; data: ExpensesData; t: Tr }) {
+  const c = s.currency;
+  const name = (id: string | null) => (id ? data.categories.find((x) => x.id === id)?.name ?? id : t("no_category"));
+  return (
+    <section className={card} aria-label={c || t("currency_unknown")}>
+      <h3 className={heading}>{c || t("currency_unknown")}</h3>
+      <dl className="mt-2">
+        {s.byCategory.map((line) => <Line key={line.categoryId ?? ""} label={name(line.categoryId)}><MoneyText m={line.money} currency={c} t={t} /></Line>)}
+        <Line label={t("exp_line_total")} strong><MoneyText m={s.expenses} currency={c} t={t} /></Line>
+        <Line label={t("exp_line_unpaid")} indent>
+          {s.outstanding.count > 0 && s.outstanding.amount !== null ? <>{s.outstanding.amount} {c} <span className={hint}>({s.outstanding.count})</span></> : <span className="text-muted-foreground">—</span>}
+        </Line>
+        <Line label={t("line_fees")}><MoneyText m={s.fees} currency={c} t={t} /></Line>
+        <Line label={t("exp_line_payments")} strong><MoneyText m={s.payments} currency={c} t={t} /></Line>
+      </dl>
+    </section>
+  );
+}
+
+function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine; data: ExpensesData; onReconcile: () => void; t: Tr; lang: Lang }) {
+  const a = line.account;
+  const none = <span className="text-muted-foreground">—</span>;
+  const list = (items: { currency: string; amount: string | null }[]) =>
+    items.length === 0 ? none : items.map((i) => `${i.amount ?? "?"} ${i.currency}`).join(" · ");
+  return (
+    <li className="rounded-xl border border-border/60 bg-background/60 p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">{a.providerName} — {a.serviceName}</p>
+          <p className={hint}>{t(`exp_billing_${a.billingMethod}`)} · {a.currency}{a.monitoring ? "" : ` · ${t("exp_account_off")}`}</p>
+        </div>
+        <button type="button" className={plainButton} onClick={onReconcile}>{t("exp_reconcile")}</button>
+      </div>
+      <dl className="mt-2">
+        <Line label={t("exp_prov_topups")}>{list(line.topups)}</Line>
+        <Line label={`${t("exp_prov_confirmed")} (${line.confirmedMonths})`}>{list(line.confirmed)}</Line>
+        <Line label={t("exp_prov_reported")}>{line.reported !== null ? `${line.reported} ${a.currency}` : none}</Line>
+        <Line label={t("exp_prov_estimated")}>{line.estimated !== null ? `${line.estimated} ${a.currency}` : none}</Line>
+        {line.unpaid.length > 0 && <Line label={t("exp_prov_unpaid")}>{list(line.unpaid)}</Line>}
+        <Line label={t("exp_prov_balance")}>
+          {a.balance ? <>{a.balance.amount} {a.currency} <span className={hint}>· {t(`exp_balance_${a.balance.kind}`)} · {when(a.balance.at, lang, data.timeZone)}</span></> : <span className="text-xs text-muted-foreground">{t("exp_not_recorded")}</span>}
+        </Line>
+      </dl>
+      {(line.missingMonths.length > 0 || line.unknownOps > 0 || line.otherCurrency > 0) && (
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+          {line.missingMonths.length > 0 && <li>{t("exp_months_missing")}: {line.missingMonths.map((m) => m.slice(0, 7)).join(", ")}</li>}
+          {line.unknownOps > 0 && <li>{line.unknownOps} {t("exp_unknown_ops")}</li>}
+          {line.otherCurrency > 0 && <li>{line.otherCurrency} {t("exp_other_currency")}</li>}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Providers({ data, setSearch, t, lang }: { data: ExpensesData; setSearch: (patch: ExpensesPatch) => void; t: Tr; lang: Lang }) {
+  const consolidate = useServerFn(consolidateProviderMonthsFn);
+  const refresh = useRefreshAccounting();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  const lines = useMemo(() => providerLines(data), [data]);
+  const months = useMemo(() => monthsBetween(data.firstMonth, data.lastMonth).filter((m) => m <= data.today), [data.firstMonth, data.lastMonth, data.today]);
+  const oldest = data.months.reduce<string | null>((min, m) => (min === null || m.computedAt < min ? m.computedAt : min), null);
+  async function update() {
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      // A limited number of months per request; each month is worked out on its own.
+      for (let i = 0; i < months.length; i += 12) {
+        const result = await consolidate({ data: { months: months.slice(i, i + 12) } });
+        if (!result.ok) { setStatus({ kind: "error", code: result.code }); return; }
+      }
+      setStatus({ kind: "saved" });
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+  const open = (accountId: string) => {
+    setSearch({ account: accountId, month: data.lastMonth <= data.today ? data.lastMonth : null });
+    document.getElementById("reconciliation")?.scrollIntoView({ block: "start" });
+  };
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <h2 className={heading}>{t("exp_prov_title")}</h2>
+        {hasAccounting(data.rights, "confirm_reconciliations") && months.length > 0 && months.length <= 120 && (
+          <button type="button" className={plainButton} disabled={busy} onClick={() => void update()}>{busy ? t("preparing") : t("exp_prov_update")}</button>
+        )}
+      </div>
+      <StatusLine status={status} t={t} />
+      <p className={hint}>
+        {t("exp_prov_rule")}{!data.wholeMonths ? ` ${t("exp_prov_whole_months")}` : ""}
+        {oldest ? ` ${t("exp_prov_computed")}: ${when(oldest, lang, data.timeZone)}.` : ""}
+      </p>
+      {lines.length === 0 ? <p className={hint}>{t("exp_no_accounts")}</p> : (
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {lines.map((line) => <ProviderCard key={line.account.id} line={line} data={data} onReconcile={() => open(line.account.id)} t={t} lang={lang} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function BreakdownTable({ data, by, setBy, t, lang }: { data: ExpensesData; by: ExpenseBreakdown; setBy: (by: ExpenseBreakdown) => void; t: Tr; lang: Lang }) {
+  const lines = useMemo(() => expenseBreakdown(data, by), [data, by]);
+  const label = (key: string): string => {
+    if (by === "type") return t(`exp_nature_${key}`);
+    if (by === "source") return key ? data.sources.find((s) => s.id === key)?.name ?? key : t("no_source");
+    if (by === "category") return key ? data.categories.find((c) => c.id === key)?.name ?? key : t("no_category");
+    const [bucket = "", nature = ""] = key.split("|");
+    return `${bucketLabel(bucket, data.byDay, lang)} · ${isExpenseNature(nature) ? t(`exp_nature_${nature}`) : nature}`;
+  };
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <h2 className={`${heading} mr-2`}>{t("breakdown")}</h2>
+        {EXPENSE_BREAKDOWNS.map((b) => <button key={b} type="button" aria-pressed={by === b} className={chip(by === b)} onClick={() => setBy(b)}>{t(`by_${b}`)}</button>)}
+      </div>
+      {lines.length === 0 ? <p className={hint}>{t("no_records")}</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[26rem] text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="py-1 pr-3 font-normal">{t("col_what")}</th>
+                <th className="py-1 pr-3 text-right font-normal">{t("col_amount")}</th>
+                <th className="py-1 text-right font-normal">{t("records_n")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((line) => (
+                <tr key={`${line.key}|${line.currency}`} className="border-t border-border/40">
+                  <td className="py-1.5 pr-3 text-foreground">{label(line.key)}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums text-foreground"><MoneyText m={line.money} currency={line.currency} t={t} /></td>
+                  <td className="py-1.5 text-right tabular-nums text-muted-foreground">{line.money.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lang }) {
+  const save = useServerFn(addExpenseFn);
+  const refresh = useRefreshAccounting();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<EntryValue>(() => emptyEntry(data.reportingCurrency, data.today));
+  const [paid, setPaid] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(data.today);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  // One key per distinct entry: sending the same entry again gives the same record, never a second one.
+  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const sources = useMemo(() => data.sources.filter((s) => s.active && !s.automatic), [data.sources]);
+  const categories = useMemo(() => data.categories.filter((c) => c.active), [data.categories]);
+  const entry = entryOf(value);
+  const ready = entry !== null && (!paid || isDateText(paymentDate)) && confirmed;
+  async function submit() {
+    if (!entry || !ready) return;
+    const body = { ...entry, paid, paymentDate: paid ? paymentDate : null };
+    const signature = JSON.stringify(body);
+    if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      const result = await save({ data: { ...body, clientKey: attempt.current.key } });
+      if (result.ok) {
+        attempt.current = null;
+        setValue(emptyEntry(data.reportingCurrency, data.today));
+        setPaid(false);
+        setConfirmed(false);
+        setStatus({ kind: "saved" });
+        await refresh();
+      } else {
+        setStatus({ kind: "error", code: result.code });
+      }
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <h2 className={heading}>{t("exp_manual_title")}</h2>
+        <button type="button" className={plainButton} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? t("cancel") : t("exp_manual_open")}</button>
+      </div>
+      <StatusLine status={status} t={t} />
+      {open && (sources.length === 0 || categories.length === 0 ? <p className={hint}>{t("exp_manual_need_setup")}</p> : (
+        <>
+          <EntryFields value={value} onChange={(next) => { setValue(next); setConfirmed(false); }} sources={sources} categories={categories} t={t} lang={lang} labels={expenseLabels(t)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("exp_field_status")}>
+              <select className={wide} value={paid ? "paid" : "unpaid"} onChange={(e) => { setPaid(e.target.value === "paid"); setConfirmed(false); }}>
+                <option value="unpaid">{t("exp_status_unpaid")}</option>
+                <option value="paid">{t("exp_status_paid")}</option>
+              </select>
+            </Field>
+            {paid && (
+              <Field label={t("exp_pay_date")}>
+                <input type="date" className={wide} value={paymentDate} onChange={(e) => { setPaymentDate(e.target.value); setConfirmed(false); }} />
+              </Field>
+            )}
+          </div>
+          <p className={hint}>{t("exp_manual_note")}</p>
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={confirmed} disabled={!entry} onChange={(e) => setConfirmed(e.target.checked)} />
+            <span className="min-w-0">{t("exp_manual_confirm")}</span>
+          </label>
+          <button type="button" className={primaryButton} disabled={busy || !ready} onClick={() => void submit()}>{t("manual_save")}</button>
+        </>
+      ))}
+    </section>
+  );
+}
+
+export function ExpensesPage({ search, setSearch }: { search: ExpensesSearch; setSearch: (patch: ExpensesPatch) => void }) {
+  const { t, lang } = useAc();
+  const load = useServerFn(loadExpensesFn);
+  const period = search.period ?? "month";
+  const from = search.from ?? null;
+  const to = search.to ?? null;
+  const askable = period !== "custom" || (from !== null && to !== null && from <= to);
+  const q = useAccountingQuery(["expenses", period, from, to], () => load({ data: { period, from, to } }), askable);
+  return (
+    <Shell t={t} title={t("sec_expenses")} intro={t("exp_intro")}>
+      <PeriodBar key={`${period}|${from ?? ""}|${to ?? ""}`} search={search} setSearch={setSearch} t={t} />
+      {!askable ? <p className={hint}>{t("choose_dates")}</p> : (
+        <Loaded q={q} t={t}>
+          {(data) => {
+            const summaries = summarizeExpenses(data);
+            return (
+              <>
+                <p className={hint}>{data.from} — {data.to} · {t("period_zone")}: {data.timeZone}</p>
+                {!data.ready && <NotReady data={data} t={t} />}
+                {data.ready && (summaries.length === 0 ? <Note>{t("exp_no_records")}</Note> : (
+                  <>
+                    <div className="grid gap-3 lg:grid-cols-2">{summaries.map((s) => <SummaryCard key={s.currency} s={s} data={data} t={t} />)}</div>
+                    <p className={hint}>{t("exp_summary_rule")} {t("currencies_apart")}</p>
+                    <BreakdownTable data={data} by={search.by ?? "period"} setBy={(by) => setSearch({ by })} t={t} lang={lang} />
+                  </>
+                ))}
+                <Providers data={data} setSearch={setSearch} t={t} lang={lang} />
+                <Reconcile data={data} search={search} setSearch={setSearch} t={t} lang={lang} />
+                {hasAccounting(data.rights, "edit_records") && <ManualExpense data={data} t={t} lang={lang} />}
+                {hasAccounting(data.rights, "view_expense_details") && <ExpenseRecords data={data} t={t} lang={lang} />}
+              </>
+            );
+          }}
+        </Loaded>
+      )}
+    </Shell>
+  );
+}

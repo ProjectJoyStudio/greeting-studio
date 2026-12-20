@@ -5,7 +5,7 @@ import { z } from "zod";
 
 // ---- Permissions ----
 export const ACCOUNTING_PERMISSIONS = [
-  "view_overview", "view_income", "view_income_details", "view_expenses", "edit_records", "correct_records",
+  "view_overview", "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
   "confirm_reconciliations", "view_charity", "view_documents", "upload_documents", "export_reports", "use_ai_assistant", "manage_settings",
 ] as const;
 export type AccountingPermission = (typeof ACCOUNTING_PERMISSIONS)[number];
@@ -14,7 +14,8 @@ export const isAccountingPermission = (value: unknown): value is AccountingPermi
 
 /** Permissions that open something today; the others are stored for subsections built later. */
 export const WORKING_PERMISSIONS: readonly AccountingPermission[] = [
-  "view_income", "view_income_details", "edit_records", "correct_records", "manage_settings",
+  "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
+  "confirm_reconciliations", "manage_settings",
 ];
 export const permissionWorks = (permission: AccountingPermission): boolean => WORKING_PERMISSIONS.includes(permission);
 
@@ -32,7 +33,7 @@ export const inAccounting = (rights: AccountingRights): boolean => rights.superA
 export const ACCOUNTING_SECTIONS = [
   { key: "overview", permission: "view_overview", available: false },
   { key: "income", permission: "view_income", available: true },
-  { key: "expenses", permission: "view_expenses", available: false },
+  { key: "expenses", permission: "view_expenses", available: true },
   { key: "charity", permission: "view_charity", available: false },
   { key: "documents", permission: "view_documents", available: false },
   { key: "settings", permission: "manage_settings", available: true },

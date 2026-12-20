@@ -1,3 +1,17 @@
+# Accounting, stage 3 — Expenses and Provider Finance (2026-12-20, order 35.2)
+
+Built, nothing exercised (no tests, audits, Preview checks, provider requests, payments or top-ups, by the owner's instruction).
+- [x] Expenses page: recorded expenses by category, money paid, unpaid amounts, payment fees, breakdowns, same periods as Income
+- [x] Provider accounts read from Provider Finance without copies: top-ups, balances, provider figures, estimates
+- [x] Monthly reconciliation per provider account; confirmation of actual expenses from a statement; corrections by linked records
+- [x] Manual expenses with linked payments; payments for unpaid expenses; corrections and cancellations
+- [x] Single records and provider top-ups on request, filtered and paged on the server
+- [x] One new individual permission (single expense records); six languages; action history
+- [ ] Not verified: none of this was run or opened
+- [ ] Needs the owner: expense categories and payees created in Settings; provider figures appear after "Update provider figures" is pressed
+- [ ] Waits for the owner: authorization for a schedule that updates provider figures by itself
+- [ ] Later orders: document upload (35.4), Financial Overview, Charity Accounting, Documents and Reports, AI assistant
+
 # Accounting, stage 2 — Income (2026-12-20, order 35.1)
 
 Built, nothing exercised (no tests, audits, Preview checks, imports, payments or refunds, by the owner's instruction).
