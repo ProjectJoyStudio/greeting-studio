@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Download, X } from "lucide-react";
 
 import {
-  downloadOpen, securityTone, sizeText, statusTone, type CopyState, type DocumentDetail, type DocumentLink, type DocumentsData, type HistoryValues,
+  downloadOpen, fileHeld, securityTone, sizeText, statusTone, type CopyState, type DocumentDetail, type DocumentLink, type DocumentsData, type HistoryValues,
 } from "@/lib/accounting/documents";
 import {
   documentDownloadPassFn, linkDocumentFn, loadDocumentFn, loadDocumentHistoryFn, recoverDocumentFn, scanDocumentFn,
@@ -14,6 +14,7 @@ import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { CorrectDocumentForm, DocumentUploadForm, Pages, linkText, typeName } from "./documents-forms";
+import { CancelUpload, Lifecycle } from "./documents-lifecycle";
 import { when } from "./income-records";
 import {
   Badge, Field, IDLE, Loaded, Note, StatusLine, area, card, dangerButton, heading, hint, plainButton, primaryButton,
@@ -180,8 +181,12 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
   const can = (p: Parameters<typeof hasAccounting>[1]) => hasAccounting(data.rights, p);
-  const stored = d.status !== "awaiting_upload" && d.status !== "rejected";
-  const open = downloadOpen(d.status, d.security);
+  const stored = fileHeld(d.status);
+  const awaiting = d.status === "awaiting_upload" || d.status === "verifying" || d.status === "verification_interrupted";
+  // Once a permanent deletion has begun, nothing is stored, repaired, attached or downloaded any more.
+  const closed = d.deletionState !== null;
+  const open = !closed && downloadOpen(d.status, d.security);
+  const [progress, setProgress] = useState<string | null>(null);
 
   async function run(action: () => Promise<string | null>) {
     setBusy(true);
@@ -195,10 +200,21 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
       setBusy(false);
     }
   }
+  // The repair runs in bounded steps: each call does a part of the work, and the next one continues it.
   const doRecover = () => run(async () => {
-    const result = await recover({ data: { id: d.id } });
-    await refresh();
-    return result.ok ? null : result.code;
+    try {
+      for (let step = 0; step < 100_000; step += 1) {
+        const result = await recover({ data: { id: d.id } });
+        if (!result.ok) return result.code;
+        if (result.done) return null;
+        setProgress(result.bytes > 0 ? `${sizeText(result.bytes)} / ${sizeText(result.total)}` : t("doc_step_continues"));
+        if (step % 5 === 4) await refresh();
+      }
+      return "doc_step_unfinished";
+    } finally {
+      setProgress(null);
+      await refresh();
+    }
   });
   const doScan = () => run(async () => {
     const result = await scan({ data: { id: d.id } });
@@ -218,6 +234,8 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
         {stored && <Badge tone={securityTone(d.security)}>{t(`doc_sec_${d.security}`)}</Badge>}
+        {d.archivedAt && !closed && <Badge tone="muted">{t("doc_archived")}</Badge>}
+        {d.holds > 0 && <Badge tone="warn">{t("doc_hold_active")}</Badge>}
         <span className={hint}>{typeName(t, d.docType)}</span>
       </div>
       <p className={hint}>{t(`doc_status_note_${d.status}`)}{d.status === "rejected" && d.stateReason ? ` (${label(t, "doc_reason_", d.stateReason)})` : ""}</p>
@@ -234,6 +252,23 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
         <Row name={t("doc_uploaded")}>{when(d.createdAt, lang, data.timeZone)}{d.createdBy ? ` · ${d.createdBy}` : ""}</Row>
         <Copy name={t("doc_copy_primary")} copy={detail.primary} t={t} lang={lang} timeZone={data.timeZone} />
         <Copy name={t("doc_copy_backup")} copy={detail.backup} t={t} lang={lang} timeZone={data.timeZone} />
+        {detail.check && !detail.check.done && (
+          <Row name={t("doc_check_progress")}>
+            {sizeText(detail.check.bytes)} / {sizeText(detail.check.size)} · {t(detail.check.busy ? "doc_step_running" : "doc_step_paused")}
+            {detail.check.updatedAt ? ` · ${when(detail.check.updatedAt, lang, data.timeZone)}` : ""}
+            {detail.check.restarts > 0 ? ` · ${t("doc_check_restarts")}: ${detail.check.restarts}` : ""}
+          </Row>
+        )}
+        {stored && detail.backupProgress && detail.backupProgress.status !== "present" && (
+          <Row name={t("doc_backup_progress")}>
+            {label(t, "doc_backup_stage_", detail.backupProgress.stage ?? detail.backupProgress.status)}
+            {detail.backupProgress.copiedBytes !== null ? ` · ${t("doc_backup_copied")} ${sizeText(detail.backupProgress.copiedBytes)} / ${sizeText(d.size)}` : ""}
+            {detail.backupProgress.verifiedBytes ? ` · ${t("doc_backup_verified")} ${sizeText(detail.backupProgress.verifiedBytes)} / ${sizeText(d.size)}` : ""}
+            {` · ${t(detail.backupProgress.busy ? "doc_step_running" : "doc_step_paused")}`}
+            {detail.backupProgress.updatedAt ? ` · ${when(detail.backupProgress.updatedAt, lang, data.timeZone)}` : ""}
+            {detail.backupProgress.status === "failed" && detail.backupProgress.error ? ` · ${detail.backupProgress.error}` : ""}
+          </Row>
+        )}
         {stored && (
           <Row name={t("doc_sec_title")}>
             {t(`doc_sec_note_${d.security}`)}
@@ -251,19 +286,22 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
             <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{t("doc_download")}
           </button>
         )}
-        {stored && d.security !== "clean" && d.security !== "scanning" && can("upload_documents") && (
+        {stored && !closed && detail.antivirus && d.security !== "clean" && d.security !== "scanning" && d.security !== "infected" && can("upload_documents") && (
           <button type="button" className={plainButton} disabled={busy} onClick={() => void doScan()}>{t(d.scanAttempts > 0 ? "doc_scan_again" : "doc_scan_run")}</button>
         )}
-        {form === "none" && d.status !== "rejected" && can("correct_documents") && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("doc_correct")}</button>}
-        {form === "none" && stored && !detail.replacedBy && can("correct_documents") && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("replace")}>{t("doc_replace")}</button>}
-        {form === "none" && d.status === "awaiting_upload" && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("file")}>{t("doc_send_file")}</button>}
-        {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <button type="button" className={plainButton} disabled={busy} onClick={() => void doRecover()}>{t("doc_recover")}</button>}
+        {form === "none" && d.status !== "rejected" && !closed && can("correct_documents") && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("doc_correct")}</button>}
+        {form === "none" && stored && !closed && !detail.replacedBy && can("correct_documents") && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("replace")}>{t("doc_replace")}</button>}
+        {form === "none" && awaiting && !closed && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("file")}>{t("doc_send_file")}</button>}
+        {d.status !== "rejected" && d.status !== "protected" && !closed && can("upload_documents") && <button type="button" className={plainButton} disabled={busy} onClick={() => void doRecover()}>{t("doc_recover")}</button>}
+        {awaiting && !closed && form === "none" && can("upload_documents") && <CancelUpload id={d.id} t={t} />}
         <StatusLine status={status} t={t} />
+        {progress && <span className={hint} role="status">{progress}</span>}
       </div>
-      {stored && !open && <p className={hint}>{t("doc_download_closed")}</p>}
-      {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <p className={hint}>{t("doc_recover_note")}</p>}
+      {open && d.security === "not_scanned" && <Note>{t("doc_not_scanned_warning")}</Note>}
+      {stored && !open && !closed && <p className={hint}>{t(d.security === "infected" ? "doc_threat_closed" : "doc_download_closed")}</p>}
+      {d.status !== "rejected" && d.status !== "protected" && !closed && can("upload_documents") && <p className={hint}>{t("doc_recover_note")}</p>}
       {form === "correct" && <CorrectDocumentForm doc={d} sources={data.sources} t={t} onDone={() => setForm("none")} />}
-      {form === "replace" && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} replaces={{ id: d.id, links: detail.links, mayMove: can("link_documents") }} defaults={{
+      {form === "replace" && <DocumentUploadForm antivirus={detail.antivirus} t={t} sources={data.sources} maxMb={data.maxMb} replaces={{ id: d.id, links: detail.links, mayMove: can("link_documents") }} defaults={{
         docType: d.docType, title: d.title, number: d.number ?? "", issuer: d.issuer ?? "", sourceId: d.sourceId ?? "", documentDate: d.documentDate ?? "",
         periodStart: d.periodStart ?? "", periodEnd: d.periodEnd ?? "", amount: d.amount ?? "", currency: d.currency ?? "", note: d.note ?? "",
       }} onDone={() => setForm("none")} />}
@@ -294,6 +332,8 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
         </section>
       )}
 
+      <Lifecycle detail={detail} data={data} t={t} lang={lang} />
+
       <History id={d.id} data={data} t={t} lang={lang} />
     </div>
   );
@@ -305,7 +345,7 @@ function ResumeFile({ detail, data, t, onDone }: { detail: DocumentDetail; data:
   return (
     <div className="space-y-2">
       <Note>{t("doc_send_file_note")} {d.fileName} · {sizeText(d.size)}</Note>
-      <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} defaults={{
+      <DocumentUploadForm antivirus={detail.antivirus} t={t} sources={data.sources} maxMb={data.maxMb} defaults={{
         docType: d.docType, title: d.title, number: d.number ?? "", issuer: d.issuer ?? "", sourceId: d.sourceId ?? "", documentDate: d.documentDate ?? "",
         periodStart: d.periodStart ?? "", periodEnd: d.periodEnd ?? "", amount: d.amount ?? "", currency: d.currency ?? "", note: d.note ?? "",
       }} onDone={onDone} />

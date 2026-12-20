@@ -313,6 +313,226 @@ export type Database = {
         }
         Relationships: []
       }
+      accounting_document_checks: {
+        Row: {
+          checksum: string | null
+          completed_at: string | null
+          document_id: string
+          lease_token: string | null
+          lease_until: string | null
+          mismatches: number
+          object_etag: string
+          offset_bytes: number
+          purpose: string
+          resets: number
+          result: string | null
+          size_bytes: number
+          started_at: string
+          started_by: string
+          updated_at: string
+          words: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          checksum?: string | null
+          completed_at?: string | null
+          document_id: string
+          lease_token?: string | null
+          lease_until?: string | null
+          mismatches?: number
+          object_etag: string
+          offset_bytes?: number
+          purpose: string
+          resets?: number
+          result?: string | null
+          size_bytes: number
+          started_at?: string
+          started_by: string
+          updated_at?: string
+          words?: Json | null
+        }
+        Update: {
+          checksum?: string | null
+          completed_at?: string | null
+          document_id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          mismatches?: number
+          object_etag?: string
+          offset_bytes?: number
+          purpose?: string
+          resets?: number
+          result?: string | null
+          size_bytes?: number
+          started_at?: string
+          started_by?: string
+          updated_at?: string
+          words?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_checks_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: true
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_document_deletions: {
+        Row: {
+          attempts: number
+          authorized_at: string
+          authorized_by: string
+          backup_at: string | null
+          backup_state: string
+          completed_at: string | null
+          document_id: string
+          id: string
+          last_authorized_at: string | null
+          last_authorized_by: string | null
+          last_error: string | null
+          last_reason: string | null
+          lease_until: string | null
+          primary_at: string | null
+          primary_state: string
+          reason: string
+          snapshot: NonNullable<Json>
+          token: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          authorized_at?: string
+          authorized_by: string
+          backup_at?: string | null
+          backup_state?: string
+          completed_at?: string | null
+          document_id: string
+          id?: string
+          last_authorized_at?: string | null
+          last_authorized_by?: string | null
+          last_error?: string | null
+          last_reason?: string | null
+          lease_until?: string | null
+          primary_at?: string | null
+          primary_state?: string
+          reason: string
+          snapshot: NonNullable<Json>
+          token?: string | null
+        }
+        Update: {
+          attempts?: number
+          authorized_at?: string
+          authorized_by?: string
+          backup_at?: string | null
+          backup_state?: string
+          completed_at?: string | null
+          document_id?: string
+          id?: string
+          last_authorized_at?: string | null
+          last_authorized_by?: string | null
+          last_error?: string | null
+          last_reason?: string | null
+          lease_until?: string | null
+          primary_at?: string | null
+          primary_state?: string
+          reason?: string
+          snapshot?: NonNullable<Json>
+          token?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_deletions_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: true
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_document_holds: {
+        Row: {
+          document_id: string
+          id: string
+          kind: string
+          placed_at: string
+          placed_by: string
+          reason: string
+          release_reason: string | null
+          released_at: string | null
+          released_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          document_id: string
+          id?: string
+          kind: string
+          placed_at?: string
+          placed_by: string
+          reason: string
+          release_reason?: string | null
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Update: {
+          document_id?: string
+          id?: string
+          kind?: string
+          placed_at?: string
+          placed_by?: string
+          reason?: string
+          release_reason?: string | null
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_holds_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_document_retention: {
+        Row: {
+          active: boolean
+          doc_type: string
+          from_year_end: boolean
+          indefinite: boolean
+          period_months: number | null
+          start_basis: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          doc_type: string
+          from_year_end?: boolean
+          indefinite: boolean
+          period_months?: number | null
+          start_basis: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          active?: boolean
+          doc_type?: string
+          from_year_end?: boolean
+          indefinite?: boolean
+          period_months?: number | null
+          start_basis?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       accounting_document_targets: {
         Row: {
           active: boolean
@@ -403,6 +623,10 @@ export type Database = {
       accounting_document_uploads: {
         Row: {
           assembled_at: string | null
+          assembling_at: string | null
+          cancel_at: string | null
+          cancel_by: string | null
+          cancel_state: string | null
           document_id: string
           part_count: number
           part_size: number
@@ -414,6 +638,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assembled_at?: string | null
+          assembling_at?: string | null
+          cancel_at?: string | null
+          cancel_by?: string | null
+          cancel_state?: string | null
           document_id: string
           part_count: number
           part_size: number
@@ -424,6 +652,10 @@ export type Database = {
         }
         Update: {
           assembled_at?: string | null
+          assembling_at?: string | null
+          cancel_at?: string | null
+          cancel_by?: string | null
+          cancel_state?: string | null
           document_id?: string
           part_count?: number
           part_size?: number
@@ -445,10 +677,14 @@ export type Database = {
       accounting_documents: {
         Row: {
           amount: number | null
+          archived_at: string | null
+          archived_by: string | null
           client_key: string
           created_at: string
           created_by: string
           currency: string | null
+          deleted_at: string | null
+          deletion_state: string | null
           doc_number: string | null
           doc_type: string
           document_date: string | null
@@ -464,6 +700,11 @@ export type Database = {
           replace_moves: Json | null
           replace_reason: string | null
           replaces_id: string | null
+          retention_basis: Json | null
+          retention_configured: boolean
+          retention_fixed_at: string | null
+          retention_indefinite: boolean
+          retention_until: string | null
           scan_at: string | null
           scan_attempts: number
           scan_detail: string | null
@@ -481,15 +722,26 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           version: number
+          accounting_document_deletion_block: string | null
+          accounting_document_retention_calc: Json | null
+          accounting_document_retention_effective: Json | null
           accounting_document_row: Json | null
         }
-        ComputedFields: "accounting_document_row"
+        ComputedFields:
+          | "accounting_document_deletion_block"
+          | "accounting_document_retention_calc"
+          | "accounting_document_retention_effective"
+          | "accounting_document_row"
         Insert: {
           amount?: number | null
+          archived_at?: string | null
+          archived_by?: string | null
           client_key: string
           created_at?: string
           created_by: string
           currency?: string | null
+          deleted_at?: string | null
+          deletion_state?: string | null
           doc_number?: string | null
           doc_type: string
           document_date?: string | null
@@ -505,6 +757,11 @@ export type Database = {
           replace_moves?: Json | null
           replace_reason?: string | null
           replaces_id?: string | null
+          retention_basis?: Json | null
+          retention_configured?: boolean
+          retention_fixed_at?: string | null
+          retention_indefinite?: boolean
+          retention_until?: string | null
           scan_at?: string | null
           scan_attempts?: number
           scan_detail?: string | null
@@ -525,10 +782,14 @@ export type Database = {
         }
         Update: {
           amount?: number | null
+          archived_at?: string | null
+          archived_by?: string | null
           client_key?: string
           created_at?: string
           created_by?: string
           currency?: string | null
+          deleted_at?: string | null
+          deletion_state?: string | null
           doc_number?: string | null
           doc_type?: string
           document_date?: string | null
@@ -544,6 +805,11 @@ export type Database = {
           replace_moves?: Json | null
           replace_reason?: string | null
           replaces_id?: string | null
+          retention_basis?: Json | null
+          retention_configured?: boolean
+          retention_fixed_at?: string | null
+          retention_indefinite?: boolean
+          retention_until?: string | null
           scan_at?: string | null
           scan_attempts?: number
           scan_detail?: string | null
@@ -909,6 +1175,7 @@ export type Database = {
       }
       accounting_settings: {
         Row: {
+          antivirus_enabled: boolean
           document_limit_mb: number | null
           document_max_mb: number
           fiscal_year_start_month: number | null
@@ -923,6 +1190,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          antivirus_enabled?: boolean
           document_limit_mb?: number | null
           document_max_mb?: number
           fiscal_year_start_month?: number | null
@@ -936,6 +1204,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          antivirus_enabled?: boolean
           document_limit_mb?: number | null
           document_max_mb?: number
           fiscal_year_start_month?: number | null
@@ -14504,6 +14773,10 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_antivirus_save: {
+        Args: { p_actor: string; p_enabled: boolean }
+        Returns: Json
+      }
       accounting_can: {
         Args: { p_perm: string; p_user: string }
         Returns: boolean
@@ -14590,11 +14863,80 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_document_archive: {
+        Args: {
+          p_actor: string
+          p_archive: boolean
+          p_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       accounting_document_begin: {
         Args: { p_actor: string; p_client_key: string; p_value: Json }
         Returns: Json
       }
+      accounting_document_check_claim: {
+        Args: {
+          p_actor: string
+          p_etag: string
+          p_id: string
+          p_purpose: string
+          p_size: number
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_document_check_finish: {
+        Args: {
+          p_actor: string
+          p_bytes: number
+          p_checksum: string
+          p_id: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_document_check_release: {
+        Args: { p_id: string; p_token: string }
+        Returns: undefined
+      }
+      accounting_document_check_save: {
+        Args: { p_id: string; p_offset: number; p_token: string; p_words: Json }
+        Returns: Json
+      }
       accounting_document_date: { Args: { p_text: string }; Returns: string }
+      accounting_document_delete_claim: {
+        Args: {
+          p_actor: string
+          p_confirmation: string
+          p_id: string
+          p_reason: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_document_delete_finish: {
+        Args: {
+          p_actor: string
+          p_backup: string
+          p_error: string
+          p_operation: string
+          p_primary: string
+          p_token: string
+          p_touched: boolean
+        }
+        Returns: Json
+      }
+      accounting_document_deletion_block: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["accounting_documents"]["Row"],
+            Database["public"]["Tables"]["accounting_documents"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       accounting_document_download_error: {
         Args: { p_actor: string; p_id: string }
         Returns: string
@@ -14613,6 +14955,19 @@ export type Database = {
           p_id: string
           p_limit: number
           p_offset: number
+        }
+        Returns: Json
+      }
+      accounting_document_hold_release: {
+        Args: { p_actor: string; p_hold: string; p_reason: string }
+        Returns: Json
+      }
+      accounting_document_hold_set: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_kind: string
+          p_reason: string
         }
         Returns: Json
       }
@@ -14659,6 +15014,43 @@ export type Database = {
       accounting_document_replacement_apply: {
         Args: { p_doc: string }
         Returns: undefined
+      }
+      accounting_document_retention_apply: {
+        Args: { p_doc: string; p_shorten: boolean }
+        Returns: string
+      }
+      accounting_document_retention_calc: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["accounting_documents"]["Row"],
+            Database["public"]["Tables"]["accounting_documents"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      accounting_document_retention_effective: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["accounting_documents"]["Row"],
+            Database["public"]["Tables"]["accounting_documents"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      accounting_document_retention_list: {
+        Args: { p_actor: string }
+        Returns: Json
+      }
+      accounting_document_retention_save: {
+        Args: {
+          p_actor: string
+          p_doc_type: string
+          p_expected_version: number
+          p_reason: string
+          p_shorten: boolean
+          p_value: Json
+        }
+        Returns: Json
       }
       accounting_document_row: {
         Args: {
@@ -14718,8 +15110,20 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_document_upload_assemble_claim: {
+        Args: { p_actor: string; p_id: string }
+        Returns: Json
+      }
       accounting_document_upload_assembled: {
         Args: { p_actor: string; p_id: string }
+        Returns: Json
+      }
+      accounting_document_upload_cancel_claim: {
+        Args: { p_actor: string; p_confirmed: boolean; p_id: string }
+        Returns: Json
+      }
+      accounting_document_upload_cancel_finish: {
+        Args: { p_actor: string; p_id: string; p_result: string }
         Returns: Json
       }
       accounting_document_upload_session: {
@@ -14943,6 +15347,7 @@ export type Database = {
         Args: { p_account: string; p_month: string }
         Returns: string
       }
+      accounting_today: { Args: Record<PropertyKey, never>; Returns: string }
       accounting_totals_add: {
         Args: {
           p_rec: Omit<

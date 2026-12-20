@@ -16,7 +16,8 @@ import {
   partBytes, partPlan, sha256Hex,
   type CopyState, type DocTarget, type DocumentDetail, type DocumentExt, type DocumentFilter, type DocumentHistory, type DocumentLink,
   type DocumentMeta, type DocumentRow, type DocumentSave, type DocumentsData, type DownloadPass, type HistoryPage, type HistoryValues,
-  type PartUrls, type PlannedMove, type RegisterResult, type ScanOutcome, type SourceChoice, type TargetDocs, type UploadPlan,
+  type PartUrls, type PlannedMove, type RegisterResult, type ScanOutcome, type SourceChoice, type StepResult, type TargetDocs, type UploadPlan,
+  type AreaState, type BackupProgress, type CheckProgress, type DocumentDeletion, type DocumentHold, type DocumentRetention,
 } from "./documents";
 import type { AccountingRights } from "./model";
 
@@ -33,6 +34,7 @@ const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : []);
 const text = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 const whole = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : 0);
 const failure = (answer: Json): string => text(answer["error"]) ?? "failed";
+const count = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : null);
 
 /** The private folder of accounting documents; anything else is refused before a storage is asked. */
 const KEY = /^system\/accounting\/documents\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/original\.(pdf|jpg|png|csv|xlsx|xml)$/;
@@ -52,11 +54,22 @@ function rowOf(raw: Json): DocumentRow {
     security: isDocumentSecurity(raw["security"]) ? raw["security"] : "pending",
     scanAt: text(raw["scanAt"]), scanEngine: text(raw["scanEngine"]), scanDetail: text(raw["scanDetail"]), scanAttempts: whole(raw["scanAttempts"]),
     replaceReason: text(raw["replaceReason"]), movesPlanned: whole(raw["movesPlanned"]),
+    archivedAt: text(raw["archivedAt"]),
+    deletionState: raw["deletionState"] === "deleting" || raw["deletionState"] === "partial" || raw["deletionState"] === "deleted" ? raw["deletionState"] : null,
+    deletedAt: text(raw["deletedAt"]), holds: whole(raw["holds"]), retention: retentionOf(raw["retention"]),
+    // An unreadable answer never makes a document eligible for deletion.
+    deletionBlock: "deletionBlock" in raw ? text(raw["deletionBlock"]) : "unknown",
+    checkBytes: count(raw["checkBytes"]), backupBytes: count(raw["backupBytes"]), backupVerifiedBytes: count(raw["backupVerifiedBytes"]),
+    uploadOpen: raw["uploadOpen"] === true,
   };
+}
+function retentionOf(raw: unknown): DocumentRetention {
+  const row = obj(raw);
+  return { ruleActive: row["ruleActive"] === true, fixed: row["fixed"] === true, indefinite: row["indefinite"] === true, until: text(row["until"]) };
 }
 const filterJson = (f: DocumentFilter): Json => ({
   docType: f.docType, sourceId: f.sourceId, q: f.q, number: f.number, fileName: f.fileName, from: f.from, to: f.to,
-  periodFrom: f.periodFrom, periodTo: f.periodTo, currency: f.currency, status: f.status, linked: f.linked, security: f.security,
+  periodFrom: f.periodFrom, periodTo: f.periodTo, currency: f.currency, status: f.status, linked: f.linked, security: f.security, view: f.view,
   targetKind: f.target?.kind ?? null, targetId: f.target?.id ?? null, targetMonth: f.target?.month ?? null,
 });
 const metaJson = (m: DocumentMeta): Json => ({ ...m });
@@ -76,7 +89,7 @@ export async function documentsData(actor: string, rights: AccountingRights, fil
   return {
     rights, rows: list(data["rows"]).map(rowOf), total: whole(data["total"]), page, pageSize: whole(data["limit"]) || DOCUMENT_PAGE_SIZE,
     maxMb: whole(data["maxMb"]) > 0 ? whole(data["maxMb"]) : null, sources: choices,
-    timeZone: text(obj(settings.data)["time_zone"]) ?? "UTC",
+    timeZone: text(obj(settings.data)["time_zone"]) ?? "UTC", antivirus: data["antivirus"] === true,
   };
 }
 
@@ -118,10 +131,33 @@ export async function documentDetail(actor: string, id: string): Promise<Documen
     nature: text(m["nature"]), amount: text(m["amount"]), currency: text(m["currency"]), occurredAt: text(m["occurredAt"]),
     sourceName: text(m["sourceName"]), reference: text(m["reference"]), state: text(m["state"]) ?? "planned",
   }));
+  const area = (v: unknown): AreaState => (v === "verified_absent" || v === "failed" || v === "unknown" ? v : "pending");
+  const holds: DocumentHold[] = list(data["holds"]).map((h) => ({
+    id: String(h["id"]), kind: String(h["kind"]), reason: String(h["reason"] ?? ""), placedAt: String(h["placedAt"]), placedBy: text(h["placedBy"]),
+    releasedAt: text(h["releasedAt"]), releasedBy: text(h["releasedBy"]), releaseReason: text(h["releaseReason"]),
+  }));
+  const del = obj(data["deletion"]);
+  const deletion: DocumentDeletion | null = text(del["authorizedAt"]) ? {
+    reason: String(del["reason"] ?? ""), authorizedAt: String(del["authorizedAt"]), authorizedBy: text(del["authorizedBy"]),
+    lastAuthorizedAt: text(del["lastAuthorizedAt"]), lastAuthorizedBy: text(del["lastAuthorizedBy"]), attempts: whole(del["attempts"]),
+    primary: area(del["primary"]), primaryAt: text(del["primaryAt"]), backup: area(del["backup"]), backupAt: text(del["backupAt"]),
+    error: text(del["error"]), completedAt: text(del["completedAt"]), busy: del["busy"] === true,
+  } : null;
+  const chk = obj(data["check"]);
+  const check: CheckProgress | null = text(chk["purpose"]) ? {
+    purpose: String(chk["purpose"]), bytes: whole(chk["bytes"]), size: whole(chk["size"]), busy: chk["busy"] === true, updatedAt: text(chk["updatedAt"]),
+    done: text(chk["completedAt"]) !== null && chk["result"] === "match", mismatches: whole(chk["mismatches"]), restarts: whole(chk["restarts"]),
+  } : null;
+  const bak = obj(data["backupProgress"]);
+  const backupProgress: BackupProgress | null = text(bak["status"]) ? {
+    status: String(bak["status"]), stage: text(bak["stage"]), copiedBytes: count(bak["copiedBytes"]), verifiedBytes: count(bak["verifiedBytes"]),
+    busy: bak["busy"] === true, attempts: whole(bak["attempts"]), error: text(bak["error"]), updatedAt: text(bak["updatedAt"]),
+  } : null;
   return {
     document: rowOf(obj(data["document"])), primary: copyOf(storage["primary"]), backup: copyOf(storage["backup"]), links,
     moves, movesAppliedAt: text(data["movesAppliedAt"]),
     replaces: named(data["replaces"]), replacedBy: named(data["replacedBy"]),
+    antivirus: data["antivirus"] === true, archivedBy: text(data["archivedBy"]), holds, deletion, check, backupProgress,
   };
 }
 
@@ -178,7 +214,11 @@ export async function registerDocument(actor: string, value: {
   }
   const answer = obj(result.data);
   const id = text(answer["id"]);
-  if (answer["ok"] === true && id) return { ok: true, id, stored: answer["state"] === "stored" };
+  if (answer["ok"] === true && id) {
+    // Whether a scan is asked for after the upload is the Super Administrator's setting, read now.
+    const setting = await db.from("accounting_settings").select("antivirus_enabled").eq("id", true).maybeSingle();
+    return { ok: true, id, stored: answer["state"] === "stored", antivirus: obj(setting.data)["antivirus_enabled"] === true };
+  }
   const maxMb = whole(answer["maxMb"]);
   return { ok: false, code: failure(answer), documentId: text(answer["documentId"]), ...(maxMb > 0 ? { maxMb } : {}) };
 }
@@ -231,12 +271,12 @@ async function areas() {
 const problem = (label: string, err: unknown) => console.error(label, err instanceof Error ? err.message : err);
 
 // ---- Upload in parts, straight to the working area ----
-interface Session { uploadId: string; partSize: number; partCount: number; assembled: boolean }
+interface Session { uploadId: string; partSize: number; partCount: number; assembled: boolean; cancel: string | null }
 async function sessionOf(db: Loose, id: string): Promise<Session | null> {
-  const { data, error } = await db.from("accounting_document_uploads").select("upload_id, part_size, part_count, assembled_at").eq("document_id", id).maybeSingle();
+  const { data, error } = await db.from("accounting_document_uploads").select("upload_id, part_size, part_count, assembled_at, cancel_state").eq("document_id", id).maybeSingle();
   if (error) throw new Error("unavailable");
   if (!data) return null;
-  return { uploadId: String(data.upload_id), partSize: Number(data.part_size), partCount: whole(data.part_count), assembled: data.assembled_at !== null };
+  return { uploadId: String(data.upload_id), partSize: Number(data.part_size), partCount: whole(data.part_count), assembled: data.assembled_at !== null, cancel: text(data.cancel_state) };
 }
 
 /**
@@ -260,6 +300,8 @@ export async function beginDocumentUpload(actor: string, id: string): Promise<Up
     if (before.state === "error") return { ok: false, code: "doc_storage_unavailable" };
     if (before.state === "exists") return { ok: true, stored: false, assembled: true, ...plan, done: [] };
     const session = await sessionOf(db, id);
+    // An upload being cancelled is not continued or reopened.
+    if (session?.cancel) return { ok: false, code: "doc_upload_cancelled" };
     if (session && !session.assembled && session.partSize === plan.partSize && session.partCount === plan.partCount) {
       const parts = await primary.listParts(facts.key, session.uploadId);
       if (parts !== null) {
@@ -290,6 +332,7 @@ export async function documentPartUrls(actor: string, id: string, numbers: numbe
   if (!normal || !primary?.signedPartUrl) return { ok: false, code: "doc_storage_unavailable" };
   try {
     const session = await sessionOf(db, id);
+    if (session?.cancel) return { ok: false, code: "doc_upload_cancelled" };
     if (!session || session.assembled) return { ok: false, code: "doc_upload_expired" };
     const urls: { number: number; url: string }[] = [];
     for (const number of [...new Set(numbers)]) {
@@ -334,6 +377,9 @@ export async function assembleDocumentUpload(actor: string, id: string): Promise
         ordered.push({ number, etag: part.etag });
       }
       if (parts.length !== session.partCount) return { ok: false, code: "doc_upload_incomplete" };
+      // Completion and cancellation exclude each other: the database lets only one of them through.
+      const claimed = saved(await db.rpc("accounting_document_upload_assemble_claim", { p_actor: actor, p_id: id }));
+      if (!claimed.ok) return claimed;
       await primary.completeMultipart(facts.key, session.uploadId, ordered);
     }
     return saved(await db.rpc("accounting_document_upload_assembled", { p_actor: actor, p_id: id }));
@@ -343,14 +389,23 @@ export async function assembleDocumentUpload(actor: string, id: string): Promise
   }
 }
 
+/** How long one step of an integrity check works, and how much it reads at most, before it lets go. */
+const CHECK_STEP_MS = 15_000;
+const CHECK_STEP_BYTES = 256 * 1024 * 1024;
+type Primary = NonNullable<Awaited<ReturnType<typeof areas>>["primary"]>;
+
 /**
- * The check of the file the storage now holds, in bounded memory: its size, its leading bytes against the
- * format its name claims, and its SHA-256 computed here from the stored bytes. Only a match makes the
- * document "stored" and queues the reserve copy. A file that differs closes the registration; it stays in
- * the private area, unreachable, and is not deleted.
+ * One bounded step of the server's own check of the stored file: its size, its leading bytes against the
+ * format its name claims, and the SHA-256 of the WHOLE file, computed here from the stored bytes in
+ * sections. Progress is saved after every section under a lease, bound to the stored object's identity,
+ * so a timeout or an interruption continues where it stopped and two workers never advance the same check.
+ * The checksum the browser gave is only a claim until this ends. Only a finished, matching check makes the
+ * document "stored" and queues the reserve copy; an unfinished one answers `done: false`. A file that
+ * differs closes the registration; it stays in the private area, unreachable, and is not deleted.
  */
-async function verifyStored(db: Loose, actor: string, id: string, facts: FileFacts, primary: NonNullable<Awaited<ReturnType<typeof areas>>["primary"]>): Promise<DocumentSave> {
-  const reject = async (reason: string, code: string): Promise<DocumentSave> => {
+async function verifyStep(db: Loose, actor: string, id: string, facts: FileFacts, primary: Primary, purpose: "upload" | "recheck"): Promise<StepResult> {
+  const reject = async (reason: string, code: string): Promise<StepResult> => {
+    if (purpose !== "upload") return { ok: false, code: "doc_integrity_mismatch" };
     await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "rejected", p_reason: reason });
     return { ok: false, code };
   };
@@ -358,28 +413,80 @@ async function verifyStored(db: Loose, actor: string, id: string, facts: FileFac
   if (check.state === "error") return { ok: false, code: "doc_storage_unavailable" };
   if (check.state === "missing") return { ok: false, code: "doc_needs_file" };
   if (check.info.sizeBytes !== facts.size) return reject("size_mismatch", "doc_file_differs");
-  const head = await primary.readRange(facts.key, 0, Math.min(facts.size, HEAD_BYTES) - 1);
-  if (!contentFits(head, facts.ext)) return reject("type_mismatch", "doc_bad_content");
-  const digest = await primary.digest(facts.key);
-  if (digest.sizeBytes !== facts.size || digest.checksum !== `sha256:${facts.sha256}`) return reject("checksum_mismatch", "doc_file_differs");
+  // The identity of the stored object: saved progress counts only for this very object.
+  const etag = check.info.etag;
+  if (!etag) return { ok: false, code: "doc_storage_unavailable" };
+  const token = crypto.randomUUID();
+  const claimed = await db.rpc("accounting_document_check_claim", { p_actor: actor, p_id: id, p_purpose: purpose, p_token: token, p_etag: etag, p_size: facts.size });
+  if (claimed.error) return { ok: false, code: "failed" };
+  const claim = obj(claimed.data);
+  if (claim["ok"] !== true) return { ok: false, code: failure(claim) };
+  const release = async () => { try { await db.rpc("accounting_document_check_release", { p_id: id, p_token: token }); } catch { /* the lease ends by itself */ } };
+  let checksum: string;
+  if (claim["done"] === true) {
+    // A finished check of this very object exists; only the steps after it are repeated.
+    checksum = facts.sha256;
+  } else {
+    try {
+      const { digestSections, isDigestCheckpoint } = await import("@/lib/storage/resumable-sha256");
+      const candidate = { offset: whole(claim["offset"]), words: claim["words"] };
+      const from = isDigestCheckpoint(candidate, facts.size) ? candidate : null;
+      if (!from && purpose === "upload") {
+        const head = await primary.readRange(facts.key, 0, Math.min(facts.size, HEAD_BYTES) - 1);
+        if (!contentFits(head, facts.ext)) { await release(); return await reject("type_mismatch", "doc_bad_content"); }
+      }
+      const outcome = await digestSections({
+        read: (start, end) => primary.readRange(facts.key, start, end), size: facts.size, from,
+        deadline: Date.now() + CHECK_STEP_MS, maxBytes: CHECK_STEP_BYTES,
+        save: async (checkpoint) => {
+          const kept = await db.rpc("accounting_document_check_save", { p_id: id, p_token: token, p_offset: checkpoint.offset, p_words: checkpoint.words });
+          if (kept.error || obj(kept.data)["ok"] !== true) throw new Error("doc_check_lost");
+        },
+      });
+      if (!outcome.done) { await release(); return { ok: true, done: false, bytes: outcome.offset, total: facts.size }; }
+      // The object must still be the one the check began with; otherwise nothing was proven.
+      const after = await primary.head(facts.key);
+      if (!after || after.etag !== etag || after.sizeBytes !== facts.size) { await release(); return { ok: false, code: "doc_check_object_changed" }; }
+      const finished = await db.rpc("accounting_document_check_finish", { p_actor: actor, p_id: id, p_token: token, p_checksum: outcome.checksum, p_bytes: facts.size });
+      if (finished.error) { await release(); return { ok: false, code: "failed" }; }
+      const end = obj(finished.data);
+      if (end["ok"] !== true) return { ok: false, code: failure(end) };
+      if (end["match"] !== true) {
+        // A different checksum is checked once more from the first byte before the file is called different.
+        if (whole(end["mismatches"]) < 2) return { ok: true, done: false, bytes: 0, total: facts.size };
+        return await reject("checksum_mismatch", "doc_file_differs");
+      }
+      checksum = outcome.checksum;
+    } catch (err) {
+      await release();
+      problem("Accounting document integrity check stopped:", err);
+      return { ok: false, code: err instanceof Error && err.message === "doc_check_lost" ? "doc_check_lost" : "doc_not_verified" };
+    }
+  }
   const { recordPrimary } = await import("@/lib/storage/backup.server");
   // Recording the working copy also queues the reserve copy; the existing backup queue owns it and its retries.
-  if (!(await recordPrimary(facts.key, digest))) return { ok: false, code: "doc_not_verified" };
-  // The database accepts "stored" only when the recorded checksum is the registered one.
-  return saved(await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "stored", p_reason: null }));
+  if (!(await recordPrimary(facts.key, { checksum: `sha256:${checksum}`, sizeBytes: facts.size }))) return { ok: false, code: "doc_not_verified" };
+  await (await import("@/lib/storage/stepped-backup.server")).noteVerifiedSource(facts.key, etag);
+  if (purpose === "upload") {
+    // The database accepts "stored" only with a finished matching check and the recorded checksum.
+    const marked = saved(await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "stored", p_reason: null }));
+    if (!marked.ok) return marked;
+  }
+  return { ok: true, done: true, bytes: facts.size, total: facts.size };
 }
 
-export async function verifyDocumentUpload(actor: string, id: string): Promise<DocumentSave> {
+/** One step of the check after an upload. The browser calls it again while the answer is `done: false`. */
+export async function verifyDocumentUpload(actor: string, id: string): Promise<StepResult> {
   const db = await service();
   const found = await fileFacts(db, actor, id, "store");
   if (!found.ok) return found;
   const { facts } = found;
-  if (facts.state === "stored") return { ok: true };
+  if (facts.state === "stored") return { ok: true, done: true, bytes: facts.size, total: facts.size };
   if (facts.state !== "awaiting_upload") return { ok: false, code: "doc_rejected" };
   const { normal, primary } = await areas();
   if (!normal || !primary) return { ok: false, code: "doc_storage_unavailable" };
   try {
-    return await verifyStored(db, actor, id, facts, primary);
+    return await verifyStep(db, actor, id, facts, primary, "upload");
   } catch (err) {
     problem("Accounting document could not be verified:", err);
     return { ok: false, code: "doc_not_verified" };
@@ -387,11 +494,13 @@ export async function verifyDocumentUpload(actor: string, id: string): Promise<D
 }
 
 /**
- * Controlled recovery of one document, started by a person: finishes a registration whose file is already
- * in the working area, repeats the reserve copy, or brings the working copy back from a verified reserve
- * copy. It never writes over a file and never deletes one. The outcome goes to the action history.
+ * Controlled recovery of one document, started by a person, one bounded step per call: finishes a
+ * registration whose file is already in the working area, checks the working copy again, continues the
+ * reserve copy, or brings the working copy back from a verified reserve copy. It never writes over a file
+ * and never deletes one. `done: false` means the work is unfinished and the same call continues it. The
+ * final outcome goes to the action history.
  */
-export async function recoverDocument(actor: string, id: string): Promise<DocumentSave> {
+export async function recoverDocument(actor: string, id: string): Promise<StepResult> {
   const db = await service();
   const found = await fileFacts(db, actor, id, "recover");
   if (!found.ok) return found;
@@ -401,7 +510,8 @@ export async function recoverDocument(actor: string, id: string): Promise<Docume
   if (!normal || !primary || !backup) return { ok: false, code: "doc_storage_unavailable" };
   const expected = `sha256:${facts.sha256}`;
   const steps: string[] = [];
-  let result: DocumentSave = { ok: true };
+  const whole_ = { bytes: facts.size, total: facts.size };
+  let result: StepResult = { ok: true, done: true, ...whole_ };
   try {
     const check = await primary.check(facts.key);
     if (check.state === "error") {
@@ -420,28 +530,39 @@ export async function recoverDocument(actor: string, id: string): Promise<Docume
         if (!restored.ok) result = { ok: false, code: "doc_recovery_failed" };
       }
     } else if (facts.state === "awaiting_upload") {
-      result = await verifyStored(db, actor, id, facts, primary);
-      steps.push(result.ok ? "registration_finished" : "registration_not_finished");
+      result = await verifyStep(db, actor, id, facts, primary, "upload");
+      if (!result.ok || result.done) steps.push(result.ok ? "registration_finished" : "registration_not_finished");
     } else {
-      const digest = await primary.digest(facts.key);
-      if (digest.checksum !== expected || digest.sizeBytes !== facts.size) {
-        steps.push("working_copy_differs");
-        result = { ok: false, code: "doc_integrity_mismatch" };
+      const placements = await db.from("storage_placements").select("role, status, checksum, backup_diagnostics").eq("object_key", facts.key);
+      if (placements.error) throw new Error("placements_unreadable");
+      const rows = (placements.data ?? []) as Json[];
+      const working = rows.find((r) => r["role"] === "primary");
+      const reserve = rows.find((r) => r["role"] === "backup");
+      const known = working?.["status"] === "present" && working["checksum"] === expected
+        && typeof check.info.etag === "string" && obj(reserve?.["backup_diagnostics"])["sourceEtag"] === check.info.etag;
+      if (!known) {
+        // The working copy is checked again, in steps, before anything is copied from it.
+        result = await verifyStep(db, actor, id, facts, primary, "recheck");
+        if (result.ok && result.done) { steps.push("working_copy_verified"); result = { ok: true, done: false, bytes: 0, total: facts.size }; }
+        else if (!result.ok) steps.push("working_copy_differs");
       } else {
-        const { recordPrimary, backupToReserve } = await import("@/lib/storage/backup.server");
-        await recordPrimary(facts.key, digest);
+        const { backupToReserve } = await import("@/lib/storage/backup.server");
         const copied = await backupToReserve(facts.key, { manual: true });
-        steps.push(copied.ok ? "reserve_copy_verified" : "reserve_copy_failed");
-        if (!copied.ok) result = { ok: false, code: "doc_backup_failed" };
+        if (copied.ok) steps.push("reserve_copy_verified");
+        else if (copied.more) result = { ok: true, done: false, bytes: 0, total: facts.size };
+        else { steps.push("reserve_copy_failed"); result = { ok: false, code: "doc_backup_failed" }; }
       }
     }
   } catch (err) {
     problem("Accounting document recovery failed:", err);
     result = { ok: false, code: "doc_recovery_failed" };
   }
-  await db.rpc("accounting_document_recovery_note", {
-    p_actor: actor, p_id: id, p_result: { ok: result.ok, code: result.ok ? null : result.code, steps },
-  });
+  // Only an outcome is written to the history, not every step on the way to it.
+  if (!result.ok || result.done || steps.length > 0) {
+    await db.rpc("accounting_document_recovery_note", {
+      p_actor: actor, p_id: id, p_result: { ok: result.ok, code: result.ok ? null : result.code, finished: result.ok && result.done, steps },
+    });
+  }
   return result;
 }
 

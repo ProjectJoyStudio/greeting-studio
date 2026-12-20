@@ -1107,6 +1107,13 @@
       "when": 1797794693969,
       "tag": "0157_accounting_document_resume_replacement",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1797796329547,
+      "tag": "0158_accounting_document_final_improvements",
+      "breakpoints": true
     }
   ]
 }

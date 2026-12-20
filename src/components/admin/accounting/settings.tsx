@@ -19,6 +19,7 @@ import { codeOptions } from "@/lib/charity/reference-data";
 import type { Lang } from "@/lib/i18n/types";
 
 import { AccessTab } from "./access";
+import { AntivirusSwitch, RetentionTab } from "./settings-documents";
 import {
   Badge, Field, IDLE, Loaded, Note, Shell, StatusLine, area, card, chip, dangerButton, heading, hint, plainButton, primaryButton,
   useAccountingQuery, useAc, useRefreshAccounting, wide, type Status, type Tr,
@@ -423,6 +424,7 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
                 <>
                   <GeneralTab key={version} data={data} t={t} lang={lang} />
                   <DocumentLimit key={`limit:${data.settings.documentMaxMb ?? "none"}`} current={data.settings.documentMaxMb} t={t} />
+                  <AntivirusSwitch key={`av:${data.settings.antivirusEnabled}`} enabled={data.settings.antivirusEnabled} superAdmin={data.rights.superAdmin} t={t} />
                 </>
               )}
               {current === "categories" && (
@@ -434,6 +436,7 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
               {current === "departments" && <DepartmentsTab data={data} t={t} />}
               {current === "sources" && <SourcesTab data={data} t={t} />}
               {current === "tax" && <TaxTab key={version} data={data} t={t} lang={lang} />}
+              {current === "retention" && <RetentionTab superAdmin={data.rights.superAdmin} t={t} />}
               {current === "access" && data.rights.superAdmin && <AccessTab t={t} />}
             </>
           );

@@ -146,7 +146,9 @@ export interface Replaced { id: string; links: DocumentLink[]; mayMove: boolean 
  * document's links only the ones the person ticks move, and only once the replacement is stored and has
  * passed the security check.
  */
-export function DocumentUploadForm({ t, sources, maxMb, targets, defaults, replaces, onDone }: {
+export function DocumentUploadForm({ t, sources, maxMb, targets, defaults, replaces, onDone, antivirus }: {
+  /** Whether antivirus scanning is switched on, when the page already knows; otherwise the registration tells. */
+  antivirus?: boolean | undefined;
   t: Tr; sources: SourceOption[]; maxMb?: number | null | undefined; targets?: DocTarget[] | undefined; defaults?: Partial<MetaForm> | undefined;
   replaces?: Replaced | undefined; onDone?: (() => void) | undefined;
 }) {
@@ -234,14 +236,26 @@ export function DocumentUploadForm({ t, sources, maxMb, targets, defaults, repla
             const assembled = await assemble({ data: { id } });
             if (!assembled.ok) { setStatus({ kind: "error", code: assembled.code }); await refresh(); return; }
           }
+          // The server checks the whole stored file in bounded steps; each call continues where the last one stopped.
           setPhase("verifying");
-          const verified = await verify({ data: { id } });
-          if (!verified.ok) { setStatus({ kind: "error", code: verified.code }); await refresh(); return; }
+          setShare(0);
+          let checked = false;
+          for (let step = 0; step < 100_000 && !checked; step += 1) {
+            const verified = await verify({ data: { id } });
+            if (!verified.ok) { setStatus({ kind: "error", code: verified.code }); await refresh(); return; }
+            checked = verified.done;
+            setShare(verified.total > 0 ? verified.bytes / verified.total : null);
+          }
+          setShare(null);
+          if (!checked) { setStatus({ kind: "error", code: "doc_step_unfinished" }); await refresh(); return; }
         }
       }
-      // The security check is asked for at once; its outcome is shown on the document. Without a passed scan the file stays closed.
-      setPhase("scanning");
-      try { await scan({ data: { id } }); } catch { /* the document shows that it still awaits its scan */ }
+      // With scanning switched on, the security check is asked for at once and its outcome is shown on the document;
+      // without a passed scan the file then stays closed. Switched off, no scan is asked for.
+      if (antivirus ?? registered.antivirus) {
+        setPhase("scanning");
+        try { await scan({ data: { id } }); } catch { /* the document shows that it still awaits its scan */ }
+      }
       setStatus({ kind: "saved" });
       setFile(null);
       setMeta(emptyMeta(defaults));

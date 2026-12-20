@@ -4,6 +4,7 @@ import { L, type Texts } from "@/components/admin/provider-finance/i18n-base";
 import { CHARITY_TEXTS } from "./i18n-charity";
 import { DOCUMENTS_TEXTS } from "./i18n-documents";
 import { DOCUMENTS_MORE_TEXTS } from "./i18n-documents-more";
+import { DOCUMENTS_FINAL_TEXTS } from "./i18n-documents-final";
 import { EXPENSES_TEXTS } from "./i18n-expenses";
 import { INCOME_TEXTS } from "./i18n-income";
 
@@ -13,6 +14,7 @@ const AC: Texts = {
   ...CHARITY_TEXTS,
   ...DOCUMENTS_TEXTS,
   ...DOCUMENTS_MORE_TEXTS,
+  ...DOCUMENTS_FINAL_TEXTS,
   title: L("Accounting", "Бухгалтерия", "Buchhaltung", "Бухгалтерія", "Comptabilité", "Księgowość"),
   intro: L(
     "The central place for Project Joy's financial information. Income, Expenses, Charity Accounting, Financial Documents and Settings and Access work now; the other subsections arrive with later orders.",

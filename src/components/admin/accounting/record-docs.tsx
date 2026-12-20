@@ -49,12 +49,12 @@ export function DocsScope({ targets, children }: { targets: DocTarget[]; childre
 }
 
 const TONE: Record<RecordSupport, "good" | "warn" | "bad" | "muted"> = {
-  none: "muted", threat: "bad", incomplete: "bad", unchecked: "warn", backup_pending: "warn", protected: "good",
+  none: "muted", deleted: "muted", threat: "bad", incomplete: "bad", unchecked: "warn", backup_pending: "warn", protected: "good",
 };
 
 const EMPTY_FILTER: DocumentFilter = {
   docType: null, sourceId: null, q: null, number: null, fileName: null, from: null, to: null, periodFrom: null, periodTo: null,
-  currency: null, status: null, linked: null, security: null, target: null,
+  currency: null, status: null, linked: null, security: null, target: null, view: null,
 };
 
 /**
@@ -87,7 +87,7 @@ function Picker({ target, attached, sources, t, onDone }: { target: DocTarget; a
       setBusy(false);
     }
   }
-  const rows = q.data?.ok ? q.data.data.rows.filter((r) => r.status !== "rejected") : [];
+  const rows = q.data?.ok ? q.data.data.rows.filter((r) => r.status !== "rejected" && r.deletionState === null) : [];
   return (
     <form className="space-y-2 rounded-xl border border-border/60 bg-background/60 p-3" onSubmit={(e) => { e.preventDefault(); find(); }}>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -158,8 +158,11 @@ export function SupportingDocs({ target, rights, sources, defaults, t }: {
         <Badge tone={TONE[support]}>{t(`doc_support_${support}`)}</Badge>
         {docs.length > 0 && !mayView && <span className={hint}>{docs.length}</span>}
         {mayView && docs.map((d) => d.id && (
-          <Link key={d.id} to="/admin/accounting/documents" search={{ doc: d.id }} className="min-w-0 break-words text-primary underline-offset-4 hover:underline">{d.title}</Link>
+          <Link key={d.id} to="/admin/accounting/documents" search={{ doc: d.id }} className="min-w-0 break-words text-primary underline-offset-4 hover:underline">
+            {d.title}{d.status === "deleted" ? ` (${t("doc_status_deleted")})` : ""}
+          </Link>
         ))}
+        {!mayView && docs.some((d) => d.status === "deleted") && <span className={hint}>{t("doc_support_deleted")}</span>}
         {form === "none" && mayLink && <button type="button" className={plainButton} onClick={() => setForm("pick")}>{t("doc_attach_existing")}</button>}
         {form === "none" && mayUpload && <button type="button" className={plainButton} onClick={() => setForm("upload")}>{t("doc_attach_new")}</button>}
       </div>

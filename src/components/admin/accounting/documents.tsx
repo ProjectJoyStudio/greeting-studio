@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import {
-  DOCUMENT_SECURITY, DOCUMENT_STATUSES, DOCUMENT_TYPES, filterOf, hasFilters, securityTone, sizeText, statusTone,
+  DOCUMENT_SECURITY, DOCUMENT_STATUSES, DOCUMENT_TYPES, DOCUMENT_VIEWS, fileHeld, filterOf, hasFilters, securityTone, sizeText, statusTone,
   type DocumentRow, type DocumentsData, type DocumentsPatch, type DocumentsSearch,
 } from "@/lib/accounting/documents";
 import { loadDocumentsFn } from "@/lib/accounting/documents.functions";
@@ -14,7 +14,7 @@ import type { Lang } from "@/lib/i18n/types";
 
 import { DocumentPanel } from "./documents-detail";
 import { DocumentUploadForm, Pages, typeName } from "./documents-forms";
-import { Badge, Field, Loaded, Note, Shell, card, heading, hint, plainButton, primaryButton, useAc, useAccountingQuery, wide, type Tr } from "./shared";
+import { Badge, Field, Loaded, Note, Shell, card, chip, heading, hint, plainButton, primaryButton, useAc, useAccountingQuery, wide, type Tr } from "./shared";
 
 type Draft = Required<{ [K in "type" | "source" | "q" | "number" | "file" | "from" | "to" | "pfrom" | "pto" | "currency" | "status" | "linked" | "sec"]: string }>;
 const draftOf = (s: DocumentsSearch): Draft => ({
@@ -97,7 +97,9 @@ function RowCard({ d, open, onOpen, t }: { d: DocumentRow; open: boolean; onOpen
           <span className="min-w-0 break-words text-sm font-medium text-foreground">{d.title}</span>
           <span className="flex flex-wrap justify-end gap-1">
             <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
-            {d.status !== "awaiting_upload" && d.status !== "rejected" && <Badge tone={securityTone(d.security)}>{t(`doc_sec_${d.security}`)}</Badge>}
+            {fileHeld(d.status) && <Badge tone={securityTone(d.security)}>{t(`doc_sec_${d.security}`)}</Badge>}
+            {d.archivedAt && d.deletionState === null && <Badge tone="muted">{t("doc_archived")}</Badge>}
+            {d.holds > 0 && <Badge tone="warn">{t("doc_hold_active")}</Badge>}
           </span>
         </span>
         <span className="mt-1 block break-words text-xs text-muted-foreground">
@@ -120,6 +122,7 @@ function RowCard({ d, open, onOpen, t }: { d: DocumentRow; open: boolean; onOpen
 function Body({ data, search, setSearch, t, lang }: { data: DocumentsData; search: DocumentsSearch; setSearch: (patch: DocumentsPatch) => void; t: Tr; lang: Lang }) {
   const [adding, setAdding] = useState(false);
   const open = (id: string | null) => setSearch({ doc: id });
+  const view = search.view ?? "active";
   return (
     <>
       {hasAccounting(data.rights, "upload_documents") && (
@@ -129,13 +132,23 @@ function Body({ data, search, setSearch, t, lang }: { data: DocumentsData; searc
             {!adding && <button type="button" className={primaryButton} onClick={() => setAdding(true)}>{t("doc_upload_open")}</button>}
           </div>
           <p className={hint}>{t("doc_upload_rule")} {data.maxMb !== null ? `${t("doc_size_limit")} ${data.maxMb} MB.` : t("doc_size_none")}</p>
-          {adding && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} onDone={() => setAdding(false)} />}
+          {!data.antivirus && <p className={hint}>{t("doc_antivirus_off_note")}</p>}
+          {adding && <DocumentUploadForm antivirus={data.antivirus} t={t} sources={data.sources} maxMb={data.maxMb} onDone={() => setAdding(false)} />}
         </section>
       )}
       <div className={`grid items-start gap-4 ${search.doc ? "lg:grid-cols-2" : ""}`}>
         <section className={`${card} space-y-3`}>
           <h2 className={heading}>{t("doc_list_title")}</h2>
-          {data.rows.length === 0 ? <p className={hint}>{t(hasFilters(search) ? "doc_none_found" : "doc_none_yet")}</p> : (
+          <div role="tablist" aria-label={t("doc_view_label")} className="flex flex-wrap gap-1.5">
+            {DOCUMENT_VIEWS.map((v) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={chip(view === v)}
+                onClick={() => setSearch({ view: v === "active" ? null : v, page: null, doc: null })}>
+                {t(`doc_view_${v}`)}
+              </button>
+            ))}
+          </div>
+          <p className={hint}>{t(`doc_view_note_${view}`)}</p>
+          {data.rows.length === 0 ? <p className={hint}>{t(hasFilters(search) || view !== "active" ? "doc_none_found" : "doc_none_yet")}</p> : (
             <ul className="space-y-2">{data.rows.map((d) => <RowCard key={d.id} d={d} open={search.doc === d.id} onOpen={() => open(d.id)} t={t} />)}</ul>
           )}
           <Pages page={data.page} pageSize={data.pageSize} total={data.total} onPage={(next) => setSearch({ page: next })} label={t("doc_total")} t={t} />

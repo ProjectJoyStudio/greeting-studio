@@ -5,15 +5,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  documentIdSchema, documentLimitSchema, documentsQuerySchema, historyQuerySchema, linkDocumentSchema, partUrlsSchema, registerDocumentSchema,
+  antivirusSchema, archiveDocumentSchema, cancelUploadSchema, deleteDocumentSchema, documentIdSchema, documentLimitSchema, documentsQuerySchema,
+  historyQuerySchema, holdReleaseSchema, holdSetSchema, linkDocumentSchema, partUrlsSchema, registerDocumentSchema, retentionSaveSchema,
   targetsSchema, updateDocumentSchema,
-  type DocumentDetail, type DocumentSave, type DocumentsData, type DownloadPass, type HistoryPage, type PartUrls, type RegisterResult,
-  type ScanOutcome, type TargetDocs, type UploadPlan,
+  type DeleteResult, type DocumentDetail, type DocumentSave, type DocumentsData, type DownloadPass, type HistoryPage, type PartUrls,
+  type RegisterResult, type RetentionData, type RetentionSaved, type ScanOutcome, type StepResult, type TargetDocs, type UploadPlan,
 } from "./documents";
 import type { AccountingRead } from "./model";
 
 const rightsApi = () => import("./accounting.server");
 const api = () => import("./documents.server");
+const lifecycle = () => import("./document-lifecycle.server");
 const forbidden = (err: unknown) => err instanceof Error && err.message === "forbidden";
 const readFailure = (err: unknown) => ({ ok: false as const, code: forbidden(err) ? ("forbidden" as const) : ("unavailable" as const) });
 const saveFailure = (err: unknown) => ({ ok: false as const, code: forbidden(err) ? "forbidden" : "failed" });
@@ -91,11 +93,14 @@ export const assembleDocumentUploadFn = createServerFn({ method: "POST" })
     } catch (err) { return saveFailure(err); }
   });
 
-/** The server's own check of the stored file: size, leading bytes and SHA-256 computed from the storage. */
+/**
+ * One bounded step of the server's own check of the stored file: size, leading bytes and the SHA-256 of the
+ * whole file computed from the storage. `done: false` = unfinished; the same call continues it.
+ */
 export const verifyDocumentUploadFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => documentIdSchema.parse(input))
-  .handler(async ({ data, context }): Promise<DocumentSave> => {
+  .handler(async ({ data, context }): Promise<StepResult> => {
     try {
       await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
       return await (await api()).verifyDocumentUpload(context.userId, data.id);
@@ -134,10 +139,11 @@ export const loadDocumentHistoryFn = createServerFn({ method: "POST" })
     } catch (err) { return readFailure(err); }
   });
 
+/** One bounded step of the repair of one document's storage; `done: false` = unfinished, the same call continues it. */
 export const recoverDocumentFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => documentIdSchema.parse(input))
-  .handler(async ({ data, context }): Promise<DocumentSave> => {
+  .handler(async ({ data, context }): Promise<StepResult> => {
     try {
       await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
       return await (await api()).recoverDocument(context.userId, data.id);
@@ -171,5 +177,97 @@ export const saveDocumentLimitFn = createServerFn({ method: "POST" })
     try {
       await (await rightsApi()).requireAccounting(context.userId, "manage_settings");
       return await (await api()).saveDocumentLimit(context.userId, data.maxMb);
+    } catch (err) { return saveFailure(err); }
+  });
+
+// ---- Order 35.4.2 ----
+/** Cancels one unfinished upload. Needs the right to upload, the person's explicit confirmation, and one's own upload or the right to correct. */
+export const cancelDocumentUploadFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => cancelUploadSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
+      if (!data.confirmed) return { ok: false, code: "confirmation_required" };
+      return await (await lifecycle()).cancelDocumentUpload(context.userId, data.id, data.confirmed);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** Moves a document out of the ordinary list, or back. Nothing else about it changes. */
+export const archiveDocumentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => archiveDocumentSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "correct_documents");
+      return await (await lifecycle()).archiveDocument(context.userId, data.id, data.archive, data.reason);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** Protection against deletion: the Super Administrator only. */
+export const setDocumentHoldFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => holdSetSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "superAdmin");
+      return await (await lifecycle()).setDocumentHold(context.userId, data.id, data.kind, data.reason);
+    } catch (err) { return saveFailure(err); }
+  });
+
+export const releaseDocumentHoldFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => holdReleaseSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "superAdmin");
+      return await (await lifecycle()).releaseDocumentHold(context.userId, data.holdId, data.reason);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** The antivirus switch and the retention rules, for reading. */
+export const loadRetentionFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AccountingRead<RetentionData>> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "any");
+      return { ok: true, data: await (await lifecycle()).retentionData(context.userId) };
+    } catch (err) { return readFailure(err); }
+  });
+
+/** Retention rules: the Super Administrator only. */
+export const saveRetentionFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => retentionSaveSchema.parse(input))
+  .handler(async ({ data, context }): Promise<RetentionSaved> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "superAdmin");
+      return await (await lifecycle()).saveRetention(context.userId, data);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** Antivirus scanning on or off: the Super Administrator only. */
+export const saveAntivirusFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => antivirusSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "superAdmin");
+      return await (await lifecycle()).saveAntivirus(context.userId, data.enabled);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/**
+ * Permanent deletion of one document's file from both storages: the Super Administrator only, never an
+ * individual permission. The reason, the word DELETE, the Super Administrator status and the eligibility are
+ * checked here on every call and again in the database.
+ */
+export const deleteDocumentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => deleteDocumentSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DeleteResult> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "superAdmin");
+      return await (await lifecycle()).deleteDocument(context.userId, data.id, data.reason, data.confirmation);
     } catch (err) { return saveFailure(err); }
   });

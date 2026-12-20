@@ -90,40 +90,86 @@ export function sizeText(bytes: number): string {
 }
 
 // ---- Storage state ----
-export const DOCUMENT_STATUSES = ["awaiting_upload", "primary_problem", "backup_pending", "backup_failed", "protected", "rejected"] as const;
+export const DOCUMENT_STATUSES = [
+  "awaiting_upload", "verifying", "verification_interrupted", "primary_problem", "backup_pending", "backup_copying", "backup_interrupted",
+  "backup_failed", "protected", "rejected", "deletion_incomplete", "deleted",
+] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 export const isDocumentStatus = (value: unknown): value is DocumentStatus =>
   typeof value === "string" && (DOCUMENT_STATUSES as readonly string[]).includes(value);
 export const statusTone = (status: DocumentStatus): "good" | "warn" | "bad" | "muted" =>
-  status === "protected" ? "good" : status === "backup_pending" ? "warn" : status === "awaiting_upload" ? "muted" : "bad";
+  status === "protected" ? "good" : status === "backup_pending" || status === "backup_copying" || status === "verifying" ? "warn"
+    : status === "awaiting_upload" || status === "deleted" ? "muted" : "bad";
+/** Whether the register holds a stored, checked file for this document (whatever the state of its reserve copy). */
+export const fileHeld = (status: DocumentStatus): boolean =>
+  status === "primary_problem" || status === "backup_pending" || status === "backup_copying" || status === "backup_interrupted"
+  || status === "backup_failed" || status === "protected";
 
 // ---- Security check (antivirus). File type and SHA-256 checks are not a scan and never stand in for one. ----
-export const DOCUMENT_SECURITY = ["pending", "scanning", "clean", "infected", "failed", "unavailable"] as const;
+// "not_scanned" exists only while antivirus scanning is switched off: the file is open, and it is not called safe.
+export const DOCUMENT_SECURITY = ["pending", "scanning", "clean", "infected", "failed", "unavailable", "not_scanned"] as const;
 export type DocumentSecurity = (typeof DOCUMENT_SECURITY)[number];
 export const isDocumentSecurity = (value: unknown): value is DocumentSecurity =>
   typeof value === "string" && (DOCUMENT_SECURITY as readonly string[]).includes(value);
 export const securityTone = (security: DocumentSecurity): "good" | "warn" | "bad" | "muted" =>
-  security === "clean" ? "good" : security === "infected" || security === "failed" ? "bad" : security === "scanning" ? "warn" : "muted";
-/** Only a file a scan found no threat in may be downloaded; nothing else opens it, for anyone. */
-export const downloadOpen = (status: DocumentStatus, security: DocumentSecurity): boolean =>
-  status !== "awaiting_upload" && status !== "rejected" && security === "clean";
+  security === "clean" ? "good" : security === "infected" || security === "failed" ? "bad"
+    : security === "scanning" || security === "not_scanned" ? "warn" : "muted";
+/** A file with a detected threat is never open. With scanning on, only a passed scan opens it; off, an unscanned file is open. */
+export const securityOpen = (security: DocumentSecurity): boolean => security === "clean" || security === "not_scanned";
+export const downloadOpen = (status: DocumentStatus, security: DocumentSecurity): boolean => fileHeld(status) && securityOpen(security);
 
 /**
  * What a financial record shows about its supporting documents. The weakest document decides: a record is
  * "stored and verified" only when every attached document is, and a document that has not passed the
  * security check is never shown as support in good order.
  */
-export type RecordSupport = "none" | "threat" | "incomplete" | "unchecked" | "backup_pending" | "protected";
+export type RecordSupport = "none" | "deleted" | "threat" | "incomplete" | "unchecked" | "backup_pending" | "protected";
 export function recordSupport(docs: readonly { status: DocumentStatus; security: DocumentSecurity }[]): RecordSupport {
-  const live = docs.filter((d) => d.status !== "rejected");
-  if (live.length === 0) return "none";
-  const stored = live.filter((d) => d.status !== "awaiting_upload");
-  if (stored.some((d) => d.security === "infected")) return "threat";
-  if (live.some((d) => d.status === "awaiting_upload" || d.status === "primary_problem" || d.status === "backup_failed")) return "incomplete";
-  if (live.some((d) => d.security !== "clean")) return "unchecked";
+  const live = docs.filter((d) => d.status !== "rejected" && d.status !== "deleted");
+  // A record whose only supporting document was permanently deleted says so; it is not shown as never supported.
+  if (live.length === 0) return docs.some((d) => d.status === "deleted") ? "deleted" : "none";
+  if (live.some((d) => fileHeld(d.status) && d.security === "infected")) return "threat";
+  if (live.some((d) => !fileHeld(d.status) || d.status === "primary_problem" || d.status === "backup_failed" || d.status === "backup_interrupted")) return "incomplete";
+  if (live.some((d) => !securityOpen(d.security))) return "unchecked";
   if (live.some((d) => d.status !== "protected")) return "backup_pending";
   return "protected";
 }
+
+// ---- Places in the register, retention, protection against deletion, permanent deletion ----
+export const DOCUMENT_VIEWS = ["active", "archived", "protected", "eligible", "deleting", "deleted"] as const;
+export type DocumentView = (typeof DOCUMENT_VIEWS)[number];
+export const isDocumentView = (value: unknown): value is DocumentView =>
+  typeof value === "string" && (DOCUMENT_VIEWS as readonly string[]).includes(value);
+export const HOLD_KINDS = ["tax", "dispute", "unpaid", "reconciliation", "other"] as const;
+export type HoldKind = (typeof HOLD_KINDS)[number];
+export const RETENTION_BASES = ["document_date", "period_end", "stored_at"] as const;
+export type RetentionBasis = (typeof RETENTION_BASES)[number];
+export const RETENTION_MAX_MONTHS = 1200;
+/** The confirmation word of a permanent deletion: the same in every language of the site. */
+export const DELETE_WORD = "DELETE";
+/** The retention in force for one document. `ruleActive` false = no rule for its kind, so it cannot be deleted. */
+export interface DocumentRetention { ruleActive: boolean; fixed: boolean; indefinite: boolean; until: string | null }
+export interface RetentionRule {
+  docType: string; active: boolean; indefinite: boolean; months: number | null; startBasis: RetentionBasis; fromYearEnd: boolean;
+  version: number; documents: number;
+}
+export interface RetentionData { antivirus: boolean; rules: RetentionRule[]; usedTypes: string[] }
+export type RetentionSaved = { ok: true; set: number; extended: number; kept: number; shortened: number } | { ok: false; code: string };
+export interface DocumentHold {
+  id: string; kind: string; reason: string; placedAt: string; placedBy: string | null;
+  releasedAt: string | null; releasedBy: string | null; releaseReason: string | null;
+}
+export type AreaState = "pending" | "verified_absent" | "failed" | "unknown";
+export interface DocumentDeletion {
+  reason: string; authorizedAt: string; authorizedBy: string | null; lastAuthorizedAt: string | null; lastAuthorizedBy: string | null;
+  attempts: number; primary: AreaState; primaryAt: string | null; backup: AreaState; backupAt: string | null;
+  error: string | null; completedAt: string | null; busy: boolean;
+}
+export interface CheckProgress { purpose: string; bytes: number; size: number; busy: boolean; updatedAt: string | null; done: boolean; mismatches: number; restarts: number }
+export interface BackupProgress { status: string; stage: string | null; copiedBytes: number | null; verifiedBytes: number | null; busy: boolean; attempts: number; error: string | null; updatedAt: string | null }
+/** One bounded step of a longer piece of work: `done` false means "call again", never "finished". */
+export type StepResult = { ok: true; done: boolean; bytes: number; total: number } | { ok: false; code: string };
+export type DeleteResult = { ok: true } | { ok: false; code: string; reason?: string };
 
 // ---- What a document can be attached to ----
 export const TARGET_KINDS = ["record", "provider_topup", "provider_month"] as const;
@@ -156,6 +202,17 @@ export interface DocumentRow extends DocumentMeta {
   replaceReason: string | null;
   /** Links chosen to move here from the replaced document that have not moved yet. */
   movesPlanned: number;
+  archivedAt: string | null; deletionState: "deleting" | "partial" | "deleted" | null; deletedAt: string | null;
+  /** Active protections against deletion. */
+  holds: number;
+  retention: DocumentRetention;
+  /** Why the document may not be permanently deleted now; null = eligible for manual deletion. */
+  deletionBlock: string | null;
+  /** Bytes of an unfinished integrity check already verified. */
+  checkBytes: number | null;
+  backupBytes: number | null; backupVerifiedBytes: number | null;
+  /** An upload in parts was opened and neither completed nor cancelled. */
+  uploadOpen: boolean;
 }
 export interface DocumentLink {
   kind: TargetKind; id: string | null; month: string | null;
@@ -178,6 +235,8 @@ export interface DocumentDetail {
   document: DocumentRow; primary: CopyState | null; backup: CopyState | null; links: DocumentLink[];
   moves: PlannedMove[]; movesAppliedAt: string | null;
   replaces: { id: string; title: string } | null; replacedBy: { id: string; title: string } | null;
+  antivirus: boolean; archivedBy: string | null; holds: DocumentHold[]; deletion: DocumentDeletion | null;
+  check: CheckProgress | null; backupProgress: BackupProgress | null;
 }
 export const HISTORY_PAGE_SIZE = 20;
 export interface HistoryPage { rows: DocumentHistory[]; total: number; page: number; pageSize: number }
@@ -187,12 +246,14 @@ export interface DocumentsData {
   /** The owner's optional size limit; null = the site imposes none. */
   maxMb: number | null;
   sources: SourceChoice[]; timeZone: string;
+  /** Whether antivirus scanning is switched on (the Super Administrator's setting). */
+  antivirus: boolean;
 }
 export interface TargetDocs { kind: TargetKind; id: string; month: string | null; docs: { id: string | null; title: string | null; docType: string; status: DocumentStatus; security: DocumentSecurity }[] }
 
 export type DocumentSave = { ok: true } | { ok: false; code: string };
 export type RegisterResult =
-  | { ok: true; id: string; stored: boolean }
+  | { ok: true; id: string; stored: boolean; antivirus: boolean }
   | { ok: false; code: string; documentId?: string | null; maxMb?: number };
 /** Where an upload in parts stands: the parts the storage already holds are never sent again. */
 export type UploadPlan =
@@ -242,6 +303,19 @@ export const linkDocumentSchema = z.object({
   documentId: uuid, target: targetSchema, active: z.boolean(), reason: z.string().trim().max(500).nullable(),
 });
 export const documentIdSchema = z.object({ id: uuid });
+export const cancelUploadSchema = z.object({ id: uuid, confirmed: z.boolean() });
+export const archiveDocumentSchema = z.object({ id: uuid, archive: z.boolean(), reason: z.string().trim().max(500).nullable() });
+export const holdSetSchema = z.object({ id: uuid, kind: z.enum(HOLD_KINDS), reason: z.string().trim().min(3).max(500) });
+export const holdReleaseSchema = z.object({ holdId: uuid, reason: z.string().trim().min(3).max(500) });
+export const antivirusSchema = z.object({ enabled: z.boolean() });
+export const retentionSaveSchema = z.object({
+  docType: z.string().regex(TYPE_KEY), active: z.boolean(), indefinite: z.boolean(),
+  months: z.number().int().min(1).max(RETENTION_MAX_MONTHS).nullable(), startBasis: z.enum(RETENTION_BASES), fromYearEnd: z.boolean(),
+  /** Also shorten the protection of documents already held: a deliberate choice that needs a reason. */
+  shorten: z.boolean(), reason: z.string().trim().max(500).nullable(), expectedVersion: z.number().int().min(0).max(1_000_000),
+});
+/** The word and the reason are checked by the server and again by the database, never only here. */
+export const deleteDocumentSchema = z.object({ id: uuid, reason: z.string().trim().max(500), confirmation: z.string().max(40) });
 export const targetsSchema = z.object({ targets: z.array(targetSchema).max(60) });
 /** null removes the limit. */
 export const documentLimitSchema = z.object({ maxMb: z.number().int().min(1).max(DOCUMENT_LIMIT_MAX_MB).nullable() });
@@ -253,6 +327,8 @@ export const documentFilterSchema = z.object({
   from: dateText.nullable(), to: dateText.nullable(), periodFrom: dateText.nullable(), periodTo: dateText.nullable(),
   currency: z.string().regex(/^[A-Z]{3}$/).nullable(), status: z.enum(DOCUMENT_STATUSES).nullable(),
   linked: z.enum(["yes", "no"]).nullable(), security: z.enum(DOCUMENT_SECURITY).nullable(), target: targetSchema.nullable(),
+  /** The place in the register; null = the ordinary list of active documents. */
+  view: z.enum([...DOCUMENT_VIEWS, "all"]).nullable(),
 });
 export type DocumentFilter = z.infer<typeof documentFilterSchema>;
 export const documentsQuerySchema = z.object({ filter: documentFilterSchema, page: z.number().int().min(1).max(100_000) });
@@ -261,7 +337,7 @@ export const documentsQuerySchema = z.object({ filter: documentFilterSchema, pag
 export interface DocumentsSearch {
   page?: number; type?: string; source?: string; q?: string; number?: string; file?: string;
   from?: string; to?: string; pfrom?: string; pto?: string; currency?: string; status?: DocumentStatus; linked?: "yes" | "no"; sec?: DocumentSecurity;
-  doc?: string; tk?: TargetKind; ti?: string; tm?: string;
+  doc?: string; tk?: TargetKind; ti?: string; tm?: string; view?: DocumentView;
 }
 export type DocumentsPatch = { [K in keyof DocumentsSearch]?: DocumentsSearch[K] | null | undefined };
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -286,6 +362,7 @@ export function documentsSearch(raw: Record<string, unknown>): DocumentsSearch {
   if (isDocumentStatus(raw["status"])) out.status = raw["status"];
   if (raw["linked"] === "yes" || raw["linked"] === "no") out.linked = raw["linked"];
   if (isDocumentSecurity(raw["sec"])) out.sec = raw["sec"];
+  if (isDocumentView(raw["view"]) && raw["view"] !== "active") out.view = raw["view"];
   const doc = idOf("doc"); if (doc) out.doc = doc;
   const kind = TARGET_KINDS.find((k) => k === raw["tk"]);
   const target = idOf("ti");
@@ -303,7 +380,8 @@ export function filterOf(search: DocumentsSearch): DocumentFilter {
     docType: search.type ?? null, sourceId: search.source ?? null, q: search.q ?? null, number: search.number ?? null, fileName: search.file ?? null,
     from: search.from ?? null, to: search.to ?? null, periodFrom: search.pfrom ?? null, periodTo: search.pto ?? null,
     currency: search.currency ?? null, status: search.status ?? null, linked: search.linked ?? null, security: search.sec ?? null, target,
+    view: search.view ?? null,
   };
 }
 export const hasFilters = (search: DocumentsSearch): boolean =>
-  Object.keys(search).some((key) => key !== "page" && key !== "doc");
+  Object.keys(search).some((key) => key !== "page" && key !== "doc" && key !== "view");

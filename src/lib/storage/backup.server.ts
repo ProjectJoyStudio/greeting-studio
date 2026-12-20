@@ -10,6 +10,7 @@
 import { storageFor } from "./registry.server";
 import { BACKUP_RETRY_LIMIT, backupRetryDelay, safeBackupError } from "./backup-policy";
 import { isSystemBackupKey, enqueueSystemBackup, claimSystemBackup } from "./system-backup.server";
+import { isSteppedBackupKey } from "./stepped-backup.server";
 import type {
   StorageAdapter,
   StorageCheckResult,
@@ -31,6 +32,8 @@ export interface BackupResult {
   /** True when a verified copy already existed and nothing was copied again. */
   skipped?: boolean;
   error?: string;
+  /** True when a copy in bounded steps is unfinished and will be continued (accounting documents only). */
+  more?: boolean;
   /** SHA-256 of the DESTINATION object, freshly read back in this call. */
   checksum?: string;
   sizeBytes?: number;
@@ -250,6 +253,8 @@ export async function backupToReserve(objectKey: string, options: { manual?: boo
   if (!objectKey) return { ok: false, status: "failed", error: "no_key" };
   if (!primary) return { ok: false, status: "failed", error: "primary_not_configured" };
   if (!backup) return { ok: false, status: "failed", error: "backup_not_configured" };
+  // Accounting documents may be very large: their copy advances in bounded steps on the same queue row.
+  if (isSteppedBackupKey(objectKey)) return (await import("./stepped-backup.server")).backupStep(objectKey, options);
   if (isDurableBackupKey(objectKey)) {
     const client = await db();
     const token = crypto.randomUUID();

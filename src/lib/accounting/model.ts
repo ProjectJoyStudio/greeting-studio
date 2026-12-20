@@ -128,9 +128,10 @@ export const EMPTY_TAX: AccountingTax = { country: null, taxNumber: null, vatNum
 export interface AccountingSettings {
   reportingCurrency: string; timeZone: string; fiscalYearStartMonth: number | null; tax: AccountingTax;
   importsEnabled: boolean; version: number;
-  /** The largest accepted accounting document, in megabytes. */
   /** The owner's optional size limit for accounting documents; null = none. */
   documentMaxMb: number | null;
+  /** Antivirus scanning of accounting documents: off until the Super Administrator switches it on. */
+  antivirusEnabled: boolean;
 }
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
@@ -194,7 +195,7 @@ export interface AccountingSettingsData {
   providerAccounts: ProviderAccountChoice[]; departments: AccountingDepartment[];
 }
 
-export const SETTINGS_TABS = ["general", "categories", "departments", "sources", "tax", "access"] as const;
+export const SETTINGS_TABS = ["general", "categories", "departments", "sources", "tax", "retention", "access"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const isSettingsTab = (value: unknown): value is SettingsTab =>
   typeof value === "string" && (SETTINGS_TABS as readonly string[]).includes(value);
