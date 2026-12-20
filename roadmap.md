@@ -1,3 +1,19 @@
+# Accounting — final document management (2026-12-20, order 35.4.2)
+
+Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads, scans, backups, cancellations or deletions, by the owner's instruction).
+- [x] Antivirus switch in Settings → General, off by default, Super Admin only; "Not scanned" with a warning; detected threats stay closed
+- [x] Replacement follows the antivirus switch
+- [x] Check of the stored file in resumable steps with saved progress
+- [x] Reserve copy of accounting documents in resumable steps on the existing backup queue
+- [x] Cancelling an unfinished upload with confirmation
+- [x] Archive and restore; register views (active, archive, protected, eligible, unfinished deletions, deleted)
+- [x] Retention rules per document kind (Settings → Document retention), Super Admin only
+- [x] Protection against deletion, Super Admin only
+- [x] Permanent deletion by the Super Admin only, with reason and the word DELETE, both storages confirmed apart
+- [ ] Not verified: none of this was run or opened; the tests were written and not run
+- [ ] Needs the owner: retention rules (until then nothing can be permanently deleted)
+- [ ] Waits for the owner: authorization for tests, Preview checks and a first real upload
+
 # Accounting — financial document improvements (2026-12-20, order 35.4.1)
 
 Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads, scans or deletions, by the owner's instruction).

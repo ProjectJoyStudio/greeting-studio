@@ -89,7 +89,7 @@ describe("supporting-document state of a record", () => {
 });
 
 describe("security check", () => {
-  it("opens a download only after a scan found no threat", () => {
+  it("with scanning on, opens a download only after a scan found no threat", () => {
     expect(downloadOpen("protected", "clean")).toBe(true);
     expect(downloadOpen("backup_pending", "clean")).toBe(true);
     for (const security of ["pending", "scanning", "infected", "failed", "unavailable"] as const) {
@@ -97,6 +97,24 @@ describe("security check", () => {
     }
     expect(downloadOpen("awaiting_upload", "clean")).toBe(false);
     expect(downloadOpen("rejected", "clean")).toBe(false);
+  });
+  it("with scanning off, opens an unscanned stored file but never one with a detected threat", () => {
+    expect(downloadOpen("protected", "not_scanned")).toBe(true);
+    expect(downloadOpen("backup_pending", "not_scanned")).toBe(true);
+    expect(downloadOpen("protected", "infected")).toBe(false);
+    expect(recordSupport([doc("protected", "not_scanned")])).toBe("protected");
+    expect(recordSupport([doc("protected", "not_scanned"), doc("protected", "infected")])).toBe("threat");
+  });
+  it("never opens a file that is not stored, is being deleted or was deleted", () => {
+    for (const status of ["verifying", "verification_interrupted", "deletion_incomplete", "deleted"] as const) {
+      expect(downloadOpen(status, "clean")).toBe(false);
+      expect(downloadOpen(status, "not_scanned")).toBe(false);
+    }
+  });
+  it("tells a record whose supporting document was permanently deleted from one never supported", () => {
+    expect(recordSupport([doc("deleted")])).toBe("deleted");
+    expect(recordSupport([doc("deleted"), doc("protected")])).toBe("protected");
+    expect(recordSupport([doc("protected"), doc("backup_interrupted")])).toBe("incomplete");
   });
 });
 

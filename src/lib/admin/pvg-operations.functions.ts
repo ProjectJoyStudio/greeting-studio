@@ -78,7 +78,7 @@ export const resolvePvgOperation = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     // Runs as the administrator: the database function re-checks the role.
-    const rpc = context.supabase.rpc.bind(context.supabase) as unknown as (
+    const rpc = (context.supabase as unknown as { rpc: (...args: unknown[]) => unknown }).rpc.bind(context.supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
     ) => Promise<{ data: unknown; error: { message: string } | null }>;

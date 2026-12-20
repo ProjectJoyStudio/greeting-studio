@@ -355,7 +355,7 @@ export const startPvgVideo = createServerFn({ method: "POST" })
       }
       const image = { bucket: chosen.storage_bucket, path: chosen.storage_path };
       // Generated RPC types mark UUID parameters non-null although PostgreSQL accepts NULL.
-      const purchaseRpc = supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (
+      const purchaseRpc = (supabaseAdmin as unknown as { rpc: (...args: unknown[]) => unknown }).rpc.bind(supabaseAdmin) as unknown as (
         name: string,
         args: Record<string, unknown>,
       ) => Promise<{ data: unknown; error: unknown }>;

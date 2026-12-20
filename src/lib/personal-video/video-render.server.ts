@@ -138,7 +138,7 @@ export async function markSelectedVariant(projectId: string, videoId: string): P
 export async function refundVideo(row: VideoRow, reason: string): Promise<number> {
   if (row.credits_charged <= 0) return 0;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const rpc = supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (
+  const rpc = (supabaseAdmin as unknown as { rpc: (...args: unknown[]) => unknown }).rpc.bind(supabaseAdmin) as unknown as (
     name: string,
     args: Record<string, unknown>,
   ) => Promise<{ data: number | null; error: { message: string } | null }>;
