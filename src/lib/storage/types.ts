@@ -72,6 +72,10 @@ export interface StorageAdapter {
   writePart(key: string, uploadId: string, number: number, bytes: Uint8Array): Promise<string>;
   completeMultipart(key: string, uploadId: string, parts: StoragePart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
+  /** A short-lived write address for exactly ONE part of ONE multipart upload of ONE key; it opens nothing else. */
+  signedPartUrl?(key: string, uploadId: string, number: number, seconds: number): Promise<string | null>;
+  /** The parts the storage holds for one multipart upload, as the storage reports them; null when that upload no longer exists. */
+  listParts?(key: string, uploadId: string): Promise<Array<{ number: number; etag: string; sizeBytes: number }> | null>;
   listVersions(key: string): Promise<StorageVersion[]>;
   deleteVersion(key: string, versionId: string): Promise<void>;
   /** Read-only inventory: every key (current objects, versions and delete markers) under a folder prefix ending in "/". Never used to delete by prefix. */

@@ -182,7 +182,7 @@ export async function markPrimaryDeleted(objectKey: string): Promise<void> {
  * Confirms the file really is in the working area and records it. Returns
  * false only when the object is genuinely not there.
  */
-export async function recordPrimary(objectKey: string): Promise<boolean> {
+export async function recordPrimary(objectKey: string, known?: { checksum: string; sizeBytes: number }): Promise<boolean> {
   const primary = storageFor("primary");
   if (!primary || !objectKey) return false;
   const info = await primary.head(objectKey);
@@ -196,7 +196,8 @@ export async function recordPrimary(objectKey: string): Promise<boolean> {
   }
   // Persist the retry intent before primary registration can return success.
   // Digests use bounded range reads, including for large system videos.
-  const systemDigest = isSystemBackupKey(objectKey) ? await primary.digest(objectKey) : null;
+  // A digest the caller computed from this very object a moment ago is not computed a second time.
+  const systemDigest = isSystemBackupKey(objectKey) ? known ?? await primary.digest(objectKey) : null;
   if (systemDigest) {
     if (systemDigest.sizeBytes !== info.sizeBytes) throw new Error("system_primary_changed");
     await enqueueSystemBackup(objectKey, systemDigest.checksum, systemDigest.sizeBytes);

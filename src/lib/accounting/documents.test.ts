@@ -1,7 +1,9 @@
-// Order 35.4: the rules of financial documents, as the owner stated them.
+// Orders 35.4 and 35.4.1: the rules of financial documents, as the owner stated them.
 import { describe, expect, it } from "vitest";
 import {
-  DOCUMENT_HARD_MAX_MB, contentFits, documentLimitSchema, documentsSearch, extOf, filterOf, recordSupport, registerDocumentSchema, sha256Hex,
+  DOCUMENT_STORAGE_MAX_BYTES, MB, UPLOAD_MAX_PARTS, contentFits, documentLimitSchema, documentsSearch, downloadOpen, extOf, filterOf,
+  partBytes, partPlan, recordSupport, registerDocumentSchema, sha256Hex,
+  type DocumentSecurity, type DocumentStatus,
 } from "./documents";
 import { ACCOUNTING_PERMISSIONS, hasAccounting, sectionState, type AccountingRights } from "./model";
 
@@ -37,31 +39,64 @@ describe("accepted document files", () => {
     expect(await sha256Hex(ascii("abc"))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
 
-  it("keeps the size limit between 1 and 20 MB", () => {
-    expect(DOCUMENT_HARD_MAX_MB).toBe(20);
+  it("has no size limit of its own: the owner's limit is optional", () => {
+    expect(documentLimitSchema.safeParse({ maxMb: null }).success).toBe(true);
     expect(documentLimitSchema.safeParse({ maxMb: 10 }).success).toBe(true);
+    expect(documentLimitSchema.safeParse({ maxMb: 50_000 }).success).toBe(true);
     expect(documentLimitSchema.safeParse({ maxMb: 0 }).success).toBe(false);
-    expect(documentLimitSchema.safeParse({ maxMb: 21 }).success).toBe(false);
   });
 });
 
+describe("upload in parts", () => {
+  it("cuts a file into equal parts that add up to the file, never more than the storage allows", () => {
+    for (const size of [1, 5 * MB, 16 * MB, 16 * MB + 1, 700 * MB, 300 * 1024 * MB, DOCUMENT_STORAGE_MAX_BYTES]) {
+      const { partSize, partCount } = partPlan(size);
+      expect(partCount).toBeGreaterThanOrEqual(1);
+      expect(partCount).toBeLessThanOrEqual(UPLOAD_MAX_PARTS);
+      let total = 0;
+      for (const number of [1, partCount]) expect(partBytes(size, partSize, partCount, number)).toBeGreaterThan(0);
+      total = partSize * (partCount - 1) + partBytes(size, partSize, partCount, partCount);
+      expect(total).toBe(size);
+    }
+  });
+});
+
+const doc = (status: DocumentStatus, security: DocumentSecurity = "clean") => ({ status, security });
 describe("supporting-document state of a record", () => {
   it("says no document when nothing is attached", () => {
     expect(recordSupport([])).toBe("none");
   });
   it("is fully protected only when every attached document is", () => {
-    expect(recordSupport(["protected"])).toBe("protected");
-    expect(recordSupport(["protected", "protected"])).toBe("protected");
-    expect(recordSupport(["protected", "backup_pending"])).toBe("backup_pending");
+    expect(recordSupport([doc("protected")])).toBe("protected");
+    expect(recordSupport([doc("protected"), doc("protected")])).toBe("protected");
+    expect(recordSupport([doc("protected"), doc("backup_pending")])).toBe("backup_pending");
   });
   it("never shows a failed or missing copy as protected", () => {
-    expect(recordSupport(["protected", "backup_failed"])).toBe("incomplete");
-    expect(recordSupport(["primary_problem"])).toBe("incomplete");
-    expect(recordSupport(["awaiting_upload"])).toBe("incomplete");
+    expect(recordSupport([doc("protected"), doc("backup_failed")])).toBe("incomplete");
+    expect(recordSupport([doc("primary_problem")])).toBe("incomplete");
+    expect(recordSupport([doc("awaiting_upload", "pending")])).toBe("incomplete");
   });
   it("does not count a refused document as support", () => {
-    expect(recordSupport(["rejected"])).toBe("none");
-    expect(recordSupport(["rejected", "protected"])).toBe("protected");
+    expect(recordSupport([doc("rejected")])).toBe("none");
+    expect(recordSupport([doc("rejected"), doc("protected")])).toBe("protected");
+  });
+  it("never shows a document that has not passed the security check as support in good order", () => {
+    for (const security of ["pending", "scanning", "failed", "unavailable"] as const) {
+      expect(recordSupport([doc("protected", security)])).toBe("unchecked");
+    }
+    expect(recordSupport([doc("protected"), doc("protected", "infected")])).toBe("threat");
+  });
+});
+
+describe("security check", () => {
+  it("opens a download only after a scan found no threat", () => {
+    expect(downloadOpen("protected", "clean")).toBe(true);
+    expect(downloadOpen("backup_pending", "clean")).toBe(true);
+    for (const security of ["pending", "scanning", "infected", "failed", "unavailable"] as const) {
+      expect(downloadOpen("protected", security)).toBe(false);
+    }
+    expect(downloadOpen("awaiting_upload", "clean")).toBe(false);
+    expect(downloadOpen("rejected", "clean")).toBe(false);
   });
 });
 
@@ -89,7 +124,7 @@ describe("document registration and search input", () => {
     periodStart: null, periodEnd: null, amount: null, currency: null, note: null,
   };
   const base = {
-    meta, fileName: "invoice.pdf", ext: "pdf", size: 1024, sha256: "a".repeat(64), replacesId: null, targets: [],
+    meta, fileName: "invoice.pdf", ext: "pdf", size: 1024, sha256: "a".repeat(64), replacesId: null, replaceReason: null, confirmed: false, moves: [], targets: [],
     clientKey: "3f2b8c1e-5d4a-4b6c-9e7f-0a1b2c3d4e5f",
   };
   it("needs a real checksum and an accepted file type", () => {
@@ -97,7 +132,8 @@ describe("document registration and search input", () => {
     expect(registerDocumentSchema.safeParse({ ...base, sha256: "abc" }).success).toBe(false);
     expect(registerDocumentSchema.safeParse({ ...base, ext: "exe" }).success).toBe(false);
     expect(registerDocumentSchema.safeParse({ ...base, size: 0 }).success).toBe(false);
-    expect(registerDocumentSchema.safeParse({ ...base, size: 21 * 1024 * 1024 }).success).toBe(false);
+    expect(registerDocumentSchema.safeParse({ ...base, size: 3 * 1024 * MB }).success).toBe(true);
+    expect(registerDocumentSchema.safeParse({ ...base, size: DOCUMENT_STORAGE_MAX_BYTES + 1 }).success).toBe(false);
   });
   it("drops unreadable filters from the page address instead of failing", () => {
     const search = documentsSearch({ page: "3", status: "nonsense", currency: "eur", from: "2026-01-01", doc: "not-an-id", q: "  acme  " });

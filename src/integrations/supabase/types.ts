@@ -364,6 +364,84 @@ export type Database = {
           },
         ]
       }
+      accounting_document_tickets: {
+        Row: {
+          created_at: string
+          document_id: string
+          expires_at: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          document_id: string
+          expires_at: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          document_id?: string
+          expires_at?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_tickets_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_document_uploads: {
+        Row: {
+          assembled_at: string | null
+          document_id: string
+          part_count: number
+          part_size: number
+          restarts: number
+          started_at: string
+          started_by: string
+          upload_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assembled_at?: string | null
+          document_id: string
+          part_count: number
+          part_size: number
+          restarts?: number
+          started_at?: string
+          started_by: string
+          upload_id: string
+        }
+        Update: {
+          assembled_at?: string | null
+          document_id?: string
+          part_count?: number
+          part_size?: number
+          restarts?: number
+          started_at?: string
+          started_by?: string
+          upload_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_uploads_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: true
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_documents: {
         Row: {
           amount: number | null
@@ -382,7 +460,17 @@ export type Database = {
           original_filename: string
           period_end: string | null
           period_start: string | null
+          replace_applied_at: string | null
+          replace_moves: Json | null
+          replace_reason: string | null
           replaces_id: string | null
+          scan_at: string | null
+          scan_attempts: number
+          scan_detail: string | null
+          scan_engine: string | null
+          scan_started_at: string | null
+          scan_state: string
+          scan_token: string | null
           sha256: string
           size_bytes: number
           source_id: string | null
@@ -413,7 +501,17 @@ export type Database = {
           original_filename: string
           period_end?: string | null
           period_start?: string | null
+          replace_applied_at?: string | null
+          replace_moves?: Json | null
+          replace_reason?: string | null
           replaces_id?: string | null
+          scan_at?: string | null
+          scan_attempts?: number
+          scan_detail?: string | null
+          scan_engine?: string | null
+          scan_started_at?: string | null
+          scan_state?: string
+          scan_token?: string | null
           sha256: string
           size_bytes: number
           source_id?: string | null
@@ -442,7 +540,17 @@ export type Database = {
           original_filename?: string
           period_end?: string | null
           period_start?: string | null
+          replace_applied_at?: string | null
+          replace_moves?: Json | null
+          replace_reason?: string | null
           replaces_id?: string | null
+          scan_at?: string | null
+          scan_attempts?: number
+          scan_detail?: string | null
+          scan_engine?: string | null
+          scan_started_at?: string | null
+          scan_state?: string
+          scan_token?: string | null
           sha256?: string
           size_bytes?: number
           source_id?: string | null
@@ -801,6 +909,7 @@ export type Database = {
       }
       accounting_settings: {
         Row: {
+          document_limit_mb: number | null
           document_max_mb: number
           fiscal_year_start_month: number | null
           id: boolean
@@ -814,6 +923,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          document_limit_mb?: number | null
           document_max_mb?: number
           fiscal_year_start_month?: number | null
           id?: boolean
@@ -826,6 +936,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          document_limit_mb?: number | null
           document_max_mb?: number
           fiscal_year_start_month?: number | null
           id?: boolean
@@ -14484,12 +14595,25 @@ export type Database = {
         Returns: Json
       }
       accounting_document_date: { Args: { p_text: string }; Returns: string }
+      accounting_document_download_error: {
+        Args: { p_actor: string; p_id: string }
+        Returns: string
+      }
       accounting_document_file: {
         Args: { p_actor: string; p_id: string; p_purpose: string }
         Returns: Json
       }
       accounting_document_get: {
         Args: { p_actor: string; p_id: string }
+        Returns: Json
+      }
+      accounting_document_history: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_limit: number
+          p_offset: number
+        }
         Returns: Json
       }
       accounting_document_limit_save: {
@@ -14532,6 +14656,10 @@ export type Database = {
         Args: { p_actor: string; p_id: string; p_result: Json }
         Returns: Json
       }
+      accounting_document_replacement_apply: {
+        Args: { p_doc: string }
+        Returns: undefined
+      }
       accounting_document_row: {
         Args: {
           d: Omit<
@@ -14540,6 +14668,25 @@ export type Database = {
           >
         }
         Returns: Json
+      }
+      accounting_document_scan_claim: {
+        Args: { p_actor: string; p_id: string; p_token: string }
+        Returns: Json
+      }
+      accounting_document_scan_result: {
+        Args: {
+          p_actor: string
+          p_detail: string
+          p_engine: string
+          p_id: string
+          p_state: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_document_security: {
+        Args: { p_scan: string; p_started: string; p_state: string }
+        Returns: string
       }
       accounting_document_status: {
         Args: { p_key: string; p_sha: string; p_state: string }
@@ -14553,6 +14700,14 @@ export type Database = {
         Args: { p_actor: string; p_id: string; p_kind: string; p_month: string }
         Returns: Json
       }
+      accounting_document_ticket: {
+        Args: { p_actor: string; p_hash: string; p_id: string }
+        Returns: Json
+      }
+      accounting_document_ticket_use: {
+        Args: { p_hash: string }
+        Returns: Json
+      }
       accounting_document_update: {
         Args: {
           p_actor: string
@@ -14562,6 +14717,24 @@ export type Database = {
           p_value: Json
         }
         Returns: Json
+      }
+      accounting_document_upload_assembled: {
+        Args: { p_actor: string; p_id: string }
+        Returns: Json
+      }
+      accounting_document_upload_session: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_part_count: number
+          p_part_size: number
+          p_upload_id: string
+        }
+        Returns: Json
+      }
+      accounting_document_visible: {
+        Args: { p_actor: string; p_doc: string }
+        Returns: boolean
       }
       accounting_documents_for_targets: {
         Args: { p_actor: string; p_targets: Json }

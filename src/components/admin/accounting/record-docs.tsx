@@ -8,12 +8,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { Paperclip } from "lucide-react";
 
 import {
-  DOCUMENT_PAGE_SIZE, recordSupport, targetKey, type DocTarget, type DocumentFilter, type RecordSupport, type TargetDocs,
+  DOCUMENT_TYPES, recordSupport, targetKey, type DocTarget, type DocumentFilter, type RecordSupport, type TargetDocs,
 } from "@/lib/accounting/documents";
 import { linkDocumentFn, loadDocumentsFn, loadRecordDocumentsFn } from "@/lib/accounting/documents.functions";
 import { hasAccounting, type AccountingRights } from "@/lib/accounting/model";
 
-import { DocumentUploadForm, typeName, type MetaForm, type SourceOption } from "./documents-forms";
+import { DocumentUploadForm, Pages, typeName, type MetaForm, type SourceOption } from "./documents-forms";
 import {
   ACCOUNTING_KEY, Badge, Field, IDLE, StatusLine, hint, plainButton, useAccountingQuery, useRefreshAccounting, wide, type Status, type Tr,
 } from "./shared";
@@ -48,23 +48,32 @@ export function DocsScope({ targets, children }: { targets: DocTarget[]; childre
   return <DocsContext.Provider value={scope}>{children}</DocsContext.Provider>;
 }
 
-const TONE: Record<RecordSupport, "good" | "warn" | "bad" | "muted"> = { none: "muted", incomplete: "bad", backup_pending: "warn", protected: "good" };
+const TONE: Record<RecordSupport, "good" | "warn" | "bad" | "muted"> = {
+  none: "muted", threat: "bad", incomplete: "bad", unchecked: "warn", backup_pending: "warn", protected: "good",
+};
 
 const EMPTY_FILTER: DocumentFilter = {
   docType: null, sourceId: null, q: null, number: null, fileName: null, from: null, to: null, periodFrom: null, periodTo: null,
-  currency: null, status: null, linked: null, target: null,
+  currency: null, status: null, linked: null, security: null, target: null,
 };
 
-/** Finding a document that is already in the register, by name, organization or number. */
-function Picker({ target, attached, t, onDone }: { target: DocTarget; attached: readonly (string | null)[]; t: Tr; onDone: () => void }) {
+/**
+ * Finding a document that is already in the register. The search, the filters and the pages run in the
+ * database of the one register, in a fixed order (newest upload first), so any document the person may see
+ * can be reached, however old. Documents the person may not see never appear.
+ */
+function Picker({ target, attached, sources, t, onDone }: { target: DocTarget; attached: readonly (string | null)[]; sources: SourceOption[]; t: Tr; onDone: () => void }) {
   const load = useServerFn(loadDocumentsFn);
   const link = useServerFn(linkDocumentFn);
   const refresh = useRefreshAccounting();
-  const [text, setText] = useState("");
-  const [asked, setAsked] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ q: "", type: "", source: "", from: "", to: "" });
+  const [asked, setAsked] = useState<typeof draft | null>(null);
+  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
-  const q = useAccountingQuery(["documents-pick", asked], () => load({ data: { filter: { ...EMPTY_FILTER, q: asked || null }, page: 1 } }), asked !== null);
+  const filter: DocumentFilter = { ...EMPTY_FILTER, q: asked?.q.trim() || null, docType: asked?.type || null, sourceId: asked?.source || null, from: asked?.from || null, to: asked?.to || null };
+  const q = useAccountingQuery(["documents-pick", JSON.stringify(asked), page], () => load({ data: { filter, page } }), asked !== null);
+  const find = () => { setAsked({ ...draft }); setPage(1); };
   async function attach(documentId: string) {
     setBusy(true);
     setStatus(IDLE);
@@ -78,34 +87,50 @@ function Picker({ target, attached, t, onDone }: { target: DocTarget; attached: 
       setBusy(false);
     }
   }
-  const rows = q.data?.ok ? q.data.data.rows.filter((r) => r.status !== "rejected" && !attached.includes(r.id)) : [];
+  const rows = q.data?.ok ? q.data.data.rows.filter((r) => r.status !== "rejected") : [];
   return (
-    <div className="space-y-2 rounded-xl border border-border/60 bg-background/60 p-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+    <form className="space-y-2 rounded-xl border border-border/60 bg-background/60 p-3" onSubmit={(e) => { e.preventDefault(); find(); }}>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <Field label={t("doc_pick_search")}>
-          <input className={wide} maxLength={100} value={text} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setAsked(text.trim()); } }} />
+          <input className={wide} maxLength={100} value={draft.q} onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))} />
         </Field>
-        <button type="button" className={plainButton} onClick={() => setAsked(text.trim())}>{t("doc_pick_find")}</button>
+        <Field label={t("doc_field_type")}>
+          <select className={wide} value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))}>
+            <option value="">{t("filter_all")}</option>
+            {DOCUMENT_TYPES.map((k) => <option key={k} value={k}>{typeName(t, k)}</option>)}
+          </select>
+        </Field>
+        <Field label={t("doc_field_source")}>
+          <select className={wide} value={draft.source} onChange={(e) => setDraft((d) => ({ ...d, source: e.target.value }))}>
+            <option value="">{t("filter_all")}</option>
+            {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
+        <Field label={t("doc_f_date_from")}><input type="date" className={wide} value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></Field>
+        <Field label={t("doc_f_date_to")}><input type="date" className={wide} value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></Field>
+        <div className="flex items-end"><button type="submit" className={plainButton}>{t("doc_pick_find")}</button></div>
       </div>
       {asked !== null && (q.isPending ? <p className={hint}>{t("loading")}</p>
         : !q.data?.ok ? <p role="alert" className="text-xs text-destructive">{t(q.data?.code === "forbidden" ? "forbidden" : "unavailable")}</p>
-        : rows.length === 0 ? <p className={hint}>{t("doc_pick_none")}</p> : (
-          <ul className="space-y-1">
-            {rows.map((r) => (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs">
-                <span className="min-w-0 break-words text-foreground">{r.title}<span className="text-muted-foreground"> · {typeName(t, r.docType)}{r.number ? ` · ${r.number}` : ""}{r.documentDate ? ` · ${r.documentDate}` : ""}</span></span>
-                <button type="button" className={plainButton} disabled={busy} onClick={() => void attach(r.id)}>{t("doc_attach")}</button>
-              </li>
-            ))}
-            {q.data.data.total > DOCUMENT_PAGE_SIZE && <li className={hint}>{t("doc_pick_more")}</li>}
-          </ul>
+        : q.data.data.total === 0 ? <p className={hint}>{t("doc_pick_none")}</p> : (
+          <>
+            <ul className="space-y-1">
+              {rows.map((r) => (
+                <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs">
+                  <span className="min-w-0 break-words text-foreground">{r.title}<span className="text-muted-foreground"> · {typeName(t, r.docType)}{r.number ? ` · ${r.number}` : ""}{r.documentDate ? ` · ${r.documentDate}` : ""}{r.sourceName ?? r.issuer ? ` · ${r.sourceName ?? r.issuer}` : ""}</span></span>
+                  {attached.includes(r.id) ? <span className={hint}>{t("doc_pick_attached")}</span>
+                    : <button type="button" className={plainButton} disabled={busy} onClick={() => void attach(r.id)}>{t("doc_attach")}</button>}
+                </li>
+              ))}
+            </ul>
+            <Pages page={q.data.data.page} pageSize={q.data.data.pageSize} total={q.data.data.total} onPage={setPage} label={t("doc_total")} t={t} />
+          </>
         ))}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={plainButton} disabled={busy} onClick={onDone}>{t("cancel")}</button>
         <StatusLine status={status} t={t} />
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -122,7 +147,7 @@ export function SupportingDocs({ target, rights, sources, defaults, t }: {
   if (!scope) return null;
   const docs = scope.byKey.get(targetKey(target));
   if (!docs) return scope.pending ? <p className={`${hint} mt-2`}>{t("loading")}</p> : null;
-  const support = recordSupport(docs.map((d) => d.status));
+  const support = recordSupport(docs);
   const mayView = hasAccounting(rights, "view_documents");
   const mayLink = mayView && hasAccounting(rights, "link_documents");
   const mayUpload = hasAccounting(rights, "upload_documents") && hasAccounting(rights, "link_documents");
@@ -138,7 +163,7 @@ export function SupportingDocs({ target, rights, sources, defaults, t }: {
         {form === "none" && mayLink && <button type="button" className={plainButton} onClick={() => setForm("pick")}>{t("doc_attach_existing")}</button>}
         {form === "none" && mayUpload && <button type="button" className={plainButton} onClick={() => setForm("upload")}>{t("doc_attach_new")}</button>}
       </div>
-      {form === "pick" && mayLink && <Picker target={target} attached={docs.map((d) => d.id)} t={t} onDone={() => setForm("none")} />}
+      {form === "pick" && mayLink && <Picker target={target} attached={docs.map((d) => d.id)} sources={sources} t={t} onDone={() => setForm("none")} />}
       {form === "upload" && mayUpload && <DocumentUploadForm t={t} sources={sources} targets={[target]} defaults={defaults} onDone={() => setForm("none")} />}
     </div>
   );

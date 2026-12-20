@@ -1,15 +1,22 @@
-// Project Joy Accounting, financial documents, server side (Order 35.4). Reached only through
+// Project Joy Accounting, financial documents, server side (Orders 35.4 and 35.4.1). Reached only through
 // documents.functions.ts and the download route.
 //
 // Storage: the site's existing two-storage system. A document is written once to the working area under its
 // own private folder (system/accounting/documents/<document id>/), recorded there, and copied to the
-// independent reserve by the existing leased, SHA-256-verified backup queue. No address ever leaves the
-// server: uploads pass through the server, which checks the bytes before anything is written, and downloads
-// are streamed after the right was checked. Nothing here deletes or overwrites a file.
+// independent reserve by the existing leased, SHA-256-verified backup queue.
+//
+// Upload: the browser sends the file in parts straight to the working area. This server never holds the
+// file: it opens one upload session for the document's own address, hands out write addresses that are each
+// good for one part of that one session for a few minutes, and afterwards compares what the storage holds
+// with the registration, reading the stored file in bounded pieces (size, leading bytes, SHA-256). The
+// checksum the browser gave is only a claim until then. Downloads are streamed after the right was checked
+// and only for a file a scan found no threat in. Nothing here deletes or overwrites a file.
 import {
-  DOCUMENT_EXTS, DOCUMENT_HARD_MAX_MB, DOCUMENT_MIME, DOCUMENT_PAGE_SIZE, MB, TARGET_KINDS, contentFits, isDocumentStatus, sha256Hex,
+  DOCUMENT_EXTS, DOCUMENT_MIME, DOCUMENT_PAGE_SIZE, HEAD_BYTES, HISTORY_PAGE_SIZE, TARGET_KINDS, contentFits, isDocumentSecurity, isDocumentStatus,
+  partBytes, partPlan, sha256Hex,
   type CopyState, type DocTarget, type DocumentDetail, type DocumentExt, type DocumentFilter, type DocumentHistory, type DocumentLink,
-  type DocumentMeta, type DocumentRow, type HistoryValues, type DocumentSave, type DocumentsData, type RegisterResult, type SourceChoice, type TargetDocs,
+  type DocumentMeta, type DocumentRow, type DocumentSave, type DocumentsData, type DownloadPass, type HistoryPage, type HistoryValues,
+  type PartUrls, type PlannedMove, type RegisterResult, type ScanOutcome, type SourceChoice, type TargetDocs, type UploadPlan,
 } from "./documents";
 import type { AccountingRights } from "./model";
 
@@ -41,11 +48,15 @@ function rowOf(raw: Json): DocumentRow {
     // An unreadable state is shown as a problem, never as protected.
     status: isDocumentStatus(status) ? status : "primary_problem",
     links: whole(raw["links"]), replacesId: text(raw["replacesId"]), replacedById: text(raw["replacedById"]), version: whole(raw["version"]),
+    // An unreadable security state is shown as not checked, never as passed.
+    security: isDocumentSecurity(raw["security"]) ? raw["security"] : "pending",
+    scanAt: text(raw["scanAt"]), scanEngine: text(raw["scanEngine"]), scanDetail: text(raw["scanDetail"]), scanAttempts: whole(raw["scanAttempts"]),
+    replaceReason: text(raw["replaceReason"]), movesPlanned: whole(raw["movesPlanned"]),
   };
 }
 const filterJson = (f: DocumentFilter): Json => ({
   docType: f.docType, sourceId: f.sourceId, q: f.q, number: f.number, fileName: f.fileName, from: f.from, to: f.to,
-  periodFrom: f.periodFrom, periodTo: f.periodTo, currency: f.currency, status: f.status, linked: f.linked,
+  periodFrom: f.periodFrom, periodTo: f.periodTo, currency: f.currency, status: f.status, linked: f.linked, security: f.security,
   targetKind: f.target?.kind ?? null, targetId: f.target?.id ?? null, targetMonth: f.target?.month ?? null,
 });
 const metaJson = (m: DocumentMeta): Json => ({ ...m });
@@ -64,7 +75,7 @@ export async function documentsData(actor: string, rights: AccountingRights, fil
   const choices: SourceChoice[] = ((sources.data ?? []) as Json[]).map((s) => ({ id: String(s["id"]), name: String(s["name"]), active: s["active"] === true }));
   return {
     rights, rows: list(data["rows"]).map(rowOf), total: whole(data["total"]), page, pageSize: whole(data["limit"]) || DOCUMENT_PAGE_SIZE,
-    maxMb: Math.min(DOCUMENT_HARD_MAX_MB, Math.max(1, whole(data["maxMb"]) || 10)), sources: choices,
+    maxMb: whole(data["maxMb"]) > 0 ? whole(data["maxMb"]) : null, sources: choices,
     timeZone: text(obj(settings.data)["time_zone"]) ?? "UTC",
   };
 }
@@ -102,14 +113,29 @@ export async function documentDetail(actor: string, id: string): Promise<Documen
     active: l["active"] === true, linkedAt: String(l["linkedAt"]), linkedBy: text(l["linkedBy"]), endedAt: text(l["endedAt"]),
     endedBy: text(l["endedBy"]), endReason: text(l["endReason"]),
   }));
-  const history: DocumentHistory[] = list(data["history"]).map((h) => ({
-    action: String(h["action"]), at: String(h["at"]), by: text(h["by"]),
-    previous: valuesOf(h["previous"]), next: valuesOf(h["next"]),
+  const moves: PlannedMove[] = list(data["moves"]).map((m) => ({
+    kind: TARGET_KINDS.find((k) => k === m["kind"]) ?? "record", id: text(m["id"]), month: text(m["month"]), visible: m["visible"] === true,
+    nature: text(m["nature"]), amount: text(m["amount"]), currency: text(m["currency"]), occurredAt: text(m["occurredAt"]),
+    sourceName: text(m["sourceName"]), reference: text(m["reference"]), state: text(m["state"]) ?? "planned",
   }));
   return {
-    document: rowOf(obj(data["document"])), primary: copyOf(storage["primary"]), backup: copyOf(storage["backup"]), links, history,
+    document: rowOf(obj(data["document"])), primary: copyOf(storage["primary"]), backup: copyOf(storage["backup"]), links,
+    moves, movesAppliedAt: text(data["movesAppliedAt"]),
     replaces: named(data["replaces"]), replacedBy: named(data["replacedBy"]),
   };
+}
+
+/** One page of the whole action history of a document, newest first. */
+export async function documentHistory(actor: string, id: string, page: number): Promise<HistoryPage> {
+  const db = await service();
+  const answer = await db.rpc("accounting_document_history", { p_actor: actor, p_id: id, p_limit: HISTORY_PAGE_SIZE, p_offset: (page - 1) * HISTORY_PAGE_SIZE });
+  if (answer.error) throw new Error("unavailable");
+  const data = obj(answer.data);
+  if (data["ok"] !== true) throw new Error(data["error"] === "forbidden" ? "forbidden" : "unavailable");
+  const rows: DocumentHistory[] = list(data["rows"]).map((h) => ({
+    action: String(h["action"]), at: String(h["at"]), by: text(h["by"]), previous: valuesOf(h["previous"]), next: valuesOf(h["next"]),
+  }));
+  return { rows, total: whole(data["total"]), page, pageSize: whole(data["limit"]) || HISTORY_PAGE_SIZE };
 }
 
 export async function documentsForTargets(actor: string, targets: DocTarget[]): Promise<TargetDocs[]> {
@@ -124,6 +150,7 @@ export async function documentsForTargets(actor: string, targets: DocTarget[]): 
     docs: list(r["docs"]).map((d) => ({
       id: text(d["id"]), title: text(d["title"]), docType: String(d["docType"]),
       status: isDocumentStatus(d["status"]) ? d["status"] : "primary_problem",
+      security: isDocumentSecurity(d["security"]) ? d["security"] : "pending",
     })),
   }));
 }
@@ -136,12 +163,14 @@ function saved(result: { data: unknown; error: unknown }): DocumentSave {
 }
 
 export async function registerDocument(actor: string, value: {
-  meta: DocumentMeta; fileName: string; ext: DocumentExt; size: number; sha256: string; replacesId: string | null; targets: DocTarget[]; clientKey: string;
+  meta: DocumentMeta; fileName: string; ext: DocumentExt; size: number; sha256: string; replacesId: string | null;
+  replaceReason: string | null; confirmed: boolean; moves: DocTarget[]; targets: DocTarget[]; clientKey: string;
 }): Promise<RegisterResult> {
   const db = await service();
   const result = await db.rpc("accounting_document_begin", {
     p_actor: actor, p_client_key: value.clientKey,
-    p_value: { ...metaJson(value.meta), fileName: value.fileName, ext: value.ext, size: value.size, sha256: value.sha256, replacesId: value.replacesId, targets: value.targets },
+    p_value: { ...metaJson(value.meta), fileName: value.fileName, ext: value.ext, size: value.size, sha256: value.sha256, replacesId: value.replacesId,
+      replaceReason: value.replaceReason, confirmed: value.confirmed, moves: value.moves, targets: value.targets },
   });
   if (result.error) {
     console.error("Accounting document could not be registered:", result.error.message);
@@ -169,13 +198,13 @@ export async function linkDocument(actor: string, value: { documentId: string; t
   }));
 }
 
-export async function saveDocumentLimit(actor: string, maxMb: number): Promise<DocumentSave> {
+export async function saveDocumentLimit(actor: string, maxMb: number | null): Promise<DocumentSave> {
   const db = await service();
   return saved(await db.rpc("accounting_document_limit_save", { p_actor: actor, p_max_mb: maxMb }));
 }
 
 // ---- The file ----
-interface FileFacts { key: string; fileName: string; ext: DocumentExt; size: number; sha256: string; state: string; maxBytes: number }
+interface FileFacts { key: string; fileName: string; ext: DocumentExt; size: number; sha256: string; state: string; maxBytes: number | null }
 async function fileFacts(db: Loose, actor: string, id: string, purpose: "store" | "recover" | "download"): Promise<{ ok: true; facts: FileFacts } | { ok: false; code: string }> {
   const result = await db.rpc("accounting_document_file", { p_actor: actor, p_id: id, p_purpose: purpose });
   if (result.error) return { ok: false, code: "failed" };
@@ -187,7 +216,8 @@ async function fileFacts(db: Loose, actor: string, id: string, purpose: "store" 
   if (!key || !KEY.test(key) || !key.includes(`/${id}/`) || !ext || !sha256 || !/^[0-9a-f]{64}$/.test(sha256)) return { ok: false, code: "failed" };
   return { ok: true, facts: {
     key, fileName: String(answer["fileName"] ?? "document"), ext, size: whole(answer["size"]), sha256, state: String(answer["state"]),
-    maxBytes: Math.min(whole(answer["maxBytes"]), DOCUMENT_HARD_MAX_MB * MB),
+    // The owner's optional limit; null = none.
+    maxBytes: whole(answer["maxBytes"]) > 0 ? whole(answer["maxBytes"]) : null,
   } };
 }
 
@@ -198,58 +228,162 @@ async function areas() {
   try { normal = (await readPlatformState("global", true)).mode === "normal"; } catch { normal = false; }
   return { normal, primary: storageFor("primary"), backup: storageFor("backup") };
 }
+const problem = (label: string, err: unknown) => console.error(label, err instanceof Error ? err.message : err);
 
-/** Records the working copy (which persists the reserve copy job) and marks the document as stored. */
-async function confirmStored(db: Loose, actor: string, id: string, key: string): Promise<DocumentSave> {
-  const { recordPrimary } = await import("@/lib/storage/backup.server");
-  let recorded = false;
-  try { recorded = await recordPrimary(key); } catch (err) {
-    console.error("Accounting document: the working copy could not be recorded.", err instanceof Error ? err.message : err);
-  }
-  if (!recorded) return { ok: false, code: "doc_not_verified" };
-  // The database accepts "stored" only when the recorded checksum is the registered one.
-  const marked = saved(await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "stored", p_reason: null }));
-  // Recording the working copy also queued the reserve copy; the existing backup queue owns it and its retries.
-  return marked;
+// ---- Upload in parts, straight to the working area ----
+interface Session { uploadId: string; partSize: number; partCount: number; assembled: boolean }
+async function sessionOf(db: Loose, id: string): Promise<Session | null> {
+  const { data, error } = await db.from("accounting_document_uploads").select("upload_id, part_size, part_count, assembled_at").eq("document_id", id).maybeSingle();
+  if (error) throw new Error("unavailable");
+  if (!data) return null;
+  return { uploadId: String(data.upload_id), partSize: Number(data.part_size), partCount: whole(data.part_count), assembled: data.assembled_at !== null };
 }
 
 /**
- * Stores the original file of a registered document. The bytes are compared with the registered size and
- * SHA-256 and with the format the name claims before anything is written; an address that already holds a
- * file is never overwritten. The file is written exactly as received.
+ * Opens the upload of a registered document, or continues it: parts the storage already holds with the
+ * right size are reported as done and are not sent again. An address that already holds a file is never
+ * written to; the caller then goes straight to the check of that file.
  */
-export async function storeDocumentFile(actor: string, id: string, file: File): Promise<DocumentSave> {
+export async function beginDocumentUpload(actor: string, id: string): Promise<UploadPlan> {
+  const db = await service();
+  const found = await fileFacts(db, actor, id, "store");
+  if (!found.ok) return found;
+  const { facts } = found;
+  const plan = partPlan(facts.size);
+  if (facts.state === "stored") return { ok: true, stored: true, assembled: true, ...plan, done: [] };
+  if (facts.state !== "awaiting_upload") return { ok: false, code: "doc_rejected" };
+  if (facts.maxBytes !== null && facts.size > facts.maxBytes) return { ok: false, code: "doc_too_large" };
+  const { normal, primary } = await areas();
+  if (!normal || !primary || !primary.listParts || !primary.signedPartUrl) return { ok: false, code: "doc_storage_unavailable" };
+  try {
+    const before = await primary.check(facts.key);
+    if (before.state === "error") return { ok: false, code: "doc_storage_unavailable" };
+    if (before.state === "exists") return { ok: true, stored: false, assembled: true, ...plan, done: [] };
+    const session = await sessionOf(db, id);
+    if (session && !session.assembled && session.partSize === plan.partSize && session.partCount === plan.partCount) {
+      const parts = await primary.listParts(facts.key, session.uploadId);
+      if (parts !== null) {
+        const done = parts.filter((p) => p.number >= 1 && p.number <= plan.partCount && p.sizeBytes === partBytes(facts.size, plan.partSize, plan.partCount, p.number)).map((p) => p.number);
+        return { ok: true, stored: false, assembled: false, ...plan, done };
+      }
+      // The storage dropped the unfinished session: a new one starts from the first part.
+    }
+    const uploadId = await primary.beginMultipart(facts.key, DOCUMENT_MIME[facts.ext]);
+    const noted = saved(await db.rpc("accounting_document_upload_session", {
+      p_actor: actor, p_id: id, p_upload_id: uploadId, p_part_size: plan.partSize, p_part_count: plan.partCount,
+    }));
+    if (!noted.ok) return noted;
+    return { ok: true, stored: false, assembled: false, ...plan, done: [] };
+  } catch (err) {
+    problem("Accounting document upload could not be opened:", err);
+    return { ok: false, code: "doc_storage_unavailable" };
+  }
+}
+
+/** Write addresses for a few parts. Each is good for one part of this document's own upload session, for 15 minutes. */
+export async function documentPartUrls(actor: string, id: string, numbers: number[]): Promise<PartUrls> {
+  const db = await service();
+  const found = await fileFacts(db, actor, id, "store");
+  if (!found.ok) return found;
+  if (found.facts.state !== "awaiting_upload") return { ok: false, code: "conflict" };
+  const { normal, primary } = await areas();
+  if (!normal || !primary?.signedPartUrl) return { ok: false, code: "doc_storage_unavailable" };
+  try {
+    const session = await sessionOf(db, id);
+    if (!session || session.assembled) return { ok: false, code: "doc_upload_expired" };
+    const urls: { number: number; url: string }[] = [];
+    for (const number of [...new Set(numbers)]) {
+      if (number > session.partCount) return { ok: false, code: "invalid" };
+      const url = await primary.signedPartUrl(found.facts.key, session.uploadId, number, 900);
+      if (!url) return { ok: false, code: "doc_storage_unavailable" };
+      urls.push({ number, url });
+    }
+    return { ok: true, urls };
+  } catch (err) {
+    problem("Accounting document part addresses could not be made:", err);
+    return { ok: false, code: "doc_storage_unavailable" };
+  }
+}
+
+/**
+ * Puts the parts together. The list of parts comes from the storage, never from the browser: every part
+ * must be there with exactly the expected size. Nothing is assembled over an existing file.
+ */
+export async function assembleDocumentUpload(actor: string, id: string): Promise<DocumentSave> {
   const db = await service();
   const found = await fileFacts(db, actor, id, "store");
   if (!found.ok) return found;
   const { facts } = found;
   if (facts.state === "stored") return { ok: true };
   if (facts.state !== "awaiting_upload") return { ok: false, code: "doc_rejected" };
-  if (file.size !== facts.size || facts.size > facts.maxBytes) return { ok: false, code: "doc_file_differs" };
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.byteLength !== facts.size || (await sha256Hex(bytes)) !== facts.sha256) return { ok: false, code: "doc_file_differs" };
-  if (!contentFits(bytes, facts.ext)) {
-    // The content is not what the name says: the registration is closed and no file is stored.
-    await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "rejected", p_reason: "type_mismatch" });
-    return { ok: false, code: "doc_bad_content" };
-  }
   const { normal, primary } = await areas();
-  if (!normal || !primary) return { ok: false, code: "doc_storage_unavailable" };
+  if (!normal || !primary?.listParts) return { ok: false, code: "doc_storage_unavailable" };
   try {
     const before = await primary.check(facts.key);
     if (before.state === "error") return { ok: false, code: "doc_storage_unavailable" };
-    if (before.state === "exists") {
-      // An earlier attempt wrote the file but could not finish: continue only if it is this very file.
-      const digest = await primary.digest(facts.key);
-      if (digest.checksum !== `sha256:${facts.sha256}` || digest.sizeBytes !== facts.size) return { ok: false, code: "doc_storage_conflict" };
-    } else if (!(await primary.put(facts.key, bytes as unknown as BodyInit, DOCUMENT_MIME[facts.ext]))) {
-      return { ok: false, code: "doc_storage_unavailable" };
+    if (before.state === "missing") {
+      const session = await sessionOf(db, id);
+      if (!session) return { ok: false, code: "doc_needs_file" };
+      const parts = await primary.listParts(facts.key, session.uploadId);
+      if (parts === null) return { ok: false, code: "doc_upload_expired" };
+      const byNumber = new Map(parts.map((p) => [p.number, p]));
+      const ordered: { number: number; etag: string }[] = [];
+      for (let number = 1; number <= session.partCount; number += 1) {
+        const part = byNumber.get(number);
+        if (!part || part.sizeBytes !== partBytes(facts.size, session.partSize, session.partCount, number)) return { ok: false, code: "doc_upload_incomplete" };
+        ordered.push({ number, etag: part.etag });
+      }
+      if (parts.length !== session.partCount) return { ok: false, code: "doc_upload_incomplete" };
+      await primary.completeMultipart(facts.key, session.uploadId, ordered);
     }
+    return saved(await db.rpc("accounting_document_upload_assembled", { p_actor: actor, p_id: id }));
   } catch (err) {
-    console.error("Accounting document could not be stored:", err instanceof Error ? err.message : err);
+    problem("Accounting document upload could not be completed:", err);
     return { ok: false, code: "doc_storage_unavailable" };
   }
-  return confirmStored(db, actor, id, facts.key);
+}
+
+/**
+ * The check of the file the storage now holds, in bounded memory: its size, its leading bytes against the
+ * format its name claims, and its SHA-256 computed here from the stored bytes. Only a match makes the
+ * document "stored" and queues the reserve copy. A file that differs closes the registration; it stays in
+ * the private area, unreachable, and is not deleted.
+ */
+async function verifyStored(db: Loose, actor: string, id: string, facts: FileFacts, primary: NonNullable<Awaited<ReturnType<typeof areas>>["primary"]>): Promise<DocumentSave> {
+  const reject = async (reason: string, code: string): Promise<DocumentSave> => {
+    await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "rejected", p_reason: reason });
+    return { ok: false, code };
+  };
+  const check = await primary.check(facts.key);
+  if (check.state === "error") return { ok: false, code: "doc_storage_unavailable" };
+  if (check.state === "missing") return { ok: false, code: "doc_needs_file" };
+  if (check.info.sizeBytes !== facts.size) return reject("size_mismatch", "doc_file_differs");
+  const head = await primary.readRange(facts.key, 0, Math.min(facts.size, HEAD_BYTES) - 1);
+  if (!contentFits(head, facts.ext)) return reject("type_mismatch", "doc_bad_content");
+  const digest = await primary.digest(facts.key);
+  if (digest.sizeBytes !== facts.size || digest.checksum !== `sha256:${facts.sha256}`) return reject("checksum_mismatch", "doc_file_differs");
+  const { recordPrimary } = await import("@/lib/storage/backup.server");
+  // Recording the working copy also queues the reserve copy; the existing backup queue owns it and its retries.
+  if (!(await recordPrimary(facts.key, digest))) return { ok: false, code: "doc_not_verified" };
+  // The database accepts "stored" only when the recorded checksum is the registered one.
+  return saved(await db.rpc("accounting_document_mark", { p_actor: actor, p_id: id, p_state: "stored", p_reason: null }));
+}
+
+export async function verifyDocumentUpload(actor: string, id: string): Promise<DocumentSave> {
+  const db = await service();
+  const found = await fileFacts(db, actor, id, "store");
+  if (!found.ok) return found;
+  const { facts } = found;
+  if (facts.state === "stored") return { ok: true };
+  if (facts.state !== "awaiting_upload") return { ok: false, code: "doc_rejected" };
+  const { normal, primary } = await areas();
+  if (!normal || !primary) return { ok: false, code: "doc_storage_unavailable" };
+  try {
+    return await verifyStored(db, actor, id, facts, primary);
+  } catch (err) {
+    problem("Accounting document could not be verified:", err);
+    return { ok: false, code: "doc_not_verified" };
+  }
 }
 
 /**
@@ -285,24 +419,24 @@ export async function recoverDocument(actor: string, id: string): Promise<Docume
         steps.push(restored.ok ? "working_copy_restored" : "working_copy_restore_failed");
         if (!restored.ok) result = { ok: false, code: "doc_recovery_failed" };
       }
+    } else if (facts.state === "awaiting_upload") {
+      result = await verifyStored(db, actor, id, facts, primary);
+      steps.push(result.ok ? "registration_finished" : "registration_not_finished");
     } else {
       const digest = await primary.digest(facts.key);
       if (digest.checksum !== expected || digest.sizeBytes !== facts.size) {
         steps.push("working_copy_differs");
         result = { ok: false, code: "doc_integrity_mismatch" };
-      } else if (facts.state === "awaiting_upload") {
-        result = await confirmStored(db, actor, id, facts.key);
-        steps.push(result.ok ? "registration_finished" : "registration_not_finished");
       } else {
         const { recordPrimary, backupToReserve } = await import("@/lib/storage/backup.server");
-        await recordPrimary(facts.key);
+        await recordPrimary(facts.key, digest);
         const copied = await backupToReserve(facts.key, { manual: true });
         steps.push(copied.ok ? "reserve_copy_verified" : "reserve_copy_failed");
         if (!copied.ok) result = { ok: false, code: "doc_backup_failed" };
       }
     }
   } catch (err) {
-    console.error("Accounting document recovery failed:", err instanceof Error ? err.message : err);
+    problem("Accounting document recovery failed:", err);
     result = { ok: false, code: "doc_recovery_failed" };
   }
   await db.rpc("accounting_document_recovery_note", {
@@ -311,27 +445,87 @@ export async function recoverDocument(actor: string, id: string): Promise<Docume
   return result;
 }
 
+/** A short-lived address of the stored original, for this server's own reading only. */
+async function readAddress(key: string): Promise<string | null> {
+  const { normal, primary } = await areas();
+  if (normal) return (await primary?.signedReadUrl(key, 60)) ?? null;
+  // While the working area is switched off, only a verified reserve copy is used.
+  return (await import("@/lib/storage/emergency-read.server")).verifiedBackupReadUrl(key, 60);
+}
+
+// ---- Security check ----
 /**
- * The original file, streamed to a person whose right was checked a moment ago (the database writes the
- * download into the action history in the same step). Always a download, never a page: the site does not
- * open or run document content. While the working area is switched off, only a verified reserve copy is used.
+ * One antivirus scan of a stored document, started by a person. The state is claimed first, so two scans
+ * never run at once; the outcome is written whatever happens. Without a connected scanner the outcome is
+ * "scanning unavailable" and the document stays closed.
  */
-export async function documentDownload(actor: string, id: string): Promise<Response> {
+export async function scanDocument(actor: string, id: string): Promise<ScanOutcome> {
   const db = await service();
+  const token = crypto.randomUUID();
+  const claimed = saved(await db.rpc("accounting_document_scan_claim", { p_actor: actor, p_id: id, p_token: token }));
+  if (!claimed.ok) return claimed;
+  const { scanDocumentFile } = await import("./scan.server");
+  let verdict: Awaited<ReturnType<typeof scanDocumentFile>> = { state: "failed", engine: null, detail: "scan_error" };
+  try {
+    const found = await fileFacts(db, actor, id, "recover");
+    if (found.ok) {
+      const { facts } = found;
+      verdict = await scanDocumentFile({
+        size: facts.size, sha256: facts.sha256,
+        open: async () => {
+          const link = await readAddress(facts.key);
+          if (!link) return null;
+          const upstream = await fetch(link);
+          if (!upstream.ok || !upstream.body || Number(upstream.headers.get("content-length") ?? 0) !== facts.size) { await upstream.body?.cancel(); return null; }
+          return upstream.body;
+        },
+      });
+    }
+  } catch (err) {
+    problem("Accounting document scan failed:", err);
+  }
+  const written = saved(await db.rpc("accounting_document_scan_result", {
+    p_actor: actor, p_id: id, p_token: token, p_state: verdict.state, p_engine: verdict.engine, p_detail: verdict.detail,
+  }));
+  if (!written.ok) return written;
+  return { ok: true, security: verdict.state };
+}
+
+// ---- Download ----
+const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * A one-time pass for one download: valid for a minute, for this person and this document, kept only as a
+ * hash. It lets the browser save a large file straight to disk; the rights are read again when it is used.
+ */
+export async function documentDownloadPass(actor: string, id: string): Promise<DownloadPass> {
+  const db = await service();
+  const pass = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const result = saved(await db.rpc("accounting_document_ticket", { p_actor: actor, p_id: id, p_hash: await sha256Hex(new TextEncoder().encode(pass)) }));
+  return result.ok ? { ok: true, pass } : result;
+}
+
+/**
+ * The original file, streamed to the person a one-time pass was made for. The pass is used up first, then
+ * the person's rights are read again (the database writes the download into the action history in that
+ * step) and the file must have passed the security check. Always a download, never a page.
+ */
+export async function documentDownload(pass: string): Promise<Response> {
+  const db = await service();
+  const used = await db.rpc("accounting_document_ticket_use", { p_hash: await sha256Hex(new TextEncoder().encode(pass)) });
+  const ticket = obj(used.data);
+  const actor = text(ticket["actor"]);
+  const id = text(ticket["id"]);
+  if (used.error || ticket["ok"] !== true || !actor || !id) return new Response("forbidden", { status: 403 });
   const found = await fileFacts(db, actor, id, "download");
   if (!found.ok) {
-    const status = found.code === "forbidden" ? 403 : found.code === "not_found" ? 404 : found.code === "doc_not_stored" ? 409 : 500;
+    const status = found.code === "forbidden" ? 403 : found.code === "not_found" ? 404
+      : found.code === "doc_not_stored" || found.code === "doc_not_scanned" || found.code === "doc_threat" ? 409 : 500;
     return new Response(found.code, { status });
   }
   const { facts } = found;
   let link: string | null = null;
-  try {
-    const { normal, primary } = await areas();
-    if (normal) link = (await primary?.signedReadUrl(facts.key, 60)) ?? null;
-    else link = await (await import("@/lib/storage/emergency-read.server")).verifiedBackupReadUrl(facts.key, 60);
-  } catch (err) {
-    console.error("Accounting document could not be located:", err instanceof Error ? err.message : err);
-  }
+  try { link = await readAddress(facts.key); } catch (err) { problem("Accounting document could not be located:", err); }
   if (!link) return new Response("unavailable", { status: 502 });
   const upstream = await fetch(link);
   if (!upstream.ok || !upstream.body) return new Response("unavailable", { status: 502 });
@@ -341,6 +535,8 @@ export async function documentDownload(actor: string, id: string): Promise<Respo
     "Content-Type": "application/octet-stream", "Content-Length": String(length),
     "Content-Disposition": `attachment; filename="document.${facts.ext}"; filename*=UTF-8''${encodeURIComponent(facts.fileName)}`,
     "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Referrer-Policy": "no-referrer",
   });
+  // The body is passed on as it arrives; the file is never held here.
   return new Response(upstream.body, { status: 200, headers });
 }

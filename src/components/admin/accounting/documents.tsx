@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import {
-  DOCUMENT_STATUSES, DOCUMENT_TYPES, filterOf, hasFilters, sizeText, statusTone,
+  DOCUMENT_SECURITY, DOCUMENT_STATUSES, DOCUMENT_TYPES, filterOf, hasFilters, securityTone, sizeText, statusTone,
   type DocumentRow, type DocumentsData, type DocumentsPatch, type DocumentsSearch,
 } from "@/lib/accounting/documents";
 import { loadDocumentsFn } from "@/lib/accounting/documents.functions";
@@ -13,13 +13,13 @@ import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { DocumentPanel } from "./documents-detail";
-import { DocumentUploadForm, typeName } from "./documents-forms";
+import { DocumentUploadForm, Pages, typeName } from "./documents-forms";
 import { Badge, Field, Loaded, Note, Shell, card, heading, hint, plainButton, primaryButton, useAc, useAccountingQuery, wide, type Tr } from "./shared";
 
-type Draft = Required<{ [K in "type" | "source" | "q" | "number" | "file" | "from" | "to" | "pfrom" | "pto" | "currency" | "status" | "linked"]: string }>;
+type Draft = Required<{ [K in "type" | "source" | "q" | "number" | "file" | "from" | "to" | "pfrom" | "pto" | "currency" | "status" | "linked" | "sec"]: string }>;
 const draftOf = (s: DocumentsSearch): Draft => ({
   type: s.type ?? "", source: s.source ?? "", q: s.q ?? "", number: s.number ?? "", file: s.file ?? "", from: s.from ?? "", to: s.to ?? "",
-  pfrom: s.pfrom ?? "", pto: s.pto ?? "", currency: s.currency ?? "", status: s.status ?? "", linked: s.linked ?? "",
+  pfrom: s.pfrom ?? "", pto: s.pto ?? "", currency: s.currency ?? "", status: s.status ?? "", linked: s.linked ?? "", sec: s.sec ?? "",
 });
 
 function Filters({ search, setSearch, data, t }: { search: DocumentsSearch; setSearch: (patch: DocumentsPatch) => void; data: DocumentsData | null; t: Tr }) {
@@ -31,7 +31,7 @@ function Filters({ search, setSearch, data, t }: { search: DocumentsSearch; setS
   } as DocumentsPatch);
   const clear = () => setSearch({
     type: null, source: null, q: null, number: null, file: null, from: null, to: null, pfrom: null, pto: null, currency: null, status: null,
-    linked: null, tk: null, ti: null, tm: null, page: null,
+    linked: null, sec: null, tk: null, ti: null, tm: null, page: null,
   });
   const types: string[] = [...DOCUMENT_TYPES];
   if (draft.type !== "" && !types.includes(draft.type)) types.push(draft.type);
@@ -58,6 +58,12 @@ function Filters({ search, setSearch, data, t }: { search: DocumentsSearch; setS
           <select className={wide} value={draft.status} onChange={(e) => set({ status: e.target.value })}>
             <option value="">{t("filter_all")}</option>
             {DOCUMENT_STATUSES.map((s) => <option key={s} value={s}>{t(`doc_status_${s}`)}</option>)}
+          </select>
+        </Field>
+        <Field label={t("doc_sec_title")}>
+          <select className={wide} value={draft.sec} onChange={(e) => set({ sec: e.target.value })}>
+            <option value="">{t("filter_all")}</option>
+            {DOCUMENT_SECURITY.map((s) => <option key={s} value={s}>{t(`doc_sec_${s}`)}</option>)}
           </select>
         </Field>
         <Field label={t("doc_f_linked")}>
@@ -89,7 +95,10 @@ function RowCard({ d, open, onOpen, t }: { d: DocumentRow; open: boolean; onOpen
         className={`w-full rounded-xl border p-3 text-left ${open ? "border-primary/60 bg-primary/5" : "border-border/60 bg-background/60 hover:border-border"}`}>
         <span className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
           <span className="min-w-0 break-words text-sm font-medium text-foreground">{d.title}</span>
-          <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
+          <span className="flex flex-wrap justify-end gap-1">
+            <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
+            {d.status !== "awaiting_upload" && d.status !== "rejected" && <Badge tone={securityTone(d.security)}>{t(`doc_sec_${d.security}`)}</Badge>}
+          </span>
         </span>
         <span className="mt-1 block break-words text-xs text-muted-foreground">
           {typeName(t, d.docType)}
@@ -101,22 +110,10 @@ function RowCard({ d, open, onOpen, t }: { d: DocumentRow; open: boolean; onOpen
         <span className="mt-1 block break-words text-xs text-muted-foreground">
           {d.fileName} · {sizeText(d.size)} · {d.links > 0 ? `${t("doc_links_count")}: ${d.links}` : t("doc_links_none")}
           {d.replacedById ? ` · ${t("doc_was_replaced")}` : ""}
+          {d.movesPlanned > 0 ? ` · ${t("doc_moves_waiting_short")}: ${d.movesPlanned}` : ""}
         </span>
       </button>
     </li>
-  );
-}
-
-function Pages({ page, pageSize, total, onPage, t }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; t: Tr }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-      <span>{t("doc_total")}: {total} · {Math.min(page, pages)} / {pages}</span>
-      <span className="flex gap-2">
-        <button type="button" className={plainButton} disabled={page <= 1} onClick={() => onPage(page - 1)}>{t("doc_page_prev")}</button>
-        <button type="button" className={plainButton} disabled={page >= pages} onClick={() => onPage(page + 1)}>{t("doc_page_next")}</button>
-      </span>
-    </div>
   );
 }
 
@@ -131,7 +128,7 @@ function Body({ data, search, setSearch, t, lang }: { data: DocumentsData; searc
             <h2 className={`${heading} min-w-0`}>{t("doc_upload_title")}</h2>
             {!adding && <button type="button" className={primaryButton} onClick={() => setAdding(true)}>{t("doc_upload_open")}</button>}
           </div>
-          <p className={hint}>{t("doc_upload_rule")} {data.maxMb} MB.</p>
+          <p className={hint}>{t("doc_upload_rule")} {data.maxMb !== null ? `${t("doc_size_limit")} ${data.maxMb} MB.` : t("doc_size_none")}</p>
           {adding && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} onDone={() => setAdding(false)} />}
         </section>
       )}
@@ -141,7 +138,7 @@ function Body({ data, search, setSearch, t, lang }: { data: DocumentsData; searc
           {data.rows.length === 0 ? <p className={hint}>{t(hasFilters(search) ? "doc_none_found" : "doc_none_yet")}</p> : (
             <ul className="space-y-2">{data.rows.map((d) => <RowCard key={d.id} d={d} open={search.doc === d.id} onOpen={() => open(d.id)} t={t} />)}</ul>
           )}
-          <Pages page={data.page} pageSize={data.pageSize} total={data.total} onPage={(next) => setSearch({ page: next })} t={t} />
+          <Pages page={data.page} pageSize={data.pageSize} total={data.total} onPage={(next) => setSearch({ page: next })} label={t("doc_total")} t={t} />
         </section>
         {search.doc && <DocumentPanel key={search.doc} id={search.doc} data={data} t={t} lang={lang} onClose={() => open(null)} onOpen={open} />}
       </div>

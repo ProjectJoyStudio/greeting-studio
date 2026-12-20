@@ -13,7 +13,7 @@ import {
   type AccountingCategory, type AccountingDepartment, type AccountingSave, type AccountingSettingsData, type AccountingSource, type AccountingTax,
   type CategoryKind, type SettingsTab,
 } from "@/lib/accounting/model";
-import { DOCUMENT_HARD_MAX_MB } from "@/lib/accounting/documents";
+import { DOCUMENT_LIMIT_MAX_MB } from "@/lib/accounting/documents";
 import { saveDocumentLimitFn } from "@/lib/accounting/documents.functions";
 import { codeOptions } from "@/lib/charity/reference-data";
 import type { Lang } from "@/lib/i18n/types";
@@ -61,18 +61,21 @@ const monthName = (month: number, lang: Lang): string => {
 };
 const orNull = (value: string): string | null => (value.trim() ? value.trim() : null);
 
-/** The size limit of accounting documents. Saved on its own, so it never collides with the other settings. */
-function DocumentLimit({ current, t }: { current: number; t: Tr }) {
+/**
+ * The optional size limit of accounting documents: empty = the site imposes none. Saved on its own, so it
+ * never collides with the other settings.
+ */
+function DocumentLimit({ current, t }: { current: number | null; t: Tr }) {
   const save = useServerFn(saveDocumentLimitFn);
   const { status, busy, run } = useSave();
-  const [value, setValue] = useState(String(current));
-  const maxMb = Number(value);
-  const valid = Number.isInteger(maxMb) && maxMb >= 1 && maxMb <= DOCUMENT_HARD_MAX_MB;
+  const [value, setValue] = useState(current === null ? "" : String(current));
+  const maxMb = value === "" ? null : Number(value);
+  const valid = maxMb === null || (Number.isInteger(maxMb) && maxMb >= 1 && maxMb <= DOCUMENT_LIMIT_MAX_MB);
   return (
     <section className={`${card} space-y-3`}>
       <div className="sm:max-w-xs">
-        <Field label={t("doc_limit")} note={`${t("doc_limit_note")} ${DOCUMENT_HARD_MAX_MB} MB.`}>
-          <input className={wide} inputMode="numeric" maxLength={2} value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
+        <Field label={t("doc_limit")} note={t("doc_limit_note")}>
+          <input className={wide} inputMode="numeric" maxLength={7} placeholder={t("doc_limit_empty")} value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -419,7 +422,7 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
               {current === "general" && (
                 <>
                   <GeneralTab key={version} data={data} t={t} lang={lang} />
-                  <DocumentLimit key={`limit:${data.settings.documentMaxMb}`} current={data.settings.documentMaxMb} t={t} />
+                  <DocumentLimit key={`limit:${data.settings.documentMaxMb ?? "none"}`} current={data.settings.documentMaxMb} t={t} />
                 </>
               )}
               {current === "categories" && (

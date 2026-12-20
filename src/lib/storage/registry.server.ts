@@ -25,6 +25,7 @@ export function guardWrites(adapter: StorageAdapter, scope: () => string = () =>
   return Object.assign(Object.create(adapter), {
     put: wrap("put"), signedWriteUrl: wrap("signedWriteUrl"), deleteObject: wrap("deleteObject"), deleteVersion: wrap("deleteVersion"),
     beginMultipart: wrap("beginMultipart"), writePart: wrap("writePart"), completeMultipart: wrap("completeMultipart"),
+    signedPartUrl: wrap("signedPartUrl"),
   }) as StorageAdapter;
 }
 

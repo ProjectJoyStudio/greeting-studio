@@ -5,9 +5,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  DOCUMENT_HARD_MAX_MB, MB, documentIdSchema, documentLimitSchema, documentsQuerySchema, linkDocumentSchema, registerDocumentSchema,
+  documentIdSchema, documentLimitSchema, documentsQuerySchema, historyQuerySchema, linkDocumentSchema, partUrlsSchema, registerDocumentSchema,
   targetsSchema, updateDocumentSchema,
-  type DocumentDetail, type DocumentSave, type DocumentsData, type RegisterResult, type TargetDocs,
+  type DocumentDetail, type DocumentSave, type DocumentsData, type DownloadPass, type HistoryPage, type PartUrls, type RegisterResult,
+  type ScanOutcome, type TargetDocs, type UploadPlan,
 } from "./documents";
 import type { AccountingRead } from "./model";
 
@@ -58,20 +59,79 @@ export const registerDocumentFn = createServerFn({ method: "POST" })
     } catch (err) { return saveFailure(err); }
   });
 
-/** The file itself, sent once with the document's id; the server compares it with the registered facts before storing. */
-export const storeDocumentFileFn = createServerFn({ method: "POST" })
+/** Opens or continues the upload in parts of a registered document. No file passes through this server. */
+export const beginDocumentUploadFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => {
-    if (!(input instanceof FormData)) throw new Error("invalid_upload");
-    const file = input.get("file");
-    if (!(file instanceof File) || file.size < 1 || file.size > DOCUMENT_HARD_MAX_MB * MB) throw new Error("invalid_upload");
-    return { ...documentIdSchema.parse({ id: input.get("id") }), file };
-  })
+  .inputValidator((input) => documentIdSchema.parse(input))
+  .handler(async ({ data, context }): Promise<UploadPlan> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
+      return await (await api()).beginDocumentUpload(context.userId, data.id);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** Write addresses for a few parts; the right to upload is read again for every batch. */
+export const documentPartUrlsFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => partUrlsSchema.parse(input))
+  .handler(async ({ data, context }): Promise<PartUrls> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
+      return await (await api()).documentPartUrls(context.userId, data.id, data.parts);
+    } catch (err) { return saveFailure(err); }
+  });
+
+export const assembleDocumentUploadFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => documentIdSchema.parse(input))
   .handler(async ({ data, context }): Promise<DocumentSave> => {
     try {
       await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
-      return await (await api()).storeDocumentFile(context.userId, data.id, data.file);
+      return await (await api()).assembleDocumentUpload(context.userId, data.id);
     } catch (err) { return saveFailure(err); }
+  });
+
+/** The server's own check of the stored file: size, leading bytes and SHA-256 computed from the storage. */
+export const verifyDocumentUploadFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => documentIdSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DocumentSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
+      return await (await api()).verifyDocumentUpload(context.userId, data.id);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** One antivirus scan, or its repetition. Without a connected scanner the document stays closed. */
+export const scanDocumentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => documentIdSchema.parse(input))
+  .handler(async ({ data, context }): Promise<ScanOutcome> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "upload_documents");
+      return await (await api()).scanDocument(context.userId, data.id);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** A one-time pass for one download, after the rights to view and to download were read. */
+export const documentDownloadPassFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => documentIdSchema.parse(input))
+  .handler(async ({ data, context }): Promise<DownloadPass> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "download_documents");
+      return await (await api()).documentDownloadPass(context.userId, data.id);
+    } catch (err) { return saveFailure(err); }
+  });
+
+export const loadDocumentHistoryFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => historyQuerySchema.parse(input))
+  .handler(async ({ data, context }): Promise<AccountingRead<HistoryPage>> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "view_documents");
+      return { ok: true, data: await (await api()).documentHistory(context.userId, data.id, data.page) };
+    } catch (err) { return readFailure(err); }
   });
 
 export const recoverDocumentFn = createServerFn({ method: "POST" })

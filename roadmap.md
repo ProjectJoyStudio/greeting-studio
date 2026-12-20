@@ -1,3 +1,17 @@
+# Accounting — financial document improvements (2026-12-20, order 35.4.1)
+
+Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads, scans or deletions, by the owner's instruction).
+- [x] No size limit of the site's own; optional owner limit in Settings
+- [x] Upload in parts straight to the private working storage, with progress and resumption
+- [x] Server-side check of the stored file (size, leading bytes, SHA-256) before "stored"; reserve copy through the existing queue
+- [x] Security states and scanner interface; downloads closed until a scan has passed
+- [x] Access follows the rights for every linked record, ended links included
+- [x] Replacement with chosen links, reason and confirmation; links move after storage and security check
+- [x] Whole document history in pages; picker with search, filters and pages
+- [ ] Waits for the owner: an antivirus scanner (none is connected, so no document can be downloaded yet)
+- [ ] Waits for the owner: confirmation that the working storage accepts part uploads from the site's address (not checked)
+- [ ] Waits for the owner: authorization for tests, Preview checks and a first real upload
+
 # Accounting, stage 5 — Financial Documents (2026-12-20, order 35.4)
 
 Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads or recoveries, by the owner's instruction).

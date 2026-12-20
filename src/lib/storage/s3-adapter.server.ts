@@ -303,6 +303,39 @@ export function createS3Adapter(
       if (!res.ok && res.status !== 404) throw new Error(`multipart_abort_http_${res.status}`);
     },
 
+    async signedPartUrl(key, uploadId, number, seconds) {
+      const c = cfg();
+      if (!c || !key || !uploadId || !Number.isInteger(number) || number < 1 || number > 10000) return null;
+      const query = `partNumber=${number}&uploadId=${encodeURIComponent(uploadId)}&X-Amz-Expires=${Math.max(60, Math.floor(seconds))}`;
+      const signed = await c.client.sign(new Request(`${objectUrl(c, key)}?${query}`, { method: "PUT" }), { aws: { signQuery: true } });
+      return signed.url;
+    },
+
+    async listParts(key, uploadId) {
+      const c = cfg();
+      if (!c) throw new Error("storage_not_configured");
+      const parts: Array<{ number: number; etag: string; sizeBytes: number }> = [];
+      let marker = 0;
+      // At most 10,000 parts exist, 1,000 per answer.
+      for (let page = 0; page < 12; page += 1) {
+        const res = await c.client.fetch(`${objectUrl(c, key)}?uploadId=${encodeURIComponent(uploadId)}&max-parts=1000&part-number-marker=${marker}`);
+        if (res.status === 404) { await res.body?.cancel(); return null; }
+        if (!res.ok) { await res.body?.cancel(); throw new Error(`multipart_list_http_${res.status}`); }
+        const result = new XMLParser({ parseTagValue: false, isArray: name => name === "Part" }).parse(await res.text()).ListPartsResult;
+        if (!result) throw new Error("multipart_list_unreadable");
+        for (const row of (result.Part ?? []) as Array<{ PartNumber?: string; ETag?: string; Size?: string }>) {
+          const number = Number(row.PartNumber), sizeBytes = Number(row.Size);
+          if (!Number.isInteger(number) || !Number.isFinite(sizeBytes) || typeof row.ETag !== "string" || !row.ETag) throw new Error("multipart_list_unreadable");
+          parts.push({ number, etag: row.ETag, sizeBytes });
+        }
+        if (String(result.IsTruncated) !== "true") return parts;
+        const next = Number(result.NextPartNumberMarker);
+        if (!Number.isInteger(next) || next <= marker) throw new Error("multipart_list_unreadable");
+        marker = next;
+      }
+      throw new Error("multipart_list_unreadable");
+    },
+
     async listVersions(key) {
       const c = cfg();
       if (!c || !key) throw new Error("storage_not_configured");

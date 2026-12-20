@@ -63,3 +63,15 @@
 - The list is filtered and paged in the database (`accounting_documents_list`); record lists ask `accounting_documents_for_targets` for at most 60 records at a time. Never load file content for a list.
 - Values returned by a server function must be plain texts and numbers: `Record<string, unknown>` does not pass the serialization check (use `HistoryValues`).
 - No OCR, AI reading, automatic matching, retention or expiry here; each needs a separate owner order.
+
+## Financial document improvements (Order 35.4.1)
+
+- No size limit in code. The only limit is the owner's optional `accounting_settings.document_limit_mb` (NULL = none; `document_max_mb` is retired) and the storage's own (one object of about 5 TiB, 10,000 parts). Never add a constant ceiling.
+- A document file never passes through this server. The browser sends parts straight to the working storage with `signedPartUrl` addresses (one part of one upload session of the document's own key, minutes); the part list at completion comes from the storage (`listParts`), never from the browser. Why: server memory is small, and a browser's word about what it sent is not proof.
+- The browser's SHA-256 is a claim. `verifyStored` computes size, leading bytes and SHA-256 from the stored object in bounded range reads; only a match marks `stored` and queues the reserve copy. A mismatch marks `rejected`; the object stays, closed, and is never deleted or overwritten.
+- Security state (`scan_state`) is separate from storage state. Only `clean` opens a download, for everyone including the Super Admin (`accounting_document_download_error`). No scanner, a failed scan or a scan that never reported back never counts as passed; existing documents start `pending`. Scanners implement `DocumentScanner` in `scan.server.ts`; none is connected without a separate owner order.
+- Visibility is `accounting_document_visible`: `view_documents` plus the right for every record the document is or ever was linked to (ended links included) and for the document it replaces. Every read, search, count, link, correction and download goes through it. Never return a document id or title from a path that skips it.
+- Downloads use a one-time pass (`accounting_document_tickets`, one minute, hash only); the rights are read again when the pass is used. No storage address, no permanent link.
+- A replacement records its reason and the chosen links (`replace_moves`). Links move only in `accounting_document_replacement_apply`, when the replacement is `stored` and `clean`: the new link first, then the old one is ended. Nothing moves that the person did not tick.
+- History is read in pages by `accounting_document_history`; never load it whole. The picker uses the one register (`accounting_documents_list`) with pages; no second list.
+

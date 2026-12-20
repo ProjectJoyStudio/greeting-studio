@@ -1093,6 +1093,20 @@
       "when": 1797791812027,
       "tag": "0155_accounting_stage5_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797794283922,
+      "tag": "0156_accounting_document_improvements",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1797794693969,
+      "tag": "0157_accounting_document_resume_replacement",
+      "breakpoints": true
     }
   ]
 }

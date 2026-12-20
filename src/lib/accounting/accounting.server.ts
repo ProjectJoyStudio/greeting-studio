@@ -56,14 +56,14 @@ function taxOf(raw: unknown): AccountingTax {
 }
 async function readSettings(db: Loose): Promise<AccountingSettings> {
   const { data, error } = await db.from("accounting_settings")
-    .select("reporting_currency, time_zone, fiscal_year_start_month, tax, imports_enabled, version, document_max_mb").eq("id", true).maybeSingle();
+    .select("reporting_currency, time_zone, fiscal_year_start_month, tax, imports_enabled, version, document_limit_mb").eq("id", true).maybeSingle();
   if (error || !data) throw new Error("unavailable");
   const month = data.fiscal_year_start_month;
   return {
     reportingCurrency: String(data.reporting_currency), timeZone: String(data.time_zone),
     fiscalYearStartMonth: typeof month === "number" && month >= 1 && month <= 12 ? month : null,
     tax: taxOf(data.tax), importsEnabled: data.imports_enabled === true, version: whole(data.version),
-    documentMaxMb: Math.min(20, Math.max(1, whole(data.document_max_mb) || 10)),
+    documentMaxMb: whole(data.document_limit_mb) > 0 ? whole(data.document_limit_mb) : null,
   };
 }
 

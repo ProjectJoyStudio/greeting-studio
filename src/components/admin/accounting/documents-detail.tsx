@@ -1,38 +1,38 @@
-// Accounting: one financial document, its storage state, its links and its history (Order 35.4).
+// Accounting: one financial document, its storage and security state, its links and its history (Orders 35.4, 35.4.1).
 // The original file is never opened on the page: it can only be downloaded, by a person who holds that right.
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, X } from "lucide-react";
 
-import { supabase } from "@/integrations/supabase/client";
-import { sizeText, statusTone, type CopyState, type DocumentDetail, type DocumentLink, type DocumentsData, type HistoryValues } from "@/lib/accounting/documents";
-import { linkDocumentFn, loadDocumentFn, recoverDocumentFn } from "@/lib/accounting/documents.functions";
+import {
+  downloadOpen, securityTone, sizeText, statusTone, type CopyState, type DocumentDetail, type DocumentLink, type DocumentsData, type HistoryValues,
+} from "@/lib/accounting/documents";
+import {
+  documentDownloadPassFn, linkDocumentFn, loadDocumentFn, loadDocumentHistoryFn, recoverDocumentFn, scanDocumentFn,
+} from "@/lib/accounting/documents.functions";
 import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
-import { CorrectDocumentForm, DocumentUploadForm, typeName } from "./documents-forms";
+import { CorrectDocumentForm, DocumentUploadForm, Pages, linkText, typeName } from "./documents-forms";
 import { when } from "./income-records";
 import {
   Badge, Field, IDLE, Loaded, Note, StatusLine, area, card, dangerButton, heading, hint, plainButton, primaryButton,
   useAccountingQuery, useRefreshAccounting, type Status, type Tr,
 } from "./shared";
 
-/** Saves the original file to the person's device. The request carries their sign-in; no address of the file exists on the page. */
-async function downloadOriginal(id: string, fileName: string): Promise<string | null> {
-  const token = (await supabase.auth.getSession()).data.session?.access_token;
-  if (!token) return "forbidden";
-  const response = await fetch(`/api/accounting/document?id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-  if (!response.ok) return response.status === 403 || response.status === 401 ? "forbidden" : response.status === 409 ? "doc_not_stored" : "doc_download_failed";
-  const url = URL.createObjectURL(await response.blob());
+/**
+ * Saves the original file to the person's device. The server gives a one-time pass after reading the
+ * person's rights; the browser then saves the file straight to disk, so even a very large file is never
+ * held in the page's memory. The pass works once, for a minute.
+ */
+function saveWithPass(pass: string): void {
   const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
+  a.href = `/api/accounting/document?pass=${encodeURIComponent(pass)}`;
   a.rel = "noopener";
+  a.download = "";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  return null;
 }
 
 const label = (t: Tr, prefix: string, key: string): string => {
@@ -140,8 +140,40 @@ function Changes({ previous: before, next: after, sourceName, t }: { previous: H
   );
 }
 
+/** The whole action history of one document, a page at a time, newest first. */
+function History({ id, data, t, lang }: { id: string; data: DocumentsData; t: Tr; lang: Lang }) {
+  const load = useServerFn(loadDocumentHistoryFn);
+  const [page, setPage] = useState(1);
+  const q = useAccountingQuery(["document-history", id, page], () => load({ data: { id, page } }));
+  const sourceName = (value: unknown) => (value ? data.sources.find((s) => s.id === value)?.name ?? "—" : "—");
+  return (
+    <section className="space-y-2">
+      <h3 className={heading}>{t("doc_history_title")}</h3>
+      <Loaded q={q} t={t}>{(history) => (history.rows.length === 0 ? <p className={hint}>{t("doc_history_none")}</p> : (
+        <>
+          <ul className="space-y-1.5 text-xs">
+            {history.rows.map((h, i) => (
+              <li key={`${h.at}:${i}`} className="break-words">
+                <span className="text-foreground">{label(t, "doc_act_", h.action.replace(/^accounting\./, ""))}</span>
+                <span className="text-muted-foreground"> · {when(h.at, lang, data.timeZone)}{h.by ? ` · ${h.by}` : ""}</span>
+                {h.next?.["reason"] && <span className="text-muted-foreground"> · {h.next["reason"]}</span>}
+                {h.next?.["engine"] && <span className="text-muted-foreground"> · {h.next["engine"]}</span>}
+                {h.next?.["detail"] && <span className="text-muted-foreground"> · {h.next["detail"]}</span>}
+                {h.action === "accounting.document_corrected" && h.previous && h.next && <Changes previous={h.previous} next={h.next} sourceName={sourceName} t={t} />}
+              </li>
+            ))}
+          </ul>
+          <Pages page={history.page} pageSize={history.pageSize} total={history.total} onPage={setPage} label={t("doc_history_total")} t={t} />
+        </>
+      ))}</Loaded>
+    </section>
+  );
+}
+
 function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; data: DocumentsData; t: Tr; lang: Lang; onOpen: (id: string) => void }) {
   const recover = useServerFn(recoverDocumentFn);
+  const scan = useServerFn(scanDocumentFn);
+  const pass = useServerFn(documentDownloadPassFn);
   const refresh = useRefreshAccounting();
   const d = detail.document;
   const [form, setForm] = useState<"none" | "correct" | "replace" | "file">("none");
@@ -149,7 +181,7 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
   const [status, setStatus] = useState<Status>(IDLE);
   const can = (p: Parameters<typeof hasAccounting>[1]) => hasAccounting(data.rights, p);
   const stored = d.status !== "awaiting_upload" && d.status !== "rejected";
-  const sourceName = (id: unknown) => (id ? data.sources.find((s) => s.id === id)?.name ?? "—" : "—");
+  const open = downloadOpen(d.status, d.security);
 
   async function run(action: () => Promise<string | null>) {
     setBusy(true);
@@ -168,11 +200,24 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
     await refresh();
     return result.ok ? null : result.code;
   });
+  const doScan = () => run(async () => {
+    const result = await scan({ data: { id: d.id } });
+    await refresh();
+    // The scan ran; whether the file passed is shown by its security state, never by "saved".
+    return result.ok ? (result.security === "clean" ? null : `doc_scan_${result.security}`) : result.code;
+  });
+  const doDownload = () => run(async () => {
+    const result = await pass({ data: { id: d.id } });
+    if (!result.ok) return result.code;
+    saveWithPass(result.pass);
+    return null;
+  });
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
+        {stored && <Badge tone={securityTone(d.security)}>{t(`doc_sec_${d.security}`)}</Badge>}
         <span className={hint}>{typeName(t, d.docType)}</span>
       </div>
       <p className={hint}>{t(`doc_status_note_${d.status}`)}{d.status === "rejected" && d.stateReason ? ` (${label(t, "doc_reason_", d.stateReason)})` : ""}</p>
@@ -189,15 +234,25 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
         <Row name={t("doc_uploaded")}>{when(d.createdAt, lang, data.timeZone)}{d.createdBy ? ` · ${d.createdBy}` : ""}</Row>
         <Copy name={t("doc_copy_primary")} copy={detail.primary} t={t} lang={lang} timeZone={data.timeZone} />
         <Copy name={t("doc_copy_backup")} copy={detail.backup} t={t} lang={lang} timeZone={data.timeZone} />
+        {stored && (
+          <Row name={t("doc_sec_title")}>
+            {t(`doc_sec_note_${d.security}`)}
+            {d.scanAt ? ` · ${when(d.scanAt, lang, data.timeZone)}` : ""}{d.scanEngine ? ` · ${d.scanEngine}` : ""}{d.scanDetail ? ` · ${d.scanDetail}` : ""}
+          </Row>
+        )}
+        {d.replaceReason && <Row name={t("doc_replace_reason")}>{d.replaceReason}</Row>}
         {detail.replaces && <Row name={t("doc_replaces")}><button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => onOpen(detail.replaces!.id)}>{detail.replaces.title}</button></Row>}
         {detail.replacedBy && <Row name={t("doc_replaced_by")}><button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => onOpen(detail.replacedBy!.id)}>{detail.replacedBy.title}</button></Row>}
       </dl>
 
       <div className="flex flex-wrap items-center gap-2">
-        {stored && can("download_documents") && (
-          <button type="button" className={primaryButton} disabled={busy} onClick={() => void run(() => downloadOriginal(d.id, d.fileName))}>
+        {open && can("download_documents") && (
+          <button type="button" className={primaryButton} disabled={busy} onClick={() => void doDownload()}>
             <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{t("doc_download")}
           </button>
+        )}
+        {stored && d.security !== "clean" && d.security !== "scanning" && can("upload_documents") && (
+          <button type="button" className={plainButton} disabled={busy} onClick={() => void doScan()}>{t(d.scanAttempts > 0 ? "doc_scan_again" : "doc_scan_run")}</button>
         )}
         {form === "none" && d.status !== "rejected" && can("correct_documents") && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("doc_correct")}</button>}
         {form === "none" && stored && !detail.replacedBy && can("correct_documents") && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("replace")}>{t("doc_replace")}</button>}
@@ -205,9 +260,10 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
         {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <button type="button" className={plainButton} disabled={busy} onClick={() => void doRecover()}>{t("doc_recover")}</button>}
         <StatusLine status={status} t={t} />
       </div>
+      {stored && !open && <p className={hint}>{t("doc_download_closed")}</p>}
       {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <p className={hint}>{t("doc_recover_note")}</p>}
       {form === "correct" && <CorrectDocumentForm doc={d} sources={data.sources} t={t} onDone={() => setForm("none")} />}
-      {form === "replace" && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} replacesId={d.id} defaults={{
+      {form === "replace" && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} replaces={{ id: d.id, links: detail.links, mayMove: can("link_documents") }} defaults={{
         docType: d.docType, title: d.title, number: d.number ?? "", issuer: d.issuer ?? "", sourceId: d.sourceId ?? "", documentDate: d.documentDate ?? "",
         periodStart: d.periodStart ?? "", periodEnd: d.periodEnd ?? "", amount: d.amount ?? "", currency: d.currency ?? "", note: d.note ?? "",
       }} onDone={() => setForm("none")} />}
@@ -223,21 +279,22 @@ function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; dat
         )}
       </section>
 
-      <section className="space-y-2">
-        <h3 className={heading}>{t("doc_history_title")}</h3>
-        {detail.history.length === 0 ? <p className={hint}>{t("doc_history_none")}</p> : (
-          <ul className="space-y-1.5 text-xs">
-            {detail.history.map((h, i) => (
-              <li key={`${h.at}:${i}`} className="break-words">
-                <span className="text-foreground">{label(t, "doc_act_", h.action.replace(/^accounting\./, ""))}</span>
-                <span className="text-muted-foreground"> · {when(h.at, lang, data.timeZone)}{h.by ? ` · ${h.by}` : ""}</span>
-                {h.next?.["reason"] && <span className="text-muted-foreground"> · {h.next["reason"]}</span>}
-                {h.action === "accounting.document_corrected" && h.previous && h.next && <Changes previous={h.previous} next={h.next} sourceName={sourceName} t={t} />}
+      {detail.moves.length > 0 && (
+        <section className="space-y-2">
+          <h3 className={heading}>{t("doc_moves_title")}</h3>
+          <p className={hint}>{t(detail.movesAppliedAt ? "doc_moves_done" : "doc_moves_waiting")}{detail.movesAppliedAt ? ` ${when(detail.movesAppliedAt, lang, data.timeZone)}` : ""}</p>
+          <ul className="space-y-1 text-xs">
+            {detail.moves.map((m, i) => (
+              <li key={`${m.kind}:${m.id ?? i}:${m.month ?? ""}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                <span className="min-w-0 break-words text-foreground">{m.visible ? linkText(m, t) : t("doc_link_hidden")}</span>
+                <Badge tone={m.state === "moved" ? "good" : m.state === "planned" ? "warn" : "bad"}>{label(t, "doc_move_state_", m.state)}</Badge>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
+
+      <History id={d.id} data={data} t={t} lang={lang} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// Project Joy Accounting, financial documents (Order 35.4): the browser-safe model. A document is the
+// Project Joy Accounting, financial documents (Orders 35.4 and 35.4.1): the browser-safe model. A document is the
 // original file plus its metadata; the file lives in the site's two-storage system under its own private
 // folder and its address never reaches a browser. Uploading a document never creates a transaction,
 // changes an amount or confirms an expense. "Stored and verified" speaks about the file being unchanged in
@@ -28,9 +28,25 @@ export const DOCUMENT_MIME: Record<DocumentExt, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xml: "application/xml",
 };
 export const DOCUMENT_ACCEPT = ".pdf,.jpg,.jpeg,.png,.csv,.xlsx,.xml";
-/** The server never accepts more than this, whatever the setting says. */
-export const DOCUMENT_HARD_MAX_MB = 20;
 export const MB = 1024 * 1024;
+/**
+ * The site has no size limit of its own; the owner may set one. What remains is the storage: one file of
+ * at most about 5 TiB, sent in at most 10,000 parts.
+ */
+export const DOCUMENT_STORAGE_MAX_BYTES = 5 * 1024 * 1024 * MB;
+export const DOCUMENT_LIMIT_MAX_MB = 5_000_000;
+export const UPLOAD_MAX_PARTS = 10_000;
+const UPLOAD_PART_BYTES = 16 * MB;
+/** How a file of this size is cut: equal parts (the last may be shorter), as few as the storage allows. */
+export function partPlan(size: number): { partSize: number; partCount: number } {
+  const partSize = Math.max(UPLOAD_PART_BYTES, Math.ceil(size / UPLOAD_MAX_PARTS / MB) * MB);
+  return { partSize, partCount: Math.max(1, Math.ceil(size / partSize)) };
+}
+/** The exact size the storage must report for one part. */
+export const partBytes = (size: number, partSize: number, partCount: number, number: number): number =>
+  number < partCount ? partSize : size - partSize * (partCount - 1);
+/** How much of the beginning of a file is read to compare its content with its name. */
+export const HEAD_BYTES = 64 * 1024;
 
 export function extOf(fileName: string): DocumentExt | null {
   const match = /\.([A-Za-z0-9]{2,5})$/.exec(fileName.trim());
@@ -67,6 +83,7 @@ export async function sha256Hex(bytes: ArrayBuffer | Uint8Array): Promise<string
 }
 
 export function sizeText(bytes: number): string {
+  if (bytes >= 1024 * MB) return `${(bytes / (1024 * MB)).toFixed(bytes >= 10 * 1024 * MB ? 1 : 2)} GB`;
   if (bytes >= MB) return `${(bytes / MB).toFixed(bytes >= 10 * MB ? 0 : 1)} MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${bytes} B`;
@@ -80,16 +97,31 @@ export const isDocumentStatus = (value: unknown): value is DocumentStatus =>
 export const statusTone = (status: DocumentStatus): "good" | "warn" | "bad" | "muted" =>
   status === "protected" ? "good" : status === "backup_pending" ? "warn" : status === "awaiting_upload" ? "muted" : "bad";
 
+// ---- Security check (antivirus). File type and SHA-256 checks are not a scan and never stand in for one. ----
+export const DOCUMENT_SECURITY = ["pending", "scanning", "clean", "infected", "failed", "unavailable"] as const;
+export type DocumentSecurity = (typeof DOCUMENT_SECURITY)[number];
+export const isDocumentSecurity = (value: unknown): value is DocumentSecurity =>
+  typeof value === "string" && (DOCUMENT_SECURITY as readonly string[]).includes(value);
+export const securityTone = (security: DocumentSecurity): "good" | "warn" | "bad" | "muted" =>
+  security === "clean" ? "good" : security === "infected" || security === "failed" ? "bad" : security === "scanning" ? "warn" : "muted";
+/** Only a file a scan found no threat in may be downloaded; nothing else opens it, for anyone. */
+export const downloadOpen = (status: DocumentStatus, security: DocumentSecurity): boolean =>
+  status !== "awaiting_upload" && status !== "rejected" && security === "clean";
+
 /**
  * What a financial record shows about its supporting documents. The weakest document decides: a record is
- * "stored and verified" only when every attached document is.
+ * "stored and verified" only when every attached document is, and a document that has not passed the
+ * security check is never shown as support in good order.
  */
-export type RecordSupport = "none" | "incomplete" | "backup_pending" | "protected";
-export function recordSupport(statuses: readonly DocumentStatus[]): RecordSupport {
-  const live = statuses.filter((s) => s !== "rejected");
+export type RecordSupport = "none" | "threat" | "incomplete" | "unchecked" | "backup_pending" | "protected";
+export function recordSupport(docs: readonly { status: DocumentStatus; security: DocumentSecurity }[]): RecordSupport {
+  const live = docs.filter((d) => d.status !== "rejected");
   if (live.length === 0) return "none";
-  if (live.some((s) => s === "awaiting_upload" || s === "primary_problem")) return "incomplete";
-  if (live.some((s) => s !== "protected")) return "backup_pending";
+  const stored = live.filter((d) => d.status !== "awaiting_upload");
+  if (stored.some((d) => d.security === "infected")) return "threat";
+  if (live.some((d) => d.status === "awaiting_upload" || d.status === "primary_problem" || d.status === "backup_failed")) return "incomplete";
+  if (live.some((d) => d.security !== "clean")) return "unchecked";
+  if (live.some((d) => d.status !== "protected")) return "backup_pending";
   return "protected";
 }
 
@@ -120,6 +152,10 @@ export interface DocumentRow extends DocumentMeta {
   id: string; sourceName: string | null; fileName: string; ext: string; size: number; sha256: string;
   createdAt: string; createdBy: string | null; storedAt: string | null; stateReason: string | null;
   status: DocumentStatus; links: number; replacesId: string | null; replacedById: string | null; version: number;
+  security: DocumentSecurity; scanAt: string | null; scanEngine: string | null; scanDetail: string | null; scanAttempts: number;
+  replaceReason: string | null;
+  /** Links chosen to move here from the replaced document that have not moved yet. */
+  movesPlanned: number;
 }
 export interface DocumentLink {
   kind: TargetKind; id: string | null; month: string | null;
@@ -133,21 +169,39 @@ export interface DocumentLink {
 export type HistoryValues = Record<string, string | null>;
 export interface DocumentHistory { action: string; at: string; by: string | null; previous: HistoryValues | null; next: HistoryValues | null }
 export interface CopyState { status: string; verifiedAt: string | null; matches: boolean }
+/** A link chosen to move from the replaced document: planned, moved, skipped (the link had ended) or refused. */
+export interface PlannedMove {
+  kind: TargetKind; id: string | null; month: string | null; visible: boolean; nature: string | null; amount: string | null;
+  currency: string | null; occurredAt: string | null; sourceName: string | null; reference: string | null; state: string;
+}
 export interface DocumentDetail {
-  document: DocumentRow; primary: CopyState | null; backup: CopyState | null; links: DocumentLink[]; history: DocumentHistory[];
+  document: DocumentRow; primary: CopyState | null; backup: CopyState | null; links: DocumentLink[];
+  moves: PlannedMove[]; movesAppliedAt: string | null;
   replaces: { id: string; title: string } | null; replacedBy: { id: string; title: string } | null;
 }
+export const HISTORY_PAGE_SIZE = 20;
+export interface HistoryPage { rows: DocumentHistory[]; total: number; page: number; pageSize: number }
 export interface SourceChoice { id: string; name: string; active: boolean }
 export interface DocumentsData {
-  rights: AccountingRights; rows: DocumentRow[]; total: number; page: number; pageSize: number; maxMb: number;
+  rights: AccountingRights; rows: DocumentRow[]; total: number; page: number; pageSize: number;
+  /** The owner's optional size limit; null = the site imposes none. */
+  maxMb: number | null;
   sources: SourceChoice[]; timeZone: string;
 }
-export interface TargetDocs { kind: TargetKind; id: string; month: string | null; docs: { id: string | null; title: string | null; docType: string; status: DocumentStatus }[] }
+export interface TargetDocs { kind: TargetKind; id: string; month: string | null; docs: { id: string | null; title: string | null; docType: string; status: DocumentStatus; security: DocumentSecurity }[] }
 
 export type DocumentSave = { ok: true } | { ok: false; code: string };
 export type RegisterResult =
   | { ok: true; id: string; stored: boolean }
   | { ok: false; code: string; documentId?: string | null; maxMb?: number };
+/** Where an upload in parts stands: the parts the storage already holds are never sent again. */
+export type UploadPlan =
+  | { ok: true; stored: boolean; assembled: boolean; partSize: number; partCount: number; done: number[] }
+  | { ok: false; code: string };
+/** Write addresses, each for one part of this one document's upload and nothing else, valid for minutes. */
+export type PartUrls = { ok: true; urls: { number: number; url: string }[] } | { ok: false; code: string };
+export type ScanOutcome = { ok: true; security: DocumentSecurity } | { ok: false; code: string };
+export type DownloadPass = { ok: true; pass: string } | { ok: false; code: string };
 
 export const DOCUMENT_PAGE_SIZE = 20;
 export const pageCount = (total: number, size: number): number => Math.max(1, Math.ceil(total / size));
@@ -169,12 +223,18 @@ export const registerDocumentSchema = z.object({
   meta: documentMetaSchema,
   fileName: z.string().trim().min(1).max(255),
   ext: z.enum(DOCUMENT_EXTS),
-  size: z.number().int().min(1).max(DOCUMENT_HARD_MAX_MB * MB),
+  size: z.number().int().min(1).max(DOCUMENT_STORAGE_MAX_BYTES),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   replacesId: uuid.nullable(),
+  /** For a replacement only: why, the person's explicit confirmation, and the links chosen to move. */
+  replaceReason: z.string().trim().max(500).nullable(),
+  confirmed: z.boolean(),
+  moves: z.array(targetSchema).max(200),
   targets: z.array(targetSchema).max(20),
   clientKey: uuid,
 });
+export const partUrlsSchema = z.object({ id: uuid, parts: z.array(z.number().int().min(1).max(UPLOAD_MAX_PARTS)).min(1).max(8) });
+export const historyQuerySchema = z.object({ id: uuid, page: z.number().int().min(1).max(1_000_000) });
 export const updateDocumentSchema = z.object({
   id: uuid, meta: documentMetaSchema, reason: z.string().trim().min(3).max(500), expectedVersion: z.number().int().min(0).max(1_000_000),
 });
@@ -183,7 +243,8 @@ export const linkDocumentSchema = z.object({
 });
 export const documentIdSchema = z.object({ id: uuid });
 export const targetsSchema = z.object({ targets: z.array(targetSchema).max(60) });
-export const documentLimitSchema = z.object({ maxMb: z.number().int().min(1).max(DOCUMENT_HARD_MAX_MB) });
+/** null removes the limit. */
+export const documentLimitSchema = z.object({ maxMb: z.number().int().min(1).max(DOCUMENT_LIMIT_MAX_MB).nullable() });
 
 const filterText = z.string().trim().max(100).nullable();
 export const documentFilterSchema = z.object({
@@ -191,7 +252,7 @@ export const documentFilterSchema = z.object({
   q: filterText, number: filterText, fileName: filterText,
   from: dateText.nullable(), to: dateText.nullable(), periodFrom: dateText.nullable(), periodTo: dateText.nullable(),
   currency: z.string().regex(/^[A-Z]{3}$/).nullable(), status: z.enum(DOCUMENT_STATUSES).nullable(),
-  linked: z.enum(["yes", "no"]).nullable(), target: targetSchema.nullable(),
+  linked: z.enum(["yes", "no"]).nullable(), security: z.enum(DOCUMENT_SECURITY).nullable(), target: targetSchema.nullable(),
 });
 export type DocumentFilter = z.infer<typeof documentFilterSchema>;
 export const documentsQuerySchema = z.object({ filter: documentFilterSchema, page: z.number().int().min(1).max(100_000) });
@@ -199,7 +260,7 @@ export const documentsQuerySchema = z.object({ filter: documentFilterSchema, pag
 // ---- The page address: filters and the page live in the URL ----
 export interface DocumentsSearch {
   page?: number; type?: string; source?: string; q?: string; number?: string; file?: string;
-  from?: string; to?: string; pfrom?: string; pto?: string; currency?: string; status?: DocumentStatus; linked?: "yes" | "no";
+  from?: string; to?: string; pfrom?: string; pto?: string; currency?: string; status?: DocumentStatus; linked?: "yes" | "no"; sec?: DocumentSecurity;
   doc?: string; tk?: TargetKind; ti?: string; tm?: string;
 }
 export type DocumentsPatch = { [K in keyof DocumentsSearch]?: DocumentsSearch[K] | null | undefined };
@@ -224,6 +285,7 @@ export function documentsSearch(raw: Record<string, unknown>): DocumentsSearch {
   if (typeof currency === "string" && /^[A-Z]{3}$/.test(currency)) out.currency = currency;
   if (isDocumentStatus(raw["status"])) out.status = raw["status"];
   if (raw["linked"] === "yes" || raw["linked"] === "no") out.linked = raw["linked"];
+  if (isDocumentSecurity(raw["sec"])) out.sec = raw["sec"];
   const doc = idOf("doc"); if (doc) out.doc = doc;
   const kind = TARGET_KINDS.find((k) => k === raw["tk"]);
   const target = idOf("ti");
@@ -240,7 +302,7 @@ export function filterOf(search: DocumentsSearch): DocumentFilter {
   return {
     docType: search.type ?? null, sourceId: search.source ?? null, q: search.q ?? null, number: search.number ?? null, fileName: search.file ?? null,
     from: search.from ?? null, to: search.to ?? null, periodFrom: search.pfrom ?? null, periodTo: search.pto ?? null,
-    currency: search.currency ?? null, status: search.status ?? null, linked: search.linked ?? null, target,
+    currency: search.currency ?? null, status: search.status ?? null, linked: search.linked ?? null, security: search.sec ?? null, target,
   };
 }
 export const hasFilters = (search: DocumentsSearch): boolean =>

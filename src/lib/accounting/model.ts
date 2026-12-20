@@ -129,7 +129,8 @@ export interface AccountingSettings {
   reportingCurrency: string; timeZone: string; fiscalYearStartMonth: number | null; tax: AccountingTax;
   importsEnabled: boolean; version: number;
   /** The largest accepted accounting document, in megabytes. */
-  documentMaxMb: number;
+  /** The owner's optional size limit for accounting documents; null = none. */
+  documentMaxMb: number | null;
 }
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
