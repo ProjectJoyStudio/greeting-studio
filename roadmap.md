@@ -1,3 +1,17 @@
+# Accounting, stage 2 — Income (2026-12-20, order 35.1)
+
+Built, nothing exercised (no tests, audits, Preview checks, imports, payments or refunds, by the owner's instruction).
+- [x] Income page: summary per currency, periods (today, yesterday, month, previous month, quarter, year, custom), breakdowns by period, source, category and transaction type
+- [x] Period totals kept record by record; corrections never counted twice
+- [x] Connections to confirmed credit purchases and the site's payment records; waiting list, bounded recording and bounded import of earlier payments, all locked off
+- [x] Manual income with confirmation and double-submission protection; corrections and cancellations by linked records
+- [x] Single records on request, filtered and paged on the server
+- [x] Two new individual permissions (single records, corrections); six languages; action history
+- [ ] Not verified: none of this was run or opened
+- [ ] Waits for the owner: authorization to start automatic recording, to import earlier payments, and to create the schedule that records waiting events
+- [ ] Not connected, nothing exists on the site: refunds, payment fees, payouts, subscription payments, advertising income
+- [ ] Later orders: document upload (35.4), Financial Overview, Expenses, Charity Accounting, Documents and Reports, AI assistant
+
 # Accounting, stage 1 — foundation (2026-12-20, order 35)
 
 Built, nothing exercised (no tests, audits, Preview checks, external requests or financial operations, by the owner's instruction).
@@ -7,7 +21,8 @@ Built, nothing exercised (no tests, audits, Preview checks, external requests or
 - [x] Protected record model, period totals and the single record entry prepared; imports locked off
 - [x] Six languages; changes written to the action history
 - [ ] Not verified: none of this was run or opened
-- [ ] Later orders: Financial Overview, Income, Expenses, Charity Accounting, Documents and Reports, AI assistant, imports and aggregation
+- [x] Income and aggregation: order 35.1 (above)
+- [ ] Later orders: Financial Overview, Expenses, Charity Accounting, Documents and Reports, AI assistant
 
 # AI content marking, corrections (2026-12-19, order 32.1)
 

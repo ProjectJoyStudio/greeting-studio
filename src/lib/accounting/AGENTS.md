@@ -1,4 +1,4 @@
-# Project Joy Accounting (src/lib/accounting, Order 35 — foundation)
+# Project Joy Accounting (src/lib/accounting, Orders 35 and 35.1)
 
 - Access is one rule, in the database function `accounting_can`: the Super Admin always, anyone else only an active row in `accounting_access` holding exactly that permission. No role (Admin, Editor, support operator) gives access, and no setting may restrict the Super Admin — never add a check that makes the Super Admin depend on a grant. Why: the owner must never have to give rights to themselves.
 - Every server function reads rights fresh through `requireAccounting` and every change is checked again inside its `accounting_*` database function, which writes `admin_audit_log` (previous and new value) in the same transaction. Rights are never cached, so a revoked right stops at once.
@@ -8,6 +8,16 @@
 - `accounting_records` is a protected history (no update, no delete): a correction is a new row with `corrects_id`. Records enter only through `accounting_record_add`; one record per `(source_id, import_key)`.
 - Record kinds are classed by `accounting_nature_class` / `NATURE_CLASS`: money_in, money_out, cost, internal. Never add classes together: a provider top-up (money_out) and the use of the same funds (cost) are not two expenses, and internal credits are never income.
 - Money is `numeric` in the database and decimal text in TypeScript, never a JavaScript number. An unknown amount is NULL, never 0. Amounts of different currencies are never added; a converted amount exists only with its rate, rate date and rate source. No rate, tax rate or tax rule lives in code.
-- Accounting pages read `accounting_period_totals` (filled step by step by a later order), never single operations.
-- Imports are locked off by constraints (`imports_enabled`, `import_mode`); lifting them, schedules and provider connections need a separate owner order.
+- Accounting pages read `accounting_period_totals`, never single operations. The totals are kept by the insert trigger on `accounting_records` (a correction takes the corrected record out, a cancellation adds nothing) and exist for one accounting time zone at a time (`accounting_totals_state`; `accounting_totals_prepare` rebuilds in bounded steps). Single records are read only on request, filtered and paged in the database.
+- Imports are locked off by constraints (`imports_enabled`, `import_mode`, and `capture_mode` / `history_mode` on `accounting_connections`); lifting them, schedules and provider connections need a separate owner order.
 - Categories and sources are deactivated, never deleted; their kind or type never changes.
+
+## Income (Order 35.1)
+
+- Money enters Income only from a confirmed payment record or a manual entry. A started checkout, an unpaid order, used or free credits, a redeemed gift card and a charity credit move are never income; gift cards are bought with credits, so they have no money of their own.
+- A connection (`accounting_connections`) ties one existing payment record system of the site to one financial source. A new provider or product adds a row there and passes its events to `accounting_capture_event`; never write a second provider registry or a provider-specific Income page.
+- Payment tables only leave a note in `accounting_capture_queue` through their `accounting_capture` trigger, which swallows every error: accounting must never be able to break, repeat or slow a payment. Recording happens apart (`accounting_capture_process`, `accounting_history_import_step`), in bounded batches.
+- Every event has its own identity, `kind:eventRef` as the import key, so partial refunds and fees of one payment stay separate records; the payment reference (`source_ref`) makes one payment income only once across connections. A payout is `payment_settlement` (internal), never income; a fee is `payment_fee`, recorded once for Income and Expenses alike.
+- Manual income needs a chosen active source and income category (nothing is preselected or assumed) and a form key against double submission. Only manual income can be corrected, by a linked record with a reason (`accounting_income_correct`); automatic records follow their source.
+- Net receipts are shown only when nothing needed is unknown: no missing amount, and a recorded fee for every automatically recorded payment. Fees, tax, payouts and exchange rates are never derived or assumed.
+- Rights: `view_income` (summary), `view_income_details` (single records), `edit_records` (manual entry), `correct_records` (corrections). Viewing never includes creating or correcting.
