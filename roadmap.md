@@ -1,3 +1,14 @@
+# Accounting, stage 1 — foundation (2026-12-20, order 35)
+
+Built, nothing exercised (no tests, audits, Preview checks, external requests or financial operations, by the owner's instruction).
+- [x] Separate admin entry "Accounting" with a landing page of six subsections; five are named as not built, without figures or controls
+- [x] Settings and Access: reporting currency, time zone, first month of the reporting year, categories (income, expense, general), financial sources, tax details, individual access
+- [x] Access decided on the server: Super Admin always, anyone else only by an individual grant from the Super Admin; own frame for people without an admin role
+- [x] Protected record model, period totals and the single record entry prepared; imports locked off
+- [x] Six languages; changes written to the action history
+- [ ] Not verified: none of this was run or opened
+- [ ] Later orders: Financial Overview, Income, Expenses, Charity Accounting, Documents and Reports, AI assistant, imports and aggregation
+
 # AI content marking, corrections (2026-12-19, order 32.1)
 
 Built, switched off, nothing exercised (no tests, audits, verification builds, Preview checks or external requests, by the owner's instruction).

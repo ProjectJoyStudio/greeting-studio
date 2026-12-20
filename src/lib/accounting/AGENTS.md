@@ -1,0 +1,13 @@
+# Project Joy Accounting (src/lib/accounting, Order 35 — foundation)
+
+- Access is one rule, in the database function `accounting_can`: the Super Admin always, anyone else only an active row in `accounting_access` holding exactly that permission. No role (Admin, Editor, support operator) gives access, and no setting may restrict the Super Admin — never add a check that makes the Super Admin depend on a grant. Why: the owner must never have to give rights to themselves.
+- Every server function reads rights fresh through `requireAccounting` and every change is checked again inside its `accounting_*` database function, which writes `admin_audit_log` (previous and new value) in the same transaction. Rights are never cached, so a revoked right stops at once.
+- Only the Super Admin manages access (`accounting_access_set`). Rows are switched off, never deleted.
+- A new subsection adds its permission key to `accounting_perms()` and `ACCOUNTING_PERMISSIONS`, and sets `available` in `ACCOUNTING_SECTIONS`. A stored permission never opens a subsection that is not built; unbuilt subsections show no figures and no controls.
+- No provider, generator, payment system or product name in this module. A source is a row in `accounting_sources` with an open `source_type` key; a provider's source points at its existing `provider_finance_accounts.id`. Never create a second provider registry; Provider Finance keeps accounts, balances, top-ups and operation expenses.
+- `accounting_records` is a protected history (no update, no delete): a correction is a new row with `corrects_id`. Records enter only through `accounting_record_add`; one record per `(source_id, import_key)`.
+- Record kinds are classed by `accounting_nature_class` / `NATURE_CLASS`: money_in, money_out, cost, internal. Never add classes together: a provider top-up (money_out) and the use of the same funds (cost) are not two expenses, and internal credits are never income.
+- Money is `numeric` in the database and decimal text in TypeScript, never a JavaScript number. An unknown amount is NULL, never 0. Amounts of different currencies are never added; a converted amount exists only with its rate, rate date and rate source. No rate, tax rate or tax rule lives in code.
+- Accounting pages read `accounting_period_totals` (filled step by step by a later order), never single operations.
+- Imports are locked off by constraints (`imports_enabled`, `import_mode`); lifting them, schedules and provider connections need a separate owner order.
+- Categories and sources are deactivated, never deleted; their kind or type never changes.

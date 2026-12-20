@@ -36,6 +36,7 @@ import {
   BadgeCheck,
   Landmark,
   HeartHandshake,
+  Calculator,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMyGeneratorRights } from "@/lib/admin/generators/generators.functions";
@@ -56,6 +57,9 @@ import { MarkWarningBell } from "@/components/admin/content-marking/bell";
 import { FinanceBell } from "@/components/admin/provider-finance/bell";
 import { pf } from "@/components/admin/provider-finance/i18n";
 import { ch } from "@/components/admin/charity/i18n";
+import { ac } from "@/components/admin/accounting/i18n";
+import { loadMyAccountingRightsFn } from "@/lib/accounting/accounting.functions";
+import { inAccounting } from "@/lib/accounting/model";
 import { loadMyProviderFinanceRights } from "@/lib/provider-finance/admin.functions";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
@@ -235,6 +239,18 @@ export function AdminLayout({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setFinanceEntry(false); });
     return () => { active = false; };
   }, [role, myFinanceRights]);
+  // Accounting: the Super Admin always; anyone else only with an individual grant, whatever their role.
+  const myAccountingRights = useServerFn(loadMyAccountingRightsFn);
+  const [accountingEntry, setAccountingEntry] = useState(false);
+  useEffect(() => {
+    if (role === "super_admin") { setAccountingEntry(true); return; }
+    if (!role) { setAccountingEntry(false); return; }
+    let active = true;
+    void myAccountingRights()
+      .then((rights) => { if (active) setAccountingEntry(inAccounting(rights)); })
+      .catch(() => { if (active) setAccountingEntry(false); });
+    return () => { active = false; };
+  }, [role, myAccountingRights]);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // Customer Support: administrators and operators with individual permissions, decided on
   // the server. The same light request brings the personal counters for the menu indicator.
@@ -372,6 +388,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             >
               <Landmark className="h-4 w-4 shrink-0" />
               <span>{pf(lang as Lang, "title")}</span>
+            </Link>
+          )}
+          {accountingEntry && (
+            <Link
+              to="/admin/accounting"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/accounting")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Calculator className="h-4 w-4 shrink-0" />
+              <span>{ac(lang as Lang, "title")}</span>
             </Link>
           )}
           {/* JOY Charity Donation Box: Admins and the Super Admin. The entry is a convenience; the server authorizes every page. */}

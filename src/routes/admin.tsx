@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute, useRouterState } from "@tanstack/react-router";
 import { AdminGate, AdminLayout } from "@/components/admin/AdminLayout";
+import { AccountingStaffShell } from "@/components/admin/accounting/shell";
 import { SupportStaffShell } from "@/components/admin/customer-support/shell";
 import { useAdminRole } from "@/lib/admin/role";
 
@@ -23,6 +24,15 @@ function AdminShell() {
       <SupportStaffShell>
         <Outlet />
       </SupportStaffShell>
+    );
+  }
+  // A person with individual accounting access and no administrative role (an assistant, an external
+  // accountant) gets Accounting only, in its own frame; the server decides whether they have access.
+  if (!isAdmin && !loading && email && pathname.startsWith("/admin/accounting")) {
+    return (
+      <AccountingStaffShell>
+        <Outlet />
+      </AccountingStaffShell>
     );
   }
   return (

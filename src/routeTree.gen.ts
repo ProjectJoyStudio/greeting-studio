@@ -93,6 +93,8 @@ import { Route as DashboardVideoGreetingsRouteImport } from './routes/dashboard.
 import { Route as DashboardVoicesRouteImport } from './routes/dashboard.voices'
 import { Route as GiftTokenRouteImport } from './routes/gift.$token'
 import { Route as LiveEditorAnimationIdRouteImport } from './routes/live-editor.$animationId'
+import { Route as AdminAccountingIndexRouteImport } from './routes/admin.accounting.index'
+import { Route as AdminAccountingSettingsRouteImport } from './routes/admin.accounting.settings'
 import { Route as AdminCatalogIndexRouteImport } from './routes/admin.catalog.index'
 import { Route as AdminCatalogBackgroundsRouteImport } from './routes/admin.catalog.backgrounds'
 import { Route as AdminCatalogDraftsRouteImport } from './routes/admin.catalog.drafts'
@@ -617,6 +619,16 @@ const LiveEditorAnimationIdRoute = LiveEditorAnimationIdRouteImport.update({
   id: '/live-editor/$animationId',
   path: '/live-editor/$animationId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAccountingIndexRoute = AdminAccountingIndexRouteImport.update({
+  id: '/accounting/',
+  path: '/accounting/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountingSettingsRoute = AdminAccountingSettingsRouteImport.update({
+  id: '/accounting/settings',
+  path: '/accounting/settings',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminCatalogIndexRoute = AdminCatalogIndexRouteImport.update({
   id: '/',
@@ -1301,6 +1313,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
@@ -1368,6 +1381,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
+  '/admin/accounting/': typeof AdminAccountingIndexRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
   '/admin/charity/': typeof AdminCharityIndexRoute
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
@@ -1486,6 +1500,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/catalog': typeof CatalogIndexRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
@@ -1553,6 +1568,7 @@ export interface FileRoutesByTo {
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book/share/$token': typeof MemoryBookShareTokenRoute
+  '/admin/accounting': typeof AdminAccountingIndexRoute
   '/admin/catalog': typeof AdminCatalogIndexRoute
   '/admin/charity': typeof AdminCharityIndexRoute
   '/admin/content-marking': typeof AdminContentMarkingIndexRoute
@@ -1676,6 +1692,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
@@ -1743,6 +1760,7 @@ export interface FileRoutesById {
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
   '/memory-book_/share/$token': typeof MemoryBookShareTokenRoute
+  '/admin/accounting/': typeof AdminAccountingIndexRoute
   '/admin/catalog/': typeof AdminCatalogIndexRoute
   '/admin/charity/': typeof AdminCharityIndexRoute
   '/admin/content-marking/': typeof AdminContentMarkingIndexRoute
@@ -1867,6 +1885,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
     | '/admin/catalog/hidden'
@@ -1934,6 +1953,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
+    | '/admin/accounting/'
     | '/admin/catalog/'
     | '/admin/charity/'
     | '/admin/content-marking/'
@@ -2052,6 +2072,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/catalog'
     | '/dashboard'
+    | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
     | '/admin/catalog/hidden'
@@ -2119,6 +2140,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
     | '/memory-book/share/$token'
+    | '/admin/accounting'
     | '/admin/catalog'
     | '/admin/charity'
     | '/admin/content-marking'
@@ -2241,6 +2263,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
     | '/admin/catalog/hidden'
@@ -2308,6 +2331,7 @@ export interface FileRouteTypes {
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
     | '/memory-book_/share/$token'
+    | '/admin/accounting/'
     | '/admin/catalog/'
     | '/admin/charity/'
     | '/admin/content-marking/'
@@ -2995,6 +3019,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/live-editor/$animationId'
       preLoaderRoute: typeof LiveEditorAnimationIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/accounting/': {
+      id: '/admin/accounting/'
+      path: '/accounting'
+      fullPath: '/admin/accounting/'
+      preLoaderRoute: typeof AdminAccountingIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounting/settings': {
+      id: '/admin/accounting/settings'
+      path: '/accounting/settings'
+      fullPath: '/admin/accounting/settings'
+      preLoaderRoute: typeof AdminAccountingSettingsRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/catalog/': {
       id: '/admin/catalog/'
@@ -3801,6 +3839,7 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAccountingSettingsRoute: typeof AdminAccountingSettingsRoute
   AdminCharityCollectionsRoute: typeof AdminCharityCollectionsRoute
   AdminCharityDonationsRoute: typeof AdminCharityDonationsRoute
   AdminCharityReportsRoute: typeof AdminCharityReportsRoute
@@ -3838,6 +3877,7 @@ interface AdminRouteChildren {
   AdminProviderFinanceWarningsRoute: typeof AdminProviderFinanceWarningsRoute
   AdminVoiceSettingsLibraryRoute: typeof AdminVoiceSettingsLibraryRoute
   AdminVoiceSettingsTestingRoute: typeof AdminVoiceSettingsTestingRoute
+  AdminAccountingIndexRoute: typeof AdminAccountingIndexRoute
   AdminCharityIndexRoute: typeof AdminCharityIndexRoute
   AdminContentMarkingIndexRoute: typeof AdminContentMarkingIndexRoute
   AdminCustomerSupportIndexRoute: typeof AdminCustomerSupportIndexRoute
@@ -3901,6 +3941,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAccountingSettingsRoute: AdminAccountingSettingsRoute,
   AdminCharityCollectionsRoute: AdminCharityCollectionsRoute,
   AdminCharityDonationsRoute: AdminCharityDonationsRoute,
   AdminCharityReportsRoute: AdminCharityReportsRoute,
@@ -3940,6 +3981,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminProviderFinanceWarningsRoute: AdminProviderFinanceWarningsRoute,
   AdminVoiceSettingsLibraryRoute: AdminVoiceSettingsLibraryRoute,
   AdminVoiceSettingsTestingRoute: AdminVoiceSettingsTestingRoute,
+  AdminAccountingIndexRoute: AdminAccountingIndexRoute,
   AdminCharityIndexRoute: AdminCharityIndexRoute,
   AdminContentMarkingIndexRoute: AdminContentMarkingIndexRoute,
   AdminCustomerSupportIndexRoute: AdminCustomerSupportIndexRoute,

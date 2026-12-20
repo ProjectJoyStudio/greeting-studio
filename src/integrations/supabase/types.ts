@@ -14,6 +14,369 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounting_access: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          note: string | null
+          permissions: string[]
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          permissions?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+          version?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          note?: string | null
+          permissions?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+          version?: number
+        }
+        Relationships: []
+      }
+      accounting_categories: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          deactivated_at: string | null
+          id: string
+          kind: string
+          name: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          id?: string
+          kind: string
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          id?: string
+          kind?: string
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      accounting_period_totals: {
+        Row: {
+          amount: number | null
+          category_id: string | null
+          credits: number | null
+          currency: string | null
+          granularity: string
+          id: string
+          nature: string
+          period_start: string
+          records_count: number
+          source_id: string | null
+          time_zone: string
+          unknown_count: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category_id?: string | null
+          credits?: number | null
+          currency?: string | null
+          granularity: string
+          id?: string
+          nature: string
+          period_start: string
+          records_count?: number
+          source_id?: string | null
+          time_zone: string
+          unknown_count?: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          category_id?: string | null
+          credits?: number | null
+          currency?: string | null
+          granularity?: string
+          id?: string
+          nature?: string
+          period_start?: string
+          records_count?: number
+          source_id?: string | null
+          time_zone?: string
+          unknown_count?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_period_totals_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_period_totals_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_record_documents: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          document_id: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          document_id: string
+          record_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          document_id?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_record_documents_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_records: {
+        Row: {
+          amount: number | null
+          category_id: string | null
+          confirmation: string
+          corrects_id: string | null
+          created_at: string
+          created_by: string | null
+          credits: number | null
+          currency: string | null
+          exchange_rate: number | null
+          exchange_rate_date: string | null
+          exchange_rate_source: string | null
+          id: string
+          import_key: string | null
+          nature: string
+          note: string | null
+          occurred_at: string
+          origin: string
+          reporting_amount: number | null
+          reporting_currency: string | null
+          source_id: string | null
+          source_ref: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category_id?: string | null
+          confirmation: string
+          corrects_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          credits?: number | null
+          currency?: string | null
+          exchange_rate?: number | null
+          exchange_rate_date?: string | null
+          exchange_rate_source?: string | null
+          id?: string
+          import_key?: string | null
+          nature: string
+          note?: string | null
+          occurred_at: string
+          origin: string
+          reporting_amount?: number | null
+          reporting_currency?: string | null
+          source_id?: string | null
+          source_ref?: string | null
+        }
+        Update: {
+          amount?: number | null
+          category_id?: string | null
+          confirmation?: string
+          corrects_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          credits?: number | null
+          currency?: string | null
+          exchange_rate?: number | null
+          exchange_rate_date?: string | null
+          exchange_rate_source?: string | null
+          id?: string
+          import_key?: string | null
+          nature?: string
+          note?: string | null
+          occurred_at?: string
+          origin?: string
+          reporting_amount?: number | null
+          reporting_currency?: string | null
+          source_id?: string | null
+          source_ref?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_records_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_records_corrects_id_fkey"
+            columns: ["corrects_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_records_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_settings: {
+        Row: {
+          fiscal_year_start_month: number | null
+          id: boolean
+          imports_enabled: boolean
+          reporting_currency: string
+          tax: NonNullable<Json>
+          time_zone: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          fiscal_year_start_month?: number | null
+          id?: boolean
+          imports_enabled?: boolean
+          reporting_currency?: string
+          tax?: NonNullable<Json>
+          time_zone?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          fiscal_year_start_month?: number | null
+          id?: boolean
+          imports_enabled?: boolean
+          reporting_currency?: string
+          tax?: NonNullable<Json>
+          time_zone?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      accounting_sources: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          deactivated_at: string | null
+          external_ref: string | null
+          id: string
+          import_cursor: Json | null
+          import_mode: string
+          name: string
+          provider_account_id: string | null
+          source_type: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          external_ref?: string | null
+          id?: string
+          import_cursor?: Json | null
+          import_mode?: string
+          name: string
+          provider_account_id?: string | null
+          source_type: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          external_ref?: string | null
+          id?: string
+          import_cursor?: Json | null
+          import_mode?: string
+          name?: string
+          provider_account_id?: string | null
+          source_type?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_sources_provider_account_id_fkey"
+            columns: ["provider_account_id"]
+            isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admin_audit_log: {
         Row: {
           action: string
@@ -13468,6 +13831,55 @@ export type Database = {
       }
     }
     Functions: {
+      accounting_access_list: { Args: { p_actor: string }; Returns: Json }
+      accounting_access_set: {
+        Args: {
+          p_active: boolean
+          p_actor: string
+          p_expected_version: number
+          p_note: string
+          p_permissions: string[]
+          p_user: string
+        }
+        Returns: Json
+      }
+      accounting_can: {
+        Args: { p_perm: string; p_user: string }
+        Returns: boolean
+      }
+      accounting_category_save: {
+        Args: {
+          p_actor: string
+          p_expected_version: number
+          p_id: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      accounting_find_user: {
+        Args: { p_actor: string; p_email: string }
+        Returns: Json
+      }
+      accounting_nature_class: { Args: { p_nature: string }; Returns: string }
+      accounting_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
+      accounting_record_add: {
+        Args: { p_actor: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_rights: { Args: { p_user: string }; Returns: Json }
+      accounting_settings_save: {
+        Args: { p_actor: string; p_expected_version: number; p_value: Json }
+        Returns: Json
+      }
+      accounting_source_save: {
+        Args: {
+          p_actor: string
+          p_expected_version: number
+          p_id: string
+          p_value: Json
+        }
+        Returns: Json
+      }
       activate_memory_book_storage: {
         Args: {
           _book_id: string
