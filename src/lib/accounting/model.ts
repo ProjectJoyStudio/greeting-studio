@@ -5,12 +5,18 @@ import { z } from "zod";
 
 // ---- Permissions ----
 export const ACCOUNTING_PERMISSIONS = [
-  "view_overview", "view_income", "view_expenses", "edit_records", "confirm_reconciliations", "view_charity",
-  "view_documents", "upload_documents", "export_reports", "use_ai_assistant", "manage_settings",
+  "view_overview", "view_income", "view_income_details", "view_expenses", "edit_records", "correct_records",
+  "confirm_reconciliations", "view_charity", "view_documents", "upload_documents", "export_reports", "use_ai_assistant", "manage_settings",
 ] as const;
 export type AccountingPermission = (typeof ACCOUNTING_PERMISSIONS)[number];
 export const isAccountingPermission = (value: unknown): value is AccountingPermission =>
   typeof value === "string" && (ACCOUNTING_PERMISSIONS as readonly string[]).includes(value);
+
+/** Permissions that open something today; the others are stored for subsections built later. */
+export const WORKING_PERMISSIONS: readonly AccountingPermission[] = [
+  "view_income", "view_income_details", "edit_records", "correct_records", "manage_settings",
+];
+export const permissionWorks = (permission: AccountingPermission): boolean => WORKING_PERMISSIONS.includes(permission);
 
 export interface AccountingRights { superAdmin: boolean; permissions: AccountingPermission[] }
 export const NO_ACCOUNTING_RIGHTS: AccountingRights = { superAdmin: false, permissions: [] };
@@ -25,7 +31,7 @@ export const inAccounting = (rights: AccountingRights): boolean => rights.superA
 // `available` says whether the subsection is built. A stored permission never opens one that is not.
 export const ACCOUNTING_SECTIONS = [
   { key: "overview", permission: "view_overview", available: false },
-  { key: "income", permission: "view_income", available: false },
+  { key: "income", permission: "view_income", available: true },
   { key: "expenses", permission: "view_expenses", available: false },
   { key: "charity", permission: "view_charity", available: false },
   { key: "documents", permission: "view_documents", available: false },
@@ -39,21 +45,24 @@ export const sectionState = (rights: AccountingRights, key: AccountingSectionKey
   return hasAccounting(rights, section.permission) ? "open" : "no_access";
 };
 
-// ---- Financial records (prepared; nothing is recorded in stage 1) ----
+// ---- Financial records ----
 export const RECORD_NATURES = [
   "monetary_income", "monetary_payment", "customer_refund", "provider_topup", "provider_reported_expense",
   "document_confirmed_expense", "estimated_cost", "internal_credits", "charity_credit_equivalent", "charity_bank_transfer",
+  "payment_fee", "payment_settlement",
 ] as const;
 export type RecordNature = (typeof RECORD_NATURES)[number];
 export type NatureClass = "money_in" | "money_out" | "cost" | "internal";
 /**
  * Money that really moved, an operating cost calculation, or not money at all. A provider top-up is
  * money_out and the later use of the same funds is cost: the two are never added as two expenses, and
- * internal credits are never income.
+ * internal credits are never income. A payment processing fee is money that left (recorded once); a payment
+ * processor's payout only moves money already recorded as income, so it is internal.
  */
 export const NATURE_CLASS: Record<RecordNature, NatureClass> = {
   monetary_income: "money_in",
   monetary_payment: "money_out", customer_refund: "money_out", provider_topup: "money_out", charity_bank_transfer: "money_out",
+  payment_fee: "money_out", payment_settlement: "internal",
   provider_reported_expense: "cost", document_confirmed_expense: "cost", estimated_cost: "cost",
   internal_credits: "internal", charity_credit_equivalent: "internal",
 };

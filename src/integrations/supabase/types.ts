@@ -51,6 +51,45 @@ export type Database = {
         }
         Relationships: []
       }
+      accounting_capture_queue: {
+        Row: {
+          attempts: number
+          connection_key: string
+          enqueued_at: string
+          id: number
+          last_attempt_at: string | null
+          last_error: string | null
+          row_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          connection_key: string
+          enqueued_at?: string
+          id?: never
+          last_attempt_at?: string | null
+          last_error?: string | null
+          row_id: string
+        }
+        Update: {
+          attempts?: number
+          connection_key?: string
+          enqueued_at?: string
+          id?: never
+          last_attempt_at?: string | null
+          last_error?: string | null
+          row_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_capture_queue_connection_key_fkey"
+            columns: ["connection_key"]
+            isOneToOne: false
+            referencedRelation: "accounting_connections"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
       accounting_categories: {
         Row: {
           active: boolean
@@ -91,10 +130,62 @@ export type Database = {
         }
         Relationships: []
       }
+      accounting_connections: {
+        Row: {
+          capture_mode: string
+          created_at: string
+          history_cursor: Json | null
+          history_done_at: string | null
+          history_mode: string
+          key: string
+          last_error: string | null
+          last_error_at: string | null
+          last_recorded_at: string | null
+          source_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          capture_mode?: string
+          created_at?: string
+          history_cursor?: Json | null
+          history_done_at?: string | null
+          history_mode?: string
+          key: string
+          last_error?: string | null
+          last_error_at?: string | null
+          last_recorded_at?: string | null
+          source_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          capture_mode?: string
+          created_at?: string
+          history_cursor?: Json | null
+          history_done_at?: string | null
+          history_mode?: string
+          key?: string
+          last_error?: string | null
+          last_error_at?: string | null
+          last_recorded_at?: string | null
+          source_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_connections_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: true
+            referencedRelation: "accounting_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_period_totals: {
         Row: {
           amount: number | null
           category_id: string | null
+          confirmed: boolean
           credits: number | null
           currency: string | null
           granularity: string
@@ -103,6 +194,8 @@ export type Database = {
           period_start: string
           records_count: number
           source_id: string | null
+          tax_amount: number | null
+          tax_count: number
           time_zone: string
           unknown_count: number
           updated_at: string
@@ -111,6 +204,7 @@ export type Database = {
         Insert: {
           amount?: number | null
           category_id?: string | null
+          confirmed?: boolean
           credits?: number | null
           currency?: string | null
           granularity: string
@@ -119,6 +213,8 @@ export type Database = {
           period_start: string
           records_count?: number
           source_id?: string | null
+          tax_amount?: number | null
+          tax_count?: number
           time_zone: string
           unknown_count?: number
           updated_at?: string
@@ -126,6 +222,7 @@ export type Database = {
         Update: {
           amount?: number | null
           category_id?: string | null
+          confirmed?: boolean
           credits?: number | null
           currency?: string | null
           granularity?: string
@@ -134,6 +231,8 @@ export type Database = {
           period_start?: string
           records_count?: number
           source_id?: string | null
+          tax_amount?: number | null
+          tax_count?: number
           time_zone?: string
           unknown_count?: number
           updated_at?: string
@@ -195,19 +294,24 @@ export type Database = {
           created_by: string | null
           credits: number | null
           currency: string | null
+          customer_id: string | null
           exchange_rate: number | null
           exchange_rate_date: string | null
           exchange_rate_source: string | null
           id: string
           import_key: string | null
+          is_void: boolean
           nature: string
           note: string | null
           occurred_at: string
           origin: string
+          reason: string | null
+          relates_to: string | null
           reporting_amount: number | null
           reporting_currency: string | null
           source_id: string | null
           source_ref: string | null
+          tax_amount: number | null
         }
         ComputedFields: never
         Insert: {
@@ -219,19 +323,24 @@ export type Database = {
           created_by?: string | null
           credits?: number | null
           currency?: string | null
+          customer_id?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
           exchange_rate_source?: string | null
           id?: string
           import_key?: string | null
+          is_void?: boolean
           nature: string
           note?: string | null
           occurred_at: string
           origin: string
+          reason?: string | null
+          relates_to?: string | null
           reporting_amount?: number | null
           reporting_currency?: string | null
           source_id?: string | null
           source_ref?: string | null
+          tax_amount?: number | null
         }
         Update: {
           amount?: number | null
@@ -242,19 +351,24 @@ export type Database = {
           created_by?: string | null
           credits?: number | null
           currency?: string | null
+          customer_id?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
           exchange_rate_source?: string | null
           id?: string
           import_key?: string | null
+          is_void?: boolean
           nature?: string
           note?: string | null
           occurred_at?: string
           origin?: string
+          reason?: string | null
+          relates_to?: string | null
           reporting_amount?: number | null
           reporting_currency?: string | null
           source_id?: string | null
           source_ref?: string | null
+          tax_amount?: number | null
         }
         Relationships: [
           {
@@ -267,6 +381,13 @@ export type Database = {
           {
             foreignKeyName: "accounting_records_corrects_id_fkey"
             columns: ["corrects_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_records_relates_to_fkey"
+            columns: ["relates_to"]
             isOneToOne: false
             referencedRelation: "accounting_records"
             referencedColumns: ["id"]
@@ -376,6 +497,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      accounting_totals_state: {
+        Row: {
+          completed_at: string | null
+          cursor_created_at: string | null
+          cursor_id: string | null
+          phase: string
+          started_at: string
+          time_zone: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          cursor_created_at?: string | null
+          cursor_id?: string | null
+          phase?: string
+          started_at?: string
+          time_zone: string
+        }
+        Update: {
+          completed_at?: string | null
+          cursor_created_at?: string | null
+          cursor_id?: string | null
+          phase?: string
+          started_at?: string
+          time_zone?: string
+        }
+        Relationships: []
       }
       admin_audit_log: {
         Row: {
@@ -13847,6 +13996,15 @@ export type Database = {
         Args: { p_perm: string; p_user: string }
         Returns: boolean
       }
+      accounting_capture_event: {
+        Args: { p_connection: string; p_event: Json; p_history: boolean }
+        Returns: Json
+      }
+      accounting_capture_process: { Args: { p_limit: number }; Returns: Json }
+      accounting_capture_row: {
+        Args: { p_connection: string; p_history: boolean; p_row: string }
+        Returns: Json
+      }
       accounting_category_save: {
         Args: {
           p_actor: string
@@ -13856,16 +14014,81 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_connection_source: { Args: { p_key: string }; Returns: string }
       accounting_find_user: {
         Args: { p_actor: string; p_email: string }
         Returns: Json
       }
+      accounting_history_import_step: {
+        Args: {
+          p_actor: string
+          p_connection: string
+          p_limit: number
+          p_restart: boolean
+        }
+        Returns: Json
+      }
+      accounting_income_add: {
+        Args: { p_actor: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_income_correct: {
+        Args: { p_actor: string; p_record: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_income_normalize: {
+        Args: { p_value: Json; p_zone: string }
+        Returns: Json
+      }
+      accounting_income_records: {
+        Args: {
+          p_actor: string
+          p_before_at: string
+          p_before_id: string
+          p_filter: Json
+          p_from: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: Json
+      }
+      accounting_income_summary: {
+        Args: {
+          p_actor: string
+          p_from: string
+          p_period: string
+          p_to: string
+        }
+        Returns: Json
+      }
       accounting_nature_class: { Args: { p_nature: string }; Returns: string }
+      accounting_period_cells: {
+        Args: {
+          p_from: string
+          p_natures: string[]
+          p_to: string
+          p_zone: string
+        }
+        Returns: {
+          amount: number
+          bucket: string
+          category_id: string
+          confirmed: boolean
+          currency: string
+          nature: string
+          records_count: number
+          source_id: string
+          tax_amount: number
+          tax_count: number
+          unknown_count: number
+        }[]
+      }
       accounting_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
       accounting_record_add: {
         Args: { p_actor: string; p_value: Json }
         Returns: Json
       }
+      accounting_record_snapshot: { Args: { p_id: string }; Returns: Json }
       accounting_rights: { Args: { p_user: string }; Returns: Json }
       accounting_settings_save: {
         Args: { p_actor: string; p_expected_version: number; p_value: Json }
@@ -13878,6 +14101,31 @@ export type Database = {
           p_id: string
           p_value: Json
         }
+        Returns: Json
+      }
+      accounting_totals_add: {
+        Args: {
+          p_rec: Omit<
+            Database["public"]["Tables"]["accounting_records"]["Row"],
+            Database["public"]["Tables"]["accounting_records"]["ComputedFields"]
+          >
+          p_sign: number
+          p_zone: string
+        }
+        Returns: undefined
+      }
+      accounting_totals_apply: {
+        Args: {
+          p_rec: Omit<
+            Database["public"]["Tables"]["accounting_records"]["Row"],
+            Database["public"]["Tables"]["accounting_records"]["ComputedFields"]
+          >
+          p_zone: string
+        }
+        Returns: undefined
+      }
+      accounting_totals_prepare: {
+        Args: { p_actor: string; p_limit: number }
         Returns: Json
       }
       activate_memory_book_storage: {

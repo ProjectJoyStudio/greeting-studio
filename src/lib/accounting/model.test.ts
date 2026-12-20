@@ -31,7 +31,8 @@ describe("accounting access", () => {
     for (const section of ACCOUNTING_SECTIONS) {
       if (!section.available) expect(sectionState(granted, section.key)).toBe("unavailable");
     }
-    expect(sectionState({ superAdmin: true, permissions: [] }, "income")).toBe("unavailable");
+    expect(sectionState({ superAdmin: true, permissions: [] }, "overview")).toBe("unavailable");
+    expect(sectionState({ superAdmin: true, permissions: [] }, "income")).toBe("open");
   });
 });
 

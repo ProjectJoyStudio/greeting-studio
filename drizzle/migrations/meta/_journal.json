@@ -1065,6 +1065,13 @@
       "when": 1797766125843,
       "tag": "0151_accounting_stage1_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1797767869047,
+      "tag": "0152_accounting_stage2_income",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { findAccountingUserFn, loadAccountingAccessFn, setAccountingAccessFn } from "@/lib/accounting/accounting.functions";
 import {
-  ACCOUNTING_PERMISSIONS, ACCOUNTING_SECTIONS, type AccessRow, type AccountingPermission, type AccountingSave, type FoundUser,
+  ACCOUNTING_PERMISSIONS, permissionWorks, type AccessRow, type AccountingPermission, type AccountingSave, type FoundUser,
 } from "@/lib/accounting/model";
 
 import {
@@ -14,9 +14,8 @@ import {
   useAccountingQuery, useRefreshAccounting, wide, type Status, type Tr,
 } from "./shared";
 
-/** A permission whose subsection is built already works; the others are stored for later. */
-const works = (permission: AccountingPermission): boolean =>
-  ACCOUNTING_SECTIONS.some((s) => s.permission === permission && s.available);
+/** A permission that opens something today; the others are stored for later. */
+const works = permissionWorks;
 
 function PermissionBoxes({ value, onChange, t, disabled }: { value: AccountingPermission[]; onChange: (next: AccountingPermission[]) => void; t: Tr; disabled?: boolean }) {
   const toggle = (permission: AccountingPermission) =>

@@ -1,5 +1,5 @@
-// Accounting: the landing page (Order 35). Six subsections; only Settings and Access is built. The
-// others are named as not built and show no figure and no control — nothing is estimated or simulated.
+// Accounting: the landing page (Order 35). Six subsections; Income (Order 35.1) and Settings and Access
+// are built. The others are named as not built and show no figure and no control — nothing is estimated or simulated.
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,7 +7,7 @@ import { FileText, HeartHandshake, LayoutDashboard, Settings, TrendingDown, Tren
 
 import { loadAccountingHomeFn } from "@/lib/accounting/accounting.functions";
 import {
-  ACCOUNTING_SECTIONS, hasAccounting, sectionState, type AccountingRights, type AccountingSectionKey,
+  ACCOUNTING_SECTIONS, permissionWorks, sectionState, type AccountingRights, type AccountingSectionKey,
 } from "@/lib/accounting/model";
 
 import { Badge, Loaded, Note, Shell, card, heading, hint, useAccountingQuery, useAc, type Tr } from "./shared";
@@ -38,6 +38,7 @@ function SectionCard({ sectionKey, rights, t }: { sectionKey: AccountingSectionK
   );
   // Only a built subsection the caller may use is a link.
   if (state === "open" && sectionKey === "settings") return <Link to="/admin/accounting/settings">{body}</Link>;
+  if (state === "open" && sectionKey === "income") return <Link to="/admin/accounting/income">{body}</Link>;
   return <div aria-disabled="true">{body}</div>;
 }
 
@@ -50,8 +51,7 @@ function YourAccess({ rights, t }: { rights: AccountingRights; t: Tr }) {
       ) : (
         <ul className="mt-2 space-y-1 text-sm text-foreground">
           {rights.permissions.map((permission) => {
-            const section = ACCOUNTING_SECTIONS.find((s) => s.permission === permission);
-            const works = Boolean(section?.available) && hasAccounting(rights, permission);
+            const works = permissionWorks(permission);
             return (
               <li key={permission} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0">{t(`perm_${permission}`)}</span>

@@ -1,16 +1,18 @@
 // Texts of the "Accounting" admin section (Order 35), six languages: en, ru, de, uk, fr, pl.
 import type { Lang } from "@/lib/i18n/types";
 import { L, type Texts } from "@/components/admin/provider-finance/i18n-base";
+import { INCOME_TEXTS } from "./i18n-income";
 
 const AC: Texts = {
+  ...INCOME_TEXTS,
   title: L("Accounting", "Бухгалтерия", "Buchhaltung", "Бухгалтерія", "Comptabilité", "Księgowość"),
   intro: L(
-    "The central place for Project Joy's financial information. This is the foundation: settings and access work now, the other subsections arrive with later orders.",
-    "Центральное место для финансовой информации Project Joy. Это основа: настройки и доступ уже работают, остальные подразделы появятся в следующих заказах.",
-    "Der zentrale Ort für die Finanzinformationen von Project Joy. Dies ist das Fundament: Einstellungen und Zugriff funktionieren bereits, die übrigen Bereiche folgen mit späteren Aufträgen.",
-    "Центральне місце для фінансової інформації Project Joy. Це основа: налаштування та доступ уже працюють, інші підрозділи з'являться в наступних замовленнях.",
-    "L'endroit central pour les informations financières de Project Joy. Ceci est le socle : les paramètres et les accès fonctionnent déjà, les autres sous-sections arriveront avec des commandes ultérieures.",
-    "Centralne miejsce informacji finansowych Project Joy. To fundament: ustawienia i dostęp już działają, pozostałe podsekcje pojawią się w kolejnych zleceniach."),
+    "The central place for Project Joy's financial information. Income and Settings and Access work now; the other subsections arrive with later orders.",
+    "Центральное место для финансовой информации Project Joy. Доходы и Настройки и доступ уже работают; остальные подразделы появятся в следующих заказах.",
+    "Der zentrale Ort für die Finanzinformationen von Project Joy. Einnahmen sowie Einstellungen und Zugriff funktionieren bereits; die übrigen Bereiche folgen mit späteren Aufträgen.",
+    "Центральне місце для фінансової інформації Project Joy. Доходи та Налаштування та доступ уже працюють; інші підрозділи з'являться в наступних замовленнях.",
+    "L'endroit central pour les informations financières de Project Joy. Les recettes ainsi que les paramètres et accès fonctionnent déjà ; les autres sous-sections arriveront avec des commandes ultérieures.",
+    "Centralne miejsce informacji finansowych Project Joy. Przychody oraz Ustawienia i dostęp już działają; pozostałe podsekcje pojawią się w kolejnych zleceniach."),
   forbidden: L(
     "You have no access to this part of Accounting. Access is granted individually by the Super Administrator.",
     "У вас нет доступа к этой части Бухгалтерии. Доступ выдаёт лично Супер-администратор.",
@@ -205,6 +207,8 @@ const AC: Texts = {
   new_access: L("New access for", "Новый доступ для", "Neuer Zugriff für", "Новий доступ для", "Nouvel accès pour", "Nowy dostęp dla"),
   perm_view_overview: L("View the Financial Overview", "Просмотр Финансового обзора", "Finanzübersicht ansehen", "Перегляд Фінансового огляду", "Voir la vue d'ensemble financière", "Podgląd Przeglądu finansowego"),
   perm_view_income: L("View Income", "Просмотр Доходов", "Einnahmen ansehen", "Перегляд Доходів", "Voir les recettes", "Podgląd Przychodów"),
+  perm_view_income_details: L("View single income records", "Просмотр отдельных записей о доходах", "Einzelne Einnahmeeinträge ansehen", "Перегляд окремих записів про доходи", "Voir les écritures de recettes individuelles", "Podgląd pojedynczych wpisów przychodów"),
+  perm_correct_records: L("Correct permitted financial records", "Исправление разрешённых финансовых записей", "Erlaubte Finanzeinträge korrigieren", "Виправлення дозволених фінансових записів", "Corriger les écritures financières autorisées", "Korygowanie dozwolonych wpisów finansowych"),
   perm_view_expenses: L("View Expenses", "Просмотр Расходов", "Ausgaben ansehen", "Перегляд Витрат", "Voir les dépenses", "Podgląd Wydatków"),
   perm_edit_records: L("Create and edit permitted financial records", "Создание и изменение разрешённых финансовых записей", "Erlaubte Finanzeinträge anlegen und bearbeiten", "Створення та зміна дозволених фінансових записів", "Créer et modifier les écritures financières autorisées", "Tworzenie i edycja dozwolonych zapisów finansowych"),
   perm_confirm_reconciliations: L("Confirm provider financial reconciliations", "Подтверждение сверок с провайдерами", "Finanzabstimmungen mit Anbietern bestätigen", "Підтвердження звірок із провайдерами", "Confirmer les rapprochements financiers des fournisseurs", "Potwierdzanie uzgodnień finansowych z dostawcami"),

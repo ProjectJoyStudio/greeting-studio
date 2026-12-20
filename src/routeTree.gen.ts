@@ -94,6 +94,7 @@ import { Route as DashboardVoicesRouteImport } from './routes/dashboard.voices'
 import { Route as GiftTokenRouteImport } from './routes/gift.$token'
 import { Route as LiveEditorAnimationIdRouteImport } from './routes/live-editor.$animationId'
 import { Route as AdminAccountingIndexRouteImport } from './routes/admin.accounting.index'
+import { Route as AdminAccountingIncomeRouteImport } from './routes/admin.accounting.income'
 import { Route as AdminAccountingSettingsRouteImport } from './routes/admin.accounting.settings'
 import { Route as AdminCatalogIndexRouteImport } from './routes/admin.catalog.index'
 import { Route as AdminCatalogBackgroundsRouteImport } from './routes/admin.catalog.backgrounds'
@@ -146,6 +147,7 @@ import { Route as AdminProviderFinanceWarningsRouteImport } from './routes/admin
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
+import { Route as ApiPublicAccountingCaptureRouteImport } from './routes/api/public/accounting-capture'
 import { Route as ApiPublicContentMarkingJobsRouteImport } from './routes/api/public/content-marking-jobs'
 import { Route as ApiPublicGenerationQueueRouteImport } from './routes/api/public/generation-queue'
 import { Route as ApiPublicGeneratorCatalogSyncRouteImport } from './routes/api/public/generator-catalog-sync'
@@ -625,6 +627,11 @@ const AdminAccountingIndexRoute = AdminAccountingIndexRouteImport.update({
   path: '/accounting/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAccountingIncomeRoute = AdminAccountingIncomeRouteImport.update({
+  id: '/accounting/income',
+  path: '/accounting/income',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAccountingSettingsRoute = AdminAccountingSettingsRouteImport.update({
   id: '/accounting/settings',
   path: '/accounting/settings',
@@ -920,6 +927,12 @@ const AdminVoiceSettingsTestingRoute =
     id: '/voice-settings/testing',
     path: '/voice-settings/testing',
     getParentRoute: () => AdminRoute,
+  } as any)
+const ApiPublicAccountingCaptureRoute =
+  ApiPublicAccountingCaptureRouteImport.update({
+    id: '/api/public/accounting-capture',
+    path: '/api/public/accounting-capture',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicContentMarkingJobsRoute =
   ApiPublicContentMarkingJobsRouteImport.update({
@@ -1313,6 +1326,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1358,6 +1372,7 @@ export interface FileRoutesByFullPath {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
@@ -1500,6 +1515,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/catalog': typeof CatalogIndexRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1545,6 +1561,7 @@ export interface FileRoutesByTo {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
@@ -1692,6 +1709,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1737,6 +1755,7 @@ export interface FileRoutesById {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
   '/api/public/generation-queue': typeof ApiPublicGenerationQueueRoute
   '/api/public/generator-catalog-sync': typeof ApiPublicGeneratorCatalogSyncRoute
@@ -1885,6 +1904,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/income'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -1930,6 +1950,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/accounting-capture'
     | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
@@ -2072,6 +2093,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/catalog'
     | '/dashboard'
+    | '/admin/accounting/income'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -2117,6 +2139,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/accounting-capture'
     | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
@@ -2263,6 +2286,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/income'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -2308,6 +2332,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/public/accounting-capture'
     | '/api/public/content-marking-jobs'
     | '/api/public/generation-queue'
     | '/api/public/generator-catalog-sync'
@@ -2408,6 +2433,7 @@ export interface RootRouteChildren {
   GiftTokenRoute: typeof GiftTokenRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
+  ApiPublicAccountingCaptureRoute: typeof ApiPublicAccountingCaptureRoute
   ApiPublicContentMarkingJobsRoute: typeof ApiPublicContentMarkingJobsRoute
   ApiPublicGenerationQueueRoute: typeof ApiPublicGenerationQueueRoute
   ApiPublicGeneratorCatalogSyncRoute: typeof ApiPublicGeneratorCatalogSyncRoute
@@ -3027,6 +3053,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAccountingIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/accounting/income': {
+      id: '/admin/accounting/income'
+      path: '/accounting/income'
+      fullPath: '/admin/accounting/income'
+      preLoaderRoute: typeof AdminAccountingIncomeRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/accounting/settings': {
       id: '/admin/accounting/settings'
       path: '/accounting/settings'
@@ -3390,6 +3423,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/voice-settings/testing'
       preLoaderRoute: typeof AdminVoiceSettingsTestingRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/public/accounting-capture': {
+      id: '/api/public/accounting-capture'
+      path: '/api/public/accounting-capture'
+      fullPath: '/api/public/accounting-capture'
+      preLoaderRoute: typeof ApiPublicAccountingCaptureRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/content-marking-jobs': {
       id: '/api/public/content-marking-jobs'
@@ -3839,6 +3879,7 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAccountingIncomeRoute: typeof AdminAccountingIncomeRoute
   AdminAccountingSettingsRoute: typeof AdminAccountingSettingsRoute
   AdminCharityCollectionsRoute: typeof AdminCharityCollectionsRoute
   AdminCharityDonationsRoute: typeof AdminCharityDonationsRoute
@@ -3941,6 +3982,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAccountingIncomeRoute: AdminAccountingIncomeRoute,
   AdminAccountingSettingsRoute: AdminAccountingSettingsRoute,
   AdminCharityCollectionsRoute: AdminCharityCollectionsRoute,
   AdminCharityDonationsRoute: AdminCharityDonationsRoute,
@@ -4138,6 +4180,7 @@ const rootRouteChildren: RootRouteChildren = {
   GiftTokenRoute: GiftTokenRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
+  ApiPublicAccountingCaptureRoute: ApiPublicAccountingCaptureRoute,
   ApiPublicContentMarkingJobsRoute: ApiPublicContentMarkingJobsRoute,
   ApiPublicGenerationQueueRoute: ApiPublicGenerationQueueRoute,
   ApiPublicGeneratorCatalogSyncRoute: ApiPublicGeneratorCatalogSyncRoute,
