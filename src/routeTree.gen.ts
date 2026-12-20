@@ -94,6 +94,7 @@ import { Route as DashboardVoicesRouteImport } from './routes/dashboard.voices'
 import { Route as GiftTokenRouteImport } from './routes/gift.$token'
 import { Route as LiveEditorAnimationIdRouteImport } from './routes/live-editor.$animationId'
 import { Route as AdminAccountingIndexRouteImport } from './routes/admin.accounting.index'
+import { Route as AdminAccountingCharityRouteImport } from './routes/admin.accounting.charity'
 import { Route as AdminAccountingExpensesRouteImport } from './routes/admin.accounting.expenses'
 import { Route as AdminAccountingIncomeRouteImport } from './routes/admin.accounting.income'
 import { Route as AdminAccountingSettingsRouteImport } from './routes/admin.accounting.settings'
@@ -627,6 +628,11 @@ const LiveEditorAnimationIdRoute = LiveEditorAnimationIdRouteImport.update({
 const AdminAccountingIndexRoute = AdminAccountingIndexRouteImport.update({
   id: '/accounting/',
   path: '/accounting/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountingCharityRoute = AdminAccountingCharityRouteImport.update({
+  id: '/accounting/charity',
+  path: '/accounting/charity',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAccountingExpensesRoute = AdminAccountingExpensesRouteImport.update({
@@ -1339,6 +1345,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/charity': typeof AdminAccountingCharityRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1530,6 +1537,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/catalog': typeof CatalogIndexRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/admin/accounting/charity': typeof AdminAccountingCharityRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1726,6 +1734,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/admin/accounting/charity': typeof AdminAccountingCharityRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1923,6 +1932,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/charity'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -2114,6 +2124,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/catalog'
     | '/dashboard'
+    | '/admin/accounting/charity'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -2309,6 +2320,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/catalog/'
     | '/dashboard/'
+    | '/admin/accounting/charity'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -3077,6 +3089,13 @@ declare module '@tanstack/react-router' {
       path: '/accounting'
       fullPath: '/admin/accounting/'
       preLoaderRoute: typeof AdminAccountingIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounting/charity': {
+      id: '/admin/accounting/charity'
+      path: '/accounting/charity'
+      fullPath: '/admin/accounting/charity'
+      preLoaderRoute: typeof AdminAccountingCharityRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/accounting/expenses': {
@@ -3919,6 +3938,7 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminAccountingCharityRoute: typeof AdminAccountingCharityRoute
   AdminAccountingExpensesRoute: typeof AdminAccountingExpensesRoute
   AdminAccountingIncomeRoute: typeof AdminAccountingIncomeRoute
   AdminAccountingSettingsRoute: typeof AdminAccountingSettingsRoute
@@ -4023,6 +4043,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminAccountingCharityRoute: AdminAccountingCharityRoute,
   AdminAccountingExpensesRoute: AdminAccountingExpensesRoute,
   AdminAccountingIncomeRoute: AdminAccountingIncomeRoute,
   AdminAccountingSettingsRoute: AdminAccountingSettingsRoute,

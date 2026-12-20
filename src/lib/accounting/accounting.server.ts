@@ -4,7 +4,7 @@
 // again and writes the action history in the same transaction.
 import {
   CATEGORY_KINDS, EMPTY_TAX, NO_ACCOUNTING_RIGHTS, VAT_STATUSES, hasAccounting, inAccounting, isAccountingPermission,
-  type AccessRow, type AccountingCategory, type AccountingHome, type AccountingPermission, type AccountingRights,
+  type AccessRow, type AccountingCategory, type AccountingDepartment, type AccountingHome, type AccountingPermission, type AccountingRights,
   type AccountingSave, type AccountingSettings, type AccountingSettingsData, type AccountingSource, type AccountingTax,
   type CategoryKind, type FoundUser, type ProviderAccountChoice,
 } from "./model";
@@ -73,15 +73,16 @@ export async function accountingHome(rights: AccountingRights): Promise<Accounti
 
 export async function accountingSettingsData(rights: AccountingRights): Promise<AccountingSettingsData> {
   const db = await service();
-  const [settings, categories, sources, accounts] = await Promise.all([
+  const [settings, categories, sources, accounts, departments] = await Promise.all([
     readSettings(db),
     db.from("accounting_categories").select("id, kind, name, active, version").order("kind").order("name").order("id").limit(1000),
     db.from("accounting_sources").select("id, source_type, name, provider_account_id, external_ref, active, version")
       .order("source_type").order("name").order("id").limit(1000),
     // The existing Provider Finance accounts, by their own identifiers: no second provider list.
     db.from("provider_finance_accounts").select("id, provider_name, service_name").order("provider_name").order("service_name").limit(500),
+    db.from("accounting_departments").select("id, name, active, version").order("name").order("id").limit(500),
   ]);
-  if (categories.error || sources.error || accounts.error) throw new Error("unavailable");
+  if (categories.error || sources.error || accounts.error || departments.error) throw new Error("unavailable");
   const kindOf = (v: unknown): CategoryKind | null => CATEGORY_KINDS.find((k) => k === v) ?? null;
   const categoryRows: AccountingCategory[] = [];
   for (const row of (categories.data ?? []) as Record<string, unknown>[]) {
@@ -96,7 +97,10 @@ export async function accountingSettingsData(rights: AccountingRights): Promise<
   const providerAccounts: ProviderAccountChoice[] = ((accounts.data ?? []) as Record<string, unknown>[]).map((row) => ({
     id: String(row["id"]), label: `${String(row["provider_name"])} — ${String(row["service_name"])}`,
   }));
-  return { rights, settings, categories: categoryRows, sources: sourceRows, providerAccounts };
+  const departmentRows: AccountingDepartment[] = ((departments.data ?? []) as Record<string, unknown>[]).map((row) => ({
+    id: String(row["id"]), name: String(row["name"]), active: row["active"] === true, version: whole(row["version"]),
+  }));
+  return { rights, settings, categories: categoryRows, sources: sourceRows, providerAccounts, departments: departmentRows };
 }
 
 // ---- Changes ----
@@ -124,6 +128,14 @@ export async function saveAccountingCategory(actor: string, value: {
   const db = await service();
   return saved(await db.rpc("accounting_category_save", {
     p_actor: actor, p_id: value.id, p_value: { kind: value.kind, name: value.name, active: value.active }, p_expected_version: value.expectedVersion,
+  }));
+}
+export async function saveAccountingDepartment(actor: string, value: {
+  id: string | null; name: string; active: boolean; expectedVersion: number;
+}): Promise<AccountingSave> {
+  const db = await service();
+  return saved(await db.rpc("accounting_department_save", {
+    p_actor: actor, p_id: value.id, p_value: { name: value.name, active: value.active }, p_expected_version: value.expectedVersion,
   }));
 }
 export async function saveAccountingSource(actor: string, value: {

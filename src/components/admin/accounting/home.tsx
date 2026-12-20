@@ -1,5 +1,5 @@
-// Accounting: the landing page (Order 35). Six subsections; Income (Order 35.1), Expenses (Order 35.2) and Settings and Access
-// are built. The others are named as not built and show no figure and no control — nothing is estimated or simulated.
+// Accounting: the landing page (Order 35). Six subsections; Income (Order 35.1), Expenses (Order 35.2), Charity Accounting
+// (Order 35.3) and Settings and Access are built. The others are named as not built and show no figure and no control — nothing is estimated or simulated.
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -40,6 +40,7 @@ function SectionCard({ sectionKey, rights, t }: { sectionKey: AccountingSectionK
   if (state === "open" && sectionKey === "settings") return <Link to="/admin/accounting/settings">{body}</Link>;
   if (state === "open" && sectionKey === "income") return <Link to="/admin/accounting/income">{body}</Link>;
   if (state === "open" && sectionKey === "expenses") return <Link to="/admin/accounting/expenses">{body}</Link>;
+  if (state === "open" && sectionKey === "charity") return <Link to="/admin/accounting/charity">{body}</Link>;
   return <div aria-disabled="true">{body}</div>;
 }
 

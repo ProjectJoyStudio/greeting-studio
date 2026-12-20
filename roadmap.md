@@ -1,3 +1,17 @@
+# Accounting, stage 4 — Charity Accounting and departments (2026-12-20, order 35.3)
+
+Built, nothing exercised (no tests, audits, Preview checks, donations, bank transfers or document uploads, by the owner's instruction).
+- [x] Charity Accounting page: donated credits and their recorded equivalents (state today and the chosen period), actual bank transfers, the difference between completed collections and transfers
+- [x] Charity Donation Box read without copies: collections, donations of the period, confirmations, corrections
+- [x] Actual bank transfers entered by hand: foundation, country, date, amount, currency, bank reference, purpose, parts per completed collection, linked confirmations, note, document reference
+- [x] Completed collections with their confirmations and recorded money, page by page; corrected confirmations and affected transfers named
+- [x] Corrections and cancellations of transfer entries by linked records; protection against entering a transfer twice
+- [x] Departments: add, rename, deactivate, reactivate in Settings; optional choice for a manual expense; filter and breakdown in Expenses
+- [x] One new individual permission (single charity transfer records); six languages; action history
+- [ ] Not verified: none of this was run or opened
+- [ ] Needs the owner: receiving foundations added in Settings as financial sources of the type "Charity"; departments added in Settings
+- [ ] Later orders: document upload (35.4), Financial Overview, Documents and Reports, AI assistant
+
 # Accounting, stage 3 — Expenses and Provider Finance (2026-12-20, order 35.2)
 
 Built, nothing exercised (no tests, audits, Preview checks, provider requests, payments or top-ups, by the owner's instruction).
@@ -10,7 +24,7 @@ Built, nothing exercised (no tests, audits, Preview checks, provider requests, p
 - [ ] Not verified: none of this was run or opened
 - [ ] Needs the owner: expense categories and payees created in Settings; provider figures appear after "Update provider figures" is pressed
 - [ ] Waits for the owner: authorization for a schedule that updates provider figures by itself
-- [ ] Later orders: document upload (35.4), Financial Overview, Charity Accounting, Documents and Reports, AI assistant
+- [ ] Later orders: document upload (35.4), Financial Overview, Documents and Reports, AI assistant
 
 # Accounting, stage 2 — Income (2026-12-20, order 35.1)
 

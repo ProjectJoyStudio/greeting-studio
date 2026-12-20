@@ -5,7 +5,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  NO_ACCOUNTING_RIGHTS, accessSchema, categorySchema, settingsSchema, sourceSchema,
+  NO_ACCOUNTING_RIGHTS, accessSchema, categorySchema, departmentSchema, settingsSchema, sourceSchema,
   type AccessRow, type AccountingHome, type AccountingRead, type AccountingRights, type AccountingSave,
   type AccountingSettingsData, type FoundUser,
 } from "./model";
@@ -59,6 +59,17 @@ export const saveAccountingCategoryFn = createServerFn({ method: "POST" })
       const lib = await api();
       await lib.requireAccounting(context.userId, "manage_settings");
       return await lib.saveAccountingCategory(context.userId, data);
+    } catch (err) { return saveFailure(err); }
+  });
+
+export const saveAccountingDepartmentFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => departmentSchema.parse(input))
+  .handler(async ({ data, context }): Promise<AccountingSave> => {
+    try {
+      const lib = await api();
+      await lib.requireAccounting(context.userId, "manage_settings");
+      return await lib.saveAccountingDepartment(context.userId, data);
     } catch (err) { return saveFailure(err); }
   });
 

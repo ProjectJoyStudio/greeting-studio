@@ -6,7 +6,7 @@ import { z } from "zod";
 // ---- Permissions ----
 export const ACCOUNTING_PERMISSIONS = [
   "view_overview", "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
-  "confirm_reconciliations", "view_charity", "view_documents", "upload_documents", "export_reports", "use_ai_assistant", "manage_settings",
+  "confirm_reconciliations", "view_charity", "view_charity_details", "view_documents", "upload_documents", "export_reports", "use_ai_assistant", "manage_settings",
 ] as const;
 export type AccountingPermission = (typeof ACCOUNTING_PERMISSIONS)[number];
 export const isAccountingPermission = (value: unknown): value is AccountingPermission =>
@@ -15,7 +15,7 @@ export const isAccountingPermission = (value: unknown): value is AccountingPermi
 /** Permissions that open something today; the others are stored for subsections built later. */
 export const WORKING_PERMISSIONS: readonly AccountingPermission[] = [
   "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
-  "confirm_reconciliations", "manage_settings",
+  "confirm_reconciliations", "view_charity", "view_charity_details", "manage_settings",
 ];
 export const permissionWorks = (permission: AccountingPermission): boolean => WORKING_PERMISSIONS.includes(permission);
 
@@ -34,7 +34,7 @@ export const ACCOUNTING_SECTIONS = [
   { key: "overview", permission: "view_overview", available: false },
   { key: "income", permission: "view_income", available: true },
   { key: "expenses", permission: "view_expenses", available: true },
-  { key: "charity", permission: "view_charity", available: false },
+  { key: "charity", permission: "view_charity", available: true },
   { key: "documents", permission: "view_documents", available: false },
   { key: "settings", permission: "manage_settings", available: true },
 ] as const satisfies readonly { key: string; permission: AccountingPermission; available: boolean }[];
@@ -114,6 +114,8 @@ export interface AccountingSource {
   active: boolean; version: number;
 }
 export interface ProviderAccountChoice { id: string; label: string }
+/** A department or business direction: an optional label on expense records, created by the owner, never deleted. */
+export interface AccountingDepartment { id: string; name: string; active: boolean; version: number }
 
 // ---- Settings ----
 export const VAT_STATUSES = ["registered", "not_registered"] as const;
@@ -143,6 +145,12 @@ export const settingsSchema = z.object({
 export const categorySchema = z.object({
   id: z.string().uuid().nullable(),
   kind: z.enum(CATEGORY_KINDS),
+  name: z.string().trim().min(1).max(80),
+  active: z.boolean(),
+  expectedVersion: z.number().int().min(0).max(1_000_000),
+});
+export const departmentSchema = z.object({
+  id: z.string().uuid().nullable(),
   name: z.string().trim().min(1).max(80),
   active: z.boolean(),
   expectedVersion: z.number().int().min(0).max(1_000_000),
@@ -179,10 +187,10 @@ export type AccountingSave = { ok: true } | { ok: false; code: string };
 export interface AccountingHome { rights: AccountingRights; reportingCurrency: string; timeZone: string }
 export interface AccountingSettingsData {
   rights: AccountingRights; settings: AccountingSettings; categories: AccountingCategory[]; sources: AccountingSource[];
-  providerAccounts: ProviderAccountChoice[];
+  providerAccounts: ProviderAccountChoice[]; departments: AccountingDepartment[];
 }
 
-export const SETTINGS_TABS = ["general", "categories", "sources", "tax", "access"] as const;
+export const SETTINGS_TABS = ["general", "categories", "departments", "sources", "tax", "access"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const isSettingsTab = (value: unknown): value is SettingsTab =>
   typeof value === "string" && (SETTINGS_TABS as readonly string[]).includes(value);

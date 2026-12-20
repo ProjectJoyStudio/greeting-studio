@@ -6,11 +6,11 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { CodeSelect } from "@/components/admin/charity/code-select";
 import {
-  loadAccountingSettingsFn, saveAccountingCategoryFn, saveAccountingSettingsFn, saveAccountingSourceFn,
+  loadAccountingSettingsFn, saveAccountingCategoryFn, saveAccountingDepartmentFn, saveAccountingSettingsFn, saveAccountingSourceFn,
 } from "@/lib/accounting/accounting.functions";
 import {
   CATEGORY_KINDS, SETTINGS_TABS, SOURCE_TYPES, VAT_STATUSES,
-  type AccountingCategory, type AccountingSave, type AccountingSettingsData, type AccountingSource, type AccountingTax,
+  type AccountingCategory, type AccountingDepartment, type AccountingSave, type AccountingSettingsData, type AccountingSource, type AccountingTax,
   type CategoryKind, type SettingsTab,
 } from "@/lib/accounting/model";
 import { codeOptions } from "@/lib/charity/reference-data";
@@ -223,6 +223,60 @@ function CategoryGroup({ kind, rows, t }: { kind: CategoryKind; rows: Accounting
   );
 }
 
+function DepartmentRow({ department, t }: { department: AccountingDepartment; t: Tr }) {
+  const save = useServerFn(saveAccountingDepartmentFn);
+  const { status, busy, run } = useSave();
+  const [name, setName] = useState<string | null>(null);
+  const send = (next: { name: string; active: boolean }) =>
+    run(() => save({ data: { id: department.id, name: next.name, active: next.active, expectedVersion: department.version } }));
+  return (
+    <Row title={department.name} active={department.active} t={t}>
+      {name === null ? (
+        <button type="button" className={plainButton} disabled={busy} onClick={() => setName(department.name)}>{t("rename")}</button>
+      ) : (
+        <>
+          <input className={`${wide} max-w-56`} maxLength={80} value={name} aria-label={t("name")} onChange={(e) => setName(e.target.value)} />
+          <button type="button" className={primaryButton} disabled={busy || !name.trim()}
+            onClick={() => void send({ name: name.trim(), active: department.active }).then((ok) => { if (ok) setName(null); })}>{t("save")}</button>
+          <button type="button" className={plainButton} disabled={busy} onClick={() => setName(null)}>{t("cancel")}</button>
+        </>
+      )}
+      <ActiveSwitch active={department.active} busy={busy} t={t} onChange={(active) => void send({ name: department.name, active })} />
+      <StatusLine status={status} t={t} />
+    </Row>
+  );
+}
+
+/** Departments and business directions: an optional label for expenses. None exists until the owner adds one. */
+function DepartmentsTab({ data, t }: { data: AccountingSettingsData; t: Tr }) {
+  const save = useServerFn(saveAccountingDepartmentFn);
+  const { status, busy, run } = useSave();
+  const [name, setName] = useState("");
+  return (
+    <div className="space-y-3">
+      <Note>{t("departments_note")}</Note>
+      <section className={card}>
+        <h2 className={heading}>{t("tab_departments")}</h2>
+        {data.departments.length === 0 ? <p className={`${hint} mt-2`}>{t("empty_list")}</p> : (
+          <ul className="mt-1 divide-y divide-border/40">{data.departments.map((d) => <DepartmentRow key={`${d.id}:${d.version}`} department={d} t={t} />)}</ul>
+        )}
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 basis-56">
+            <Field label={t("department_new")}>
+              <input className={wide} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+          </div>
+          <button type="button" className={primaryButton} disabled={busy || !name.trim()}
+            onClick={() => void run(() => save({ data: { id: null, name: name.trim(), active: true, expectedVersion: 0 } })).then((ok) => { if (ok) setName(""); })}>
+            {t("add")}
+          </button>
+          <StatusLine status={status} t={t} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 const typeLabel = (t: Tr, type: string): string => {
   const label = t(`type_${type}`);
   return label === `type_${type}` ? type : label;
@@ -345,6 +399,7 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
                   {CATEGORY_KINDS.map((kind) => <CategoryGroup key={kind} kind={kind} rows={data.categories.filter((c) => c.kind === kind)} t={t} />)}
                 </div>
               )}
+              {current === "departments" && <DepartmentsTab data={data} t={t} />}
               {current === "sources" && <SourcesTab data={data} t={t} />}
               {current === "tax" && <TaxTab key={version} data={data} t={t} lang={lang} />}
               {current === "access" && data.rights.superAdmin && <AccessTab t={t} />}

@@ -7,14 +7,14 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { addExpenseFn, consolidateProviderMonthsFn, loadExpensesFn } from "@/lib/accounting/expenses.functions";
 import {
-  EXPENSE_BREAKDOWNS, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
+  EXPENSE_BREAKDOWNS, NO_DEPARTMENT, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
   type ExpenseBreakdown, type ExpenseSummary, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderLine,
 } from "@/lib/accounting/expenses";
 import { isDateText } from "@/lib/accounting/income";
 import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
-import { expenseLabels } from "./expenses-forms";
+import { DepartmentField, expenseLabels } from "./expenses-forms";
 import { ExpenseRecords } from "./expenses-records";
 import { Reconcile } from "./expenses-reconcile";
 import { Line, MoneyText, NotReady, PeriodBar, bucketLabel } from "./income";
@@ -136,6 +136,7 @@ function BreakdownTable({ data, by, setBy, t, lang }: { data: ExpensesData; by: 
     if (by === "type") return t(`exp_nature_${key}`);
     if (by === "source") return key ? data.sources.find((s) => s.id === key)?.name ?? key : t("no_source");
     if (by === "category") return key ? data.categories.find((c) => c.id === key)?.name ?? key : t("no_category");
+    if (by === "department") return key ? data.departments.find((d) => d.id === key)?.name ?? key : t("dept_none");
     const [bucket = "", nature = ""] = key.split("|");
     return `${bucketLabel(bucket, data.byDay, lang)} · ${isExpenseNature(nature) ? t(`exp_nature_${nature}`) : nature}`;
   };
@@ -178,6 +179,7 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
   const [value, setValue] = useState<EntryValue>(() => emptyEntry(data.reportingCurrency, data.today));
   const [paid, setPaid] = useState(false);
   const [paymentDate, setPaymentDate] = useState(data.today);
+  const [department, setDepartment] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
@@ -185,11 +187,12 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const sources = useMemo(() => data.sources.filter((s) => s.active && !s.automatic), [data.sources]);
   const categories = useMemo(() => data.categories.filter((c) => c.active), [data.categories]);
+  const departments = useMemo(() => data.departments.filter((d) => d.active), [data.departments]);
   const entry = entryOf(value);
   const ready = entry !== null && (!paid || isDateText(paymentDate)) && confirmed;
   async function submit() {
     if (!entry || !ready) return;
-    const body = { ...entry, paid, paymentDate: paid ? paymentDate : null };
+    const body = { ...entry, departmentId: department || null, paid, paymentDate: paid ? paymentDate : null };
     const signature = JSON.stringify(body);
     if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
@@ -200,6 +203,7 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
         attempt.current = null;
         setValue(emptyEntry(data.reportingCurrency, data.today));
         setPaid(false);
+        setDepartment("");
         setConfirmed(false);
         setStatus({ kind: "saved" });
         await refresh();
@@ -223,6 +227,7 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
         <>
           <EntryFields value={value} onChange={(next) => { setValue(next); setConfirmed(false); }} sources={sources} categories={categories} t={t} lang={lang} labels={expenseLabels(t)} />
           <div className="grid gap-3 sm:grid-cols-2">
+            {departments.length > 0 && <DepartmentField value={department} onChange={(id) => { setDepartment(id); setConfirmed(false); }} departments={departments} t={t} />}
             <Field label={t("exp_field_status")}>
               <select className={wide} value={paid ? "paid" : "unpaid"} onChange={(e) => { setPaid(e.target.value === "paid"); setConfirmed(false); }}>
                 <option value="unpaid">{t("exp_status_unpaid")}</option>
@@ -253,8 +258,9 @@ export function ExpensesPage({ search, setSearch }: { search: ExpensesSearch; se
   const period = search.period ?? "month";
   const from = search.from ?? null;
   const to = search.to ?? null;
+  const department = search.dept ?? null;
   const askable = period !== "custom" || (from !== null && to !== null && from <= to);
-  const q = useAccountingQuery(["expenses", period, from, to], () => load({ data: { period, from, to } }), askable);
+  const q = useAccountingQuery(["expenses", period, from, to, department], () => load({ data: { period, from, to, department } }), askable);
   return (
     <Shell t={t} title={t("sec_expenses")} intro={t("exp_intro")}>
       <PeriodBar key={`${period}|${from ?? ""}|${to ?? ""}`} search={search} setSearch={setSearch} t={t} />
@@ -265,6 +271,17 @@ export function ExpensesPage({ search, setSearch }: { search: ExpensesSearch; se
             return (
               <>
                 <p className={hint}>{data.from} — {data.to} · {t("period_zone")}: {data.timeZone}</p>
+                {data.departments.length > 0 && (
+                  <div className="sm:max-w-xs">
+                    <Field label={t("dept_filter")}>
+                      <select className={wide} value={data.department ?? ""} onChange={(e) => setSearch({ dept: e.target.value || null })}>
+                        <option value="">{t("dept_all")}</option>
+                        <option value={NO_DEPARTMENT}>{t("dept_none")}</option>
+                        {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? "" : ` (${t("inactive")})`}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                )}
                 {!data.ready && <NotReady data={data} t={t} />}
                 {data.ready && (summaries.length === 0 ? <Note>{t("exp_no_records")}</Note> : (
                   <>
@@ -273,8 +290,13 @@ export function ExpensesPage({ search, setSearch }: { search: ExpensesSearch; se
                     <BreakdownTable data={data} by={search.by ?? "period"} setBy={(by) => setSearch({ by })} t={t} lang={lang} />
                   </>
                 ))}
-                <Providers data={data} setSearch={setSearch} t={t} lang={lang} />
-                <Reconcile data={data} search={search} setSearch={setSearch} t={t} lang={lang} />
+                {/* Provider accounts carry no department: they are shown with everything and with the unassigned records. */}
+                {data.department === null || data.department === NO_DEPARTMENT ? (
+                  <>
+                    <Providers data={data} setSearch={setSearch} t={t} lang={lang} />
+                    <Reconcile data={data} search={search} setSearch={setSearch} t={t} lang={lang} />
+                  </>
+                ) : <p className={hint}>{t("dept_provider_note")}</p>}
                 {hasAccounting(data.rights, "edit_records") && <ManualExpense data={data} t={t} lang={lang} />}
                 {hasAccounting(data.rights, "view_expense_details") && <ExpenseRecords data={data} t={t} lang={lang} />}
               </>

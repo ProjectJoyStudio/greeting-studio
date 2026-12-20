@@ -12,7 +12,7 @@ const usage = (over: Partial<ProviderUsage> = {}): ProviderUsage => ({
 const account: ProviderAccount = { id: "acc", providerName: "P", serviceName: "S", currency: "USD", billingMethod: "prepaid", monitoring: true, balance: null };
 const month = (m: string, over: Partial<ProviderUsage>): ProviderMonth => ({ ...usage(over), accountId: "acc", month: m, currency: "USD", computedAt: "2026-12-20T00:00:00Z" });
 const row = (over: Partial<ExpenseRow>): ExpenseRow => ({
-  nature: "document_confirmed_expense", sourceId: "shop", categoryId: "cat", currency: "EUR", confirmed: true, amount: "0.00", count: 1, unknown: 0, ...over,
+  nature: "document_confirmed_expense", sourceId: "shop", categoryId: "cat", departmentId: null, currency: "EUR", confirmed: true, amount: "0.00", count: 1, unknown: 0, ...over,
 });
 
 describe("provider expenses", () => {
@@ -93,7 +93,7 @@ describe("manual expenses", () => {
   const record: ExpenseRecord = {
     id: "e", nature: "document_confirmed_expense", amount: "100.00", currency: "EUR", occurredAt: "2026-12-01T11:00:00Z", origin: "manual",
     sourceId: "shop", categoryId: "cat", sourceRef: null, note: null, reason: null, isVoid: false, correctsId: null, correctedBy: null,
-    relatesTo: null, periodStart: null, documentDate: "2026-12-01", paid: "30.00", createdAt: "2026-12-01T11:00:00Z", createdBy: null,
+    relatesTo: null, periodStart: null, documentDate: "2026-12-01", paid: "30.00", createdAt: "2026-12-01T11:00:00Z", createdBy: null, departmentId: null,
   };
   it("tells an unpaid invoice from a paid one", () => {
     expect(unpaidOf(record)).toBe("70.00");

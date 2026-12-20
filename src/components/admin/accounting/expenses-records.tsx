@@ -21,7 +21,7 @@ type Cursor = { at: string; id: string } | null;
 interface Page<T> { rows: T[]; more: boolean; timeZone: string }
 
 /** One list loaded page by page; the next page starts after the last row shown. */
-function usePaged<T extends { id: string; occurredAt: string }>(key: readonly unknown[], enabled: boolean, load: (before: Cursor) => Promise<AccountingRead<Page<T>>>) {
+export function usePaged<T extends { id: string; occurredAt: string }>(key: readonly unknown[], enabled: boolean, load: (before: Cursor) => Promise<AccountingRead<Page<T>>>) {
   const q = useInfiniteQuery({
     queryKey: [...ACCOUNTING_KEY, ...key],
     queryFn: ({ pageParam }) => load(pageParam),
@@ -42,7 +42,7 @@ function usePaged<T extends { id: string; occurredAt: string }>(key: readonly un
   };
 }
 
-function ListState<T>({ list, t, children }: { list: { q: { isPending: boolean; hasNextPage: boolean; isFetchingNextPage: boolean; refetch: () => unknown; fetchNextPage: () => unknown }; rows: T[]; failure: string | null }; t: Tr; children: (rows: T[]) => ReactNode }) {
+export function ListState<T>({ list, t, children }: { list: { q: { isPending: boolean; hasNextPage: boolean; isFetchingNextPage: boolean; refetch: () => unknown; fetchNextPage: () => unknown }; rows: T[]; failure: string | null }; t: Tr; children: (rows: T[]) => ReactNode }) {
   if (list.q.isPending) return <p className={hint}>{t("loading")}</p>;
   if (list.failure) {
     return (
@@ -79,6 +79,9 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
   const mayCorrect = expenseCorrectable(record) && hasAccounting(data.rights, "correct_records");
   const editable = data.sources.filter((s) => (s.active && !s.automatic) || s.id === record.sourceId);
   const categories = data.categories.filter((c) => c.active || c.id === record.categoryId);
+  // A deactivated department stays with the records that carry it.
+  const departments = data.departments.filter((d) => d.active || d.id === record.departmentId);
+  const department = record.departmentId ? data.departments.find((d) => d.id === record.departmentId)?.name ?? record.departmentId : null;
   return (
     <li className={`rounded-xl border border-border/60 bg-background/60 p-3 ${out ? "opacity-70" : ""}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
@@ -88,7 +91,7 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
           </p>
           <p className={hint}>
             {kind === "statement" && record.periodStart ? `${record.periodStart.slice(0, 7)} · ` : `${when(record.occurredAt, lang, timeZone)} · `}
-            {source?.name ?? t("no_source")}{category ? ` · ${category}` : ""}
+            {source?.name ?? t("no_source")}{category ? ` · ${category}` : ""}{department ? ` · ${department}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
@@ -117,8 +120,8 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
         <PayForm recordId={record.id} unpaid={unpaid} currency={record.currency} today={data.today} t={t} onDone={() => setForm("none")} />
       )}
       {form === "correct" && mayCorrect && (
-        <CorrectExpenseForm t={t} lang={lang} sources={editable} categories={categories} onDone={() => setForm("none")} record={{
-          id: record.id, kind, sourceId: record.sourceId, categoryId: record.categoryId, amount: record.amount, currency: record.currency,
+        <CorrectExpenseForm t={t} lang={lang} sources={editable} categories={categories} departments={departments} onDone={() => setForm("none")} record={{
+          id: record.id, kind, sourceId: record.sourceId, categoryId: record.categoryId, departmentId: record.departmentId, amount: record.amount, currency: record.currency,
           date: kind === "statement" ? record.documentDate ?? data.today : dayOf(record.occurredAt, timeZone), reference: record.sourceRef, note: record.note,
         }} />
       )}
@@ -132,8 +135,8 @@ export function ExpenseRecords({ data, t, lang }: { data: ExpensesData; t: Tr; l
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"records" | "topups">("records");
   const [nature, setNature] = useState<ExpenseNature | null>(null);
-  const records = usePaged(["expense-records", data.from, data.to, nature], open && view === "records", (before) =>
-    loadRecords({ data: { from: data.from, to: data.to, nature, sourceId: null, categoryId: null, before } }));
+  const records = usePaged(["expense-records", data.from, data.to, nature, data.department], open && view === "records", (before) =>
+    loadRecords({ data: { from: data.from, to: data.to, nature, sourceId: null, categoryId: null, department: data.department, before } }));
   const topups = usePaged(["provider-topups", data.from, data.to], open && view === "topups", (before) =>
     loadTopups({ data: { from: data.from, to: data.to, accountId: null, before } }));
   const accountName = (id: string) => {

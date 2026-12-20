@@ -82,13 +82,29 @@ export function PayForm({ recordId, unpaid, currency, today, t, onDone }: {
 }
 
 export interface Correctable {
-  id: string; kind: ExpenseKind; sourceId: string | null; categoryId: string | null; amount: string | null; currency: string | null;
+  id: string; kind: ExpenseKind; sourceId: string | null; categoryId: string | null; departmentId: string | null;
+  amount: string | null; currency: string | null;
   /** The day shown in the date field: the expense day, the payment day or the statement's document date. */
   date: string; reference: string | null; note: string | null;
 }
 /** A correction or a cancellation by a new linked record, with a reason. */
-export function CorrectExpenseForm({ record, sources, categories, t, lang, onDone }: {
-  record: Correctable; sources: { id: string; name: string }[]; categories: { id: string; name: string }[]; t: Tr; lang: Lang; onDone: () => void;
+/** The optional department of an expense: nothing chosen means unassigned, which is a valid expense. */
+export function DepartmentField({ value, onChange, departments, t }: {
+  value: string; onChange: (id: string) => void; departments: { id: string; name: string }[]; t: Tr;
+}) {
+  return (
+    <Field label={t("exp_field_department")} note={t("dept_optional")}>
+      <select className={wide} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t("dept_none")}</option>
+        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+export function CorrectExpenseForm({ record, sources, categories, departments, t, lang, onDone }: {
+  record: Correctable; sources: { id: string; name: string }[]; categories: { id: string; name: string }[];
+  departments: { id: string; name: string }[]; t: Tr; lang: Lang; onDone: () => void;
 }) {
   const save = useServerFn(correctExpenseFn);
   const refresh = useRefreshAccounting();
@@ -97,12 +113,14 @@ export function CorrectExpenseForm({ record, sources, categories, t, lang, onDon
     sourceId: record.sourceId ?? "", categoryId: record.categoryId ?? "", amount: record.amount ?? "", currency: record.currency ?? "",
     date: record.date, reference: record.reference ?? "", note: record.note ?? "",
   });
+  const [department, setDepartment] = useState(record.departmentId ?? "");
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
   const set = (patch: Partial<EntryValue>) => { setValue((v) => ({ ...v, ...patch })); setConfirmed(false); };
-  const entry = record.kind === "expense" && action === "replace" ? entryOf(value) : null;
+  const fields = record.kind === "expense" && action === "replace" ? entryOf(value) : null;
+  const entry = fields ? { ...fields, departmentId: department || null } : null;
   const amount = amountOf(value.amount);
   const change = record.kind !== "expense" && action === "replace" && amount !== null && isDateText(value.date)
     && (record.kind === "payment" || (/^[A-Z]{3}$/.test(value.currency) && value.reference.trim().length > 0))
@@ -133,7 +151,10 @@ export function CorrectExpenseForm({ record, sources, categories, t, lang, onDon
         ))}
       </div>
       {action === "replace" && record.kind === "expense" && (
-        <EntryFields value={value} onChange={(next) => { setValue(next); setConfirmed(false); }} sources={sources} categories={categories} t={t} lang={lang} labels={expenseLabels(t)} />
+        <>
+          <EntryFields value={value} onChange={(next) => { setValue(next); setConfirmed(false); }} sources={sources} categories={categories} t={t} lang={lang} labels={expenseLabels(t)} />
+          {departments.length > 0 && <DepartmentField value={department} onChange={(id) => { setDepartment(id); setConfirmed(false); }} departments={departments} t={t} />}
+        </>
       )}
       {action === "replace" && record.kind !== "expense" && (
         <div className="grid gap-3 sm:grid-cols-2">

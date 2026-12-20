@@ -5,7 +5,7 @@
 import { isIncomePeriod } from "./income";
 import { isExpenseNature } from "./expenses";
 import type {
-  BalanceReading, ConsolidateResult, ExpenseCategory, ExpenseCorrection, ExpenseEntry, ExpensePayment, ExpenseRecord,
+  BalanceReading, ConsolidateResult, ExpenseCategory, ExpenseCorrection, ExpenseDepartment, ExpenseEntry, ExpensePayment, ExpenseRecord,
   ExpenseRecordsPage, ExpenseRecordsQuery, ExpenseRow, ExpenseSeriesRow, ExpenseSource, ExpensesData, ExpensesQuery, MovementTotal,
   OutstandingTotal, ProviderAccount, ProviderMonth, ProviderUsage, Reconciliation, StatementHistoryRow, StatementInForce,
   StatementInput, StatementRef, TopupRecord, TopupTotal, TopupsPage, TopupsQuery,
@@ -71,14 +71,14 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
   const db = await service();
   const row = answer(await db.rpc("accounting_expenses_summary", {
     p_actor: actor, p_period: query.period, p_from: query.period === "custom" ? query.from : null,
-    p_to: query.period === "custom" ? query.to : null,
+    p_to: query.period === "custom" ? query.to : null, p_department: query.department,
   }));
   const rows: ExpenseRow[] = [];
   for (const r of list(row["rows"])) {
     const nature = r["nature"];
     if (!isExpenseNature(nature)) continue;
     rows.push({
-      nature, sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), currency: text(r["currency"]),
+      nature, sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), departmentId: text(r["departmentId"]), currency: text(r["currency"]),
       confirmed: r["confirmed"] === true, amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]),
     });
   }
@@ -106,6 +106,7 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
     currency: text(r["currency"]), reference: text(r["reference"]), documentDate: text(r["documentDate"]), paid: decimal(r["paid"]),
   }));
   const outstanding: OutstandingTotal[] = list(row["outstanding"]).map((r) => ({ currency: String(r["currency"]), amount: decimal(r["amount"]), count: count(r["count"]) }));
+  const departments: ExpenseDepartment[] = list(row["departments"]).map((r) => ({ id: String(r["id"]), name: String(r["name"]), active: r["active"] === true }));
   const period = row["period"];
   const from = text(row["from"]);
   const to = text(row["to"]);
@@ -116,6 +117,7 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
     rights, period, from, to, today: text(row["today"]) ?? to, byDay: row["byDay"] === true, timeZone: String(row["timeZone"]),
     reportingCurrency: String(row["reportingCurrency"]), ready: row["ready"] === true, firstMonth, lastMonth,
     wholeMonths: row["wholeMonths"] === true, rows, series, sources, categories, accounts, topups, months, statements, outstanding,
+    departments, department: text(row["department"]),
   };
 }
 
@@ -123,7 +125,7 @@ export async function expenseRecords(actor: string, query: ExpenseRecordsQuery):
   const db = await service();
   const row = answer(await db.rpc("accounting_expense_records", {
     p_actor: actor, p_from: query.from, p_to: query.to,
-    p_filter: { nature: query.nature, sourceId: query.sourceId, categoryId: query.categoryId },
+    p_filter: { nature: query.nature, sourceId: query.sourceId, categoryId: query.categoryId, department: query.department },
     p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
   }));
   const limit = count(row["limit"]) || 25;
@@ -137,7 +139,7 @@ export async function expenseRecords(actor: string, query: ExpenseRecordsQuery):
       sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), sourceRef: text(r["sourceRef"]), note: text(r["note"]),
       reason: text(r["reason"]), isVoid: r["isVoid"] === true, correctsId: text(r["correctsId"]), correctedBy: text(r["correctedBy"]),
       relatesTo: text(r["relatesTo"]), periodStart: text(r["periodStart"]), documentDate: text(r["documentDate"]), paid: decimal(r["paid"]),
-      createdAt: text(r["createdAt"]) ?? occurredAt, createdBy: text(r["createdBy"]),
+      createdAt: text(r["createdAt"]) ?? occurredAt, createdBy: text(r["createdBy"]), departmentId: text(r["departmentId"]),
     });
   }
   return { rows, more: row["more"] === true, timeZone: String(row["timeZone"]) };
@@ -221,7 +223,7 @@ export async function addExpense(actor: string, e: ExpenseEntry): Promise<Accoun
   const db = await service();
   return saved(await db.rpc("accounting_expense_add", { p_actor: actor, p_value: {
     sourceId: e.sourceId, categoryId: e.categoryId, amount: e.amount, currency: e.currency, date: e.date, reference: e.reference,
-    note: e.note, paid: e.paid, paymentDate: e.paid ? e.paymentDate : null, clientKey: e.clientKey,
+    note: e.note, departmentId: e.departmentId, paid: e.paid, paymentDate: e.paid ? e.paymentDate : null, clientKey: e.clientKey,
   } }));
 }
 export async function payExpense(actor: string, p: ExpensePayment): Promise<AccountingSave> {

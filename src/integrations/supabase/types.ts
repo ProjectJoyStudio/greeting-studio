@@ -130,6 +130,101 @@ export type Database = {
         }
         Relationships: []
       }
+      accounting_charity_allocations: {
+        Row: {
+          amount: number
+          collection_id: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          collection_id: string
+          record_id: string
+        }
+        Update: {
+          amount?: number
+          collection_id?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_charity_allocations_collection_id_fkey"
+            columns: ["collection_id"]
+            isOneToOne: false
+            referencedRelation: "charity_collections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_charity_allocations_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_charity_associations: {
+        Row: {
+          confirmation_id: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmation_id: string
+          record_id: string
+        }
+        Update: {
+          confirmation_id?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_charity_associations_confirmation_id_fkey"
+            columns: ["confirmation_id"]
+            isOneToOne: false
+            referencedRelation: "charity_transfer_confirmations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_charity_associations_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_charity_transfers: {
+        Row: {
+          country: string | null
+          document_ref: string | null
+          purpose: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          country?: string | null
+          document_ref?: string | null
+          purpose: string
+          record_id: string
+        }
+        Update: {
+          country?: string | null
+          document_ref?: string | null
+          purpose?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_charity_transfers_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: true
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_connections: {
         Row: {
           capture_mode: string
@@ -181,6 +276,43 @@ export type Database = {
           },
         ]
       }
+      accounting_departments: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          deactivated_at: string | null
+          id: string
+          name: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          id?: string
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          deactivated_at?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       accounting_period_totals: {
         Row: {
           amount: number | null
@@ -188,6 +320,7 @@ export type Database = {
           confirmed: boolean
           credits: number | null
           currency: string | null
+          department_id: string | null
           granularity: string
           id: string
           nature: string
@@ -207,6 +340,7 @@ export type Database = {
           confirmed?: boolean
           credits?: number | null
           currency?: string | null
+          department_id?: string | null
           granularity: string
           id?: string
           nature: string
@@ -225,6 +359,7 @@ export type Database = {
           confirmed?: boolean
           credits?: number | null
           currency?: string | null
+          department_id?: string | null
           granularity?: string
           id?: string
           nature?: string
@@ -243,6 +378,13 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "accounting_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_period_totals_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_departments"
             referencedColumns: ["id"]
           },
           {
@@ -355,6 +497,7 @@ export type Database = {
           credits: number | null
           currency: string | null
           customer_id: string | null
+          department_id: string | null
           document_date: string | null
           exchange_rate: number | null
           exchange_rate_date: string | null
@@ -387,6 +530,7 @@ export type Database = {
           credits?: number | null
           currency?: string | null
           customer_id?: string | null
+          department_id?: string | null
           document_date?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
@@ -418,6 +562,7 @@ export type Database = {
           credits?: number | null
           currency?: string | null
           customer_id?: string | null
+          department_id?: string | null
           document_date?: string | null
           exchange_rate?: number | null
           exchange_rate_date?: string | null
@@ -452,6 +597,13 @@ export type Database = {
             columns: ["corrects_id"]
             isOneToOne: false
             referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_records_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_departments"
             referencedColumns: ["id"]
           },
           {
@@ -14083,10 +14235,65 @@ export type Database = {
         }
         Returns: Json
       }
+      accounting_charity_attach: {
+        Args: { p_n: Json; p_record: string }
+        Returns: undefined
+      }
+      accounting_charity_collections: {
+        Args: { p_actor: string; p_limit: number; p_offset: number }
+        Returns: Json
+      }
+      accounting_charity_details: { Args: { p_record: string }; Returns: Json }
+      accounting_charity_duplicate: {
+        Args: { p_exclude: string; p_n: Json; p_similar_ok: boolean }
+        Returns: string
+      }
+      accounting_charity_normalize: {
+        Args: { p_value: Json; p_zone: string }
+        Returns: Json
+      }
+      accounting_charity_summary: {
+        Args: {
+          p_actor: string
+          p_from: string
+          p_period: string
+          p_to: string
+        }
+        Returns: Json
+      }
+      accounting_charity_transfer_add: {
+        Args: { p_actor: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_charity_transfer_correct: {
+        Args: { p_actor: string; p_record: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_charity_transfers: {
+        Args: {
+          p_actor: string
+          p_before_at: string
+          p_before_id: string
+          p_filter: Json
+          p_from: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: Json
+      }
       accounting_connection_source: { Args: { p_key: string }; Returns: string }
       accounting_day_moment: {
         Args: { p_day: string; p_zone: string }
         Returns: string
+      }
+      accounting_department_save: {
+        Args: {
+          p_actor: string
+          p_expected_version: number
+          p_id: string
+          p_value: Json
+        }
+        Returns: Json
       }
       accounting_expense_add: {
         Args: { p_actor: string; p_value: Json }
@@ -14119,6 +14326,7 @@ export type Database = {
       accounting_expenses_summary: {
         Args: {
           p_actor: string
+          p_department: string
           p_from: string
           p_period: string
           p_to: string
@@ -14185,6 +14393,7 @@ export type Database = {
           category_id: string
           confirmed: boolean
           currency: string
+          department_id: string
           nature: string
           records_count: number
           source_id: string

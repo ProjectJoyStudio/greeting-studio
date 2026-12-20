@@ -15,13 +15,17 @@ export const isExpenseNature = (value: unknown): value is ExpenseNature =>
 
 // ---- What the server returns ----
 export interface ExpenseRow {
-  nature: ExpenseNature; sourceId: string | null; categoryId: string | null; currency: string | null; confirmed: boolean;
-  amount: string | null; count: number; unknown: number;
+  nature: ExpenseNature; sourceId: string | null; categoryId: string | null; departmentId: string | null; currency: string | null;
+  confirmed: boolean; amount: string | null; count: number; unknown: number;
 }
 export interface ExpenseSeriesRow { bucket: string; nature: ExpenseNature; currency: string | null; confirmed: boolean; amount: string | null; count: number; unknown: number }
 /** `automatic`: filled from Provider Finance or a payment connection, so no hand-made expense goes there. */
 export interface ExpenseSource { id: string; sourceType: string; name: string; active: boolean; providerAccountId: string | null; automatic: boolean }
 export interface ExpenseCategory { id: string; name: string; active: boolean }
+export interface ExpenseDepartment { id: string; name: string; active: boolean }
+/** Which records a summary covers: null = all, "none" = records without a department, else one department. */
+export type DepartmentFilter = string | null;
+export const NO_DEPARTMENT = "none";
 export interface BalanceReading { amount: string; at: string; kind: string }
 export interface ProviderAccount {
   id: string; providerName: string; serviceName: string; currency: string; billingMethod: string; monitoring: boolean;
@@ -47,12 +51,16 @@ export interface ExpensesData {
   wholeMonths: boolean;
   rows: ExpenseRow[]; series: ExpenseSeriesRow[]; sources: ExpenseSource[]; categories: ExpenseCategory[];
   accounts: ProviderAccount[]; topups: TopupTotal[]; months: ProviderMonth[]; statements: StatementRef[]; outstanding: OutstandingTotal[];
+  departments: ExpenseDepartment[];
+  /** The department filter the figures were read with. Provider accounts carry no department. */
+  department: DepartmentFilter;
 }
 export interface ExpenseRecord {
   id: string; nature: ExpenseNature; amount: string | null; currency: string | null; occurredAt: string; origin: string;
   sourceId: string | null; categoryId: string | null; sourceRef: string | null; note: string | null; reason: string | null;
   isVoid: boolean; correctsId: string | null; correctedBy: string | null; relatesTo: string | null;
   periodStart: string | null; documentDate: string | null; paid: string | null; createdAt: string; createdBy: string | null;
+  departmentId: string | null;
 }
 export interface ExpenseRecordsPage { rows: ExpenseRecord[]; more: boolean; timeZone: string }
 export interface TopupRecord {
@@ -248,12 +256,15 @@ export function reconcile(r: Reconciliation): ReconciliationView {
 }
 
 // ---- Breakdown ----
-export const EXPENSE_BREAKDOWNS = ["period", "source", "category", "type"] as const;
+export const EXPENSE_BREAKDOWNS = ["period", "source", "category", "department", "type"] as const;
 export type ExpenseBreakdown = (typeof EXPENSE_BREAKDOWNS)[number];
 export const isExpenseBreakdown = (value: unknown): value is ExpenseBreakdown =>
   typeof value === "string" && (EXPENSE_BREAKDOWNS as readonly string[]).includes(value);
 export interface ExpenseBreakdownLine { key: string; currency: string; money: Money }
-/** Confirmed recorded amounts grouped by one thing and currency. Source and category show costs only, without provider statements. */
+/**
+ * Confirmed recorded amounts grouped by one thing and currency. Source, category and department show costs
+ * only, without provider statements: a department total is a breakdown of the same expense records.
+ */
 export function expenseBreakdown(data: Pick<ExpensesData, "rows" | "series" | "sources">, by: ExpenseBreakdown): ExpenseBreakdownLine[] {
   const provider = new Set(data.sources.filter((s) => s.providerAccountId).map((s) => s.id));
   const lines = new Map<string, ExpenseBreakdownLine>();
@@ -269,7 +280,9 @@ export function expenseBreakdown(data: Pick<ExpensesData, "rows" | "series" | "s
     for (const row of data.rows) {
       if (!row.confirmed || (row.sourceId && provider.has(row.sourceId) && row.nature === "document_confirmed_expense")) continue;
       if (by === "type") put(row.nature, row.currency, row);
-      else if (row.nature === "document_confirmed_expense") put((by === "source" ? row.sourceId : row.categoryId) ?? "", row.currency, row);
+      else if (row.nature === "document_confirmed_expense") {
+        put((by === "source" ? row.sourceId : by === "department" ? row.departmentId : row.categoryId) ?? "", row.currency, row);
+      }
     }
   }
   return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key) || a.currency.localeCompare(b.currency));
@@ -297,10 +310,13 @@ const monthText = z.string().regex(/^\d{4}-\d{2}-01$/);
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
 const amountText = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 const currencyText = z.string().regex(/^[A-Z]{3}$/);
-export const expensesQuerySchema = z.object({ period: z.enum(INCOME_PERIODS), from: dateText.nullable(), to: dateText.nullable() });
+const departmentFilter = z.union([z.literal(NO_DEPARTMENT), uuid]).nullable();
+export const expensesQuerySchema = z.object({ period: z.enum(INCOME_PERIODS), from: dateText.nullable(), to: dateText.nullable(), department: departmentFilter });
 const expenseFields = {
   sourceId: uuid, categoryId: uuid, amount: amountText, currency: currencyText, date: dateText,
   reference: optionalText(200), note: optionalText(1000),
+  /** Optional: an expense without a department is valid and shows as unassigned. */
+  departmentId: uuid.nullable(),
 };
 export const expenseEntrySchema = z.object({ ...expenseFields, paid: z.boolean(), paymentDate: dateText.nullable(), clientKey: uuid });
 export const expensePaymentSchema = z.object({ recordId: uuid, amount: amountText, date: dateText, reference: optionalText(200), clientKey: uuid });
@@ -318,6 +334,7 @@ export const reconciliationQuerySchema = z.object({ accountId: uuid, month: mont
 export const consolidateSchema = z.object({ months: z.array(monthText).min(1).max(24) });
 export const expenseRecordsSchema = z.object({
   from: dateText, to: dateText, nature: z.enum(EXPENSE_NATURES).nullable(), sourceId: uuid.nullable(), categoryId: uuid.nullable(),
+  department: departmentFilter,
   before: z.object({ at: z.string().min(10).max(40), id: uuid }).nullable(),
 });
 export const topupsQuerySchema = z.object({
@@ -332,7 +349,7 @@ export type ExpenseRecordsQuery = z.infer<typeof expenseRecordsSchema>;
 export type TopupsQuery = z.infer<typeof topupsQuerySchema>;
 
 // ---- Page address ----
-export interface ExpensesSearch { period?: IncomePeriod; from?: string; to?: string; by?: ExpenseBreakdown; account?: string; month?: string }
+export interface ExpensesSearch { period?: IncomePeriod; from?: string; to?: string; by?: ExpenseBreakdown; account?: string; month?: string; dept?: string }
 export type ExpensesPatch = { [K in keyof ExpensesSearch]?: ExpensesSearch[K] | null };
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function expensesSearch(raw: Record<string, unknown>): ExpensesSearch {
@@ -351,6 +368,8 @@ export function expensesSearch(raw: Record<string, unknown>): ExpensesSearch {
   if (typeof account === "string" && UUID_TEXT.test(account)) out.account = account;
   const month = raw["month"];
   if (typeof month === "string" && /^\d{4}-\d{2}-01$/.test(month)) out.month = month;
+  const dept = raw["dept"];
+  if (typeof dept === "string" && (dept === NO_DEPARTMENT || UUID_TEXT.test(dept))) out.dept = dept;
   return out;
 }
 export const mergeExpensesSearch = (prev: ExpensesSearch, patch: ExpensesPatch): ExpensesSearch =>

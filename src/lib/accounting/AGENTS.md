@@ -1,4 +1,4 @@
-# Project Joy Accounting (src/lib/accounting, Orders 35–35.2)
+# Project Joy Accounting (src/lib/accounting, Orders 35–35.3)
 
 - Access is one rule, in the database function `accounting_can`: the Super Admin always, anyone else only an active row in `accounting_access` holding exactly that permission. No role (Admin, Editor, support operator) gives access, and no setting may restrict the Super Admin — never add a check that makes the Super Admin depend on a grant. Why: the owner must never have to give rights to themselves.
 - Every server function reads rights fresh through `requireAccounting` and every change is checked again inside its `accounting_*` database function, which writes `admin_audit_log` (previous and new value) in the same transaction. Rights are never cached, so a revoked right stops at once.
@@ -32,3 +32,21 @@
 - A manual expense is the cost (`document_confirmed_expense`); its payment is a second, linked record (`monetary_payment`, `relates_to`). Payments never exceed what is unpaid. Manual expenses are refused on provider-linked and connection sources. An expense or statement with payments is corrected only after its payments.
 - Reconciliation balances are used only when recorded within three days of the month's edges; without an opening balance nothing is calculated.
 - Rights: `view_expenses` (summary and reconciliation view), `view_expense_details`, `edit_records` (expenses, payments), `correct_records`, `confirm_reconciliations` (statements, consolidation refresh). None of them gives anything in Provider Finance.
+
+## Charity Accounting (Order 35.3)
+
+- Accounting READS the JOY Charity Donation Box (collections, donations of a period, confirmations, corrections, reports) through its own `accounting_charity_*` database functions, which check the accounting right. Never copy donations into `accounting_records`, never write to a `charity_*` table, never return a donor. Why: one donation ledger, and a correction made in Charity Management must show here by itself.
+- Credits and their EUR equivalents come from `charity_collections` (the state today) and from the donations of the chosen period; the equivalent is the sum of the values saved with each donation, never the current rate. A credit equivalent is never a record, never income and never an expense.
+- The only money here is the actual bank transfer: one `charity_bank_transfer` record (money_out), entered by hand through `accounting_charity_transfer_add`, with its details in `accounting_charity_transfers`, its parts per completed collection in `accounting_charity_allocations` and its links to confirmations in `accounting_charity_associations`. All three are insert-only. The transfer counts once, by its record; the parts can never exceed it.
+- The receiving foundation is an `accounting_sources` row of type `charity`. No second foundation list.
+- A confirmation or a report is never proof of a payment, and a transfer never confirms or publishes anything. Differences (`charityDifference`, `collectionView`) are shown for review and nothing is changed by itself: a transfer that points at a corrected confirmation is flagged, not altered.
+- Duplicates: the same bank reference among transfers in force is refused; the same foundation, day, amount and currency needs `confirmSimilar`. Corrections go through `accounting_charity_transfer_correct` (a linked record with its own detail rows).
+- Comparison is in EUR only (the currency of every equivalent); transfers in other currencies are listed apart, never converted.
+- Rights: `view_charity` (summary, collections), `view_charity_details` (single transfers), `edit_records` (enter), `correct_records` (correct). None of them gives anything in Charity Management.
+
+## Departments (Order 35.3)
+
+- A department is an optional `department_id` on a record, chosen for a manual expense and carried by its payments. It is a dimension of `accounting_period_totals`, so a department total is a breakdown of the same records, never another record. NULL means unassigned and is valid; never assign earlier records.
+- Departments live in `accounting_departments` (`accounting_department_save`, `manage_settings`): created by the owner, renamed, deactivated, reactivated, never deleted and never listed in code. A correction may keep the deactivated department its record has.
+- Provider statements and charity transfers carry no department.
+

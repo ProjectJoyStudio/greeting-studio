@@ -139,8 +139,8 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
             </div>
           )}
           {form === "correct" && (
-            <CorrectExpenseForm t={t} lang={lang} sources={[]} categories={[]} onDone={() => setForm("none")} record={{
-              id: st.id, kind: "statement", sourceId: null, categoryId: null, amount: st.amount, currency: st.currency,
+            <CorrectExpenseForm t={t} lang={lang} sources={[]} categories={[]} departments={[]} onDone={() => setForm("none")} record={{
+              id: st.id, kind: "statement", sourceId: null, categoryId: null, departmentId: null, amount: st.amount, currency: st.currency,
               date: st.documentDate ?? data.today, reference: st.reference, note: st.note,
             }} />
           )}
