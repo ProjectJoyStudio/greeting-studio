@@ -6,7 +6,8 @@ import { z } from "zod";
 import type { AccountingRights } from "./model";
 
 // ---- Periods ----
-export const INCOME_PERIODS = ["today", "yesterday", "month", "prev_month", "quarter", "year", "custom"] as const;
+/** The reporting periods of every Accounting page. A week runs from Monday to Sunday. */
+export const INCOME_PERIODS = ["today", "yesterday", "week", "prev_week", "month", "prev_month", "quarter", "year", "custom"] as const;
 export type IncomePeriod = (typeof INCOME_PERIODS)[number];
 export const isIncomePeriod = (value: unknown): value is IncomePeriod =>
   typeof value === "string" && (INCOME_PERIODS as readonly string[]).includes(value);
@@ -52,6 +53,8 @@ export function addAmounts(a: string | null, b: string | null): string | null {
 export interface IncomeRow {
   nature: IncomeNature; sourceId: string | null; categoryId: string | null; currency: string | null; confirmed: boolean;
   amount: string | null; count: number; unknown: number; tax: string | null; taxCount: number;
+  /** The part with a documented conversion into the reporting currency: its converted total and how many records it holds. */
+  reporting: string | null; converted: number;
 }
 export interface IncomeSeriesRow {
   bucket: string; nature: IncomeNature; currency: string | null; confirmed: boolean; amount: string | null; count: number; unknown: number;

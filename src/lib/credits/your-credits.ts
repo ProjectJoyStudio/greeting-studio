@@ -28,7 +28,7 @@ export interface PurchasedTxnRow {
   created_at: string;
 }
 
-const rpc = supabase.rpc.bind(supabase) as unknown as (
+const rpc = (supabase as unknown as { rpc: (...args: unknown[]) => unknown }).rpc.bind(supabase) as unknown as (
   name: string,
   args?: Record<string, unknown>,
 ) => Promise<{ data: unknown; error: { message: string } | null }>;

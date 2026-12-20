@@ -7,6 +7,7 @@ import { DOCUMENTS_MORE_TEXTS } from "./i18n-documents-more";
 import { DOCUMENTS_FINAL_TEXTS } from "./i18n-documents-final";
 import { EXPENSES_TEXTS } from "./i18n-expenses";
 import { INCOME_TEXTS } from "./i18n-income";
+import { OVERVIEW_TEXTS } from "./i18n-overview";
 
 const AC: Texts = {
   ...INCOME_TEXTS,
@@ -262,6 +263,8 @@ const AC: Texts = {
   err_no_account: L("No account with this e-mail exists. The person must sign up first.", "Учётной записи с таким e-mail нет. Человеку нужно сначала зарегистрироваться.", "Es gibt kein Konto mit dieser E-Mail. Die Person muss sich zuerst registrieren.", "Облікового запису з таким e-mail немає. Людині потрібно спершу зареєструватися.", "Aucun compte n'existe avec cet e-mail. La personne doit d'abord s'inscrire.", "Nie istnieje konto z tym adresem e-mail. Osoba musi się najpierw zarejestrować."),
   err_super_admin_target: L("A Super Administrator needs no grant and cannot be restricted.", "Супер-администратору не нужен доступ, и его нельзя ограничить.", "Ein Super-Administrator braucht keine Freigabe und kann nicht eingeschränkt werden.", "Супер-адміністраторові не потрібен доступ, і його не можна обмежити.", "Un Super Administrateur n'a besoin d'aucune autorisation et ne peut pas être restreint.", "Super Administrator nie potrzebuje uprawnień i nie można go ograniczyć."),
   err_no_permissions: L("Tick at least one permission, or revoke the access instead.", "Отметьте хотя бы одно право или отзовите доступ.", "Mindestens eine Berechtigung ankreuzen oder den Zugriff entziehen.", "Позначте хоча б одне право або відкличте доступ.", "Cochez au moins une autorisation, ou révoquez l'accès.", "Zaznacz co najmniej jedno uprawnienie albo odbierz dostęp."),
+  // Order 35.5: the overview, reports, conversions and provider classes; a few earlier texts are restated there.
+  ...OVERVIEW_TEXTS,
 };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */

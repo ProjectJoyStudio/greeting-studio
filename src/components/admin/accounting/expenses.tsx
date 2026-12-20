@@ -5,9 +5,9 @@
 import { useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
-import { addExpenseFn, consolidateProviderMonthsFn, loadExpensesFn } from "@/lib/accounting/expenses.functions";
+import { addExpenseFn, classifyProviderFn, consolidateProviderMonthsFn, loadExpensesFn } from "@/lib/accounting/expenses.functions";
 import {
-  EXPENSE_BREAKDOWNS, NO_DEPARTMENT, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
+  EXPENSE_BREAKDOWNS, NO_DEPARTMENT, classOf, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
   type ExpenseBreakdown, type ExpenseSummary, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderLine,
 } from "@/lib/accounting/expenses";
 import { isDateText } from "@/lib/accounting/income";
@@ -44,8 +44,83 @@ function SummaryCard({ s, data, t }: { s: ExpenseSummary; data: ExpensesData; t:
   );
 }
 
+/** The accounting class of a provider account: its expense category and optional department, from a month on. */
+function ClassForm({ accountId, data, t, onDone }: { accountId: string; data: ExpensesData; t: Tr; onDone: () => void }) {
+  const save = useServerFn(classifyProviderFn);
+  const refresh = useRefreshAccounting();
+  const thisMonth = `${data.today.slice(0, 7)}-01`;
+  const now = classOf(data.classes, accountId, thisMonth);
+  const [category, setCategory] = useState(now?.categoryId ?? "");
+  const [department, setDepartment] = useState(now?.departmentId ?? "");
+  const [month, setMonth] = useState(thisMonth.slice(0, 7));
+  const [reason, setReason] = useState("");
+  const [earlier, setEarlier] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  const from = /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : null;
+  const back = from !== null && from < thisMonth;
+  const ready = from !== null && (!back || (earlier && reason.trim().length >= 3));
+  async function submit() {
+    if (!from || !ready) return;
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      const result = await save({ data: {
+        accountId, categoryId: category || null, departmentId: department || null, from, confirmEarlier: back && earlier, reason: reason.trim() || null,
+      } });
+      if (result.ok) { await refresh(); onDone(); } else setStatus({ kind: "error", code: result.code });
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-2 space-y-3 rounded-xl border border-border/60 bg-background/60 p-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label={t("exp_field_category")}>
+          <select className={wide} value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">{t("class_unassigned")}</option>
+            {data.categories.filter((c) => c.active || c.id === category).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
+        <Field label={t("exp_field_department")}>
+          <select className={wide} value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <option value="">{t("class_unassigned")}</option>
+            {data.departments.filter((d) => d.active || d.id === department).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </Field>
+        <Field label={t("class_from")}>
+          <input type="month" className={wide} value={month} onChange={(e) => { setMonth(e.target.value); setEarlier(false); }} />
+        </Field>
+      </div>
+      <p className={hint}>{t("class_rule")}</p>
+      {back && (
+        <>
+          <Field label={t("class_reason")}>
+            <input className={wide} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={earlier} onChange={(e) => setEarlier(e.target.checked)} />
+            <span className="min-w-0">{t("class_confirm_earlier")}</span>
+          </label>
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={primaryButton} disabled={busy || !ready} onClick={() => void submit()}>{t("save")}</button>
+        <button type="button" className={plainButton} onClick={onDone}>{t("cancel")}</button>
+        <StatusLine status={status} t={t} />
+      </div>
+    </div>
+  );
+}
+
 function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine; data: ExpensesData; onReconcile: () => void; t: Tr; lang: Lang }) {
   const a = line.account;
+  const [classing, setClassing] = useState(false);
+  const cls = classOf(data.classes, a.id, data.lastMonth);
+  const named = (id: string | null | undefined, names: { id: string; name: string }[]) => (id ? names.find((x) => x.id === id)?.name ?? id : t("class_unassigned"));
+  const span = (from: string, to: string) => (from.length > 10 ? `${when(from, lang, data.timeZone)} — ${when(to, lang, data.timeZone)}` : `${from} — ${to}`);
   const none = <span className="text-muted-foreground">—</span>;
   const list = (items: { currency: string; amount: string | null }[]) =>
     items.length === 0 ? none : items.map((i) => `${i.amount ?? "?"} ${i.currency}`).join(" · ");
@@ -55,9 +130,14 @@ function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{a.providerName} — {a.serviceName}</p>
           <p className={hint}>{t(`exp_billing_${a.billingMethod}`)} · {a.currency}{a.monitoring ? "" : ` · ${t("exp_account_off")}`}</p>
+          <p className={hint}>{t("exp_field_category")}: {named(cls?.categoryId, data.categories)} · {t("exp_field_department")}: {named(cls?.departmentId, data.departments)}</p>
+          {hasAccounting(data.rights, "manage_settings") && !classing && (
+            <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => setClassing(true)}>{t("class_open")}</button>
+          )}
         </div>
         <button type="button" className={plainButton} onClick={onReconcile}>{t("exp_reconcile")}</button>
       </div>
+      {classing && <ClassForm accountId={a.id} data={data} t={t} onDone={() => setClassing(false)} />}
       <dl className="mt-2">
         <Line label={t("exp_prov_topups")}>{list(line.topups)}</Line>
         <Line label={`${t("exp_prov_confirmed")} (${line.confirmedMonths})`}>{list(line.confirmed)}</Line>
@@ -68,8 +148,15 @@ function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine
           {a.balance ? <>{a.balance.amount} {a.currency} <span className={hint}>· {t(`exp_balance_${a.balance.kind}`)} · {when(a.balance.at, lang, data.timeZone)}</span></> : <span className="text-xs text-muted-foreground">{t("exp_not_recorded")}</span>}
         </Line>
       </dl>
-      {(line.missingMonths.length > 0 || line.unknownOps > 0 || line.otherCurrency > 0) && (
+      {(line.missingMonths.length > 0 || line.unknownOps > 0 || line.otherCurrency > 0 || line.partial.length > 0 || line.excluded.length > 0) && (
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+          {line.partial.map((p) => <li key={p.month}>{t("exp_days_counted")}: {p.from} — {p.to}</li>)}
+          {line.missingDays.map((p) => <li key={`missing-${p.month}`}>{t("exp_days_missing")}: {p.from} — {p.to}</li>)}
+          {line.excluded.map((x, i) => (
+            <li key={`${x.kind}-${x.from}-${i}`}>
+              {t(`exp_excluded_${x.kind}`)}: {span(x.from, x.to)}{x.amount !== null && x.currency ? ` · ${x.amount} ${x.currency}` : ""} — {t("exp_excluded_note")}
+            </li>
+          ))}
           {line.missingMonths.length > 0 && <li>{t("exp_months_missing")}: {line.missingMonths.map((m) => m.slice(0, 7)).join(", ")}</li>}
           {line.unknownOps > 0 && <li>{line.unknownOps} {t("exp_unknown_ops")}</li>}
           {line.otherCurrency > 0 && <li>{line.otherCurrency} {t("exp_other_currency")}</li>}
@@ -84,7 +171,13 @@ function Providers({ data, setSearch, t, lang }: { data: ExpensesData; setSearch
   const refresh = useRefreshAccounting();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
-  const lines = useMemo(() => providerLines(data), [data]);
+  const all = useMemo(() => providerLines(data), [data]);
+  // With a department chosen, only the accounts classed under it (or under none) are shown.
+  const lines = useMemo(() => all.filter((line) => {
+    if (data.department === null) return true;
+    const dept = classOf(data.classes, line.account.id, data.lastMonth)?.departmentId ?? null;
+    return data.department === NO_DEPARTMENT ? dept === null : dept === data.department;
+  }), [all, data.department, data.classes, data.lastMonth]);
   const months = useMemo(() => monthsBetween(data.firstMonth, data.lastMonth).filter((m) => m <= data.today), [data.firstMonth, data.lastMonth, data.today]);
   const oldest = data.months.reduce<string | null>((min, m) => (min === null || m.computedAt < min ? m.computedAt : min), null);
   async function update() {
@@ -134,7 +227,10 @@ function BreakdownTable({ data, by, setBy, t, lang }: { data: ExpensesData; by: 
   const lines = useMemo(() => expenseBreakdown(data, by), [data, by]);
   const label = (key: string): string => {
     if (by === "type") return t(`exp_nature_${key}`);
-    if (by === "source") return key ? data.sources.find((s) => s.id === key)?.name ?? key : t("no_source");
+    if (by === "source") {
+      if (key.startsWith("account:")) { const a = data.accounts.find((x) => `account:${x.id}` === key); return a ? `${a.providerName} — ${a.serviceName}` : key; }
+      return key ? data.sources.find((s) => s.id === key)?.name ?? key : t("no_source");
+    }
     if (by === "category") return key ? data.categories.find((c) => c.id === key)?.name ?? key : t("no_category");
     if (by === "department") return key ? data.departments.find((d) => d.id === key)?.name ?? key : t("dept_none");
     const [bucket = "", nature = ""] = key.split("|");
@@ -158,16 +254,19 @@ function BreakdownTable({ data, by, setBy, t, lang }: { data: ExpensesData; by: 
             </thead>
             <tbody>
               {lines.map((line) => (
-                <tr key={`${line.key}|${line.currency}`} className="border-t border-border/40">
-                  <td className="py-1.5 pr-3 text-foreground">{label(line.key)}</td>
+                <tr key={`${line.key}|${line.currency}|${line.basis}`} className="border-t border-border/40">
+                  <td className="py-1.5 pr-3 text-foreground">
+                    {label(line.key)}{line.basis !== "recorded" && <span className={hint}> · {t(`exp_basis_${line.basis}`)}</span>}
+                  </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-foreground"><MoneyText m={line.money} currency={line.currency} t={t} /></td>
-                  <td className="py-1.5 text-right tabular-nums text-muted-foreground">{line.money.count}</td>
+                  <td className="py-1.5 text-right tabular-nums text-muted-foreground">{line.basis === "recorded" ? line.money.count : "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {by !== "period" && by !== "type" && <p className={hint}>{t("exp_breakdown_rule")}</p>}
     </section>
   );
 }
@@ -290,13 +389,8 @@ export function ExpensesPage({ search, setSearch }: { search: ExpensesSearch; se
                     <BreakdownTable data={data} by={search.by ?? "period"} setBy={(by) => setSearch({ by })} t={t} lang={lang} />
                   </>
                 ))}
-                {/* Provider accounts carry no department: they are shown with everything and with the unassigned records. */}
-                {data.department === null || data.department === NO_DEPARTMENT ? (
-                  <>
-                    <Providers data={data} setSearch={setSearch} t={t} lang={lang} />
-                    <Reconcile data={data} search={search} setSearch={setSearch} t={t} lang={lang} />
-                  </>
-                ) : <p className={hint}>{t("dept_provider_note")}</p>}
+                <Providers data={data} setSearch={setSearch} t={t} lang={lang} />
+                <Reconcile data={data} search={search} setSearch={setSearch} t={t} lang={lang} />
                 {hasAccounting(data.rights, "edit_records") && <ManualExpense data={data} t={t} lang={lang} />}
                 {hasAccounting(data.rights, "view_expense_details") && <ExpenseRecords data={data} t={t} lang={lang} />}
               </>

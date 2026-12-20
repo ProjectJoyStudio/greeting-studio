@@ -42,6 +42,7 @@ function SectionCard({ sectionKey, rights, t }: { sectionKey: AccountingSectionK
   if (state === "open" && sectionKey === "expenses") return <Link to="/admin/accounting/expenses">{body}</Link>;
   if (state === "open" && sectionKey === "charity") return <Link to="/admin/accounting/charity">{body}</Link>;
   if (state === "open" && sectionKey === "documents") return <Link to="/admin/accounting/documents">{body}</Link>;
+  if (state === "open" && sectionKey === "overview") return <Link to="/admin/accounting/overview">{body}</Link>;
   return <div aria-disabled="true">{body}</div>;
 }
 
@@ -80,6 +81,10 @@ export function AccountingHome() {
             <nav aria-label={t("title")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {ACCOUNTING_SECTIONS.map((s) => <SectionCard key={s.key} sectionKey={s.key} rights={data.rights} t={t} />)}
             </nav>
+            <p className="text-sm">
+              <Link to="/admin/accounting/reports" className="text-primary underline-offset-2 hover:underline">{t("rep_title")}</Link>
+              <span className={hint}> — {t("rep_home_note")}</span>
+            </p>
             <Note>{t("home_note")}</Note>
             <div className="grid gap-3 lg:grid-cols-2">
               <YourAccess rights={data.rights} t={t} />

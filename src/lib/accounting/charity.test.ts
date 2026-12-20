@@ -27,7 +27,8 @@ describe("charity credits and money", () => {
   });
   it("compares completed collections with actual EUR transfers and never converts other currencies", () => {
     const d = charityDifference({ completedEquivalent: "250.00" }, [
-      { currency: "EUR", amount: "100.00", count: 1, unknown: 0 }, { currency: "USD", amount: "60.00", count: 1, unknown: 0 },
+      { currency: "EUR", amount: "100.00", count: 1, unknown: 0, reporting: null, converted: 0 },
+      { currency: "USD", amount: "60.00", count: 1, unknown: 0, reporting: null, converted: 0 },
     ]);
     expect(d.difference).toBe("150.00");
     expect(d.otherCurrencies.map((t) => t.currency)).toEqual(["USD"]);
@@ -76,17 +77,22 @@ describe("charity credits and money", () => {
 describe("departments", () => {
   const row = (over: Partial<ExpenseRow>): ExpenseRow => ({
     nature: "document_confirmed_expense", sourceId: "shop", categoryId: "cat", departmentId: null, currency: "EUR", confirmed: true,
-    amount: "0.00", count: 1, unknown: 0, ...over,
+    amount: "0.00", count: 1, unknown: 0, reporting: null, converted: 0, ...over,
   });
+  // No provider accounts here: the breakdown holds recorded expenses only.
+  const none = {
+    series: [], sources: [], department: null, accounts: [], topups: [], months: [], statements: [], firstMonth: "2026-11-01", lastMonth: "2026-11-01",
+    from: "2026-11-01", to: "2026-11-30", days: [], providerTotals: [], classes: [],
+  };
   const rows = [row({ departmentId: "ads", amount: "30.00" }), row({ departmentId: "dev", amount: "50.00" }), row({ amount: "20.00" })];
   it("are a breakdown of the same expense records, never extra expenses", () => {
     const [summary] = summarizeExpenses({ rows, sources: [], outstanding: [] });
     expect(summary?.expenses.amount).toBe("100.00");
-    const lines = expenseBreakdown({ rows, series: [], sources: [] }, "department");
+    const lines = expenseBreakdown({ rows, ...none }, "department");
     expect(lines.map((l) => [l.key, l.money.amount])).toEqual([["", "20.00"], ["ads", "30.00"], ["dev", "50.00"]]);
   });
   it("keep an expense without a department valid, as unassigned", () => {
-    const lines = expenseBreakdown({ rows: [row({ amount: "20.00" })], series: [], sources: [] }, "department");
+    const lines = expenseBreakdown({ rows: [row({ amount: "20.00" })], ...none }, "department");
     expect(lines[0]?.key).toBe("");
   });
 });

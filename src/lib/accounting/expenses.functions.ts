@@ -5,7 +5,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   consolidateSchema, expenseCorrectionSchema, expenseEntrySchema, expensePaymentSchema, expenseRecordsSchema, expensesQuerySchema,
-  reconciliationQuerySchema, statementSchema, topupsQuerySchema,
+  providerClassSchema, reconciliationQuerySchema, statementSchema, topupsQuerySchema,
   type ConsolidateResult, type ExpenseRecordsPage, type ExpensesData, type Reconciliation, type TopupsPage,
 } from "./expenses";
 import type { AccountingRead, AccountingSave } from "./model";
@@ -103,5 +103,16 @@ export const confirmStatementFn = createServerFn({ method: "POST" })
     try {
       await (await rightsApi()).requireAccounting(context.userId, "confirm_reconciliations");
       return await (await api()).confirmStatement(context.userId, data);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** The accounting class of a provider account: a settings change, so it needs the right to manage accounting settings. */
+export const classifyProviderFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => providerClassSchema.parse(input))
+  .handler(async ({ data, context }): Promise<AccountingSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "manage_settings");
+      return await (await api()).classifyProvider(context.userId, data);
     } catch (err) { return saveFailure(err); }
   });

@@ -32,8 +32,9 @@ describe("accounting access", () => {
     for (const section of ACCOUNTING_SECTIONS) {
       if (!section.available) expect(sectionState(granted, section.key)).toBe("unavailable");
     }
-    expect(sectionState({ superAdmin: true, permissions: [] }, "overview")).toBe("unavailable");
-    expect(sectionState({ superAdmin: true, permissions: [] }, "income")).toBe("open");
+    // Order 35.5: all six subsections are built; the Super Admin opens each of them without any grant.
+    for (const section of ACCOUNTING_SECTIONS) expect(sectionState({ superAdmin: true, permissions: [] }, section.key)).toBe("open");
+    expect(sectionState({ superAdmin: false, permissions: ["view_income"] }, "overview")).toBe("no_access");
   });
 });
 

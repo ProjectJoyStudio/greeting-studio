@@ -51,7 +51,7 @@ export async function incomeData(actor: string, rights: AccountingRights, query:
     rows.push({
       nature, sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), currency: text(r["currency"]),
       confirmed: r["confirmed"] === true, amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]),
-      tax: decimal(r["tax"]), taxCount: count(r["taxCount"]),
+      tax: decimal(r["tax"]), taxCount: count(r["taxCount"]), reporting: decimal(r["reporting"]), converted: count(r["converted"]),
     });
   }
   const series: IncomeSeriesRow[] = [];
@@ -85,14 +85,14 @@ export async function incomeData(actor: string, rights: AccountingRights, query:
   };
 }
 
-export async function incomeRecords(actor: string, query: IncomeRecordsQuery): Promise<IncomeRecordsPage> {
+export async function incomeRecords(actor: string, query: IncomeRecordsQuery, pageSize = 25): Promise<IncomeRecordsPage> {
   const db = await service();
   const row = answer(await db.rpc("accounting_income_records", {
     p_actor: actor, p_from: query.from, p_to: query.to,
     p_filter: { nature: query.nature, origin: query.origin, sourceId: query.sourceId, categoryId: query.categoryId, currency: query.currency },
-    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: pageSize,
   }));
-  const limit = count(row["limit"]) || 25;
+  const limit = count(row["limit"]) || pageSize;
   const rows: IncomeRecord[] = [];
   for (const r of list(row["rows"]).slice(0, limit)) {
     const nature = r["nature"];

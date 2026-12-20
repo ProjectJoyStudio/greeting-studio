@@ -49,6 +49,7 @@ const credits = (v: unknown): CreditCount => {
 };
 const totals = (v: unknown): TransferTotal[] => list(v).map((r) => ({
   currency: text(r["currency"]) ?? "", amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]),
+  reporting: decimal(r["reporting"]), converted: count(r["converted"]),
 }));
 
 export async function charityData(actor: string, rights: AccountingRights, query: CharityQuery): Promise<CharityData> {
@@ -92,10 +93,10 @@ export async function charityData(actor: string, rights: AccountingRights, query
   };
 }
 
-export async function charityCollections(actor: string, page: number): Promise<CollectionsPage> {
+export async function charityCollections(actor: string, page: number, search: string | null = null): Promise<CollectionsPage> {
   const db = await service();
   const row = answer(await db.rpc("accounting_charity_collections", {
-    p_actor: actor, p_limit: COLLECTIONS_PAGE_SIZE, p_offset: (page - 1) * COLLECTIONS_PAGE_SIZE,
+    p_actor: actor, p_limit: COLLECTIONS_PAGE_SIZE, p_offset: (page - 1) * COLLECTIONS_PAGE_SIZE, p_search: search,
   }));
   const rows: CollectionRow[] = list(row["rows"]).map((r) => ({
     id: String(r["id"]), number: count(r["number"]), status: String(r["status"]), collectedCredits: count(r["collectedCredits"]),
@@ -129,13 +130,13 @@ function detailsOf(v: unknown): TransferDetails | null {
     })),
   };
 }
-export async function charityTransfers(actor: string, query: CharityTransfersQuery): Promise<TransfersPage> {
+export async function charityTransfers(actor: string, query: CharityTransfersQuery, pageSize = 25): Promise<TransfersPage> {
   const db = await service();
   const row = answer(await db.rpc("accounting_charity_transfers", {
     p_actor: actor, p_from: query.from, p_to: query.to, p_filter: { sourceId: query.sourceId, collectionId: query.collectionId },
-    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: pageSize,
   }));
-  const limit = count(row["limit"]) || 25;
+  const limit = count(row["limit"]) || pageSize;
   const rows: TransferRecord[] = [];
   for (const r of list(row["rows"]).slice(0, limit)) {
     const occurredAt = text(r["occurredAt"]);

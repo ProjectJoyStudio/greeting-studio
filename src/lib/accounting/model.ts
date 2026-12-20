@@ -14,9 +14,9 @@ export const isAccountingPermission = (value: unknown): value is AccountingPermi
 
 /** Permissions that open something today; the others are stored for subsections built later. */
 export const WORKING_PERMISSIONS: readonly AccountingPermission[] = [
-  "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
+  "view_overview", "view_income", "view_income_details", "view_expenses", "view_expense_details", "edit_records", "correct_records",
   "confirm_reconciliations", "view_charity", "view_charity_details",
-  "view_documents", "download_documents", "upload_documents", "link_documents", "correct_documents", "manage_settings",
+  "view_documents", "download_documents", "upload_documents", "link_documents", "correct_documents", "export_reports", "manage_settings",
 ];
 export const permissionWorks = (permission: AccountingPermission): boolean => WORKING_PERMISSIONS.includes(permission);
 
@@ -32,7 +32,7 @@ export const inAccounting = (rights: AccountingRights): boolean => rights.superA
 // ---- The six subsections ----
 // `available` says whether the subsection is built. A stored permission never opens one that is not.
 export const ACCOUNTING_SECTIONS = [
-  { key: "overview", permission: "view_overview", available: false },
+  { key: "overview", permission: "view_overview", available: true },
   { key: "income", permission: "view_income", available: true },
   { key: "expenses", permission: "view_expenses", available: true },
   { key: "charity", permission: "view_charity", available: true },

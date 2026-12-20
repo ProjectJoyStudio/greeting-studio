@@ -1,4 +1,4 @@
-# Project Joy Accounting (src/lib/accounting, Orders 35–35.3)
+# Project Joy Accounting (src/lib/accounting, Orders 35–35.5)
 
 - Access is one rule, in the database function `accounting_can`: the Super Admin always, anyone else only an active row in `accounting_access` holding exactly that permission. No role (Admin, Editor, support operator) gives access, and no setting may restrict the Super Admin — never add a check that makes the Super Admin depend on a grant. Why: the owner must never have to give rights to themselves.
 - Every server function reads rights fresh through `requireAccounting` and every change is checked again inside its `accounting_*` database function, which writes `admin_audit_log` (previous and new value) in the same transaction. Rights are never cached, so a revoked right stops at once.
@@ -28,9 +28,9 @@
 - Every provider account is an accounting source by `provider_finance_accounts.id` (`accounting_provider_source`, created on first use). No page, branch or key for one named provider.
 - Three different things, never added together: money paid in (top-ups, payments — money_out), consumption (cost), and balances (neither). A top-up is not an expense on top of the consumption it pays for; a balance is never income.
 - One month of one account counts once: by its confirmed statement (`document_confirmed_expense` with `period_start`, one in force per account and month), else by the provider's own figures (expense totals + operations with a stated cost), with estimates shown apart. Statement, provider figures and estimates are never summed; the difference is shown separately. An operation inside a provider total is left out (`accounting_provider_usage`, same rule as Provider Finance).
-- Provider consumption exists by whole months only (`accounting_provider_months`, derived, refreshed one month per call). Never spread a monthly figure over days; a month not consolidated is named as missing, not shown as zero. The page never scans operations; only the reconciliation of one account and month does.
+- Provider consumption is consolidated per month (`accounting_provider_months`) and per day (`accounting_provider_days`), derived, refreshed one month per call. Never spread a monthly figure over days; a month or day not consolidated is named as missing, not shown as zero. The page never scans operations; only the reconciliation of one account and month does.
 - A manual expense is the cost (`document_confirmed_expense`); its payment is a second, linked record (`monetary_payment`, `relates_to`). Payments never exceed what is unpaid. Manual expenses are refused on provider-linked and connection sources. An expense or statement with payments is corrected only after its payments.
-- Reconciliation balances are used only when recorded within three days of the month's edges; without an opening balance nothing is calculated.
+- Reconciliation balances are used only when recorded within three days of the month's edges; without an opening balance nothing is calculated. Such a balance is not the balance of the edge itself: see `edgeBalance` below.
 - Rights: `view_expenses` (summary and reconciliation view), `view_expense_details`, `edit_records` (expenses, payments), `correct_records`, `confirm_reconciliations` (statements, consolidation refresh). None of them gives anything in Provider Finance.
 
 ## Charity Accounting (Order 35.3)
@@ -48,7 +48,7 @@
 
 - A department is an optional `department_id` on a record, chosen for a manual expense and carried by its payments. It is a dimension of `accounting_period_totals`, so a department total is a breakdown of the same records, never another record. NULL means unassigned and is valid; never assign earlier records.
 - Departments live in `accounting_departments` (`accounting_department_save`, `manage_settings`): created by the owner, renamed, deactivated, reactivated, never deleted and never listed in code. A correction may keep the deactivated department its record has.
-- Provider statements and charity transfers carry no department.
+- Provider statements and charity transfers carry no department of their own; a provider account gets its department from its class (Order 35.5).
 
 
 ## Financial Documents (Order 35.4)
@@ -86,3 +86,17 @@
 - Holds (`accounting_document_holds`) and permanent deletion are the Super Admin's alone and are never an individual permission. Eligibility is one function, `accounting_document_deletion_block`. Deletion is by hand, one document, with a reason and the word `DELETE` (same in every language), checked in the server function and in `accounting_document_delete_claim`. Never add automatic, scheduled or bulk deletion, or an automatic retry.
 - Deletion addresses only the document's own key in R2 and every version of it in B2; "deleted" exists only when both were proven empty (`accounting_document_delete_finish`). The document row, its links and all financial records stay; records show the document as permanently deleted.
 
+
+## Financial Overview and reports (Order 35.5)
+
+- The overview and every report have no calculation of their own. `financialsData` calls the functions the pages use (`incomeData`, `expensesData`, `charityData`), each only when the caller holds its right; `buildOverview` and `buildReport` reuse `summarizeIncome`, `summarizeExpenses`, `providerLines`, `expenseBreakdown`. Never add a query that totals records for the overview or a report. Why: a report must never disagree with a screen, and a total must never tell more than the person may see.
+- The result is a management figure per currency: confirmed income − refunds − fees − recorded expenses − provider consumption (statement, else the provider's figures) − charity bank transfers. A fee is taken once. Estimates, payments and top-ups are shown and never deducted. It carries `full` / `partial` / `unavailable` with its `gaps`; never call it profit, and never show a figure when income or expenses are outside the person's rights.
+- Periods are defined once, in `accounting_period_range` (weeks run Monday to Sunday); every summary calls it.
+- Provider figures: a month the period holds whole counts by its statement or its monthly figures; a month the period cuts counts by its days only (`accounting_provider_days`, written with the month by `accounting_provider_consolidate`, valid when `days_at` is set) plus provider totals lying wholly inside the period. Anything that covers more goes to `excluded` with its real coverage. Never spread, prorate or count a monthly amount in a shorter period.
+- The class of a provider account (`accounting_provider_classes`, insert-only) applies from the first day of a month (`classOf`); a month already begun changes only with `confirmEarlier` and a reason. Breakdown lines carry a `basis` (recorded, provider confirmed / reported / estimated) and bases are never added together. Unassigned stays a visible line.
+- `edgeBalance` says what a recorded balance means for the edge of a month: `exact` only when recorded there, `calculated` / `estimated` from the recorded movements in between, else `nearby` with no figure. Always show the balance's real moment.
+- A conversion is one protected row per entry in `accounting_record_conversions` (`accounting_conversion_set`: rate, rate date, rate source; converted = amount × rate rounded to two decimals). The period totals carry `reporting_amount` / `converted_count`, kept by `accounting_totals_add` and `accounting_totals_convert`. No rate in code, none looked up, none applied to another record. `consolidate` adds another currency only through its conversions and reports what is missing. After a change of the reporting currency the totals must be prepared again.
+- Credit statistics read the wallet history into `accounting_credit_days` (`accounting_credit_consolidate`, one month per call) and never write to a wallet table. Only the wallet's own bucket split (purchased / bonus) is told apart; test wallets are left out. Credits are never money.
+- Exports are written in the browser from the `ReportDoc` shown (`report-export.ts`); `startReportExportFn` checks `export_reports` and writes the action history first; single records come page by page from the existing record readers with their own rights. Every text cell passes `safeCell`. More than `EXPORT_MAX_ROWS` is refused, never cut. Never send an export to a service or an address, and never put e-mails, customer ids or storage keys in one.
+- `accounting_document_deletion_block` also answers `unpaid_expense` and `open_reconciliation`; reasons are only ever added there, never removed automatically.
+- No schedule, reminder or notification exists for any of this; each needs a separate owner order.

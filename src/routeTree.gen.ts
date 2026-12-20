@@ -98,6 +98,8 @@ import { Route as AdminAccountingCharityRouteImport } from './routes/admin.accou
 import { Route as AdminAccountingDocumentsRouteImport } from './routes/admin.accounting.documents'
 import { Route as AdminAccountingExpensesRouteImport } from './routes/admin.accounting.expenses'
 import { Route as AdminAccountingIncomeRouteImport } from './routes/admin.accounting.income'
+import { Route as AdminAccountingOverviewRouteImport } from './routes/admin.accounting.overview'
+import { Route as AdminAccountingReportsRouteImport } from './routes/admin.accounting.reports'
 import { Route as AdminAccountingSettingsRouteImport } from './routes/admin.accounting.settings'
 import { Route as AdminCatalogIndexRouteImport } from './routes/admin.catalog.index'
 import { Route as AdminCatalogBackgroundsRouteImport } from './routes/admin.catalog.backgrounds'
@@ -651,6 +653,16 @@ const AdminAccountingExpensesRoute = AdminAccountingExpensesRouteImport.update({
 const AdminAccountingIncomeRoute = AdminAccountingIncomeRouteImport.update({
   id: '/accounting/income',
   path: '/accounting/income',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountingOverviewRoute = AdminAccountingOverviewRouteImport.update({
+  id: '/accounting/overview',
+  path: '/accounting/overview',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountingReportsRoute = AdminAccountingReportsRouteImport.update({
+  id: '/accounting/reports',
+  path: '/accounting/reports',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAccountingSettingsRoute = AdminAccountingSettingsRouteImport.update({
@@ -1362,6 +1374,8 @@ export interface FileRoutesByFullPath {
   '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
+  '/admin/accounting/overview': typeof AdminAccountingOverviewRoute
+  '/admin/accounting/reports': typeof AdminAccountingReportsRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1556,6 +1570,8 @@ export interface FileRoutesByTo {
   '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
+  '/admin/accounting/overview': typeof AdminAccountingOverviewRoute
+  '/admin/accounting/reports': typeof AdminAccountingReportsRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1755,6 +1771,8 @@ export interface FileRoutesById {
   '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
+  '/admin/accounting/overview': typeof AdminAccountingOverviewRoute
+  '/admin/accounting/reports': typeof AdminAccountingReportsRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
   '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
@@ -1955,6 +1973,8 @@ export interface FileRouteTypes {
     | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
+    | '/admin/accounting/overview'
+    | '/admin/accounting/reports'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -2149,6 +2169,8 @@ export interface FileRouteTypes {
     | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
+    | '/admin/accounting/overview'
+    | '/admin/accounting/reports'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -2347,6 +2369,8 @@ export interface FileRouteTypes {
     | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
+    | '/admin/accounting/overview'
+    | '/admin/accounting/reports'
     | '/admin/accounting/settings'
     | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
@@ -3143,6 +3167,20 @@ declare module '@tanstack/react-router' {
       path: '/accounting/income'
       fullPath: '/admin/accounting/income'
       preLoaderRoute: typeof AdminAccountingIncomeRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounting/overview': {
+      id: '/admin/accounting/overview'
+      path: '/accounting/overview'
+      fullPath: '/admin/accounting/overview'
+      preLoaderRoute: typeof AdminAccountingOverviewRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/accounting/reports': {
+      id: '/admin/accounting/reports'
+      path: '/accounting/reports'
+      fullPath: '/admin/accounting/reports'
+      preLoaderRoute: typeof AdminAccountingReportsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/accounting/settings': {
@@ -3982,6 +4020,8 @@ interface AdminRouteChildren {
   AdminAccountingDocumentsRoute: typeof AdminAccountingDocumentsRoute
   AdminAccountingExpensesRoute: typeof AdminAccountingExpensesRoute
   AdminAccountingIncomeRoute: typeof AdminAccountingIncomeRoute
+  AdminAccountingOverviewRoute: typeof AdminAccountingOverviewRoute
+  AdminAccountingReportsRoute: typeof AdminAccountingReportsRoute
   AdminAccountingSettingsRoute: typeof AdminAccountingSettingsRoute
   AdminCharityCollectionsRoute: typeof AdminCharityCollectionsRoute
   AdminCharityDonationsRoute: typeof AdminCharityDonationsRoute
@@ -4088,6 +4128,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAccountingDocumentsRoute: AdminAccountingDocumentsRoute,
   AdminAccountingExpensesRoute: AdminAccountingExpensesRoute,
   AdminAccountingIncomeRoute: AdminAccountingIncomeRoute,
+  AdminAccountingOverviewRoute: AdminAccountingOverviewRoute,
+  AdminAccountingReportsRoute: AdminAccountingReportsRoute,
   AdminAccountingSettingsRoute: AdminAccountingSettingsRoute,
   AdminCharityCollectionsRoute: AdminCharityCollectionsRoute,
   AdminCharityDonationsRoute: AdminCharityDonationsRoute,

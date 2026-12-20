@@ -32,7 +32,7 @@ export const loadCharityCollectionsFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<AccountingRead<CollectionsPage>> => {
     try {
       await (await rightsApi()).requireAccounting(context.userId, "view_charity");
-      return { ok: true, data: await (await api()).charityCollections(context.userId, data.page) };
+      return { ok: true, data: await (await api()).charityCollections(context.userId, data.page, data.search) };
     } catch (err) { return readFailure(err); }
   });
 

@@ -16,6 +16,7 @@ import type { Lang } from "@/lib/i18n/types";
 import { recordTarget } from "@/lib/accounting/documents";
 
 import { CorrectExpenseForm, PayForm } from "./expenses-forms";
+import { ConversionLine } from "./conversion";
 import { DocsScope, SupportingDocs } from "./record-docs";
 import { dayOf, when } from "./income-records";
 import { ACCOUNTING_KEY, Badge, Field, card, chip, heading, hint, plainButton, wide, type Tr } from "./shared";
@@ -113,6 +114,10 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
         {record.reason && <div className="min-w-0 break-words sm:col-span-2"><dt className="inline">{t("rec_reason")}: </dt><dd className="inline text-foreground">{record.reason}</dd></div>}
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
+      {!record.isVoid && record.correctedBy === null && (
+        <ConversionLine recordId={record.id} amount={record.amount} currency={record.currency} reportingCurrency={data.reportingCurrency}
+          today={data.today} timeZone={timeZone} t={t} lang={lang} />
+      )}
       <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.sources} t={t} defaults={{
         sourceId: record.sourceId ?? "", documentDate: record.documentDate ?? dayOf(record.occurredAt, timeZone), amount: record.amount ?? "",
         currency: record.currency ?? "", number: record.sourceRef ?? "",

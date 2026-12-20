@@ -1,3 +1,22 @@
+# Accounting, stage 6 — Financial Overview and reports (2026-12-20, order 35.5)
+
+Built, nothing exercised (no tests, audits, Preview checks, exports, imports, uploads, downloads, deletions or provider requests, by the owner's instruction).
+- [x] Financial Overview page: income, refunds, fees, expenses, provider consumption (confirmed, stated, estimated apart), payments, top-ups, unpaid, charity transfers, result with its basis, totals in the reporting currency, comparison with the previous period
+- [x] Weekly periods on every Accounting page
+- [x] Provider figures of periods shorter than a month by days; monthly statements and totals that cover more are listed and left out
+- [x] Reconciliation: exact, calculated, estimated and nearby balances told apart, with their real dates
+- [x] Category and department of a provider account, from a chosen month on
+- [x] Credit statistics from the wallet history; credits customers hold now
+- [x] Charity: confirmed-part equivalent marked unavailable for partly confirmed collections; search of completed collections by number
+- [x] Documented currency conversion per record (rate, date, source, converted amount, history)
+- [x] Financial reports (ten kinds) with CSV, Excel and PDF export, single records on request, action history
+- [x] Completeness indicators; documents of unpaid expenses and unreconciled provider months protected from deletion
+- [ ] Not verified: none of this was run or opened; the tests were written and not run
+- [ ] Needs the owner: the rights "Financial Overview" and "Export reports" granted to the people who should have them; categories and departments chosen for provider accounts
+- [ ] Needs a press of "Update provider figures" and "Update credit figures" before day figures and credit statistics show
+- [ ] Waits for the owner: authorization for tests, Preview checks and a first real export
+- [ ] Later order: the Accounting AI assistant
+
 # Accounting — final document management (2026-12-20, order 35.4.2)
 
 Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads, scans, backups, cancellations or deletions, by the owner's instruction).
@@ -40,7 +59,7 @@ Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads o
 - [x] Three new individual permissions (download, attach, correct); six languages; action history
 - [ ] Not verified: none of this was run or opened; the tests were written and not run
 - [ ] Needs the owner: the new rights granted to the people who should have them
-- [ ] Later orders: Financial Overview, exported reports, AI assistant
+- [ ] Later order: AI assistant
 
 # Accounting, stage 4 — Charity Accounting and departments (2026-12-20, order 35.3)
 
@@ -54,7 +73,7 @@ Built, nothing exercised (no tests, audits, Preview checks, donations, bank tran
 - [x] One new individual permission (single charity transfer records); six languages; action history
 - [ ] Not verified: none of this was run or opened
 - [ ] Needs the owner: receiving foundations added in Settings as financial sources of the type "Charity"; departments added in Settings
-- [ ] Later orders: Financial Overview, exported reports, AI assistant
+- [ ] Later order: AI assistant
 
 # Accounting, stage 3 — Expenses and Provider Finance (2026-12-20, order 35.2)
 
@@ -68,7 +87,7 @@ Built, nothing exercised (no tests, audits, Preview checks, provider requests, p
 - [ ] Not verified: none of this was run or opened
 - [ ] Needs the owner: expense categories and payees created in Settings; provider figures appear after "Update provider figures" is pressed
 - [ ] Waits for the owner: authorization for a schedule that updates provider figures by itself
-- [ ] Later orders: document upload (35.4), Financial Overview, Documents and Reports, AI assistant
+- [ ] Later order: AI assistant
 
 # Accounting, stage 2 — Income (2026-12-20, order 35.1)
 
@@ -82,7 +101,7 @@ Built, nothing exercised (no tests, audits, Preview checks, imports, payments or
 - [ ] Not verified: none of this was run or opened
 - [ ] Waits for the owner: authorization to start automatic recording, to import earlier payments, and to create the schedule that records waiting events
 - [ ] Not connected, nothing exists on the site: refunds, payment fees, payouts, subscription payments, advertising income
-- [ ] Later orders: document upload (35.4), Financial Overview, Expenses, Charity Accounting, Documents and Reports, AI assistant
+- [ ] Later order: AI assistant
 
 # Accounting, stage 1 — foundation (2026-12-20, order 35)
 
@@ -94,7 +113,7 @@ Built, nothing exercised (no tests, audits, Preview checks, external requests or
 - [x] Six languages; changes written to the action history
 - [ ] Not verified: none of this was run or opened
 - [x] Income and aggregation: order 35.1 (above)
-- [ ] Later orders: Financial Overview, Expenses, Charity Accounting, Documents and Reports, AI assistant
+- [ ] Later order: AI assistant
 
 # AI content marking, corrections (2026-12-19, order 32.1)
 

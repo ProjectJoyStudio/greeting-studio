@@ -68,6 +68,11 @@ async function readSettings(db: Loose): Promise<AccountingSettings> {
   };
 }
 
+/** The accounting settings, for the server parts that put reports together. */
+export async function readAccountingSettings(): Promise<AccountingSettings> {
+  return readSettings(await service());
+}
+
 export async function accountingHome(rights: AccountingRights): Promise<AccountingHome> {
   const settings = await readSettings(await service());
   return { rights, reportingCurrency: settings.reportingCurrency, timeZone: settings.timeZone };

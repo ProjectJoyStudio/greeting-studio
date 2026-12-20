@@ -19,8 +19,9 @@ import { CorrectTransferForm, NewTransfer, type CollectionChoice } from "./chari
 import { ListState, usePaged } from "./expenses-records";
 import { Line, NotReady, PeriodBar } from "./income";
 import { when } from "./income-records";
+import { ConversionLine } from "./conversion";
 import { DocsScope, SupportingDocs } from "./record-docs";
-import { Badge, Loaded, Note, Shell, card, heading, hint, plainButton, useAccountingQuery, useAc, type Tr } from "./shared";
+import { Badge, Loaded, Note, Shell, card, heading, hint, plainButton, useAccountingQuery, useAc, wide, type Tr } from "./shared";
 
 const none: ReactNode = <span className="text-muted-foreground">—</span>;
 const eur = (amount: string) => `${amount} ${EQUIVALENT_CURRENCY}`;
@@ -110,7 +111,12 @@ function CollectionCard({ c, timeZone, t, lang }: { c: CollectionRow; timeZone: 
       <dl className="mt-2">
         <Line label={t("ch_col_collected")}>{c.collectedCredits} {t("ch_credits")}</Line>
         <Line label={t("ch_equivalent")} indent>{eur(c.equivalent)}</Line>
-        <Line label={t("ch_col_confirmed")}>{c.transferredCredits} {t("ch_credits")}</Line>
+        <Line label={t("ch_col_confirmed")}>{c.transferredCredits} / {c.collectedCredits} {t("ch_credits")}</Line>
+        <Line label={t("ch_col_confirmed_equivalent")} indent>
+          {v.confirmedEquivalent.state === "known" ? eur(v.confirmedEquivalent.amount)
+            : v.confirmedEquivalent.state === "none" ? <span className="text-muted-foreground">—</span>
+              : <span className="text-xs text-muted-foreground">{t("ch_col_equivalent_unavailable")}</span>}
+        </Line>
         <Line label={t("ch_col_money")}>{moneyList(c.money, t)}</Line>
         <Line label={t("ch_col_remaining")} strong>{eur(v.remaining)}</Line>
       </dl>
@@ -200,6 +206,10 @@ function TransferCard({ record, data, collections, timeZone, t, lang }: {
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
       {transferAffected(record) && <p className="mt-2 text-xs text-amber-700">{t("ch_rec_affected_note")}</p>}
+      {!record.isVoid && record.correctedBy === null && (
+        <ConversionLine recordId={record.id} amount={record.amount} currency={record.currency} reportingCurrency={data.reportingCurrency}
+          today={data.today} timeZone={timeZone} t={t} lang={lang} />
+      )}
       <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.foundations} t={t} defaults={{
         docType: "charity_transfer_confirmation", sourceId: record.sourceId ?? "", amount: record.amount ?? "", currency: record.amount !== null ? record.currency ?? "" : "",
         number: record.sourceRef ?? "",
@@ -259,7 +269,10 @@ export function CharityAccountingPage({ search, setSearch }: { search: CharitySe
   const page = search.page ?? 1;
   const askable = period !== "custom" || (from !== null && to !== null && from <= to);
   const q = useAccountingQuery(["charity", period, from, to], () => load({ data: { period, from, to } }), askable);
-  const collections = useAccountingQuery(["charity-collections", page], () => loadCollections({ data: { page } }));
+  // The search runs in the database, so a completed collection of any age can be found and chosen.
+  const [find, setFind] = useState("");
+  const [found, setFound] = useState<string | null>(null);
+  const collections = useAccountingQuery(["charity-collections", found === null ? page : 1, found], () => loadCollections({ data: { page: found === null ? page : 1, search: found } }));
   const rows = collections.data?.ok ? collections.data.data.rows : undefined;
   // What the entry form offers: the collections of the page shown, each with its confirmations in force.
   const choices = useMemo<CollectionChoice[]>(() => (rows ?? []).map((c) => ({
@@ -281,6 +294,15 @@ export function CharityAccountingPage({ search, setSearch }: { search: CharitySe
               </div>
               {data.ready && <DifferenceCard data={data} t={t} />}
               <Note>{t("ch_rule")} {t("currencies_apart")}</Note>
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setFound(find.trim() === "" ? null : find.trim()); }}>
+                <label className="text-xs text-muted-foreground">
+                  <span className="mb-1 block">{t("ch_find_collection")}</span>
+                  <input className={`${wide} w-40`} inputMode="numeric" maxLength={9} value={find} onChange={(e) => setFind(e.target.value.replace(/\D/g, ""))} />
+                </label>
+                <button type="submit" className={plainButton}>{t("apply")}</button>
+                {found !== null && <button type="button" className={plainButton} onClick={() => { setFind(""); setFound(null); }}>{t("ch_find_clear")}</button>}
+                <span className={hint}>{t("ch_find_note")}</span>
+              </form>
               <Loaded q={collections} t={t}>
                 {(list) => <Collections page={list} timeZone={data.timeZone} setPage={(next) => setSearch({ page: next })} t={t} lang={lang} />}
               </Loaded>

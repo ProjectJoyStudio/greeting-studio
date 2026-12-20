@@ -22,7 +22,8 @@ export interface CharityState {
 }
 export interface CharityDonated { credits: number; equivalent: string; count: number; rateMin: string | null; rateMax: string | null }
 export interface CreditCount { credits: number; count: number }
-export interface TransferTotal { currency: string; amount: string | null; count: number; unknown: number }
+/** `reporting` / `converted`: the part with a documented conversion into the reporting currency. */
+export interface TransferTotal { currency: string; amount: string | null; count: number; unknown: number; reporting: string | null; converted: number }
 export interface CharityAttention { affected: number; confirmedWithoutTransfer: number; transferWithoutConfirmation: number }
 export interface CharityFoundation { id: string; name: string; active: boolean }
 export interface CharityData {
@@ -100,6 +101,19 @@ export interface CollectionView {
   issues: CollectionIssue[];
   /** Fully confirmed in Charity Management, fully matched by recorded EUR money, nothing to review. */
   settled: boolean;
+  /** The recorded EUR equivalent of the credits confirmed in Charity Management. */
+  confirmedEquivalent: ConfirmedEquivalent;
+}
+/**
+ * The saved equivalents belong to single donations, and a confirmation names credits, not donations. So the
+ * money value of confirmed credits is known only when the whole collection is confirmed (its full
+ * equivalent) or nothing is; for a part it cannot be told from the records and is never worked out from a rate.
+ */
+export type ConfirmedEquivalent = { state: "none" } | { state: "known"; amount: string } | { state: "unavailable" };
+export function confirmedEquivalent(c: Pick<CollectionRow, "collectedCredits" | "transferredCredits" | "equivalent">): ConfirmedEquivalent {
+  if (c.transferredCredits <= 0) return { state: "none" };
+  if (c.transferredCredits === c.collectedCredits) return { state: "known", amount: c.equivalent };
+  return { state: "unavailable" };
 }
 /**
  * One completed collection: what Charity Management confirmed against what Accounting recorded as
@@ -119,6 +133,7 @@ export function collectionView(c: CollectionRow): CollectionView {
     correctedCredits: c.confirmations.reduce((sum, k) => (k.correctedAt !== null ? sum + k.credits : sum), 0),
     transferred: own?.amount ?? null, remaining, issues,
     settled: issues.length === 0 && c.status === "transferred" && isZero(remaining),
+    confirmedEquivalent: confirmedEquivalent(c),
   };
 }
 
@@ -164,7 +179,8 @@ const transferFields = {
   confirmSimilar: z.boolean(),
 };
 export const charityQuerySchema = z.object({ period: z.enum(INCOME_PERIODS), from: dateText.nullable(), to: dateText.nullable() });
-export const charityCollectionsSchema = z.object({ page: z.number().int().min(1).max(100_000) });
+/** `search`: a collection number; the search runs in the database, so any completed collection can be found. */
+export const charityCollectionsSchema = z.object({ page: z.number().int().min(1).max(100_000), search: z.string().trim().max(12).nullable().default(null) });
 export const charityTransferSchema = z.object({ ...transferFields, clientKey: uuid });
 export const charityCorrectionSchema = z.object({
   recordId: uuid, action: z.enum(["replace", "cancel"]), reason: z.string().trim().min(3).max(500),

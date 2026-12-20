@@ -11,7 +11,7 @@ const connection = (key: string, sourceId: string): IncomeConnection => ({
 });
 const row = (over: Partial<IncomeRow>): IncomeRow => ({
   nature: "monetary_income", sourceId: null, categoryId: null, currency: "EUR", confirmed: true, amount: "0.00", count: 1, unknown: 0,
-  tax: null, taxCount: 0, ...over,
+  tax: null, taxCount: 0, reporting: null, converted: 0, ...over,
 });
 const sources: IncomeSource[] = [
   { id: "credits", sourceType: "payment_system", name: "Credits", active: true },

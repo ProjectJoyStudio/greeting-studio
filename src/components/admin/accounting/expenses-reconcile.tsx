@@ -7,7 +7,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { confirmStatementFn, loadReconciliationFn } from "@/lib/accounting/expenses.functions";
 import {
   paidAfterUse, reconcile, subAmounts,
-  type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderUsage, type Reconciliation,
+  type EdgeBalance, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderUsage, type Reconciliation,
 } from "@/lib/accounting/expenses";
 import { recordTarget, type DocTarget } from "@/lib/accounting/documents";
 import { AMOUNT_TEXT, isDateText } from "@/lib/accounting/income";
@@ -99,6 +99,13 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
   const amount = (value: string | null) => (value === null ? missing(t("exp_not_recorded")) : `${value} ${c}`);
   const balance = (b: Reconciliation["opening"], none: string) =>
     b ? <>{b.amount} {c} <span className={hint}>· {t(`exp_balance_${b.kind}`)} · {when(b.at, lang, r.timeZone)}</span></> : missing(t(none));
+  // What the recorded balance says about the edge of the month itself: exact, calculated, estimated or only nearby.
+  const edge = (e: EdgeBalance) => (
+    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      {e.amount !== null ? <span>{e.amount} {c}</span> : <span className="text-xs text-muted-foreground">{t("exp_edge_unknown")}</span>}
+      <Badge tone={e.kind === "exact" ? "good" : e.kind === "calculated" ? "muted" : "warn"}>{t(`exp_edge_${e.kind}`)}</Badge>
+    </span>
+  );
   const ops = (u: ProviderUsage) => (u.unknownOps > 0 ? <span className={hint}> · {u.unknownOps} {t("exp_unknown_ops")}</span> : null);
   const st = r.statement;
   const monthTarget: DocTarget = { kind: "provider_month", id: r.account.id, month: r.monthFrom };
@@ -113,6 +120,7 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
       </div>
       <dl>
         <Line label={t("exp_rec_opening")}>{balance(r.opening, "exp_no_opening")}</Line>
+        {v.openingEdge && <Line label={t("exp_edge_opening")} indent>{edge(v.openingEdge)}</Line>}
         <Line label={t("exp_rec_topups")}>{amount(r.topups.amount)}{r.topups.count > 0 && <span className={hint}> ({r.topups.count})</span>}</Line>
         <Line label={t("exp_rec_reported")}>{amount(v.reported)}</Line>
         <Line label={t("exp_rec_estimated")}>{amount(v.estimated)}{ops(r.usage)}</Line>
@@ -124,6 +132,7 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
           {v.calculated !== null ? <>{v.calculated} {c}{v.calculatedUntil && <span className="text-xs font-normal text-muted-foreground"> · {when(v.calculatedUntil, lang, r.timeZone)}</span>}</> : missing(t("exp_no_calculation"))}
         </Line>
         <Line label={t("exp_rec_closing")}>{balance(r.closing, "exp_no_closing")}</Line>
+        {v.closingEdge && <Line label={t("exp_edge_closing")} indent>{edge(v.closingEdge)}</Line>}
         <Line label={t("exp_rec_difference")} strong>{v.difference !== null ? `${v.difference} ${c}` : missing(t("exp_no_difference"))}</Line>
         {v.statementDifference !== null && <Line label={t("exp_rec_statement_difference")}>{v.statementDifference} {c}</Line>}
       </dl>
@@ -132,7 +141,7 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
           {v.limits.map((limit) => <li key={limit}>{t(`exp_limit_${limit}`)}</li>)}
         </ul>
       )}
-      <p className={hint}>{t("exp_rec_rule")}</p>
+      <p className={hint}>{t("exp_rec_rule")} {t("exp_edge_rule")}</p>
       {st && (
         <div className="space-y-2">
           <p className={hint}>{t("exp_statement_by")}: {st.confirmedBy ?? "—"} · {when(st.confirmedAt, lang, r.timeZone)}{st.note ? ` · ${st.note}` : ""}</p>

@@ -15,6 +15,7 @@ import { hasAccounting, type AccountingRead } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { EntryFields, entryOf, type EntryValue } from "./income-entry";
+import { ConversionLine } from "./conversion";
 import { DocsScope, SupportingDocs } from "./record-docs";
 import {
   ACCOUNTING_KEY, Badge, Field, IDLE, StatusLine, area, card, heading, hint, plainButton, primaryButton,
@@ -124,6 +125,10 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: IncomeRecord;
         {record.reason && <div className="min-w-0 break-words sm:col-span-2"><dt className="inline">{t("rec_reason")}: </dt><dd className="inline text-foreground">{record.reason}</dd></div>}
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
+      {!record.isVoid && record.correctedBy === null && (
+        <ConversionLine recordId={record.id} amount={record.amount} currency={record.currency} reportingCurrency={data.reportingCurrency}
+          today={data.today} timeZone={timeZone} t={t} lang={lang} />
+      )}
       <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.sources} t={t}
         defaults={{ sourceId: record.sourceId ?? "", documentDate: dayOf(record.occurredAt, timeZone), amount: record.amount ?? "", currency: record.currency ?? "", number: record.sourceRef ?? "" }} />
       {mayCorrect && !correcting && <button type="button" className={`${plainButton} mt-2`} onClick={() => setCorrecting(true)}>{t("correct_open")}</button>}

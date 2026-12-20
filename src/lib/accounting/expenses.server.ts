@@ -7,7 +7,7 @@ import { isExpenseNature } from "./expenses";
 import type {
   BalanceReading, ConsolidateResult, ExpenseCategory, ExpenseCorrection, ExpenseDepartment, ExpenseEntry, ExpensePayment, ExpenseRecord,
   ExpenseRecordsPage, ExpenseRecordsQuery, ExpenseRow, ExpenseSeriesRow, ExpenseSource, ExpensesData, ExpensesQuery, MovementTotal,
-  OutstandingTotal, ProviderAccount, ProviderMonth, ProviderUsage, Reconciliation, StatementHistoryRow, StatementInForce,
+  BalanceGap, OutstandingTotal, ProviderAccount, ProviderClass, ProviderClassInput, ProviderDay, ProviderMonth, ProviderTotal, ProviderUsage, Reconciliation, StatementHistoryRow, StatementInForce,
   StatementInput, StatementRef, TopupRecord, TopupTotal, TopupsPage, TopupsQuery,
 } from "./expenses";
 import type { AccountingRights, AccountingSave } from "./model";
@@ -80,6 +80,7 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
     rows.push({
       nature, sourceId: text(r["sourceId"]), categoryId: text(r["categoryId"]), departmentId: text(r["departmentId"]), currency: text(r["currency"]),
       confirmed: r["confirmed"] === true, amount: decimal(r["amount"]), count: count(r["count"]), unknown: count(r["unknown"]),
+      reporting: decimal(r["reporting"]), converted: count(r["converted"]),
     });
   }
   const series: ExpenseSeriesRow[] = [];
@@ -100,6 +101,21 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
   }));
   const months: ProviderMonth[] = list(row["months"]).map((r) => ({
     ...usage(r), accountId: String(r["accountId"]), month: String(r["month"]), currency: String(r["currency"]), computedAt: String(r["computedAt"]),
+    daysAt: text(r["daysAt"]),
+  }));
+  const days: ProviderDay[] = list(row["days"]).map((r) => ({
+    accountId: String(r["accountId"]), day: String(r["day"]), currency: String(r["currency"]), reportedOps: decimal(r["reportedOps"]),
+    estimatedOps: decimal(r["estimatedOps"]), opsCount: count(r["opsCount"]), unknownOps: count(r["unknownOps"]), otherOps: count(r["otherOps"]),
+  }));
+  // The database hands over one total more than the page takes, to say honestly when there are more.
+  const allTotals = list(row["providerTotals"]);
+  const providerTotals: ProviderTotal[] = allTotals.slice(0, 2000).map((r) => ({
+    accountId: String(r["accountId"]), from: String(r["from"]), to: String(r["to"]), amount: decimal(r["amount"]), currency: String(r["currency"]),
+    inside: r["inside"] === true, firstMonth: String(r["firstMonth"]), lastMonth: String(r["lastMonth"]),
+  }));
+  const classes: ProviderClass[] = list(row["classes"]).map((r) => ({
+    accountId: String(r["accountId"]), categoryId: text(r["categoryId"]), departmentId: text(r["departmentId"]),
+    from: String(r["from"]), createdAt: String(r["createdAt"]),
   }));
   const statements: StatementRef[] = list(row["statements"]).map((r) => ({
     id: String(r["id"]), accountId: String(r["accountId"]), month: String(r["month"]), amount: decimal(r["amount"]),
@@ -118,17 +134,18 @@ export async function expensesData(actor: string, rights: AccountingRights, quer
     reportingCurrency: String(row["reportingCurrency"]), ready: row["ready"] === true, firstMonth, lastMonth,
     wholeMonths: row["wholeMonths"] === true, rows, series, sources, categories, accounts, topups, months, statements, outstanding,
     departments, department: text(row["department"]),
+    days, providerTotals, providerTotalsMore: allTotals.length > 2000, classes,
   };
 }
 
-export async function expenseRecords(actor: string, query: ExpenseRecordsQuery): Promise<ExpenseRecordsPage> {
+export async function expenseRecords(actor: string, query: ExpenseRecordsQuery, pageSize = 25): Promise<ExpenseRecordsPage> {
   const db = await service();
   const row = answer(await db.rpc("accounting_expense_records", {
     p_actor: actor, p_from: query.from, p_to: query.to,
     p_filter: { nature: query.nature, sourceId: query.sourceId, categoryId: query.categoryId, department: query.department },
-    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: pageSize,
   }));
-  const limit = count(row["limit"]) || 25;
+  const limit = count(row["limit"]) || pageSize;
   const rows: ExpenseRecord[] = [];
   for (const r of list(row["rows"]).slice(0, limit)) {
     const nature = r["nature"];
@@ -145,13 +162,13 @@ export async function expenseRecords(actor: string, query: ExpenseRecordsQuery):
   return { rows, more: row["more"] === true, timeZone: String(row["timeZone"]) };
 }
 
-export async function providerTopups(actor: string, query: TopupsQuery): Promise<TopupsPage> {
+export async function providerTopups(actor: string, query: TopupsQuery, pageSize = 25): Promise<TopupsPage> {
   const db = await service();
   const row = answer(await db.rpc("accounting_provider_topups", {
     p_actor: actor, p_from: query.from, p_to: query.to, p_account: query.accountId,
-    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: 25,
+    p_before_at: query.before?.at ?? null, p_before_id: query.before?.id ?? null, p_limit: pageSize,
   }));
-  const limit = count(row["limit"]) || 25;
+  const limit = count(row["limit"]) || pageSize;
   const rows: TopupRecord[] = [];
   for (const r of list(row["rows"]).slice(0, limit)) {
     const occurredAt = text(r["occurredAt"]);
@@ -190,8 +207,24 @@ export async function reconciliation(actor: string, accountId: string, month: st
     opening: reading(row["opening"]), closing: reading(row["closing"]), topups: movement(row["topups"]), adjustments: movement(row["adjustments"]),
     usage: usage(row["usage"]),
     span: span && until ? { until, topups: decimal(span["topups"]) ?? "0", adjustments: decimal(span["adjustments"]) ?? "0", usage: usage(span["usage"]) } : null,
-    statement, history,
+    statement, history, openingGap: gap(row["openingGap"]), closingGap: gap(row["closingGap"]),
   };
+}
+function gap(v: unknown): BalanceGap | null {
+  const r = object(v);
+  const edge = r ? text(r["edge"]) : null;
+  if (!r || !edge) return null;
+  return {
+    before: r["before"] === true, edge, usage: usage(r["usage"]), topups: decimal(r["topups"]) ?? "0", adjustments: decimal(r["adjustments"]) ?? "0",
+    movements: count(r["movements"]), otherCurrency: count(r["otherCurrency"]),
+  };
+}
+/** Sets the expense category and the optional department of a provider account from a month on. Earlier months keep theirs. */
+export async function classifyProvider(actor: string, c: ProviderClassInput): Promise<AccountingSave> {
+  const db = await service();
+  return saved(await db.rpc("accounting_provider_classify", { p_actor: actor, p_account: c.accountId, p_value: {
+    categoryId: c.categoryId, departmentId: c.departmentId, from: c.from, confirmEarlier: c.confirmEarlier, reason: c.reason,
+  } }));
 }
 
 /** Refreshes the monthly consolidation of provider consumption, one month per database call. */

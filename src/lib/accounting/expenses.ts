@@ -17,6 +17,8 @@ export const isExpenseNature = (value: unknown): value is ExpenseNature =>
 export interface ExpenseRow {
   nature: ExpenseNature; sourceId: string | null; categoryId: string | null; departmentId: string | null; currency: string | null;
   confirmed: boolean; amount: string | null; count: number; unknown: number;
+  /** The part with a documented conversion into the reporting currency. */
+  reporting: string | null; converted: number;
 }
 export interface ExpenseSeriesRow { bucket: string; nature: ExpenseNature; currency: string | null; confirmed: boolean; amount: string | null; count: number; unknown: number }
 /** `automatic`: filled from Provider Finance or a payment connection, so no hand-made expense goes there. */
@@ -37,7 +39,19 @@ export interface ProviderUsage {
   summaries: string | null; summariesCount: number; summariesOther: number;
   reportedOps: string | null; estimatedOps: string | null; opsCount: number; unknownOps: number; otherOps: number;
 }
-export interface ProviderMonth extends ProviderUsage { accountId: string; month: string; currency: string; computedAt: string }
+/** `daysAt`: when the month's days were worked out; null = the month has a monthly figure only. */
+export interface ProviderMonth extends ProviderUsage { accountId: string; month: string; currency: string; computedAt: string; daysAt: string | null }
+/** Operations of one account on one day (those no provider total covers), in the account's currency. */
+export interface ProviderDay {
+  accountId: string; day: string; currency: string; reportedOps: string | null; estimatedOps: string | null;
+  opsCount: number; unknownOps: number; otherOps: number;
+}
+/** A provider's own total with the time it really covers. `inside`: it lies wholly inside the chosen period. */
+export interface ProviderTotal {
+  accountId: string; from: string; to: string; amount: string | null; currency: string; inside: boolean; firstMonth: string; lastMonth: string;
+}
+/** The accounting class of a provider account from the first day of a month on. */
+export interface ProviderClass { accountId: string; categoryId: string | null; departmentId: string | null; from: string; createdAt: string }
 export interface StatementRef {
   id: string; accountId: string; month: string; amount: string | null; currency: string | null; reference: string | null;
   documentDate: string | null; paid: string | null;
@@ -52,8 +66,10 @@ export interface ExpensesData {
   rows: ExpenseRow[]; series: ExpenseSeriesRow[]; sources: ExpenseSource[]; categories: ExpenseCategory[];
   accounts: ProviderAccount[]; topups: TopupTotal[]; months: ProviderMonth[]; statements: StatementRef[]; outstanding: OutstandingTotal[];
   departments: ExpenseDepartment[];
-  /** The department filter the figures were read with. Provider accounts carry no department. */
+  /** The department filter the figures were read with. */
   department: DepartmentFilter;
+  /** Days of the months the period cuts, provider totals touching the period, and the classes of provider accounts. */
+  days: ProviderDay[]; providerTotals: ProviderTotal[]; providerTotalsMore: boolean; classes: ProviderClass[];
 }
 export interface ExpenseRecord {
   id: string; nature: ExpenseNature; amount: string | null; currency: string | null; occurredAt: string; origin: string;
@@ -85,6 +101,12 @@ export interface Reconciliation {
   /** From the opening balance's moment to the closing balance's moment (or the month's end). */
   span: { until: string; topups: string; adjustments: string; usage: ProviderUsage } | null;
   statement: StatementInForce | null; history: StatementHistoryRow[];
+  /** What was recorded between each balance and the edge of the month it stands for. */
+  openingGap: BalanceGap | null; closingGap: BalanceGap | null;
+}
+/** `before`: the balance was recorded before the edge. Amounts are in the account's currency. */
+export interface BalanceGap {
+  before: boolean; edge: string; usage: ProviderUsage; topups: string; adjustments: string; movements: number; otherCurrency: number;
 }
 export type ConsolidateResult = { ok: true; months: number } | { ok: false; code: string };
 
@@ -153,6 +175,16 @@ export function monthsBetween(first: string, last: string): string[] {
   }
   return out;
 }
+export type MonthBasis = "statement" | "provider" | "days" | "missing";
+/** One month of one account inside the period. `whole` = the period holds the whole month. */
+export interface ProviderMonthLine {
+  month: string; from: string; to: string; whole: boolean; basis: MonthBasis;
+  confirmed: { currency: string; amount: string } | null;
+  reported: string | null; estimated: string | null; unknownOps: number; otherCurrency: number;
+  categoryId: string | null; departmentId: string | null;
+}
+/** A figure that covers more than the chosen period: shown with its real coverage, never counted in the period. */
+export interface ProviderExcluded { kind: "statement" | "total"; from: string; to: string; amount: string | null; currency: string | null }
 export interface ProviderLine {
   account: ProviderAccount;
   /** Money paid into the account in the period, per currency. */
@@ -169,45 +201,124 @@ export interface ProviderLine {
   missingMonths: string[];
   /** Unpaid part of the statements (accounts that are billed after use). */
   unpaid: { currency: string; amount: string }[];
+  /** Every month of the period, the way it was counted. */
+  months: ProviderMonthLine[];
+  /** Parts of months the period cuts, counted by their days. */
+  partial: { month: string; from: string; to: string }[];
+  /** Days of cut months that are not worked out yet: their consumption is not shown, not zero. */
+  missingDays: { month: string; from: string; to: string }[];
+  excluded: ProviderExcluded[];
 }
 const PAID_AFTER_USE = ["subscription", "usage"];
 export const paidAfterUse = (billingMethod: string): boolean => PAID_AFTER_USE.includes(billingMethod);
+/** The last day of the month that starts on `month`. */
+export function monthEnd(month: string): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+}
+/** The class in force for a month: the newest one that applies from that month or an earlier one. */
+export function classOf(classes: ProviderClass[], accountId: string, month: string): ProviderClass | null {
+  let best: ProviderClass | null = null;
+  for (const c of classes) {
+    if (c.accountId !== accountId || c.from > month) continue;
+    if (!best || c.from > best.from || (c.from === best.from && c.createdAt > best.createdAt)) best = c;
+  }
+  return best;
+}
 
-/** One line per provider account. A month counts once: by its statement, or else by the provider's figures. */
-export function providerLines(data: Pick<ExpensesData, "accounts" | "topups" | "months" | "statements" | "firstMonth" | "lastMonth">): ProviderLine[] {
+type ProviderInput = Pick<ExpensesData, "accounts" | "topups" | "months" | "statements" | "firstMonth" | "lastMonth" | "from" | "to" | "days" | "providerTotals" | "classes">;
+/**
+ * One line per provider account. A month the period holds whole counts once: by its statement, or else by
+ * the provider's figures. A month the period cuts is counted by its days only: the operations of those days
+ * and the provider totals lying wholly inside the period. A monthly statement or a total that covers more
+ * than the period is listed with its real coverage and stays out — a month's amount is never a day's expense.
+ */
+export function providerLines(data: ProviderInput): ProviderLine[] {
   const months = monthsBetween(data.firstMonth, data.lastMonth);
   return data.accounts.map((account) => {
     const statements = new Map(data.statements.filter((s) => s.accountId === account.id).map((s) => [s.month, s] as const));
     const cache = new Map(data.months.filter((m) => m.accountId === account.id).map((m) => [m.month, m] as const));
+    const days = data.days.filter((d) => d.accountId === account.id);
+    const totals = data.providerTotals.filter((x) => x.accountId === account.id);
     const confirmed = new Map<string, string | null>();
     const unpaid = new Map<string, string | null>();
     let reported: string | null = null;
     let estimated: string | null = null;
     let unknownOps = 0;
     let otherCurrency = 0;
+    let confirmedMonths = 0;
     const missingMonths: string[] = [];
+    const monthLines: ProviderMonthLine[] = [];
+    const partial: ProviderLine["partial"] = [];
+    const missingDays: ProviderLine["missingDays"] = [];
+    const excluded: ProviderExcluded[] = [];
+    for (const total of totals) {
+      // A total that began before the period reaches into it: it cannot be split.
+      if (total.firstMonth < data.firstMonth) excluded.push({ kind: "total", from: total.from, to: total.to, amount: total.amount, currency: total.currency });
+    }
     for (const month of months) {
+      const end = monthEnd(month);
+      const from = month < data.from ? data.from : month;
+      const to = end > data.to ? data.to : end;
+      const whole = from === month && to === end;
+      const cls = classOf(data.classes, account.id, month);
+      const line: ProviderMonthLine = {
+        month, from, to, whole, basis: "missing", confirmed: null, reported: null, estimated: null, unknownOps: 0, otherCurrency: 0,
+        categoryId: cls?.categoryId ?? null, departmentId: cls?.departmentId ?? null,
+      };
+      monthLines.push(line);
       const statement = statements.get(month);
-      if (statement && statement.amount !== null && statement.currency) {
-        confirmed.set(statement.currency, addAmounts(confirmed.get(statement.currency) ?? null, statement.amount));
-        if (paidAfterUse(account.billingMethod)) {
-          const left = units(statement.amount) - units(statement.paid);
-          if (left > 0n) unpaid.set(statement.currency, addAmounts(unpaid.get(statement.currency) ?? null, fromUnits(left)));
-        }
-        continue;
-      }
       const m = cache.get(month);
-      if (!m) { missingMonths.push(month); continue; }
-      reported = addAmounts(reported, addAmounts(m.summaries, m.reportedOps));
-      estimated = addAmounts(estimated, m.estimatedOps);
-      unknownOps += m.unknownOps;
-      otherCurrency += m.summariesOther + m.otherOps;
+      if (whole) {
+        if (statement && statement.amount !== null && statement.currency) {
+          line.basis = "statement";
+          line.confirmed = { currency: statement.currency, amount: statement.amount };
+          confirmedMonths += 1;
+          confirmed.set(statement.currency, addAmounts(confirmed.get(statement.currency) ?? null, statement.amount));
+          if (paidAfterUse(account.billingMethod)) {
+            const left = units(statement.amount) - units(statement.paid);
+            if (left > 0n) unpaid.set(statement.currency, addAmounts(unpaid.get(statement.currency) ?? null, fromUnits(left)));
+          }
+          continue;
+        }
+        if (!m) { missingMonths.push(month); continue; }
+        line.basis = "provider";
+        line.reported = addAmounts(m.summaries, m.reportedOps);
+        line.estimated = m.estimatedOps;
+        line.unknownOps = m.unknownOps;
+        line.otherCurrency = m.summariesOther + m.otherOps;
+      } else {
+        partial.push({ month, from, to });
+        if (statement) excluded.push({ kind: "statement", from: month, to: end, amount: statement.amount, currency: statement.currency });
+        for (const total of totals) {
+          if (total.firstMonth !== month) continue;
+          if (!total.inside) excluded.push({ kind: "total", from: total.from, to: total.to, amount: total.amount, currency: total.currency });
+          else if (total.currency === account.currency) line.reported = addAmounts(line.reported, total.amount);
+          else line.otherCurrency += 1;
+        }
+        if (!m || !m.daysAt) {
+          missingDays.push({ month, from, to });
+          if (line.reported !== null) line.basis = "days";
+        } else {
+          line.basis = "days";
+          for (const d of days) {
+            if (d.day < from || d.day > to) continue;
+            line.reported = addAmounts(line.reported, d.reportedOps);
+            line.estimated = addAmounts(line.estimated, d.estimatedOps);
+            line.unknownOps += d.unknownOps;
+            line.otherCurrency += d.otherOps;
+          }
+        }
+      }
+      reported = addAmounts(reported, line.reported);
+      estimated = addAmounts(estimated, line.estimated);
+      unknownOps += line.unknownOps;
+      otherCurrency += line.otherCurrency;
     }
     const pairs = (map: Map<string, string | null>) =>
       [...map.entries()].flatMap(([currency, amount]) => (amount === null ? [] : [{ currency, amount }]));
     return {
-      account, topups: data.topups.filter((t) => t.accountId === account.id), confirmed: pairs(confirmed), confirmedMonths: statements.size,
-      reported, estimated, unknownOps, otherCurrency, missingMonths, unpaid: pairs(unpaid),
+      account, topups: data.topups.filter((t) => t.accountId === account.id), confirmed: pairs(confirmed), confirmedMonths,
+      reported, estimated, unknownOps, otherCurrency, missingMonths, unpaid: pairs(unpaid), months: monthLines, partial, missingDays, excluded,
     };
   });
 }
@@ -227,6 +338,29 @@ export interface ReconciliationView {
   /** Something needed is missing, so the figures above do not cover everything. */
   limits: ("unknown_ops" | "other_currency" | "no_opening" | "no_closing" | "statement_currency" | "estimates_used")[];
   status: "confirmed" | "open";
+  /** What each recorded balance says about the first and the last moment of the month. */
+  openingEdge: EdgeBalance | null; closingEdge: EdgeBalance | null;
+}
+/**
+ * How a recorded balance relates to the edge of the month:
+ * `exact` — recorded at that moment; `calculated` — worked out from a nearby balance and the movements
+ * recorded in between, all of them known; `estimated` — the same, but estimates were needed;
+ * `nearby` — a balance of another moment that cannot be carried to the edge reliably.
+ */
+export type EdgeKind = "exact" | "calculated" | "estimated" | "nearby";
+export interface EdgeBalance { kind: EdgeKind; amount: string | null; at: string; recorded: string }
+export function edgeBalance(reading: BalanceReading | null, gap: BalanceGap | null): EdgeBalance | null {
+  if (!reading) return null;
+  const base = { at: reading.at, recorded: reading.amount };
+  if (!gap) return { kind: "nearby", amount: null, ...base };
+  const apart = Math.abs(Date.parse(reading.at) - Date.parse(gap.edge));
+  if (Number.isFinite(apart) && apart <= 60_000) return { kind: "exact", amount: reading.amount, ...base };
+  const u = gap.usage;
+  // A provider total, an unknown cost or another currency in between cannot be carried over a part of its time.
+  if (u.unknownOps > 0 || u.otherOps > 0 || u.summariesOther > 0 || u.summariesCount > 0 || gap.otherCurrency > 0) return { kind: "nearby", amount: null, ...base };
+  const moved = units(gap.topups) + units(gap.adjustments) - units(u.reportedOps) - units(u.estimatedOps);
+  const amount = fromUnits(gap.before ? units(reading.amount) + moved : units(reading.amount) - moved);
+  return { kind: u.estimatedOps !== null ? "estimated" : "calculated", amount, ...base };
 }
 export function reconcile(r: Reconciliation): ReconciliationView {
   const limits: ReconciliationView["limits"] = [];
@@ -252,6 +386,7 @@ export function reconcile(r: Reconciliation): ReconciliationView {
   return {
     reported, estimated: u.estimatedOps, calculated, calculatedUntil: r.span?.until ?? null, difference, statementDifference, limits,
     status: r.statement ? "confirmed" : "open",
+    openingEdge: edgeBalance(r.opening, r.openingGap), closingEdge: edgeBalance(r.closing, r.closingGap),
   };
 }
 
@@ -260,17 +395,22 @@ export const EXPENSE_BREAKDOWNS = ["period", "source", "category", "department",
 export type ExpenseBreakdown = (typeof EXPENSE_BREAKDOWNS)[number];
 export const isExpenseBreakdown = (value: unknown): value is ExpenseBreakdown =>
   typeof value === "string" && (EXPENSE_BREAKDOWNS as readonly string[]).includes(value);
-export interface ExpenseBreakdownLine { key: string; currency: string; money: Money }
+/** `basis`: a recorded expense, or provider consumption by its confirmation — the three are never added together. */
+export type BreakdownBasis = "recorded" | "provider_confirmed" | "provider_reported" | "provider_estimated";
+export interface ExpenseBreakdownLine { key: string; currency: string; money: Money; basis: BreakdownBasis }
+type BreakdownInput = Pick<ExpensesData, "rows" | "series" | "sources" | "department"> & ProviderInput;
 /**
- * Confirmed recorded amounts grouped by one thing and currency. Source, category and department show costs
- * only, without provider statements: a department total is a breakdown of the same expense records.
+ * Confirmed recorded amounts grouped by one thing and currency, and — by source, category and department —
+ * the consumption of provider accounts under the class each account had in each month. A total of a
+ * category or a department is a breakdown of the same figures the summary shows, never an extra expense.
  */
-export function expenseBreakdown(data: Pick<ExpensesData, "rows" | "series" | "sources">, by: ExpenseBreakdown): ExpenseBreakdownLine[] {
+export function expenseBreakdown(data: BreakdownInput, by: ExpenseBreakdown): ExpenseBreakdownLine[] {
   const provider = new Set(data.sources.filter((s) => s.providerAccountId).map((s) => s.id));
+  const sourceOf = new Map(data.sources.filter((s) => s.providerAccountId).map((s) => [s.providerAccountId ?? "", s.id] as const));
   const lines = new Map<string, ExpenseBreakdownLine>();
-  const put = (key: string, currency: string | null, row: { amount: string | null; count: number; unknown: number }) => {
-    const id = `${key}\u0000${currency ?? ""}`;
-    const line = lines.get(id) ?? { key, currency: currency ?? "", money: NOTHING };
+  const put = (key: string, currency: string | null, row: { amount: string | null; count: number; unknown: number }, basis: BreakdownBasis = "recorded") => {
+    const id = `${key}\u0000${currency ?? ""}\u0000${basis}`;
+    const line = lines.get(id) ?? { key, currency: currency ?? "", money: NOTHING, basis };
     line.money = plus(line.money, row);
     lines.set(id, line);
   };
@@ -284,8 +424,20 @@ export function expenseBreakdown(data: Pick<ExpensesData, "rows" | "series" | "s
         put((by === "source" ? row.sourceId : by === "department" ? row.departmentId : row.categoryId) ?? "", row.currency, row);
       }
     }
+    if (by !== "type") {
+      for (const line of providerLines(data)) {
+        for (const m of line.months) {
+          if (data.department !== null && (data.department === NO_DEPARTMENT ? m.departmentId !== null : m.departmentId !== data.department)) continue;
+          const key = (by === "source" ? sourceOf.get(line.account.id) ?? `account:${line.account.id}` : by === "department" ? m.departmentId : m.categoryId) ?? "";
+          const one = (amount: string) => ({ amount, count: 1, unknown: 0 });
+          if (m.confirmed) put(key, m.confirmed.currency, one(m.confirmed.amount), "provider_confirmed");
+          if (m.reported !== null) put(key, line.account.currency, one(m.reported), "provider_reported");
+          if (m.estimated !== null) put(key, line.account.currency, one(m.estimated), "provider_estimated");
+        }
+      }
+    }
   }
-  return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key) || a.currency.localeCompare(b.currency));
+  return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key) || a.currency.localeCompare(b.currency) || a.basis.localeCompare(b.basis));
 }
 
 // ---- What may be done with a record ----
@@ -331,6 +483,12 @@ export const statementSchema = z.object({
   reference: z.string().trim().min(1).max(200), note: optionalText(1000), clientKey: uuid,
 });
 export const reconciliationQuerySchema = z.object({ accountId: uuid, month: monthText });
+/** `from`: the first month the class applies to. A month already begun needs `confirmEarlier` and a reason. */
+export const providerClassSchema = z.object({
+  accountId: uuid, categoryId: uuid.nullable(), departmentId: uuid.nullable(), from: monthText,
+  confirmEarlier: z.boolean(), reason: optionalText(500),
+});
+export type ProviderClassInput = z.infer<typeof providerClassSchema>;
 export const consolidateSchema = z.object({ months: z.array(monthText).min(1).max(24) });
 export const expenseRecordsSchema = z.object({
   from: dateText, to: dateText, nature: z.enum(EXPENSE_NATURES).nullable(), sourceId: uuid.nullable(), categoryId: uuid.nullable(),

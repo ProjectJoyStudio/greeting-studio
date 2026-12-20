@@ -2,6 +2,7 @@
 // Accounting. The list is searched and paged in the database, so it stays quick however many documents
 // there are; a document's file is never loaded for the list.
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import {
@@ -170,6 +171,7 @@ export function DocumentsPage({ search, setSearch }: { search: DocumentsSearch; 
   return (
     <Shell t={t} title={t("doc_title")} intro={t("doc_intro")}>
       <Note>{t("doc_rule")}</Note>
+      <Link to="/admin/accounting/reports" className="text-xs text-primary underline-offset-2 hover:underline">{t("rep_title")}</Link>
       <Filters key={filterKey} search={search} setSearch={setSearch} data={data} t={t} />
       <Loaded q={q} t={t}>{(loaded) => <Body data={loaded} search={search} setSearch={setSearch} t={t} lang={lang} />}</Loaded>
     </Shell>
