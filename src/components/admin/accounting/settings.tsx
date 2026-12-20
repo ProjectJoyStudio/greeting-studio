@@ -13,6 +13,8 @@ import {
   type AccountingCategory, type AccountingDepartment, type AccountingSave, type AccountingSettingsData, type AccountingSource, type AccountingTax,
   type CategoryKind, type SettingsTab,
 } from "@/lib/accounting/model";
+import { DOCUMENT_HARD_MAX_MB } from "@/lib/accounting/documents";
+import { saveDocumentLimitFn } from "@/lib/accounting/documents.functions";
 import { codeOptions } from "@/lib/charity/reference-data";
 import type { Lang } from "@/lib/i18n/types";
 
@@ -58,6 +60,28 @@ const monthName = (month: number, lang: Lang): string => {
   try { return new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, month - 1, 1))); } catch { return String(month); }
 };
 const orNull = (value: string): string | null => (value.trim() ? value.trim() : null);
+
+/** The size limit of accounting documents. Saved on its own, so it never collides with the other settings. */
+function DocumentLimit({ current, t }: { current: number; t: Tr }) {
+  const save = useServerFn(saveDocumentLimitFn);
+  const { status, busy, run } = useSave();
+  const [value, setValue] = useState(String(current));
+  const maxMb = Number(value);
+  const valid = Number.isInteger(maxMb) && maxMb >= 1 && maxMb <= DOCUMENT_HARD_MAX_MB;
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="sm:max-w-xs">
+        <Field label={t("doc_limit")} note={`${t("doc_limit_note")} ${DOCUMENT_HARD_MAX_MB} MB.`}>
+          <input className={wide} inputMode="numeric" maxLength={2} value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={primaryButton} disabled={busy || !valid || maxMb === current} onClick={() => void run(() => save({ data: { maxMb } }))}>{t("save")}</button>
+        <StatusLine status={status} t={t} />
+      </div>
+    </section>
+  );
+}
 
 function GeneralTab({ data, t, lang }: { data: AccountingSettingsData; t: Tr; lang: Lang }) {
   const save = useServerFn(saveAccountingSettingsFn);
@@ -392,7 +416,12 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
                   </button>
                 ))}
               </div>
-              {current === "general" && <GeneralTab key={version} data={data} t={t} lang={lang} />}
+              {current === "general" && (
+                <>
+                  <GeneralTab key={version} data={data} t={t} lang={lang} />
+                  <DocumentLimit key={`limit:${data.settings.documentMaxMb}`} current={data.settings.documentMaxMb} t={t} />
+                </>
+              )}
               {current === "categories" && (
                 <div className="space-y-3">
                   <Note>{t("categories_note")} {t("history_kept")}</Note>

@@ -13,7 +13,10 @@ import {
 import { hasAccounting, type AccountingRead } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
+import { recordTarget } from "@/lib/accounting/documents";
+
 import { CorrectExpenseForm, PayForm } from "./expenses-forms";
+import { DocsScope, SupportingDocs } from "./record-docs";
 import { dayOf, when } from "./income-records";
 import { ACCOUNTING_KEY, Badge, Field, card, chip, heading, hint, plainButton, wide, type Tr } from "./shared";
 
@@ -110,6 +113,11 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
         {record.reason && <div className="min-w-0 break-words sm:col-span-2"><dt className="inline">{t("rec_reason")}: </dt><dd className="inline text-foreground">{record.reason}</dd></div>}
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
+      <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.sources} t={t} defaults={{
+        sourceId: record.sourceId ?? "", documentDate: record.documentDate ?? dayOf(record.occurredAt, timeZone), amount: record.amount ?? "",
+        currency: record.currency ?? "", number: record.sourceRef ?? "",
+        ...(kind === "statement" ? { docType: "provider_statement" } : {}),
+      }} />
       {form === "none" && (mayPay || mayCorrect) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {mayPay && <button type="button" className={plainButton} onClick={() => setForm("pay")}>{t("exp_pay_open")}</button>}
@@ -166,7 +174,11 @@ export function ExpenseRecords({ data, t, lang }: { data: ExpensesData; t: Tr; l
                 </Field>
               </div>
               <ListState list={records} t={t}>
-                {(rows) => rows.map((r) => <RecordCard key={r.id} record={r} data={data} timeZone={records.timeZone ?? data.timeZone} t={t} lang={lang} />)}
+                {(rows) => (
+                  <DocsScope targets={rows.map((r) => recordTarget(r.id))}>
+                    {rows.map((r) => <RecordCard key={r.id} record={r} data={data} timeZone={records.timeZone ?? data.timeZone} t={t} lang={lang} />)}
+                  </DocsScope>
+                )}
               </ListState>
             </>
           )}
@@ -174,7 +186,9 @@ export function ExpenseRecords({ data, t, lang }: { data: ExpensesData; t: Tr; l
             <>
               <p className={hint}>{t("exp_topups_note")}</p>
               <ListState list={topups} t={t}>
-                {(rows) => rows.map((r) => (
+                {(rows) => (
+                  <DocsScope targets={rows.map((r) => ({ kind: "provider_topup" as const, id: r.id, month: null }))}>
+                    {rows.map((r) => (
                   <li key={r.id} className="rounded-xl border border-border/60 bg-background/60 p-3">
                     <p className="text-sm font-medium tabular-nums text-foreground">{r.amount ?? "?"} {r.currency}</p>
                     <p className={hint}>{when(r.occurredAt, lang, topups.timeZone ?? data.timeZone)} · {accountName(r.accountId)}</p>
@@ -184,8 +198,15 @@ export function ExpenseRecords({ data, t, lang }: { data: ExpensesData; t: Tr; l
                       <div className="min-w-0 break-words"><dt className="inline">{t("rec_by")}: </dt><dd className="inline text-foreground">{r.recordedBy ?? "—"} · {when(r.recordedAt, lang, topups.timeZone ?? data.timeZone)}</dd></div>
                       {r.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{r.note}</dd></div>}
                     </dl>
+                    <SupportingDocs target={{ kind: "provider_topup", id: r.id, month: null }} rights={data.rights} sources={data.sources} t={t} defaults={{
+                      docType: "topup_confirmation", documentDate: dayOf(r.occurredAt, topups.timeZone ?? data.timeZone), amount: r.amount ?? "",
+                      currency: r.amount !== null ? r.currency : "", number: r.receiptRef ?? r.transactionRef ?? "",
+                      sourceId: data.sources.find((s) => s.providerAccountId === r.accountId)?.id ?? "",
+                    }} />
                   </li>
-                ))}
+                    ))}
+                  </DocsScope>
+                )}
               </ListState>
             </>
           )}

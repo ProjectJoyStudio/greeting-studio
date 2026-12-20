@@ -2,6 +2,7 @@
 import type { Lang } from "@/lib/i18n/types";
 import { L, type Texts } from "@/components/admin/provider-finance/i18n-base";
 import { CHARITY_TEXTS } from "./i18n-charity";
+import { DOCUMENTS_TEXTS } from "./i18n-documents";
 import { EXPENSES_TEXTS } from "./i18n-expenses";
 import { INCOME_TEXTS } from "./i18n-income";
 
@@ -9,14 +10,15 @@ const AC: Texts = {
   ...INCOME_TEXTS,
   ...EXPENSES_TEXTS,
   ...CHARITY_TEXTS,
+  ...DOCUMENTS_TEXTS,
   title: L("Accounting", "Бухгалтерия", "Buchhaltung", "Бухгалтерія", "Comptabilité", "Księgowość"),
   intro: L(
-    "The central place for Project Joy's financial information. Income, Expenses, Charity Accounting and Settings and Access work now; the other subsections arrive with later orders.",
-    "Центральное место для финансовой информации Project Joy. Доходы, Расходы, Учёт благотворительности и Настройки и доступ уже работают; остальные подразделы появятся в следующих заказах.",
-    "Der zentrale Ort für die Finanzinformationen von Project Joy. Einnahmen, Ausgaben, Spendenbuchhaltung sowie Einstellungen und Zugriff funktionieren bereits; die übrigen Bereiche folgen mit späteren Aufträgen.",
-    "Центральне місце для фінансової інформації Project Joy. Доходи, Витрати, Облік благодійності та Налаштування та доступ уже працюють; інші підрозділи з'являться в наступних замовленнях.",
-    "L'endroit central pour les informations financières de Project Joy. Les recettes, les dépenses, la comptabilité caritative ainsi que les paramètres et accès fonctionnent déjà ; les autres sous-sections arriveront avec des commandes ultérieures.",
-    "Centralne miejsce informacji finansowych Project Joy. Przychody, Wydatki, Księgowość dobroczynna oraz Ustawienia i dostęp już działają; pozostałe podsekcje pojawią się w kolejnych zleceniach."),
+    "The central place for Project Joy's financial information. Income, Expenses, Charity Accounting, Financial Documents and Settings and Access work now; the other subsections arrive with later orders.",
+    "Центральное место для финансовой информации Project Joy. Доходы, Расходы, Учёт благотворительности, Финансовые документы и Настройки и доступ уже работают; остальные подразделы появятся в следующих заказах.",
+    "Der zentrale Ort für die Finanzinformationen von Project Joy. Einnahmen, Ausgaben, Spendenbuchhaltung, Finanzdokumente sowie Einstellungen und Zugriff funktionieren bereits; die übrigen Bereiche folgen mit späteren Aufträgen.",
+    "Центральне місце для фінансової інформації Project Joy. Доходи, Витрати, Облік благодійності, Фінансові документи та Налаштування та доступ уже працюють; інші підрозділи з'являться в наступних замовленнях.",
+    "L'endroit central pour les informations financières de Project Joy. Les recettes, les dépenses, la comptabilité caritative, les documents financiers ainsi que les paramètres et accès fonctionnent déjà ; les autres sous-sections arriveront avec des commandes ultérieures.",
+    "Centralne miejsce informacji finansowych Project Joy. Przychody, Wydatki, Księgowość dobroczynna, Dokumenty finansowe oraz Ustawienia i dostęp już działają; pozostałe podsekcje pojawią się w kolejnych zleceniach."),
   forbidden: L(
     "You have no access to this part of Accounting. Access is granted individually by the Super Administrator.",
     "У вас нет доступа к этой части Бухгалтерии. Доступ выдаёт лично Супер-администратор.",

@@ -1,3 +1,17 @@
+# Accounting, stage 5 — Financial Documents (2026-12-20, order 35.4)
+
+Built, nothing exercised (no tests, audits, Preview checks, uploads, downloads or recoveries, by the owner's instruction).
+- [x] Financial Documents page: one register, search and filters in the database, pages of 20, a document's details, storage state, links and history
+- [x] Upload through the server: accepted types, size limit (Settings), content check, SHA-256, no second copy of the same file, safe retry
+- [x] Private folder in the existing working and reserve storage; "fully protected" only when both copies are verified; repair of an unfinished step
+- [x] Download of the original only with its own right, checked on each request and written to the history
+- [x] Attaching to income records, expense records and payments, provider top-ups, provider months and statements, charity transfers; the document line under each record
+- [x] Corrections of the description with a reason; replacement as a new linked document; links ended, never erased
+- [x] Three new individual permissions (download, attach, correct); six languages; action history
+- [ ] Not verified: none of this was run or opened; the tests were written and not run
+- [ ] Needs the owner: the new rights granted to the people who should have them
+- [ ] Later orders: Financial Overview, exported reports, AI assistant
+
 # Accounting, stage 4 — Charity Accounting and departments (2026-12-20, order 35.3)
 
 Built, nothing exercised (no tests, audits, Preview checks, donations, bank transfers or document uploads, by the owner's instruction).
@@ -10,7 +24,7 @@ Built, nothing exercised (no tests, audits, Preview checks, donations, bank tran
 - [x] One new individual permission (single charity transfer records); six languages; action history
 - [ ] Not verified: none of this was run or opened
 - [ ] Needs the owner: receiving foundations added in Settings as financial sources of the type "Charity"; departments added in Settings
-- [ ] Later orders: document upload (35.4), Financial Overview, Documents and Reports, AI assistant
+- [ ] Later orders: Financial Overview, exported reports, AI assistant
 
 # Accounting, stage 3 — Expenses and Provider Finance (2026-12-20, order 35.2)
 

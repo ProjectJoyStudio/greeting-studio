@@ -10,6 +10,7 @@ import {
   COLLECTIONS_PAGE_SIZE, EQUIVALENT_CURRENCY, charityDifference, collectionView, transferAffected, transferCorrectable,
   type CharityData, type CharityPatch, type CharitySearch, type CollectionRow, type CollectionsPage, type TransferRecord, type TransferTotal,
 } from "@/lib/accounting/charity";
+import { recordTarget } from "@/lib/accounting/documents";
 import { hasAccounting } from "@/lib/accounting/model";
 import { codeName } from "@/lib/charity/reference-data";
 import type { Lang } from "@/lib/i18n/types";
@@ -18,6 +19,7 @@ import { CorrectTransferForm, NewTransfer, type CollectionChoice } from "./chari
 import { ListState, usePaged } from "./expenses-records";
 import { Line, NotReady, PeriodBar } from "./income";
 import { when } from "./income-records";
+import { DocsScope, SupportingDocs } from "./record-docs";
 import { Badge, Loaded, Note, Shell, card, heading, hint, plainButton, useAccountingQuery, useAc, type Tr } from "./shared";
 
 const none: ReactNode = <span className="text-muted-foreground">—</span>;
@@ -198,6 +200,10 @@ function TransferCard({ record, data, collections, timeZone, t, lang }: {
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
       {transferAffected(record) && <p className="mt-2 text-xs text-amber-700">{t("ch_rec_affected_note")}</p>}
+      <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.foundations} t={t} defaults={{
+        docType: "charity_transfer_confirmation", sourceId: record.sourceId ?? "", amount: record.amount ?? "", currency: record.amount !== null ? record.currency ?? "" : "",
+        number: record.sourceRef ?? "",
+      }} />
       {!correcting && mayCorrect && <button type="button" className={`${plainButton} mt-2`} onClick={() => setCorrecting(true)}>{t("correct_open")}</button>}
       {correcting && mayCorrect && (
         <CorrectTransferForm record={record} foundations={data.foundations} collections={collections} timeZone={timeZone} t={t} lang={lang} onDone={() => setCorrecting(false)} />
@@ -231,7 +237,11 @@ function TransferRecords({ data, collections, t, lang }: { data: CharityData; co
             </label>
           )}
           <ListState list={records} t={t}>
-            {(rows) => rows.map((r) => <TransferCard key={r.id} record={r} data={data} collections={collections} timeZone={records.timeZone ?? data.timeZone} t={t} lang={lang} />)}
+            {(rows) => (
+              <DocsScope targets={rows.map((r) => recordTarget(r.id))}>
+                {rows.map((r) => <TransferCard key={r.id} record={r} data={data} collections={collections} timeZone={records.timeZone ?? data.timeZone} t={t} lang={lang} />)}
+              </DocsScope>
+            )}
           </ListState>
         </>
       )}

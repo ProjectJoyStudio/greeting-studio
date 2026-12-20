@@ -10,10 +10,12 @@ import {
   INCOME_NATURES, correctable, isIncomeNature,
   type IncomeData, type IncomeNature, type IncomeRecord, type IncomeRecordsPage,
 } from "@/lib/accounting/income";
+import { recordTarget } from "@/lib/accounting/documents";
 import { hasAccounting, type AccountingRead } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { EntryFields, entryOf, type EntryValue } from "./income-entry";
+import { DocsScope, SupportingDocs } from "./record-docs";
 import {
   ACCOUNTING_KEY, Badge, Field, IDLE, StatusLine, area, card, heading, hint, plainButton, primaryButton,
   useRefreshAccounting, wide, type Status, type Tr,
@@ -122,6 +124,8 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: IncomeRecord;
         {record.reason && <div className="min-w-0 break-words sm:col-span-2"><dt className="inline">{t("rec_reason")}: </dt><dd className="inline text-foreground">{record.reason}</dd></div>}
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
       </dl>
+      <SupportingDocs target={recordTarget(record.id)} rights={data.rights} sources={data.sources} t={t}
+        defaults={{ sourceId: record.sourceId ?? "", documentDate: dayOf(record.occurredAt, timeZone), amount: record.amount ?? "", currency: record.currency ?? "", number: record.sourceRef ?? "" }} />
       {mayCorrect && !correcting && <button type="button" className={`${plainButton} mt-2`} onClick={() => setCorrecting(true)}>{t("correct_open")}</button>}
       {mayCorrect && correcting && <CorrectForm record={record} data={data} timeZone={timeZone} t={t} lang={lang} onDone={() => setCorrecting(false)} />}
     </li>
@@ -184,7 +188,9 @@ export function IncomeRecords({ data, t, lang }: { data: IncomeData; t: Tr; lang
             ) : rows.length === 0 ? <p className={hint}>{t("details_none")}</p> : (
               <>
                 <ul className="space-y-2">
-                  {rows.map((r) => <RecordCard key={r.id} record={r} data={data} timeZone={timeZone} t={t} lang={lang} />)}
+                  <DocsScope targets={rows.map((r) => recordTarget(r.id))}>
+                    {rows.map((r) => <RecordCard key={r.id} record={r} data={data} timeZone={timeZone} t={t} lang={lang} />)}
+                  </DocsScope>
                 </ul>
                 {q.hasNextPage && (
                   <button type="button" className={plainButton} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>

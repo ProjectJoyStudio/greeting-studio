@@ -9,6 +9,7 @@ import {
   paidAfterUse, reconcile, subAmounts,
   type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderUsage, type Reconciliation,
 } from "@/lib/accounting/expenses";
+import { recordTarget, type DocTarget } from "@/lib/accounting/documents";
 import { AMOUNT_TEXT, isDateText } from "@/lib/accounting/income";
 import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
@@ -16,6 +17,7 @@ import type { Lang } from "@/lib/i18n/types";
 import { CorrectExpenseForm, PayForm } from "./expenses-forms";
 import { Line } from "./income";
 import { when } from "./income-records";
+import { DocsScope, SupportingDocs } from "./record-docs";
 import {
   Badge, Field, IDLE, Loaded, StatusLine, area, card, heading, hint, plainButton, primaryButton,
   useAccountingQuery, useRefreshAccounting, wide, type Status, type Tr,
@@ -99,6 +101,8 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
     b ? <>{b.amount} {c} <span className={hint}>· {t(`exp_balance_${b.kind}`)} · {when(b.at, lang, r.timeZone)}</span></> : missing(t(none));
   const ops = (u: ProviderUsage) => (u.unknownOps > 0 ? <span className={hint}> · {u.unknownOps} {t("exp_unknown_ops")}</span> : null);
   const st = r.statement;
+  const monthTarget: DocTarget = { kind: "provider_month", id: r.account.id, month: r.monthFrom };
+  const accountSource = data.sources.find((s) => s.providerAccountId === r.account.id)?.id ?? "";
   const owed = st && st.amount !== null && paidAfterUse(r.account.billingMethod) ? subAmounts(st.amount, st.paid ?? "0") : null;
   const unpaid = owed !== null && !owed.startsWith("-") && !/^0+\.0+$/.test(owed) ? owed : null;
   return (
@@ -148,6 +152,22 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
         </div>
       )}
       {!st && hasAccounting(data.rights, "confirm_reconciliations") && <ConfirmStatement r={r} today={data.today} t={t} />}
+      <DocsScope targets={[monthTarget, ...(st ? [recordTarget(st.id)] : [])]}>
+        <div>
+          <p className={hint}>{t("doc_month_title")}</p>
+          <SupportingDocs target={monthTarget} rights={data.rights} sources={data.sources} t={t}
+            defaults={{ docType: "provider_invoice", sourceId: accountSource, periodStart: r.monthFrom, periodEnd: r.monthTo, currency: "" }} />
+        </div>
+        {st && (
+          <div>
+            <p className={hint}>{t("doc_statement_title")}</p>
+            <SupportingDocs target={recordTarget(st.id)} rights={data.rights} sources={data.sources} t={t} defaults={{
+              docType: "provider_statement", sourceId: accountSource, periodStart: r.monthFrom, periodEnd: r.monthTo,
+              documentDate: st.documentDate ?? "", amount: st.amount ?? "", currency: st.amount !== null ? st.currency ?? "" : "", number: st.reference ?? "",
+            }} />
+          </div>
+        )}
+      </DocsScope>
       {r.history.length > 1 && (
         <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">{t("exp_statement_history")} ({r.history.length})</summary>

@@ -41,6 +41,7 @@ function SectionCard({ sectionKey, rights, t }: { sectionKey: AccountingSectionK
   if (state === "open" && sectionKey === "income") return <Link to="/admin/accounting/income">{body}</Link>;
   if (state === "open" && sectionKey === "expenses") return <Link to="/admin/accounting/expenses">{body}</Link>;
   if (state === "open" && sectionKey === "charity") return <Link to="/admin/accounting/charity">{body}</Link>;
+  if (state === "open" && sectionKey === "documents") return <Link to="/admin/accounting/documents">{body}</Link>;
   return <div aria-disabled="true">{body}</div>;
 }
 

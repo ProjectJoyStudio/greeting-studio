@@ -136,8 +136,11 @@ export async function storeSystemFile(key: string, bytes: Uint8Array, contentTyp
   } catch { /* the scheduler still drains the queue */ }
 }
 
+/** Accounting documents have their own private folder; nothing outside Accounting may read or sign it. */
+const isAccountingFile = (path: string): boolean => path.startsWith("system/accounting/");
+
 export async function readStoredFile(bucket: string, path: string): Promise<Uint8Array | null> {
-  if (!bucket || !path) return null;
+  if (!bucket || !path || isAccountingFile(path)) return null;
   if (bucket === "r2") {
     const { storageFor } = await import("@/lib/storage/registry.server");
     return (await storageFor("primary")?.getBytes(path)) ?? null;
@@ -168,6 +171,7 @@ export async function signFiles(files: Array<{ bucket: string; path: string }>, 
   const { memoryBookFileUrl } = await import("@/lib/memory-book/storage.server");
   return Promise.all(files.map(async (f) => {
     try {
+      if (isAccountingFile(f.path)) return null;
       if (f.bucket === "r2" && normal && f.path.startsWith("system/")) return (await primary?.signedReadUrl(f.path, seconds)) ?? null;
       return await memoryBookFileUrl(f.bucket, f.path, seconds);
     } catch {

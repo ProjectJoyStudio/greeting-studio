@@ -95,6 +95,7 @@ import { Route as GiftTokenRouteImport } from './routes/gift.$token'
 import { Route as LiveEditorAnimationIdRouteImport } from './routes/live-editor.$animationId'
 import { Route as AdminAccountingIndexRouteImport } from './routes/admin.accounting.index'
 import { Route as AdminAccountingCharityRouteImport } from './routes/admin.accounting.charity'
+import { Route as AdminAccountingDocumentsRouteImport } from './routes/admin.accounting.documents'
 import { Route as AdminAccountingExpensesRouteImport } from './routes/admin.accounting.expenses'
 import { Route as AdminAccountingIncomeRouteImport } from './routes/admin.accounting.income'
 import { Route as AdminAccountingSettingsRouteImport } from './routes/admin.accounting.settings'
@@ -149,6 +150,7 @@ import { Route as AdminProviderFinanceWarningsRouteImport } from './routes/admin
 import { Route as AdminVoiceSettingsIndexRouteImport } from './routes/admin.voice-settings.index'
 import { Route as AdminVoiceSettingsLibraryRouteImport } from './routes/admin.voice-settings.library'
 import { Route as AdminVoiceSettingsTestingRouteImport } from './routes/admin.voice-settings.testing'
+import { Route as ApiAccountingDocumentRouteImport } from './routes/api/accounting/document'
 import { Route as ApiPublicAccountingCaptureRouteImport } from './routes/api/public/accounting-capture'
 import { Route as ApiPublicAccountingProviderConsolidateRouteImport } from './routes/api/public/accounting-provider-consolidate'
 import { Route as ApiPublicContentMarkingJobsRouteImport } from './routes/api/public/content-marking-jobs'
@@ -635,6 +637,12 @@ const AdminAccountingCharityRoute = AdminAccountingCharityRouteImport.update({
   path: '/accounting/charity',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAccountingDocumentsRoute =
+  AdminAccountingDocumentsRouteImport.update({
+    id: '/accounting/documents',
+    path: '/accounting/documents',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminAccountingExpensesRoute = AdminAccountingExpensesRouteImport.update({
   id: '/accounting/expenses',
   path: '/accounting/expenses',
@@ -941,6 +949,11 @@ const AdminVoiceSettingsTestingRoute =
     path: '/voice-settings/testing',
     getParentRoute: () => AdminRoute,
   } as any)
+const ApiAccountingDocumentRoute = ApiAccountingDocumentRouteImport.update({
+  id: '/api/accounting/document',
+  path: '/api/accounting/document',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAccountingCaptureRoute =
   ApiPublicAccountingCaptureRouteImport.update({
     id: '/api/public/accounting-capture',
@@ -1346,6 +1359,7 @@ export interface FileRoutesByFullPath {
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/admin/accounting/charity': typeof AdminAccountingCharityRoute
+  '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1393,6 +1407,7 @@ export interface FileRoutesByFullPath {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/accounting/document': typeof ApiAccountingDocumentRoute
   '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/accounting-provider-consolidate': typeof ApiPublicAccountingProviderConsolidateRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1538,6 +1553,7 @@ export interface FileRoutesByTo {
   '/catalog': typeof CatalogIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/admin/accounting/charity': typeof AdminAccountingCharityRoute
+  '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1585,6 +1601,7 @@ export interface FileRoutesByTo {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/accounting/document': typeof ApiAccountingDocumentRoute
   '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/accounting-provider-consolidate': typeof ApiPublicAccountingProviderConsolidateRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1735,6 +1752,7 @@ export interface FileRoutesById {
   '/catalog/': typeof CatalogIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/admin/accounting/charity': typeof AdminAccountingCharityRoute
+  '/admin/accounting/documents': typeof AdminAccountingDocumentsRoute
   '/admin/accounting/expenses': typeof AdminAccountingExpensesRoute
   '/admin/accounting/income': typeof AdminAccountingIncomeRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
@@ -1782,6 +1800,7 @@ export interface FileRoutesById {
   '/admin/provider-finance/warnings': typeof AdminProviderFinanceWarningsRoute
   '/admin/voice-settings/library': typeof AdminVoiceSettingsLibraryRoute
   '/admin/voice-settings/testing': typeof AdminVoiceSettingsTestingRoute
+  '/api/accounting/document': typeof ApiAccountingDocumentRoute
   '/api/public/accounting-capture': typeof ApiPublicAccountingCaptureRoute
   '/api/public/accounting-provider-consolidate': typeof ApiPublicAccountingProviderConsolidateRoute
   '/api/public/content-marking-jobs': typeof ApiPublicContentMarkingJobsRoute
@@ -1933,6 +1952,7 @@ export interface FileRouteTypes {
     | '/catalog/'
     | '/dashboard/'
     | '/admin/accounting/charity'
+    | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -1980,6 +2000,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/accounting/document'
     | '/api/public/accounting-capture'
     | '/api/public/accounting-provider-consolidate'
     | '/api/public/content-marking-jobs'
@@ -2125,6 +2146,7 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/dashboard'
     | '/admin/accounting/charity'
+    | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -2172,6 +2194,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/accounting/document'
     | '/api/public/accounting-capture'
     | '/api/public/accounting-provider-consolidate'
     | '/api/public/content-marking-jobs'
@@ -2321,6 +2344,7 @@ export interface FileRouteTypes {
     | '/catalog/'
     | '/dashboard/'
     | '/admin/accounting/charity'
+    | '/admin/accounting/documents'
     | '/admin/accounting/expenses'
     | '/admin/accounting/income'
     | '/admin/accounting/settings'
@@ -2368,6 +2392,7 @@ export interface FileRouteTypes {
     | '/admin/provider-finance/warnings'
     | '/admin/voice-settings/library'
     | '/admin/voice-settings/testing'
+    | '/api/accounting/document'
     | '/api/public/accounting-capture'
     | '/api/public/accounting-provider-consolidate'
     | '/api/public/content-marking-jobs'
@@ -2470,6 +2495,7 @@ export interface RootRouteChildren {
   GiftTokenRoute: typeof GiftTokenRoute
   LiveEditorAnimationIdRoute: typeof LiveEditorAnimationIdRoute
   CatalogIndexRoute: typeof CatalogIndexRoute
+  ApiAccountingDocumentRoute: typeof ApiAccountingDocumentRoute
   ApiPublicAccountingCaptureRoute: typeof ApiPublicAccountingCaptureRoute
   ApiPublicAccountingProviderConsolidateRoute: typeof ApiPublicAccountingProviderConsolidateRoute
   ApiPublicContentMarkingJobsRoute: typeof ApiPublicContentMarkingJobsRoute
@@ -3098,6 +3124,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAccountingCharityRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/accounting/documents': {
+      id: '/admin/accounting/documents'
+      path: '/accounting/documents'
+      fullPath: '/admin/accounting/documents'
+      preLoaderRoute: typeof AdminAccountingDocumentsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/accounting/expenses': {
       id: '/admin/accounting/expenses'
       path: '/accounting/expenses'
@@ -3475,6 +3508,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/voice-settings/testing'
       preLoaderRoute: typeof AdminVoiceSettingsTestingRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/accounting/document': {
+      id: '/api/accounting/document'
+      path: '/api/accounting/document'
+      fullPath: '/api/accounting/document'
+      preLoaderRoute: typeof ApiAccountingDocumentRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/accounting-capture': {
       id: '/api/public/accounting-capture'
@@ -3939,6 +3979,7 @@ interface AdminRouteChildren {
   AdminYourCreditsRoute: typeof AdminYourCreditsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminAccountingCharityRoute: typeof AdminAccountingCharityRoute
+  AdminAccountingDocumentsRoute: typeof AdminAccountingDocumentsRoute
   AdminAccountingExpensesRoute: typeof AdminAccountingExpensesRoute
   AdminAccountingIncomeRoute: typeof AdminAccountingIncomeRoute
   AdminAccountingSettingsRoute: typeof AdminAccountingSettingsRoute
@@ -4044,6 +4085,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminYourCreditsRoute: AdminYourCreditsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminAccountingCharityRoute: AdminAccountingCharityRoute,
+  AdminAccountingDocumentsRoute: AdminAccountingDocumentsRoute,
   AdminAccountingExpensesRoute: AdminAccountingExpensesRoute,
   AdminAccountingIncomeRoute: AdminAccountingIncomeRoute,
   AdminAccountingSettingsRoute: AdminAccountingSettingsRoute,
@@ -4243,6 +4285,7 @@ const rootRouteChildren: RootRouteChildren = {
   GiftTokenRoute: GiftTokenRoute,
   LiveEditorAnimationIdRoute: LiveEditorAnimationIdRoute,
   CatalogIndexRoute: CatalogIndexRoute,
+  ApiAccountingDocumentRoute: ApiAccountingDocumentRoute,
   ApiPublicAccountingCaptureRoute: ApiPublicAccountingCaptureRoute,
   ApiPublicAccountingProviderConsolidateRoute:
     ApiPublicAccountingProviderConsolidateRoute,

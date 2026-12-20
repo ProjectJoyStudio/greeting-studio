@@ -1,0 +1,271 @@
+// Accounting: one financial document, its storage state, its links and its history (Order 35.4).
+// The original file is never opened on the page: it can only be downloaded, by a person who holds that right.
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { Download, X } from "lucide-react";
+
+import { supabase } from "@/integrations/supabase/client";
+import { sizeText, statusTone, type CopyState, type DocumentDetail, type DocumentLink, type DocumentsData, type HistoryValues } from "@/lib/accounting/documents";
+import { linkDocumentFn, loadDocumentFn, recoverDocumentFn } from "@/lib/accounting/documents.functions";
+import { hasAccounting } from "@/lib/accounting/model";
+import type { Lang } from "@/lib/i18n/types";
+
+import { CorrectDocumentForm, DocumentUploadForm, typeName } from "./documents-forms";
+import { when } from "./income-records";
+import {
+  Badge, Field, IDLE, Loaded, Note, StatusLine, area, card, dangerButton, heading, hint, plainButton, primaryButton,
+  useAccountingQuery, useRefreshAccounting, type Status, type Tr,
+} from "./shared";
+
+/** Saves the original file to the person's device. The request carries their sign-in; no address of the file exists on the page. */
+async function downloadOriginal(id: string, fileName: string): Promise<string | null> {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  if (!token) return "forbidden";
+  const response = await fetch(`/api/accounting/document?id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  if (!response.ok) return response.status === 403 || response.status === 401 ? "forbidden" : response.status === 409 ? "doc_not_stored" : "doc_download_failed";
+  const url = URL.createObjectURL(await response.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return null;
+}
+
+const label = (t: Tr, prefix: string, key: string): string => {
+  const text = t(`${prefix}${key}`);
+  return text === `${prefix}${key}` ? key : text;
+};
+
+function Row({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-2 text-xs">
+      <dt className="text-muted-foreground">{name}</dt>
+      <dd className="min-w-0 break-words text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function Copy({ name, copy, t, lang, timeZone }: { name: string; copy: CopyState | null; t: Tr; lang: Lang; timeZone: string }) {
+  const good = copy?.status === "present" && copy.matches;
+  return (
+    <Row name={name}>
+      {copy === null ? t("doc_copy_none") : (
+        <>
+          <Badge tone={good ? "good" : copy.status === "present" || copy.status === "pending" ? "warn" : "bad"}>
+            {good ? t("doc_copy_verified") : copy.status === "present" ? t("doc_copy_unverified") : label(t, "doc_copy_", copy.status)}
+          </Badge>
+          {copy.verifiedAt && <span className="ml-2 text-muted-foreground">{when(copy.verifiedAt, lang, timeZone)}</span>}
+        </>
+      )}
+    </Row>
+  );
+}
+
+function LinkLine({ link, documentId, mayLink, t, lang, timeZone }: { link: DocumentLink; documentId: string; mayLink: boolean; t: Tr; lang: Lang; timeZone: string }) {
+  const save = useServerFn(linkDocumentFn);
+  const refresh = useRefreshAccounting();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  async function end() {
+    if (!link.id) return;
+    if (reason.trim().length < 3) { setStatus({ kind: "error", code: "reason_required" }); return; }
+    setBusy(true);
+    try {
+      const result = await save({ data: { documentId, target: { kind: link.kind, id: link.id, month: link.month }, active: false, reason: reason.trim() } });
+      setStatus(result.ok ? { kind: "saved" } : { kind: "error", code: result.code });
+      if (result.ok) { setOpen(false); await refresh(); }
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const what = link.kind === "provider_month" ? `${t("doc_target_provider_month")} ${(link.month ?? "").slice(0, 7)}`
+    : link.kind === "provider_topup" ? t("doc_target_provider_topup")
+    : link.nature ? label(t, "doc_nature_", link.nature) : t("doc_target_record");
+  return (
+    <li className="space-y-2 rounded-lg border border-border/50 bg-background/60 p-2 text-xs">
+      {!link.visible ? <p className="text-muted-foreground">{t("doc_link_hidden")}</p> : (
+        <p className="min-w-0 break-words text-foreground">
+          {what}
+          {link.sourceName ? ` · ${link.sourceName}` : ""}
+          {link.kind !== "provider_month" && ` · ${link.amount !== null ? `${link.amount} ${link.currency ?? ""}` : t("amount_unknown")}`}
+          {link.occurredAt ? ` · ${when(link.occurredAt, lang, timeZone)}` : ""}
+          {link.reference ? ` · ${link.reference}` : ""}
+          {link.out && <span className="ml-2"><Badge tone="warn">{t("doc_link_out")}</Badge></span>}
+        </p>
+      )}
+      <p className="text-muted-foreground">
+        {t("doc_linked_at")}: {when(link.linkedAt, lang, timeZone)}{link.linkedBy ? ` · ${link.linkedBy}` : ""}
+        {!link.active && link.endedAt && <> · {t("doc_link_ended")}: {when(link.endedAt, lang, timeZone)}{link.endedBy ? ` · ${link.endedBy}` : ""}{link.endReason ? ` · ${link.endReason}` : ""}</>}
+      </p>
+      {link.active && link.visible && mayLink && !open && <button type="button" className={plainButton} onClick={() => setOpen(true)}>{t("doc_unlink")}</button>}
+      {open && (
+        <div className="space-y-2">
+          <Field label={t("doc_field_reason")}>
+            <textarea className={area} rows={2} maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); setStatus(IDLE); }} />
+          </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={dangerButton} disabled={busy} onClick={() => void end()}>{t("doc_unlink_save")}</button>
+            <button type="button" className={plainButton} disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</button>
+          </div>
+        </div>
+      )}
+      <StatusLine status={status} t={t} />
+    </li>
+  );
+}
+
+const FIELDS: [string, string][] = [
+  ["docType", "doc_field_type"], ["title", "doc_field_title"], ["number", "doc_field_number"], ["issuer", "doc_field_issuer"],
+  ["sourceId", "doc_field_source"], ["documentDate", "doc_field_date"], ["periodStart", "doc_field_period_from"], ["periodEnd", "doc_field_period_to"],
+  ["amount", "doc_field_amount"], ["currency", "field_currency"], ["note", "field_note"],
+];
+const shown = (value: unknown): string => (value === null || value === undefined || value === "" ? "—" : String(value));
+/** What a correction changed, field by field, from the saved previous and new values. */
+function Changes({ previous: before, next: after, sourceName, t }: { previous: HistoryValues; next: HistoryValues; sourceName: (id: unknown) => string; t: Tr }) {
+  const rows = FIELDS.filter(([key]) => shown(before[key]) !== shown(after[key]));
+  if (rows.length === 0) return null;
+  const text = (key: string, value: unknown) => (key === "sourceId" ? sourceName(value) : key === "docType" && value ? typeName(t, String(value)) : shown(value));
+  return (
+    <ul className="mt-1 space-y-0.5 text-muted-foreground">
+      {rows.map(([key, name]) => <li key={key} className="break-words">{t(name)}: {text(key, before[key])} → {text(key, after[key])}</li>)}
+    </ul>
+  );
+}
+
+function Detail({ detail, data, t, lang, onOpen }: { detail: DocumentDetail; data: DocumentsData; t: Tr; lang: Lang; onOpen: (id: string) => void }) {
+  const recover = useServerFn(recoverDocumentFn);
+  const refresh = useRefreshAccounting();
+  const d = detail.document;
+  const [form, setForm] = useState<"none" | "correct" | "replace" | "file">("none");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  const can = (p: Parameters<typeof hasAccounting>[1]) => hasAccounting(data.rights, p);
+  const stored = d.status !== "awaiting_upload" && d.status !== "rejected";
+  const sourceName = (id: unknown) => (id ? data.sources.find((s) => s.id === id)?.name ?? "—" : "—");
+
+  async function run(action: () => Promise<string | null>) {
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      const code = await action();
+      setStatus(code ? { kind: "error", code } : { kind: "saved" });
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const doRecover = () => run(async () => {
+    const result = await recover({ data: { id: d.id } });
+    await refresh();
+    return result.ok ? null : result.code;
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={statusTone(d.status)}>{t(`doc_status_${d.status}`)}</Badge>
+        <span className={hint}>{typeName(t, d.docType)}</span>
+      </div>
+      <p className={hint}>{t(`doc_status_note_${d.status}`)}{d.status === "rejected" && d.stateReason ? ` (${label(t, "doc_reason_", d.stateReason)})` : ""}</p>
+      <dl className="space-y-1.5">
+        <Row name={t("doc_field_number")}>{d.number ?? "—"}</Row>
+        <Row name={t("doc_field_date")}>{d.documentDate ?? "—"}</Row>
+        <Row name={t("doc_field_source")}>{d.sourceName ?? "—"}</Row>
+        <Row name={t("doc_field_issuer")}>{d.issuer ?? "—"}</Row>
+        <Row name={t("doc_period")}>{d.periodStart && d.periodEnd ? `${d.periodStart} — ${d.periodEnd}` : "—"}</Row>
+        <Row name={t("doc_field_amount")}>{d.amount !== null ? `${d.amount} ${d.currency ?? ""}` : "—"}</Row>
+        <Row name={t("field_note")}>{d.note ?? "—"}</Row>
+        <Row name={t("doc_file_name")}>{d.fileName} · {sizeText(d.size)}</Row>
+        <Row name="SHA-256"><span className="break-all font-mono text-[11px]">{d.sha256}</span></Row>
+        <Row name={t("doc_uploaded")}>{when(d.createdAt, lang, data.timeZone)}{d.createdBy ? ` · ${d.createdBy}` : ""}</Row>
+        <Copy name={t("doc_copy_primary")} copy={detail.primary} t={t} lang={lang} timeZone={data.timeZone} />
+        <Copy name={t("doc_copy_backup")} copy={detail.backup} t={t} lang={lang} timeZone={data.timeZone} />
+        {detail.replaces && <Row name={t("doc_replaces")}><button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => onOpen(detail.replaces!.id)}>{detail.replaces.title}</button></Row>}
+        {detail.replacedBy && <Row name={t("doc_replaced_by")}><button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => onOpen(detail.replacedBy!.id)}>{detail.replacedBy.title}</button></Row>}
+      </dl>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {stored && can("download_documents") && (
+          <button type="button" className={primaryButton} disabled={busy} onClick={() => void run(() => downloadOriginal(d.id, d.fileName))}>
+            <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{t("doc_download")}
+          </button>
+        )}
+        {form === "none" && d.status !== "rejected" && can("correct_documents") && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("doc_correct")}</button>}
+        {form === "none" && stored && !detail.replacedBy && can("correct_documents") && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("replace")}>{t("doc_replace")}</button>}
+        {form === "none" && d.status === "awaiting_upload" && can("upload_documents") && <button type="button" className={plainButton} onClick={() => setForm("file")}>{t("doc_send_file")}</button>}
+        {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <button type="button" className={plainButton} disabled={busy} onClick={() => void doRecover()}>{t("doc_recover")}</button>}
+        <StatusLine status={status} t={t} />
+      </div>
+      {d.status !== "rejected" && d.status !== "protected" && can("upload_documents") && <p className={hint}>{t("doc_recover_note")}</p>}
+      {form === "correct" && <CorrectDocumentForm doc={d} sources={data.sources} t={t} onDone={() => setForm("none")} />}
+      {form === "replace" && <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} replacesId={d.id} defaults={{
+        docType: d.docType, title: d.title, number: d.number ?? "", issuer: d.issuer ?? "", sourceId: d.sourceId ?? "", documentDate: d.documentDate ?? "",
+        periodStart: d.periodStart ?? "", periodEnd: d.periodEnd ?? "", amount: d.amount ?? "", currency: d.currency ?? "", note: d.note ?? "",
+      }} onDone={() => setForm("none")} />}
+      {form === "file" && <ResumeFile detail={detail} data={data} t={t} onDone={() => setForm("none")} />}
+
+      <section className="space-y-2">
+        <h3 className={heading}>{t("doc_links_title")}</h3>
+        <p className={hint}>{t("doc_links_note")}</p>
+        {detail.links.length === 0 ? <p className={hint}>{t("doc_links_none")}</p> : (
+          <ul className="space-y-2">
+            {detail.links.map((l, i) => <LinkLine key={`${l.kind}:${l.id ?? i}:${l.month ?? ""}:${l.linkedAt}`} link={l} documentId={d.id} mayLink={can("link_documents")} t={t} lang={lang} timeZone={data.timeZone} />)}
+          </ul>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className={heading}>{t("doc_history_title")}</h3>
+        {detail.history.length === 0 ? <p className={hint}>{t("doc_history_none")}</p> : (
+          <ul className="space-y-1.5 text-xs">
+            {detail.history.map((h, i) => (
+              <li key={`${h.at}:${i}`} className="break-words">
+                <span className="text-foreground">{label(t, "doc_act_", h.action.replace(/^accounting\./, ""))}</span>
+                <span className="text-muted-foreground"> · {when(h.at, lang, data.timeZone)}{h.by ? ` · ${h.by}` : ""}</span>
+                {h.next?.["reason"] && <span className="text-muted-foreground"> · {h.next["reason"]}</span>}
+                {h.action === "accounting.document_corrected" && h.previous && h.next && <Changes previous={h.previous} next={h.next} sourceName={sourceName} t={t} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Sending the file of a registration that never received it. The server accepts only the very file that was registered. */
+function ResumeFile({ detail, data, t, onDone }: { detail: DocumentDetail; data: DocumentsData; t: Tr; onDone: () => void }) {
+  const d = detail.document;
+  return (
+    <div className="space-y-2">
+      <Note>{t("doc_send_file_note")} {d.fileName} · {sizeText(d.size)}</Note>
+      <DocumentUploadForm t={t} sources={data.sources} maxMb={data.maxMb} defaults={{
+        docType: d.docType, title: d.title, number: d.number ?? "", issuer: d.issuer ?? "", sourceId: d.sourceId ?? "", documentDate: d.documentDate ?? "",
+        periodStart: d.periodStart ?? "", periodEnd: d.periodEnd ?? "", amount: d.amount ?? "", currency: d.currency ?? "", note: d.note ?? "",
+      }} onDone={onDone} />
+    </div>
+  );
+}
+
+export function DocumentPanel({ id, data, t, lang, onClose, onOpen }: { id: string; data: DocumentsData; t: Tr; lang: Lang; onClose: () => void; onOpen: (id: string) => void }) {
+  const load = useServerFn(loadDocumentFn);
+  const q = useAccountingQuery(["document", id], () => load({ data: { id } }));
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <h2 className={`${heading} min-w-0 break-words`}>{q.data?.ok ? q.data.data.document.title : t("doc_detail_title")}</h2>
+        <button type="button" className={plainButton} onClick={onClose} aria-label={t("doc_close")}><X className="h-3.5 w-3.5" aria-hidden="true" /></button>
+      </div>
+      <Loaded q={q} t={t}>{(detail) => <Detail key={`${detail.document.id}:${detail.document.version}`} detail={detail} data={data} t={t} lang={lang} onOpen={onOpen} />}</Loaded>
+    </section>
+  );
+}

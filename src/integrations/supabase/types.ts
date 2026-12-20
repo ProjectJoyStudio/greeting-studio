@@ -313,6 +313,164 @@ export type Database = {
         }
         Relationships: []
       }
+      accounting_document_targets: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          document_id: string
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
+          id: string
+          month: string | null
+          target_id: string
+          target_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          document_id: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          id?: string
+          month?: string | null
+          target_id: string
+          target_kind: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          document_id?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
+          id?: string
+          month?: string | null
+          target_id?: string
+          target_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_document_targets_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_documents: {
+        Row: {
+          amount: number | null
+          client_key: string
+          created_at: string
+          created_by: string
+          currency: string | null
+          doc_number: string | null
+          doc_type: string
+          document_date: string | null
+          file_ext: string
+          id: string
+          issuer: string | null
+          note: string | null
+          object_key: string
+          original_filename: string
+          period_end: string | null
+          period_start: string | null
+          replaces_id: string | null
+          sha256: string
+          size_bytes: number
+          source_id: string | null
+          state: string
+          state_reason: string | null
+          stored_at: string | null
+          title: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+          accounting_document_row: Json | null
+        }
+        ComputedFields: "accounting_document_row"
+        Insert: {
+          amount?: number | null
+          client_key: string
+          created_at?: string
+          created_by: string
+          currency?: string | null
+          doc_number?: string | null
+          doc_type: string
+          document_date?: string | null
+          file_ext: string
+          id?: string
+          issuer?: string | null
+          note?: string | null
+          object_key: string
+          original_filename: string
+          period_end?: string | null
+          period_start?: string | null
+          replaces_id?: string | null
+          sha256: string
+          size_bytes: number
+          source_id?: string | null
+          state?: string
+          state_reason?: string | null
+          stored_at?: string | null
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          amount?: number | null
+          client_key?: string
+          created_at?: string
+          created_by?: string
+          currency?: string | null
+          doc_number?: string | null
+          doc_type?: string
+          document_date?: string | null
+          file_ext?: string
+          id?: string
+          issuer?: string | null
+          note?: string | null
+          object_key?: string
+          original_filename?: string
+          period_end?: string | null
+          period_start?: string | null
+          replaces_id?: string | null
+          sha256?: string
+          size_bytes?: number
+          source_id?: string | null
+          state?: string
+          state_reason?: string | null
+          stored_at?: string | null
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_documents_replaces_id_fkey"
+            columns: ["replaces_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_documents_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_period_totals: {
         Row: {
           amount: number | null
@@ -458,25 +616,44 @@ export type Database = {
       }
       accounting_record_documents: {
         Row: {
+          active: boolean
           created_at: string
           created_by: string | null
           document_id: string
+          end_reason: string | null
+          ended_at: string | null
+          ended_by: string | null
           record_id: string
         }
         ComputedFields: never
         Insert: {
+          active?: boolean
           created_at?: string
           created_by?: string | null
           document_id: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
           record_id: string
         }
         Update: {
+          active?: boolean
           created_at?: string
           created_by?: string | null
           document_id?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          ended_by?: string | null
           record_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "accounting_record_documents_document_fk"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_documents"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "accounting_record_documents_record_id_fkey"
             columns: ["record_id"]
@@ -624,6 +801,7 @@ export type Database = {
       }
       accounting_settings: {
         Row: {
+          document_max_mb: number
           fiscal_year_start_month: number | null
           id: boolean
           imports_enabled: boolean
@@ -636,6 +814,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          document_max_mb?: number
           fiscal_year_start_month?: number | null
           id?: boolean
           imports_enabled?: boolean
@@ -647,6 +826,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          document_max_mb?: number
           fiscal_year_start_month?: number | null
           id?: boolean
           imports_enabled?: boolean
@@ -14217,6 +14397,10 @@ export type Database = {
         Args: { p_perm: string; p_user: string }
         Returns: boolean
       }
+      accounting_can_see_record: {
+        Args: { p_actor: string; p_record: string }
+        Returns: boolean
+      }
       accounting_capture_event: {
         Args: { p_connection: string; p_event: Json; p_history: boolean }
         Returns: Json
@@ -14292,6 +14476,103 @@ export type Database = {
           p_expected_version: number
           p_id: string
           p_value: Json
+        }
+        Returns: Json
+      }
+      accounting_document_begin: {
+        Args: { p_actor: string; p_client_key: string; p_value: Json }
+        Returns: Json
+      }
+      accounting_document_date: { Args: { p_text: string }; Returns: string }
+      accounting_document_file: {
+        Args: { p_actor: string; p_id: string; p_purpose: string }
+        Returns: Json
+      }
+      accounting_document_get: {
+        Args: { p_actor: string; p_id: string }
+        Returns: Json
+      }
+      accounting_document_limit_save: {
+        Args: { p_actor: string; p_max_mb: number }
+        Returns: Json
+      }
+      accounting_document_link: {
+        Args: {
+          p_active: boolean
+          p_actor: string
+          p_doc: string
+          p_kind: string
+          p_month: string
+          p_reason: string
+          p_target: string
+        }
+        Returns: Json
+      }
+      accounting_document_link_apply: {
+        Args: {
+          p_actor: string
+          p_doc: string
+          p_id: string
+          p_kind: string
+          p_month: string
+        }
+        Returns: string
+      }
+      accounting_document_mark: {
+        Args: {
+          p_actor: string
+          p_id: string
+          p_reason: string
+          p_state: string
+        }
+        Returns: Json
+      }
+      accounting_document_meta: { Args: { p_value: Json }; Returns: Json }
+      accounting_document_recovery_note: {
+        Args: { p_actor: string; p_id: string; p_result: Json }
+        Returns: Json
+      }
+      accounting_document_row: {
+        Args: {
+          d: Omit<
+            Database["public"]["Tables"]["accounting_documents"]["Row"],
+            Database["public"]["Tables"]["accounting_documents"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      accounting_document_status: {
+        Args: { p_key: string; p_sha: string; p_state: string }
+        Returns: string
+      }
+      accounting_document_target_error: {
+        Args: { p_actor: string; p_id: string; p_kind: string; p_month: string }
+        Returns: string
+      }
+      accounting_document_target_view: {
+        Args: { p_actor: string; p_id: string; p_kind: string; p_month: string }
+        Returns: Json
+      }
+      accounting_document_update: {
+        Args: {
+          p_actor: string
+          p_expected_version: number
+          p_id: string
+          p_reason: string
+          p_value: Json
+        }
+        Returns: Json
+      }
+      accounting_documents_for_targets: {
+        Args: { p_actor: string; p_targets: Json }
+        Returns: Json
+      }
+      accounting_documents_list: {
+        Args: {
+          p_actor: string
+          p_filter: Json
+          p_limit: number
+          p_offset: number
         }
         Returns: Json
       }
