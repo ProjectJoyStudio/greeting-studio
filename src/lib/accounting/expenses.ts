@@ -29,9 +29,13 @@ export interface ExpenseDepartment { id: string; name: string; active: boolean }
 export type DepartmentFilter = string | null;
 export const NO_DEPARTMENT = "none";
 export interface BalanceReading { amount: string; at: string; kind: string }
+/** Whether the owner expects a monthly statement for a provider account. Null = not configured yet. */
+export const STATEMENT_REQUIREMENTS = ["required", "not_applicable"] as const;
+export type StatementRequirement = (typeof STATEMENT_REQUIREMENTS)[number];
 export interface ProviderAccount {
   id: string; providerName: string; serviceName: string; currency: string; billingMethod: string; monitoring: boolean;
   balance: BalanceReading | null;
+  statement: StatementRequirement | null;
 }
 export interface TopupTotal { accountId: string; currency: string; amount: string | null; count: number }
 /** Consumption of one account between two moments, as Provider Finance holds it, in the account's currency. */
@@ -55,8 +59,12 @@ export interface ProviderClass { accountId: string; categoryId: string | null; d
 export interface StatementRef {
   id: string; accountId: string; month: string; amount: string | null; currency: string | null; reference: string | null;
   documentDate: string | null; paid: string | null;
+  /** The recorded payment deadline; null = none recorded. */
+  dueDate: string | null;
 }
 export interface OutstandingTotal { currency: string; amount: string | null; count: number }
+/** Unpaid manual expenses whose recorded deadline has passed. `since`: the earliest of those deadlines. */
+export interface OverdueTotal { currency: string; amount: string | null; count: number; since: string | null }
 export interface ExpensesData {
   rights: AccountingRights;
   period: IncomePeriod; from: string; to: string; today: string; byDay: boolean; timeZone: string; reportingCurrency: string;
@@ -65,6 +73,8 @@ export interface ExpensesData {
   wholeMonths: boolean;
   rows: ExpenseRow[]; series: ExpenseSeriesRow[]; sources: ExpenseSource[]; categories: ExpenseCategory[];
   accounts: ProviderAccount[]; topups: TopupTotal[]; months: ProviderMonth[]; statements: StatementRef[]; outstanding: OutstandingTotal[];
+  /** A part of `outstanding`, never added to it. */
+  overdue: OverdueTotal[];
   departments: ExpenseDepartment[];
   /** The department filter the figures were read with. */
   department: DepartmentFilter;
@@ -77,6 +87,8 @@ export interface ExpenseRecord {
   isVoid: boolean; correctsId: string | null; correctedBy: string | null; relatesTo: string | null;
   periodStart: string | null; documentDate: string | null; paid: string | null; createdAt: string; createdBy: string | null;
   departmentId: string | null;
+  /** The recorded payment deadline of an expense or statement; null = none recorded. */
+  dueDate: string | null;
 }
 export interface ExpenseRecordsPage { rows: ExpenseRecord[]; more: boolean; timeZone: string }
 export interface TopupRecord {
@@ -86,7 +98,7 @@ export interface TopupRecord {
 export interface TopupsPage { rows: TopupRecord[]; more: boolean; timeZone: string }
 export interface StatementInForce {
   id: string; amount: string | null; currency: string | null; reference: string | null; documentDate: string | null; note: string | null;
-  confirmedAt: string; confirmedBy: string | null; isCorrection: boolean; paid: string | null;
+  confirmedAt: string; confirmedBy: string | null; isCorrection: boolean; paid: string | null; dueDate: string | null;
 }
 export interface StatementHistoryRow {
   id: string; amount: string | null; currency: string | null; reference: string | null; documentDate: string | null;
@@ -95,7 +107,7 @@ export interface StatementHistoryRow {
 export interface MovementTotal { amount: string | null; count: number; other: number }
 export interface Reconciliation {
   timeZone: string; month: string; monthFrom: string; monthTo: string;
-  account: Omit<ProviderAccount, "balance">;
+  account: Omit<ProviderAccount, "balance" | "statement">;
   opening: BalanceReading | null; closing: BalanceReading | null;
   topups: MovementTotal; adjustments: MovementTotal; usage: ProviderUsage;
   /** From the opening balance's moment to the closing balance's moment (or the month's end). */
@@ -107,6 +119,13 @@ export interface Reconciliation {
 /** `before`: the balance was recorded before the edge. Amounts are in the account's currency. */
 export interface BalanceGap {
   before: boolean; edge: string; usage: ProviderUsage; topups: string; adjustments: string; movements: number; otherCurrency: number;
+}
+/** The recorded balances at the two edges of one completed month of one account, for Financial Control. */
+export interface BalanceReview {
+  accountId: string; month: string; opening: BalanceReading | null; closing: BalanceReading | null;
+  openingGap: BalanceGap | null; closingGap: BalanceGap | null; topups: MovementTotal; adjustments: MovementTotal;
+  /** Both balances exist, but the bounded check did not reach this month. */
+  skipped: boolean;
 }
 export type ConsolidateResult = { ok: true; months: number } | { ok: false; code: string };
 
@@ -370,6 +389,72 @@ export function statementGap(statement: string, u: Pick<ProviderUsage, "summarie
   const reported = addAmounts(u.summaries, u.reportedOps);
   return reported !== null || u.estimatedOps !== null ? subAmounts(statement, addAmounts(reported, u.estimatedOps) ?? "0") : null;
 }
+// ---- Calculated against confirmed balance, from consolidated data ----
+export type BalanceLimit =
+  | "skipped" | "no_opening" | "no_closing" | "not_consolidated" | "outdated" | "unknown_ops" | "other_currency" | "period_mismatch" | "nearby_balance";
+/**
+ * `difference`: every part is recorded and known. `estimated`: the same sum, but estimates were needed, so
+ * it is not a confirmed discrepancy. `match`: no difference. `insufficient`: something needed is missing,
+ * outdated or not comparable — nothing is compared.
+ */
+export interface BalanceCheck {
+  kind: "difference" | "estimated" | "match" | "insufficient"; limits: BalanceLimit[];
+  calculated: string | null; confirmed: string | null; difference: string | null; confirmedAt: string | null;
+}
+/**
+ * Opening balance + top-ups + corrections − consumption of the month, against the recorded closing balance.
+ * The balances are carried to the edges of the month by `edgeBalance`; the consumption is the consolidated
+ * provider month, which must have been worked out after the month ended. Only the account's own currency
+ * and only figures that cover exactly this month are compared.
+ */
+export function balanceCheck(r: BalanceReview, month: ProviderMonth | undefined, totals: ProviderTotal[]): BalanceCheck {
+  const limits: BalanceLimit[] = [];
+  const none = (): BalanceCheck => ({ kind: "insufficient", limits, calculated: null, confirmed: null, difference: null, confirmedAt: r.closing?.at ?? null });
+  if (r.skipped) { limits.push("skipped"); return none(); }
+  if (!r.opening) limits.push("no_opening");
+  if (!r.closing) limits.push("no_closing");
+  if (!month) limits.push("not_consolidated");
+  else {
+    // A month worked out before it ended does not hold the whole month.
+    if (month.computedAt.slice(0, 10) <= monthEnd(r.month)) limits.push("outdated");
+    if (month.unknownOps > 0) limits.push("unknown_ops");
+    if (month.otherOps + month.summariesOther > 0) limits.push("other_currency");
+  }
+  if (r.topups.other + r.adjustments.other > 0 && !limits.includes("other_currency")) limits.push("other_currency");
+  // A provider total that reaches into the month from outside, or out of it, cannot be split.
+  if (totals.some((x) => x.accountId === r.accountId && x.firstMonth <= r.month && x.lastMonth >= r.month && !(x.firstMonth === r.month && x.lastMonth === r.month))) {
+    limits.push("period_mismatch");
+  }
+  const opening = edgeBalance(r.opening, r.openingGap);
+  const closing = edgeBalance(r.closing, r.closingGap);
+  if ((opening && opening.amount === null) || (closing && closing.amount === null)) limits.push("nearby_balance");
+  if (limits.length > 0 || !month || !opening || !closing || opening.amount === null || closing.amount === null) return none();
+  const calculated = fromUnits(units(opening.amount) + units(r.topups.amount) + units(r.adjustments.amount)
+    - units(month.summaries) - units(month.reportedOps) - units(month.estimatedOps));
+  const difference = subAmounts(closing.amount, calculated);
+  const estimated = opening.kind === "estimated" || closing.kind === "estimated" || month.estimatedOps !== null;
+  return {
+    kind: units(difference) === 0n ? "match" : estimated ? "estimated" : "difference", limits,
+    calculated, confirmed: closing.amount, difference, confirmedAt: closing.at,
+  };
+}
+
+// ---- Payment deadlines ----
+/** A deadline has passed only when one is recorded and its day is over. No deadline = never overdue. */
+export const deadlinePassed = (dueDate: string | null, today: string): boolean => dueDate !== null && dueDate < today;
+export interface OverdueStatement { accountId: string; month: string; currency: string; amount: string; dueDate: string }
+/** Statements of accounts billed after use that are not fully paid and whose recorded deadline has passed. */
+export function overdueStatements(data: Pick<ExpensesData, "statements" | "accounts" | "today">): OverdueStatement[] {
+  const out: OverdueStatement[] = [];
+  for (const s of data.statements) {
+    const account = data.accounts.find((a) => a.id === s.accountId);
+    if (!account || !paidAfterUse(account.billingMethod) || s.amount === null || !s.currency || s.dueDate === null) continue;
+    const left = units(s.amount) - units(s.paid);
+    if (left > 0n && deadlinePassed(s.dueDate, data.today)) out.push({ accountId: s.accountId, month: s.month, currency: s.currency, amount: fromUnits(left), dueDate: s.dueDate });
+  }
+  return out;
+}
+
 export function reconcile(r: Reconciliation): ReconciliationView {
   const limits: ReconciliationView["limits"] = [];
   const u = r.usage;
@@ -478,7 +563,13 @@ const expenseFields = {
   /** Optional: an expense without a department is valid and shows as unassigned. */
   departmentId: uuid.nullable(),
 };
-export const expenseEntrySchema = z.object({ ...expenseFields, paid: z.boolean(), paymentDate: dateText.nullable(), clientKey: uuid });
+/** `dueDate`: the optional payment deadline; null = none. */
+export const expenseEntrySchema = z.object({ ...expenseFields, paid: z.boolean(), paymentDate: dateText.nullable(), dueDate: dateText.nullable(), clientKey: uuid });
+/** Sets, changes (with a reason) or removes (`date` null, with a reason) the deadline of an expense or statement in force. */
+export const deadlineSchema = z.object({ recordId: uuid, date: dateText.nullable(), reason: optionalText(500) });
+export type DeadlineInput = z.infer<typeof deadlineSchema>;
+export const statementRequirementSchema = z.object({ accountId: uuid, statement: z.enum(["required", "not_applicable", "not_configured"]) });
+export type StatementRequirementInput = z.infer<typeof statementRequirementSchema>;
 export const expensePaymentSchema = z.object({ recordId: uuid, amount: amountText, date: dateText, reference: optionalText(200), clientKey: uuid });
 /** `entry` for a manual expense; `change` for a payment or a statement (they keep their source and link). */
 export const expenseCorrectionSchema = z.object({
@@ -488,7 +579,7 @@ export const expenseCorrectionSchema = z.object({
 });
 export const statementSchema = z.object({
   accountId: uuid, month: monthText, amount: amountText, currency: currencyText, date: dateText,
-  reference: z.string().trim().min(1).max(200), note: optionalText(1000), clientKey: uuid,
+  reference: z.string().trim().min(1).max(200), note: optionalText(1000), dueDate: dateText.nullable(), clientKey: uuid,
 });
 export const reconciliationQuerySchema = z.object({ accountId: uuid, month: monthText });
 /** `from`: the first month the class applies to. A month already begun needs `confirmEarlier` and a reason. */

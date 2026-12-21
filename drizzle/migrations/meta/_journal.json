@@ -1135,6 +1135,13 @@
       "when": 1797869441347,
       "tag": "0161_accounting_stage7_financial_control",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797871404950,
+      "tag": "0162_accounting_stage8_finalization",
+      "breakpoints": true
     }
   ]
 }

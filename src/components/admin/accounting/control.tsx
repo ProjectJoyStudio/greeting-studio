@@ -39,7 +39,12 @@ function warningText(w: Pick<ControlWarning, "rule" | "detail">, t: Tr, lang: La
   const part = typeof d["part"] === "string" ? d["part"] : "";
   const month = typeof d["month"] === "string" ? monthName(d["month"], lang) : null;
   const values = { ...d, month, part: part ? t(`fc_part_${part}`) : null };
-  if (w.rule === "unpaid") return fill(t(part === "statement" ? "fc_w_unpaid_statement" : "fc_w_unpaid_expenses"), values);
+  if (w.rule === "unpaid") {
+    if (part === "overdue_expenses" || part === "overdue_statement") return fill(t(`fc_w_unpaid_${part}`), values);
+    return fill(t(part === "statement" ? "fc_w_unpaid_statement" : "fc_w_unpaid_expenses"), values);
+  }
+  // The balance comparison shares the rule with the statement comparison; an estimate has its own sentence.
+  if (w.rule === "reconciliation" && (part === "balance" || part === "balance_estimated")) return fill(t(`fc_w_reconciliation_${part}`), values);
   if (w.rule === "charity" || w.rule === "processing") return fill(t(`fc_w_${w.rule}_${part}`), values);
   if (w.rule === "totals") return fill(t(part.startsWith("records_") ? "fc_w_totals_records" : `fc_w_totals_${part}`), { ...values, part: t(`fc_part_${part.replace("records_", "")}`) });
   if (w.rule === "increase") return fill(t("fc_w_increase"), { ...values, category: d["category"] ?? t("fc_unassigned"), basis: t(`fc_basis_${String(d["basis"] ?? "recorded")}`) });
@@ -62,7 +67,11 @@ function WarningLink({ w, t }: { w: ControlWarning; t: Tr }) {
     const to = str("to");
     return <Link to="/admin/accounting/expenses" search={from && to ? { period: "custom", from, to, by: "category" } : {}} className={cls}>{t("fc_open")}</Link>;
   }
-  if (w.rule === "unpaid") return <Link to="/admin/accounting/expenses" search={{}} className={cls}>{t("fc_open")}</Link>;
+  if (w.rule === "unpaid") {
+    const account = str("accountId");
+    const month = str("month");
+    return <Link to="/admin/accounting/expenses" search={{ ...(account ? { account } : {}), ...(month ? { month } : {}) }} className={cls}>{t("fc_open")}</Link>;
+  }
   if (w.rule === "documents") return <Link to="/admin/accounting/documents" search={{}} className={cls}>{t("fc_open")}</Link>;
   if (w.rule === "charity" || part === "charity" || part === "records_charity") return <Link to="/admin/accounting/charity" search={{}} className={cls}>{t("fc_open")}</Link>;
   if (w.rule === "processing" || part === "income" || part === "records_income") return <Link to="/admin/accounting/income" search={{}} className={cls}>{t("fc_open")}</Link>;
@@ -120,8 +129,15 @@ function StatusCard({ data, t, lang, onChanged }: { data: ControlData; t: Tr; la
 function ruleNote(line: RuleLine, t: Tr): string | null {
   const d = line.detail;
   const notes: string[] = [];
-  if (d["deadlines"] === "not_recorded") notes.push(t("fc_note_deadlines"));
-  if (d["balances"] === "not_checked") notes.push(t("fc_note_balances"));
+  if (line.rule === "unpaid") notes.push(t("fc_note_deadlines"));
+  if (typeof d["unconfigured"] === "number" && d["unconfigured"] > 0) notes.push(fill(t("fc_note_unconfigured"), { count: d["unconfigured"] }));
+  if (typeof d["notApplicable"] === "number" && d["notApplicable"] > 0) notes.push(fill(t("fc_note_not_applicable"), { count: d["notApplicable"] }));
+  if (d["statements"] === "not_configured") notes.push(t("fc_note_statements_off"));
+  if (d["balances"] === "not_configured") notes.push(t("fc_note_balances"));
+  if (typeof d["balancesCompared"] === "number") notes.push(fill(t("fc_note_balances_done"), {
+    compared: d["balancesCompared"], noReading: d["balancesNoReading"] ?? 0, outdated: d["balancesOutdated"] ?? 0, insufficient: d["balancesInsufficient"] ?? 0,
+  }));
+  if (d["balanceTotals"] === "incomplete") notes.push(t("fc_note_balance_totals"));
   if (typeof d["notComparable"] === "number" && d["notComparable"] > 0) notes.push(fill(t("fc_note_not_comparable"), { count: d["notComparable"] }));
   if (typeof d["disabled"] === "number" && d["disabled"] > 0) notes.push(fill(t("fc_note_disabled"), { count: d["disabled"] }));
   if (d["freshness"] === "not_configured" || d["delays"] === "not_configured") notes.push(t("fc_note_freshness"));
@@ -241,9 +257,13 @@ function WarningList({ data, search, setSearch, t, lang, onChanged }: PageProps 
 
 // ---- Settings ----
 type NumberKey = "intervalMinutes" | "statementYellowDays" | "statementRedDays" | "statementReminderDays" | "freshnessYellowHours" | "freshnessRedHours";
-type DecimalKey = "increaseYellowPercent" | "increaseRedPercent" | "increaseMinAmount" | "reconcileYellowPercent" | "reconcileRedPercent";
+type DecimalKey = "increaseYellowPercent" | "increaseRedPercent" | "increaseMinAmount" | "reconcileYellowPercent" | "reconcileRedPercent"
+  | "balanceYellowPercent" | "balanceRedPercent" | "balanceMinAmount";
 const NUMBER_KEYS: NumberKey[] = ["intervalMinutes", "statementYellowDays", "statementRedDays", "statementReminderDays", "freshnessYellowHours", "freshnessRedHours"];
-const DECIMAL_KEYS: DecimalKey[] = ["increaseYellowPercent", "increaseRedPercent", "increaseMinAmount", "reconcileYellowPercent", "reconcileRedPercent"];
+const DECIMAL_KEYS: DecimalKey[] = [
+  "increaseYellowPercent", "increaseRedPercent", "increaseMinAmount", "reconcileYellowPercent", "reconcileRedPercent",
+  "balanceYellowPercent", "balanceRedPercent", "balanceMinAmount",
+];
 type Draft = { enabled: boolean; rules: Record<ControlRule, boolean>; startDate: string } & Record<NumberKey | DecimalKey, string>;
 function draftOf(s: ControlSettings): Draft {
   const rules = Object.fromEntries(CONTROL_RULES.map((r) => [r, ruleOn(s, r)])) as Record<ControlRule, boolean>;
@@ -332,6 +352,10 @@ function SettingsForm({ data, t, onChanged }: { data: ControlData; t: Tr; onChan
           <span className="hidden lg:block" />
           {box("reconcileYellowPercent", "fc_set_rec_yellow")}
           {box("reconcileRedPercent", "fc_set_rec_red")}
+          <span className="hidden lg:block" />
+          {box("balanceYellowPercent", "fc_set_bal_yellow")}
+          {box("balanceRedPercent", "fc_set_bal_red")}
+          {box("balanceMinAmount", "fc_set_bal_min", "fc_set_bal_min_note")}
         </div>
       </fieldset>
       {!locked && (

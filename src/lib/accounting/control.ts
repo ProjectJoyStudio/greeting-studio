@@ -2,12 +2,13 @@
 // calculation of their own: they look at the very answers the Financial Overview, Expenses, Income and
 // Charity pages show (`FinancialsData`, `buildOverview`, `expenseBreakdown`, `statementGap`) and name what
 // needs attention. The rules kept here: a rule that could not be checked is unknown, never "no problems";
-// an expense is never called overdue, because the site records no payment deadline; no threshold lives in
-// code — a rule without its setting is "not configured"; and a warning says which permissions a person
+// an expense is overdue only when a recorded payment deadline has passed and something is still unpaid; a
+// missing statement is reported only for accounts that require one; an estimated balance difference is
+// never a confirmed discrepancy; no threshold lives in code — a rule without its setting is "not configured"; and a warning says which permissions a person
 // needs to see it, so nothing is shown that the person could not open in its own section.
 import { z } from "zod";
 import { charityDifference } from "./charity";
-import { expenseBreakdown, monthEnd, statementGap, type ExpensesData } from "./expenses";
+import { balanceCheck, expenseBreakdown, monthEnd, overdueStatements, statementGap, type BalanceReview, type ExpensesData } from "./expenses";
 import { DATE_TEXT, connectionState, toUnits } from "./income";
 import { hasAccounting, type AccountingPermission, type AccountingRights } from "./model";
 import type { FinancialsData, OverviewView } from "./overview";
@@ -45,6 +46,8 @@ export interface ControlSettings {
   increaseYellowPercent: string | null; increaseRedPercent: string | null; increaseMinAmount: string | null;
   freshnessYellowHours: number | null; freshnessRedHours: number | null;
   reconcileYellowPercent: string | null; reconcileRedPercent: string | null;
+  /** Calculated against confirmed provider balance: % of the confirmed balance, and the smallest difference worth a warning. */
+  balanceYellowPercent: string | null; balanceRedPercent: string | null; balanceMinAmount: string | null;
   version: number;
 }
 export const ruleOn = (s: Pick<ControlSettings, "rules">, rule: ControlRule): boolean => s.rules[rule] !== false;
@@ -61,6 +64,7 @@ export const controlSettingsSchema = z.object({
   increaseMinAmount: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).nullable(),
   freshnessYellowHours: wholeOrNull(1, 8760), freshnessRedHours: wholeOrNull(1, 8760),
   reconcileYellowPercent: percentText, reconcileRedPercent: percentText,
+  balanceYellowPercent: percentText, balanceRedPercent: percentText, balanceMinAmount: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).nullable(),
   version: z.number().int().min(1),
 });
 export type ControlSettingsInput = z.infer<typeof controlSettingsSchema>;
@@ -99,15 +103,17 @@ export interface ControlInput {
   data: FinancialsData | null; view: OverviewView | null;
   /** The last completed month and the month before it, for the comparison of expenses; null = could not be read. */
   lastMonth: ExpensesData | null; monthBefore: ExpensesData | null;
+  /** The recorded balances at the edges of the completed months; null = could not be read, undefined = not asked for. */
+  balances?: { rows: BalanceReview[]; skipped: number } | null;
 }
 export interface ControlOutcome { results: RuleResult[]; findings: Finding[] }
 
 type Check = (i: ControlInput & { data: FinancialsData; view: OverviewView }, out: Finding[]) => { state?: RuleState; detail?: Detail } | void;
 
 const unpaid: Check = ({ data, view }, out) => {
-  if (!data.expenses) return { state: "unknown" };
-  // The site records no payment deadline for an expense, so nothing here is ever called overdue.
-  for (const o of data.expenses.outstanding) {
+  const e = data.expenses;
+  if (!e) return { state: "unknown" };
+  for (const o of e.outstanding) {
     if (o.count > 0) out.push({ fingerprint: `unpaid:expenses:${o.currency}`, rule: "unpaid", level: "yellow", needs: ["view_expenses"],
       detail: { part: "expenses", currency: o.currency, count: o.count, amount: o.amount } });
   }
@@ -115,13 +121,34 @@ const unpaid: Check = ({ data, view }, out) => {
     for (const u of line.unpaid) out.push({ fingerprint: `unpaid:statement:${line.account.id}:${u.currency}`, rule: "unpaid", level: "yellow",
       needs: ["view_expenses"], detail: { part: "statement", account: accountName(line.account), accountId: line.account.id, currency: u.currency, amount: u.amount } });
   }
-  return { detail: { deadlines: "not_recorded" } };
+  // Overdue: only where a payment deadline is recorded, has passed, and something is still unpaid. The
+  // warning leaves by itself once the check finds nothing outstanding past its deadline.
+  let overdue = 0;
+  for (const o of e.overdue) {
+    if (o.count <= 0) continue;
+    overdue += o.count;
+    out.push({ fingerprint: `overdue:expenses:${o.currency}`, rule: "unpaid", level: "red", needs: ["view_expenses"],
+      detail: { part: "overdue_expenses", currency: o.currency, count: o.count, amount: o.amount, since: o.since } });
+  }
+  for (const s of overdueStatements(e)) {
+    const account = e.accounts.find((a) => a.id === s.accountId);
+    overdue += 1;
+    out.push({ fingerprint: `overdue:statement:${s.accountId}:${s.month}`, rule: "unpaid", level: "red", needs: ["view_expenses"],
+      detail: { part: "overdue_statement", account: account ? accountName(account) : null, accountId: s.accountId, month: s.month, currency: s.currency, amount: s.amount, since: s.dueDate } });
+  }
+  return { detail: { overdue } };
 };
 
 const statements: Check = ({ data, view, settings, today }, out) => {
   if (settings.statementYellowDays === null) return { state: "not_configured" };
   if (!data.expenses) return { state: "unknown" };
+  let unconfigured = 0;
+  let notApplicable = 0;
   for (const line of view.providers) {
+    // Only an account that requires a statement can miss one. An account nobody decided about is counted
+    // and named: it is neither a problem nor checked.
+    if (line.account.statement === null) { unconfigured += 1; continue; }
+    if (line.account.statement === "not_applicable") { notApplicable += 1; continue; }
     for (const m of line.months) {
       // The same definition the completeness indicator uses: a whole month that has ended and has no confirmed statement.
       if (!m.whole || m.basis === "statement" || m.to >= today) continue;
@@ -136,6 +163,7 @@ const statements: Check = ({ data, view, settings, today }, out) => {
       out.push(finding);
     }
   }
+  return { detail: { unconfigured, notApplicable, ...(unconfigured > 0 ? { requirement: "not_configured" } : {}) } };
 };
 
 const DOCUMENT_PARTS = [
@@ -153,35 +181,86 @@ const documents: Check = ({ data }, out) => {
   if (unknown > 0) return { state: "unknown" };
 };
 
-const reconciliation: Check = ({ data, settings, today }, out) => {
-  if (settings.reconcileYellowPercent === null) return { state: "not_configured" };
+const reconciliation: Check = ({ data, settings, today, balances }, out) => {
+  const withStatements = settings.reconcileYellowPercent !== null;
+  const withBalances = settings.balanceYellowPercent !== null;
+  if (!withStatements && !withBalances) return { state: "not_configured" };
   const e = data.expenses;
   if (!e) return { state: "unknown" };
-  let notComparable = 0;
-  for (const s of e.statements) {
-    if (monthEnd(s.month) >= today) continue;
-    const account = e.accounts.find((a) => a.id === s.accountId);
-    const month = e.months.find((m) => m.accountId === s.accountId && m.month === s.month);
-    const statement = toUnits(s.amount);
-    if (!account || !month || s.amount === null || statement === null || s.currency !== account.currency || month.unknownOps > 0 || month.otherOps + month.summariesOther > 0) {
-      notComparable += 1; continue;
+  // A part that is configured but could not be read leaves the whole rule unknown: nothing is opened or resolved.
+  if (withBalances && !balances) return { state: "unknown" };
+  const detail: Detail = {};
+  // 1. Each confirmed statement against the provider's own figures of its month.
+  if (!withStatements) detail["statements"] = "not_configured";
+  else {
+    let notComparable = 0;
+    for (const s of e.statements) {
+      if (monthEnd(s.month) >= today) continue;
+      const account = e.accounts.find((a) => a.id === s.accountId);
+      const month = e.months.find((m) => m.accountId === s.accountId && m.month === s.month);
+      const statement = toUnits(s.amount);
+      if (!account || !month || s.amount === null || statement === null || s.currency !== account.currency || month.unknownOps > 0 || month.otherOps + month.summariesOther > 0) {
+        notComparable += 1; continue;
+      }
+      const gap = statementGap(s.amount, month);
+      const units = toUnits(gap);
+      if (gap === null || units === null) { notComparable += 1; continue; }
+      if (units === 0n) continue;
+      // Against a statement of zero any difference is beyond every percentage.
+      const percent = percentOf(units, abs(statement));
+      if (percent !== null && !reaches(percent, settings.reconcileYellowPercent)) continue;
+      out.push({
+        fingerprint: `reconciliation:${s.accountId}:${s.month}`, rule: "reconciliation", needs: ["view_expenses"],
+        level: settings.reconcileRedPercent !== null && (percent === null || reaches(percent, settings.reconcileRedPercent)) ? "red" : "yellow",
+        detail: { account: accountName(account), accountId: s.accountId, month: s.month, currency: account.currency, difference: gap, percent },
+      });
     }
-    const gap = statementGap(s.amount, month);
-    const units = toUnits(gap);
-    if (gap === null || units === null) { notComparable += 1; continue; }
-    if (units === 0n) continue;
-    // Against a statement of zero any difference is beyond every percentage.
-    const percent = percentOf(units, abs(statement));
-    if (percent !== null && !reaches(percent, settings.reconcileYellowPercent)) continue;
-    out.push({
-      fingerprint: `reconciliation:${s.accountId}:${s.month}`, rule: "reconciliation", needs: ["view_expenses"],
-      level: settings.reconcileRedPercent !== null && (percent === null || reaches(percent, settings.reconcileRedPercent)) ? "red" : "yellow",
-      detail: { account: accountName(account), accountId: s.accountId, month: s.month, currency: account.currency, difference: gap, percent },
-    });
+    detail["notComparable"] = notComparable;
   }
-  // Only the statement against the provider's own figures is compared here. The balance difference of a month
-  // needs the reconciliation of that one account, which reads single operations and is never done in a routine check.
-  return { detail: { notComparable, balances: "not_checked" } };
+  // 2. The calculated balance of each completed month against the recorded one. Only what `balanceCheck`
+  // could really compare becomes a warning; an estimate is named as one and is never urgent.
+  if (!withBalances || !balances) detail["balances"] = "not_configured";
+  else {
+    let compared = 0;
+    let insufficient = 0;
+    let noBalance = 0;
+    let outdated = 0;
+    const minimum = toUnits(settings.balanceMinAmount);
+    for (const r of balances.rows) {
+      const account = e.accounts.find((a) => a.id === r.accountId);
+      if (!account) continue;
+      const check = balanceCheck(r, e.months.find((m) => m.accountId === r.accountId && m.month === r.month), e.providerTotals);
+      if (check.kind === "insufficient") {
+        if (check.limits.includes("no_opening") || check.limits.includes("no_closing")) noBalance += 1;
+        else if (check.limits.includes("outdated") || check.limits.includes("not_consolidated")) outdated += 1;
+        else insufficient += 1;
+        continue;
+      }
+      compared += 1;
+      const difference = toUnits(check.difference);
+      const confirmed = toUnits(check.confirmed);
+      if (check.kind === "match" || difference === null || confirmed === null || difference === 0n) continue;
+      if (minimum !== null && abs(difference) < minimum) continue;
+      // Against a confirmed balance of zero any difference is beyond every percentage.
+      const percent = percentOf(difference, abs(confirmed));
+      if (percent !== null && !reaches(percent, settings.balanceYellowPercent)) continue;
+      const urgent = check.kind === "difference" && settings.balanceRedPercent !== null && (percent === null || reaches(percent, settings.balanceRedPercent));
+      out.push({
+        fingerprint: `balance:${r.accountId}:${r.month}`, rule: "reconciliation", needs: ["view_expenses"], level: urgent ? "red" : "yellow",
+        detail: {
+          part: check.kind === "estimated" ? "balance_estimated" : "balance", account: accountName(account), accountId: r.accountId, month: r.month,
+          currency: account.currency, difference: check.difference, percent, calculated: check.calculated, confirmed: check.confirmed,
+        },
+      });
+    }
+    detail["balancesCompared"] = compared;
+    detail["balancesNoReading"] = noBalance;
+    detail["balancesOutdated"] = outdated;
+    detail["balancesInsufficient"] = insufficient + balances.skipped;
+    // The provider totals are read with a limit; beyond it a total reaching into a month could be missed.
+    if (e.providerTotalsMore) detail["balanceTotals"] = "incomplete";
+  }
+  return { detail };
 };
 
 const charity: Check = ({ data }, out) => {
@@ -347,7 +426,7 @@ export interface ControlData {
 }
 
 export type ControlLevel = "off" | "green" | "yellow" | "red" | "unknown";
-export type ControlReason = "never_checked" | "last_failed" | "delayed" | "rules_unknown" | "rules_not_configured" | "rules_partial";
+export type ControlReason = "never_checked" | "last_failed" | "delayed" | "rules_unknown" | "rules_not_configured" | "rules_partial" | "accounts_unconfigured";
 export interface ControlStatus { level: ControlLevel; reasons: ControlReason[] }
 /**
  * The status a person is shown. Red and yellow come from open warnings. Green needs a completed check and
@@ -367,7 +446,9 @@ export function controlStatus(d: Pick<ControlData, "settings" | "state" | "red" 
   const live = d.rules.filter((r) => r.state !== "disabled");
   if (live.some((r) => r.state === "unknown" || r.state === "never")) reasons.push("rules_unknown");
   if (live.some((r) => r.state === "not_configured")) reasons.push("rules_not_configured");
-  if (live.some((r) => Object.values(r.detail).includes("not_configured"))) reasons.push("rules_partial");
+  if (live.some((r) => Object.entries(r.detail).some(([key, value]) => key !== "requirement" && (value === "not_configured" || value === "incomplete")))) reasons.push("rules_partial");
+  // A provider account nobody decided about is neither a problem nor checked: never green over it.
+  if (live.some((r) => r.detail["requirement"] === "not_configured")) reasons.push("accounts_unconfigured");
   const level: ControlLevel = d.red > 0 ? "red" : d.yellow > 0 ? "yellow" : reasons.length > 0 ? "unknown" : "green";
   return { level, reasons };
 }

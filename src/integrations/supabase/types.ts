@@ -339,6 +339,9 @@ export type Database = {
       }
       accounting_control_settings: {
         Row: {
+          balance_min_amount: number | null
+          balance_red_percent: number | null
+          balance_yellow_percent: number | null
           enabled: boolean
           freshness_red_hours: number | null
           freshness_yellow_hours: number | null
@@ -361,6 +364,9 @@ export type Database = {
         }
         ComputedFields: "accounting_control_settings_json"
         Insert: {
+          balance_min_amount?: number | null
+          balance_red_percent?: number | null
+          balance_yellow_percent?: number | null
           enabled?: boolean
           freshness_red_hours?: number | null
           freshness_yellow_hours?: number | null
@@ -381,6 +387,9 @@ export type Database = {
           version?: number
         }
         Update: {
+          balance_min_amount?: number | null
+          balance_red_percent?: number | null
+          balance_yellow_percent?: number | null
           enabled?: boolean
           freshness_red_hours?: number | null
           freshness_yellow_hours?: number | null
@@ -1116,6 +1125,42 @@ export type Database = {
           },
         ]
       }
+      accounting_payment_deadlines: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          due_date: string | null
+          id: number
+          reason: string | null
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          due_date?: string | null
+          id?: never
+          reason?: string | null
+          record_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          due_date?: string | null
+          id?: never
+          reason?: string | null
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_payment_deadlines_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounting_period_totals: {
         Row: {
           amount: number | null
@@ -1364,6 +1409,36 @@ export type Database = {
             foreignKeyName: "accounting_provider_months_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
+            referencedRelation: "provider_finance_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_provider_requirements: {
+        Row: {
+          account_id: string
+          statement: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          statement: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          account_id?: string
+          statement?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_provider_requirements_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
             referencedRelation: "provider_finance_accounts"
             referencedColumns: ["id"]
           },
@@ -15209,6 +15284,25 @@ export type Database = {
         Args: { p_actor: string; p_enabled: boolean }
         Returns: Json
       }
+      accounting_balance_gap: {
+        Args: {
+          p_account: string
+          p_at: string
+          p_currency: string
+          p_edge: string
+          p_engines: Json
+        }
+        Returns: Json
+      }
+      accounting_balance_review: {
+        Args: {
+          p_actor: string
+          p_engines: Json
+          p_from: string
+          p_pairs?: number
+        }
+        Returns: Json
+      }
       accounting_can: {
         Args: { p_perm: string; p_user: string }
         Returns: boolean
@@ -15346,6 +15440,14 @@ export type Database = {
       accounting_day_moment: {
         Args: { p_day: string; p_zone: string }
         Returns: string
+      }
+      accounting_deadline_date: {
+        Args: { p_day: string; p_zone: string }
+        Returns: string
+      }
+      accounting_deadline_set: {
+        Args: { p_actor: string; p_record: string; p_value: Json }
+        Returns: Json
       }
       accounting_department_save: {
         Args: {
@@ -15768,6 +15870,10 @@ export type Database = {
         Args: { p_actor: string; p_engines: Json; p_month: string }
         Returns: Json
       }
+      accounting_provider_requirement_set: {
+        Args: { p_account: string; p_actor: string; p_statement: string }
+        Returns: Json
+      }
       accounting_provider_source: {
         Args: { p_account: string }
         Returns: string
@@ -15826,6 +15932,10 @@ export type Database = {
           reporting_amount: number
           reporting_currency: string
         }[]
+      }
+      accounting_record_deadline: {
+        Args: { p_record: string }
+        Returns: string
       }
       accounting_record_in_force: { Args: { p_id: string }; Returns: boolean }
       accounting_record_paid: { Args: { p_id: string }; Returns: number }

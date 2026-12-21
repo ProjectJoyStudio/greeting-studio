@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { confirmStatementFn, loadReconciliationFn } from "@/lib/accounting/expenses.functions";
 import {
-  paidAfterUse, reconcile, subAmounts,
+  deadlinePassed, paidAfterUse, reconcile, subAmounts,
   type EdgeBalance, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderUsage, type Reconciliation,
 } from "@/lib/accounting/expenses";
 import { recordTarget, type DocTarget } from "@/lib/accounting/documents";
@@ -14,7 +14,7 @@ import { AMOUNT_TEXT, isDateText } from "@/lib/accounting/income";
 import { hasAccounting } from "@/lib/accounting/model";
 import type { Lang } from "@/lib/i18n/types";
 
-import { CorrectExpenseForm, PayForm } from "./expenses-forms";
+import { CorrectExpenseForm, DeadlineForm, PayForm } from "./expenses-forms";
 import { Line } from "./income";
 import { when } from "./income-records";
 import { DocsScope, SupportingDocs } from "./record-docs";
@@ -33,23 +33,26 @@ function ConfirmStatement({ r, today, t }: { r: Reconciliation; today: string; t
   const [date, setDate] = useState(today);
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  // Optional, and only where the statement is paid after use: a prepaid account pays by its top-ups.
+  const [due, setDue] = useState("");
+  const withDue = paidAfterUse(r.account.billingMethod);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const value = amount.trim().replace(",", ".");
-  const ready = AMOUNT_TEXT.test(value) && /^[A-Z]{3}$/.test(currency) && isDateText(date) && reference.trim().length > 0 && confirmed;
+  const ready = AMOUNT_TEXT.test(value) && /^[A-Z]{3}$/.test(currency) && isDateText(date) && reference.trim().length > 0 && (due === "" || isDateText(due)) && confirmed;
   const touch = () => setConfirmed(false);
   async function submit() {
     if (!ready) return;
-    const signature = `${value}|${currency}|${date}|${reference.trim()}|${note.trim()}`;
+    const signature = `${value}|${currency}|${date}|${reference.trim()}|${note.trim()}|${due}`;
     if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
     setStatus(IDLE);
     try {
       const result = await save({ data: {
         accountId: r.account.id, month: r.month, amount: value, currency, date, reference: reference.trim(), note: note.trim() || null,
-        clientKey: attempt.current.key,
+        dueDate: withDue && due ? due : null, clientKey: attempt.current.key,
       } });
       setStatus(result.ok ? { kind: "saved" } : { kind: "error", code: result.code });
       if (result.ok) await refresh();
@@ -75,6 +78,11 @@ function ConfirmStatement({ r, today, t }: { r: Reconciliation; today: string; t
         <Field label={t("exp_statement_date")}>
           <input type="date" className={wide} value={date} onChange={(e) => { setDate(e.target.value); touch(); }} />
         </Field>
+        {withDue && (
+          <Field label={t("exp_due_optional")} note={t("exp_due_note")}>
+            <input type="date" className={wide} value={due} onChange={(e) => { setDue(e.target.value); touch(); }} />
+          </Field>
+        )}
       </div>
       <Field label={t("field_note")}>
         <textarea className={area} rows={2} maxLength={1000} value={note} onChange={(e) => { setNote(e.target.value); touch(); }} />
@@ -93,7 +101,7 @@ function ConfirmStatement({ r, today, t }: { r: Reconciliation; today: string; t
 }
 
 function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: Tr; lang: Lang }) {
-  const [form, setForm] = useState<"none" | "correct" | "pay">("none");
+  const [form, setForm] = useState<"none" | "correct" | "pay" | "deadline">("none");
   const v = reconcile(r);
   const c = r.account.currency;
   const amount = (value: string | null) => (value === null ? missing(t("exp_not_recorded")) : `${value} ${c}`);
@@ -127,6 +135,11 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
         <Line label={t("exp_rec_statement")}>
           {st && st.amount !== null && st.currency ? <>{st.amount} {st.currency} <span className={hint}>· {st.reference}{st.documentDate ? ` · ${st.documentDate}` : ""}</span></> : missing(t("exp_not_confirmed"))}
         </Line>
+        {st && unpaid !== null && (
+          <Line label={t("exp_due")} indent>
+            {st.dueDate ? <span className="inline-flex flex-wrap items-center justify-end gap-1.5"><span>{st.dueDate}</span>{deadlinePassed(st.dueDate, data.today) && <Badge tone="bad">{t("exp_overdue")}</Badge>}</span> : missing(t("exp_not_recorded"))}
+          </Line>
+        )}
         <Line label={t("exp_rec_adjustments")}>{amount(r.adjustments.amount)}</Line>
         <Line label={t("exp_rec_calculated")} strong>
           {v.calculated !== null ? <>{v.calculated} {c}{v.calculatedUntil && <span className="text-xs font-normal text-muted-foreground"> · {when(v.calculatedUntil, lang, r.timeZone)}</span>}</> : missing(t("exp_no_calculation"))}
@@ -149,6 +162,7 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
             <div className="flex flex-wrap gap-2">
               {hasAccounting(data.rights, "correct_records") && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("correct_open")}</button>}
               {unpaid !== null && hasAccounting(data.rights, "edit_records") && <button type="button" className={plainButton} onClick={() => setForm("pay")}>{t("exp_pay_open")}</button>}
+              {unpaid !== null && hasAccounting(data.rights, "confirm_reconciliations") && <button type="button" className={plainButton} onClick={() => setForm("deadline")}>{t(st.dueDate ? "exp_due_change" : "exp_due_open")}</button>}
             </div>
           )}
           {form === "correct" && (
@@ -157,6 +171,7 @@ function View({ r, data, t, lang }: { r: Reconciliation; data: ExpensesData; t: 
               date: st.documentDate ?? data.today, reference: st.reference, note: st.note,
             }} />
           )}
+          {form === "deadline" && unpaid !== null && <DeadlineForm recordId={st.id} current={st.dueDate} t={t} onDone={() => setForm("none")} />}
           {form === "pay" && unpaid !== null && st.currency && <PayForm recordId={st.id} unpaid={unpaid} currency={st.currency} today={data.today} t={t} onDone={() => setForm("none")} />}
         </div>
       )}

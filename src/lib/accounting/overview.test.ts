@@ -5,7 +5,7 @@ import type { ExpenseRow, ExpensesData, ProviderAccount } from "./expenses";
 import type { IncomeData, IncomeRow } from "./income";
 import { hasAccounting, permissionWorks, sectionState, type AccountingRights } from "./model";
 import {
-  REPORT_KINDS, buildOverview, consolidate, convertedAmount, creditLines, previousRange, reportOpen, type FinancialScope,
+  REPORT_KINDS, buildOverview, completeness, consolidate, convertedAmount, creditLines, previousRange, reportOpen, type FinancialScope,
 } from "./overview";
 import { isPlainNumber, safeCell, toCsv } from "./report-export";
 
@@ -23,11 +23,11 @@ const income = (rows: IncomeRow[]): IncomeData => ({
   rights, period: "month", from: "2026-11-01", to: "2026-11-30", today: "2026-12-20", byDay: true, timeZone: "UTC", reportingCurrency: "EUR",
   importsEnabled: true, ready: true, rows, series: [], sources: [], categories: [], connections: [],
 });
-const account: ProviderAccount = { id: "acc", providerName: "P", serviceName: "S", currency: "EUR", billingMethod: "prepaid", monitoring: true, balance: null };
+const account: ProviderAccount = { id: "acc", providerName: "P", serviceName: "S", currency: "EUR", billingMethod: "prepaid", monitoring: true, balance: null, statement: null };
 const expenses = (rows: ExpenseRow[], over: Partial<ExpensesData> = {}): ExpensesData => ({
   rights, period: "month", from: "2026-11-01", to: "2026-11-30", today: "2026-12-20", byDay: true, timeZone: "UTC", reportingCurrency: "EUR", ready: true,
   firstMonth: "2026-11-01", lastMonth: "2026-11-01", wholeMonths: true, rows, series: [], sources: [], categories: [], accounts: [], topups: [],
-  months: [], statements: [], outstanding: [], departments: [], department: null, days: [], providerTotals: [], providerTotalsMore: false, classes: [], ...over,
+  months: [], statements: [], outstanding: [], overdue: [], departments: [], department: null, days: [], providerTotals: [], providerTotalsMore: false, classes: [], ...over,
 });
 const month = (summaries: string | null, estimatedOps: string | null) => ({
   accountId: "acc", month: "2026-11-01", currency: "EUR", computedAt: "2026-12-01T00:00:00Z", daysAt: "2026-12-01T00:00:00Z",
@@ -134,5 +134,29 @@ describe("spreadsheet exports", () => {
     expect(isPlainNumber("1234567890123456")).toBe(false);
     const csv = toCsv({ title: "Report", meta: [], notes: [], tables: [{ title: "T", columns: ["What", "Amount"], numeric: [false, true], rows: [["=cmd|' /C calc'!A0", "-12.50"]] }] });
     expect(csv).toContain("'=cmd|' /C calc'!A0,-12.50");
+  });
+});
+
+// Order 35.7: the completeness indicators respect the statement requirement and the recorded deadlines.
+describe("completeness indicators", () => {
+  const count = (statement: ProviderAccount["statement"], over: Partial<ExpensesData> = {}) => {
+    const e = expenses([], { accounts: [{ ...account, statement }], months: [month("10.00", null)], ...over });
+    const data = { scope, reportingCurrency: "EUR", today: "2026-12-20", income: null, expenses: e, charity: null, credits: null, undocumented: null };
+    const all = completeness(data, buildOverview({ scope, reportingCurrency: "EUR", charity: null, income: null, expenses: e }));
+    return (key: string) => all.find((i) => i.key === key)?.count;
+  };
+  it("counts a missing statement only for an account that requires one, and names an undecided account apart", () => {
+    expect(count("required")("reconciliations_missing")).toBe(1);
+    expect(count("required")("provider_unconfirmed")).toBe(1);
+    expect(count("not_applicable")("reconciliations_missing")).toBe(0);
+    expect(count("not_applicable")("statements_unconfigured")).toBe(0);
+    expect(count(null)("reconciliations_missing")).toBe(0);
+    expect(count(null)("statements_unconfigured")).toBe(1);
+  });
+  it("counts as overdue only unpaid expenses past a recorded deadline", () => {
+    expect(count(null, { outstanding: [{ currency: "EUR", amount: "9.00", count: 3 }] })("overdue")).toBe(0);
+    const late = count(null, { outstanding: [{ currency: "EUR", amount: "9.00", count: 3 }], overdue: [{ currency: "EUR", amount: "4.00", count: 1, since: "2026-12-01" }] });
+    expect(late("unpaid")).toBe(3);
+    expect(late("overdue")).toBe(1);
   });
 });

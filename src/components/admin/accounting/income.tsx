@@ -36,9 +36,9 @@ export function MoneyText({ m, currency, t }: { m: Money; currency: string; t: T
 
 export function Line({ label, children, strong, indent }: { label: string; children: ReactNode; strong?: boolean; indent?: boolean }) {
   return (
-    <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1 ${strong ? "border-t border-border/60 pt-2 font-semibold" : ""}`}>
-      <dt className={`min-w-0 text-sm ${indent ? "pl-4 text-muted-foreground" : "text-foreground"}`}>{label}</dt>
-      <dd className="text-right text-sm tabular-nums text-foreground">{children}</dd>
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-3 py-1 ${strong ? "border-t border-border/60 pt-2 font-semibold" : ""}`}>
+      <dt className={`text-sm ${indent ? "pl-4 text-muted-foreground" : "text-foreground"}`}>{label}</dt>
+      <dd className="ml-auto min-w-0 text-right text-sm tabular-nums text-foreground">{children}</dd>
     </div>
   );
 }

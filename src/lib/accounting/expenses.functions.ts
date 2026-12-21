@@ -4,11 +4,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
-  consolidateSchema, expenseCorrectionSchema, expenseEntrySchema, expensePaymentSchema, expenseRecordsSchema, expensesQuerySchema,
+  consolidateSchema, deadlineSchema, statementRequirementSchema, expenseCorrectionSchema, expenseEntrySchema, expensePaymentSchema, expenseRecordsSchema, expensesQuerySchema,
   providerClassSchema, reconciliationQuerySchema, statementSchema, topupsQuerySchema,
   type ConsolidateResult, type ExpenseRecordsPage, type ExpensesData, type Reconciliation, type TopupsPage,
 } from "./expenses";
-import type { AccountingRead, AccountingSave } from "./model";
+import { hasAccounting, type AccountingRead, type AccountingSave } from "./model";
 
 const rightsApi = () => import("./accounting.server");
 const api = () => import("./expenses.server");
@@ -114,5 +114,28 @@ export const classifyProviderFn = createServerFn({ method: "POST" })
     try {
       await (await rightsApi()).requireAccounting(context.userId, "manage_settings");
       return await (await api()).classifyProvider(context.userId, data);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** The payment deadline of an expense or statement. The database checks the right for that kind of record again. */
+export const setDeadlineFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => deadlineSchema.parse(input))
+  .handler(async ({ data, context }): Promise<AccountingSave> => {
+    try {
+      const rights = await (await rightsApi()).requireAccounting(context.userId, "any");
+      if (!hasAccounting(rights, "edit_records") && !hasAccounting(rights, "confirm_reconciliations")) return { ok: false, code: "forbidden" };
+      return await (await api()).setDeadline(context.userId, data);
+    } catch (err) { return saveFailure(err); }
+  });
+
+/** Whether a statement is expected for a provider account: a settings change. */
+export const setStatementRequirementFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => statementRequirementSchema.parse(input))
+  .handler(async ({ data, context }): Promise<AccountingSave> => {
+    try {
+      await (await rightsApi()).requireAccounting(context.userId, "manage_settings");
+      return await (await api()).setStatementRequirement(context.userId, data);
     } catch (err) { return saveFailure(err); }
   });

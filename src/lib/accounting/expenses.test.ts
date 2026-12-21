@@ -9,7 +9,7 @@ import { NATURE_CLASS, hasAccounting, type AccountingRights } from "./model";
 const usage = (over: Partial<ProviderUsage> = {}): ProviderUsage => ({
   summaries: null, summariesCount: 0, summariesOther: 0, reportedOps: null, estimatedOps: null, opsCount: 0, unknownOps: 0, otherOps: 0, ...over,
 });
-const account: ProviderAccount = { id: "acc", providerName: "P", serviceName: "S", currency: "USD", billingMethod: "prepaid", monitoring: true, balance: null };
+const account: ProviderAccount = { id: "acc", providerName: "P", serviceName: "S", currency: "USD", billingMethod: "prepaid", monitoring: true, balance: null, statement: null };
 const month = (m: string, over: Partial<ProviderUsage>): ProviderMonth => ({ ...usage(over), accountId: "acc", month: m, currency: "USD", computedAt: "2026-12-20T00:00:00Z", daysAt: "2026-12-20T00:00:00Z" });
 /** What every period carries besides the months: its dates, the days of cut months, provider totals and account classes. */
 const whole = (from: string, to: string) => ({ from, to, days: [], providerTotals: [], classes: [] });
@@ -33,7 +33,7 @@ describe("provider expenses", () => {
     const [line] = providerLines({
       accounts: [account], topups: [],
       months: [month("2026-10-01", { summaries: "10.00", estimatedOps: "3.00" }), month("2026-11-01", { summaries: "20.00", estimatedOps: "4.00" })],
-      statements: [{ id: "s", accountId: "acc", month: "2026-10-01", amount: "11.50", currency: "USD", reference: "INV-1", documentDate: null, paid: "0" }],
+      statements: [{ id: "s", accountId: "acc", month: "2026-10-01", amount: "11.50", currency: "USD", reference: "INV-1", documentDate: null, paid: "0", dueDate: null }],
       firstMonth: "2026-10-01", lastMonth: "2026-11-01", ...whole("2026-10-01", "2026-11-30"),
     });
     expect(line?.confirmed).toEqual([{ currency: "USD", amount: "11.50" }]);
@@ -62,7 +62,7 @@ describe("provider figures of a period shorter than a month", () => {
   it("leaves a monthly statement out and lists it with the month it covers", () => {
     const [line] = providerLines({
       ...cut, months: [month("2026-11-01", {})], days: [day("2026-11-10", "4.50")], providerTotals: [],
-      statements: [{ id: "s", accountId: "acc", month: "2026-11-01", amount: "310.00", currency: "USD", reference: "INV", documentDate: null, paid: "0" }],
+      statements: [{ id: "s", accountId: "acc", month: "2026-11-01", amount: "310.00", currency: "USD", reference: "INV", documentDate: null, paid: "0", dueDate: null }],
     });
     expect(line?.confirmed).toEqual([]);
     expect(line?.reported).toBe("4.50");
@@ -154,7 +154,7 @@ describe("monthly reconciliation", () => {
   it("shows the difference between the statement and the provider's figures apart", () => {
     const view = reconcile({ ...base, statement: {
       id: "s", amount: "31.25", currency: "USD", reference: "INV", documentDate: null, note: null, confirmedAt: "2026-12-02T00:00:00Z",
-      confirmedBy: null, isCorrection: false, paid: "0",
+      confirmedBy: null, isCorrection: false, paid: "0", dueDate: null,
     } });
     expect(view.statementDifference).toBe("1.25");
     expect(view.status).toBe("confirmed");
@@ -180,7 +180,7 @@ describe("manual expenses", () => {
   const record: ExpenseRecord = {
     id: "e", nature: "document_confirmed_expense", amount: "100.00", currency: "EUR", occurredAt: "2026-12-01T11:00:00Z", origin: "manual",
     sourceId: "shop", categoryId: "cat", sourceRef: null, note: null, reason: null, isVoid: false, correctsId: null, correctedBy: null,
-    relatesTo: null, periodStart: null, documentDate: "2026-12-01", paid: "30.00", createdAt: "2026-12-01T11:00:00Z", createdBy: null, departmentId: null,
+    relatesTo: null, periodStart: null, documentDate: "2026-12-01", paid: "30.00", createdAt: "2026-12-01T11:00:00Z", createdBy: null, departmentId: null, dueDate: null,
   };
   it("tells an unpaid invoice from a paid one", () => {
     expect(unpaidOf(record)).toBe("70.00");

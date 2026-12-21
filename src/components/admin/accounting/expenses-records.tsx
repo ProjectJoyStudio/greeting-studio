@@ -7,7 +7,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { loadExpenseRecordsFn, loadProviderTopupsFn } from "@/lib/accounting/expenses.functions";
 import {
-  EXPENSE_NATURES, expenseCorrectable, expenseKind, isExpenseNature, paidAfterUse, unpaidOf,
+  EXPENSE_NATURES, deadlinePassed, expenseCorrectable, expenseKind, isExpenseNature, paidAfterUse, unpaidOf,
   type ExpenseNature, type ExpenseRecord, type ExpensesData,
 } from "@/lib/accounting/expenses";
 import { hasAccounting, type AccountingRead } from "@/lib/accounting/model";
@@ -15,7 +15,7 @@ import type { Lang } from "@/lib/i18n/types";
 
 import { recordTarget } from "@/lib/accounting/documents";
 
-import { CorrectExpenseForm, PayForm } from "./expenses-forms";
+import { CorrectExpenseForm, DeadlineForm, PayForm } from "./expenses-forms";
 import { ConversionLine } from "./conversion";
 import { DocsScope, SupportingDocs } from "./record-docs";
 import { dayOf, when } from "./income-records";
@@ -70,7 +70,7 @@ export function ListState<T>({ list, t, children }: { list: { q: { isPending: bo
 }
 
 function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord; data: ExpensesData; timeZone: string; t: Tr; lang: Lang }) {
-  const [form, setForm] = useState<"none" | "correct" | "pay">("none");
+  const [form, setForm] = useState<"none" | "correct" | "pay" | "deadline">("none");
   const source = data.sources.find((s) => s.id === record.sourceId);
   const category = data.categories.find((c) => c.id === record.categoryId)?.name ?? null;
   const kind = expenseKind(record);
@@ -81,6 +81,9 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
   const payable = unpaid !== null && record.currency !== null && (kind === "expense" || (kind === "statement" && account !== undefined && paidAfterUse(account.billingMethod)));
   const mayPay = payable && hasAccounting(data.rights, "edit_records");
   const mayCorrect = expenseCorrectable(record) && hasAccounting(data.rights, "correct_records");
+  // A deadline belongs to what can still be paid; overdue needs a recorded deadline that has passed.
+  const mayDeadline = payable && !out && hasAccounting(data.rights, kind === "statement" ? "confirm_reconciliations" : "edit_records");
+  const overdue = payable && !out && deadlinePassed(record.dueDate, data.today);
   const editable = data.sources.filter((s) => (s.active && !s.automatic) || s.id === record.sourceId);
   const categories = data.categories.filter((c) => c.active || c.id === record.categoryId);
   // A deactivated department stays with the records that carry it.
@@ -101,6 +104,7 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
         <div className="flex flex-wrap justify-end gap-1">
           <Badge tone={kind === "payment" ? "good" : "muted"}>{t(`exp_kind_${kind}`)}</Badge>
           {payable && !out && <Badge tone="warn">{t("exp_unpaid")}: {unpaid} {record.currency}</Badge>}
+          {overdue && <Badge tone="bad">{t("exp_overdue")}</Badge>}
           {kind === "expense" && !out && unpaid === null && <Badge tone="good">{t("exp_paid")}</Badge>}
           {record.isVoid && <Badge tone="warn">{t("rec_cancellation")}</Badge>}
           {!record.isVoid && record.correctsId && <Badge tone="warn">{t("rec_correction")}</Badge>}
@@ -110,6 +114,7 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
       <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
         {record.sourceRef && <div className="min-w-0 break-words"><dt className="inline">{t("rec_reference")}: </dt><dd className="inline text-foreground">{record.sourceRef}</dd></div>}
         {record.documentDate && <div><dt className="inline">{t("exp_document_date")}: </dt><dd className="inline text-foreground">{record.documentDate}</dd></div>}
+        {record.dueDate && !out && <div><dt className="inline">{t("exp_due")}: </dt><dd className="inline text-foreground">{record.dueDate}</dd></div>}
         <div className="min-w-0 break-words"><dt className="inline">{t("rec_by")}: </dt><dd className="inline text-foreground">{record.createdBy ?? t("rec_system")} · {when(record.createdAt, lang, timeZone)}</dd></div>
         {record.reason && <div className="min-w-0 break-words sm:col-span-2"><dt className="inline">{t("rec_reason")}: </dt><dd className="inline text-foreground">{record.reason}</dd></div>}
         {record.note && <div className="min-w-0 break-words sm:col-span-2"><dd className="text-foreground">{record.note}</dd></div>}
@@ -123,15 +128,17 @@ function RecordCard({ record, data, timeZone, t, lang }: { record: ExpenseRecord
         currency: record.currency ?? "", number: record.sourceRef ?? "",
         ...(kind === "statement" ? { docType: "provider_statement" } : {}),
       }} />
-      {form === "none" && (mayPay || mayCorrect) && (
+      {form === "none" && (mayPay || mayCorrect || mayDeadline) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {mayPay && <button type="button" className={plainButton} onClick={() => setForm("pay")}>{t("exp_pay_open")}</button>}
+          {mayDeadline && <button type="button" className={plainButton} onClick={() => setForm("deadline")}>{t(record.dueDate ? "exp_due_change" : "exp_due_open")}</button>}
           {mayCorrect && <button type="button" className={plainButton} onClick={() => setForm("correct")}>{t("correct_open")}</button>}
         </div>
       )}
       {form === "pay" && mayPay && unpaid !== null && record.currency && (
         <PayForm recordId={record.id} unpaid={unpaid} currency={record.currency} today={data.today} t={t} onDone={() => setForm("none")} />
       )}
+      {form === "deadline" && mayDeadline && <DeadlineForm recordId={record.id} current={record.dueDate} t={t} onDone={() => setForm("none")} />}
       {form === "correct" && mayCorrect && (
         <CorrectExpenseForm t={t} lang={lang} sources={editable} categories={categories} departments={departments} onDone={() => setForm("none")} record={{
           id: record.id, kind, sourceId: record.sourceId, categoryId: record.categoryId, departmentId: record.departmentId, amount: record.amount, currency: record.currency,

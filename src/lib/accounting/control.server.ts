@@ -44,6 +44,7 @@ function settingsOf(v: unknown): ControlSettings {
     increaseYellowPercent: text(r["increaseYellowPercent"]), increaseRedPercent: text(r["increaseRedPercent"]), increaseMinAmount: text(r["increaseMinAmount"]),
     freshnessYellowHours: whole(r["freshnessYellowHours"]), freshnessRedHours: whole(r["freshnessRedHours"]),
     reconcileYellowPercent: text(r["reconcileYellowPercent"]), reconcileRedPercent: text(r["reconcileRedPercent"]),
+    balanceYellowPercent: text(r["balanceYellowPercent"]), balanceRedPercent: text(r["balanceRedPercent"]), balanceMinAmount: text(r["balanceMinAmount"]),
     version: whole(r["version"]) ?? 1,
   };
 }
@@ -146,13 +147,17 @@ export async function runControl(actor: string | null): Promise<ControlRun> {
     const before = shiftMonth(today, -2);
     const month = (first: string): Promise<ExpensesData | null> =>
       expensesApi.expensesData(reader, rights, { period: "custom", from: first, to: monthEnd(first), department: null }).catch(() => null);
-    const [data, lastMonth, monthBefore] = await Promise.all([
+    // Balances are read only when their threshold is set and the rule is on: nothing is read for a check that will not run.
+    const wantBalances = settings.balanceYellowPercent !== null && ruleOn(settings, "reconciliation");
+    const [data, lastMonth, monthBefore, balances] = await Promise.all([
       overviewApi.financialsData(reader, rights, { period: "custom", from: settings.startDate, to: today, compare: false, purpose: "overview" })
         .catch((): FinancialsData | null => null),
       month(last), month(before),
+      wantBalances ? expensesApi.balanceReviews(reader, settings.startDate).catch(() => null) : Promise.resolve(undefined),
     ]);
     const outcome = detect({
       settings, today, now: text(c["now"]) ?? new Date().toISOString(), data, view: data ? buildOverview(data) : null, lastMonth, monthBefore,
+      ...(balances === undefined ? {} : { balances }),
     });
     const finish = await db.rpc("accounting_control_finish", {
       p_token: token, p_ok: true, p_error: null, p_results: outcome.results, p_findings: outcome.findings,

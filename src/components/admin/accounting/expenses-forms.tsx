@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { AMOUNT_TEXT, isDateText } from "@/lib/accounting/income";
-import { correctExpenseFn, payExpenseFn } from "@/lib/accounting/expenses.functions";
+import { correctExpenseFn, payExpenseFn, setDeadlineFn } from "@/lib/accounting/expenses.functions";
 import type { ExpenseKind } from "@/lib/accounting/expenses";
 import type { Lang } from "@/lib/i18n/types";
 
@@ -74,6 +74,53 @@ export function PayForm({ recordId, unpaid, currency, today, t, onDone }: {
       <Confirm checked={confirmed} onChange={setConfirmed} label={t("exp_pay_confirm")} />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={primaryButton} disabled={busy || !ready} onClick={() => void submit()}>{t("exp_pay_save")}</button>
+        <button type="button" className={plainButton} disabled={busy} onClick={onDone}>{t("cancel")}</button>
+        <StatusLine status={status} t={t} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The optional payment deadline of an expense or statement. It is kept beside the record, which stays as it
+ * is; a change or a removal of a recorded deadline needs a reason, and every entry stays in the history.
+ */
+export function DeadlineForm({ recordId, current, t, onDone }: { recordId: string; current: string | null; t: Tr; onDone: () => void }) {
+  const save = useServerFn(setDeadlineFn);
+  const refresh = useRefreshAccounting();
+  const [date, setDate] = useState(current ?? "");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  const changed = date !== (current ?? "");
+  const ready = changed && (date === "" || isDateText(date)) && (current === null || reason.trim().length >= 3);
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      const result = await save({ data: { recordId, date: date || null, reason: reason.trim() || null } });
+      if (result.ok) { await refresh(); onDone(); } else { setStatus({ kind: "error", code: result.code }); }
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={box}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t("exp_due")} note={current !== null ? t("exp_due_remove_note") : t("exp_due_note")}>
+          <input type="date" className={wide} value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        {current !== null && (
+          <Field label={t("exp_due_reason")}>
+            <input className={wide} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={primaryButton} disabled={busy || !ready} onClick={() => void submit()}>{t("exp_due_save")}</button>
         <button type="button" className={plainButton} disabled={busy} onClick={onDone}>{t("cancel")}</button>
         <StatusLine status={status} t={t} />
       </div>

@@ -6,7 +6,7 @@
 // is not known is named as unavailable, never shown as zero; and the result always says what it is made of.
 import { z } from "zod";
 import { charityDifference, type CharityData } from "./charity";
-import { monthEnd, providerLines, summarizeExpenses, type ExpensesData, type ProviderLine } from "./expenses";
+import { monthEnd, overdueStatements, providerLines, summarizeExpenses, type ExpensesData, type ProviderLine } from "./expenses";
 import {
   DATE_TEXT, INCOME_PERIODS, addAmounts, connectionState, fromUnits, isDateText, isIncomePeriod, summarizeIncome, toUnits,
   type IncomeData, type IncomePeriod,
@@ -242,7 +242,7 @@ export function compareOverview(now: OverviewView, before: OverviewView): Compar
 
 // ---- Completeness ----
 export const INDICATORS = [
-  "undocumented", "provider_unconfirmed", "reconciliations_missing", "unpaid", "charity_differences", "conversions_missing", "integrations",
+  "undocumented", "provider_unconfirmed", "reconciliations_missing", "statements_unconfigured", "unpaid", "overdue", "charity_differences", "conversions_missing", "integrations",
 ] as const;
 export type IndicatorKey = (typeof INDICATORS)[number];
 /** `count` null = the person may not see what the indicator is counted from. */
@@ -253,9 +253,14 @@ export function completeness(data: Pick<FinancialsData, "scope" | "income" | "ex
   let unconfirmed: number | null = null;
   let missing: number | null = null;
   let unpaid: number | null = null;
+  let unconfigured: number | null = null;
+  let overdue: number | null = null;
   if (data.expenses) {
-    unconfirmed = 0; missing = 0;
+    unconfirmed = 0; missing = 0; unconfigured = 0;
     for (const line of view.providers) {
+      // A statement can be missing only where one is required. An account nobody decided about is named apart.
+      if (line.account.statement === null) { unconfigured += 1; continue; }
+      if (line.account.statement === "not_applicable") continue;
       for (const m of line.months) {
         if (!m.whole) continue;
         if (m.basis === "provider" && (m.reported !== null || m.estimated !== null)) unconfirmed += 1;
@@ -264,6 +269,8 @@ export function completeness(data: Pick<FinancialsData, "scope" | "income" | "ex
       }
     }
     unpaid = data.expenses.outstanding.reduce((sum, o) => sum + o.count, 0) + view.providers.reduce((sum, l) => sum + l.unpaid.length, 0);
+    // A part of the unpaid ones: those with a recorded deadline that has passed.
+    overdue = data.expenses.overdue.reduce((sum, o) => sum + o.count, 0) + overdueStatements(data.expenses).length;
   }
   let charity: number | null = null;
   if (data.charity) {
@@ -287,7 +294,8 @@ export function completeness(data: Pick<FinancialsData, "scope" | "income" | "ex
   }
   return [
     { key: "undocumented", count: undocumented }, { key: "provider_unconfirmed", count: unconfirmed },
-    { key: "reconciliations_missing", count: missing }, { key: "unpaid", count: unpaid }, { key: "charity_differences", count: charity },
+    { key: "reconciliations_missing", count: missing }, { key: "statements_unconfigured", count: unconfigured },
+    { key: "unpaid", count: unpaid }, { key: "overdue", count: overdue }, { key: "charity_differences", count: charity },
     { key: "conversions_missing", count: conversions }, { key: "integrations", count: integrations },
   ];
 }

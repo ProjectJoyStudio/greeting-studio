@@ -5,9 +5,9 @@
 import { useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
-import { addExpenseFn, classifyProviderFn, consolidateProviderMonthsFn, loadExpensesFn } from "@/lib/accounting/expenses.functions";
+import { addExpenseFn, classifyProviderFn, consolidateProviderMonthsFn, loadExpensesFn, setStatementRequirementFn } from "@/lib/accounting/expenses.functions";
 import {
-  EXPENSE_BREAKDOWNS, NO_DEPARTMENT, classOf, expenseBreakdown, isExpenseNature, monthsBetween, providerLines, summarizeExpenses,
+  EXPENSE_BREAKDOWNS, NO_DEPARTMENT, classOf, expenseBreakdown, isExpenseNature, monthsBetween, overdueStatements, providerLines, summarizeExpenses,
   type ExpenseBreakdown, type ExpenseSummary, type ExpensesData, type ExpensesPatch, type ExpensesSearch, type ProviderLine,
 } from "@/lib/accounting/expenses";
 import { isDateText } from "@/lib/accounting/income";
@@ -28,6 +28,7 @@ import {
 function SummaryCard({ s, data, t }: { s: ExpenseSummary; data: ExpensesData; t: Tr }) {
   const c = s.currency;
   const name = (id: string | null) => (id ? data.categories.find((x) => x.id === id)?.name ?? id : t("no_category"));
+  const overdue = data.overdue.find((o) => o.currency === c);
   return (
     <section className={card} aria-label={c || t("currency_unknown")}>
       <h3 className={heading}>{c || t("currency_unknown")}</h3>
@@ -37,6 +38,11 @@ function SummaryCard({ s, data, t }: { s: ExpenseSummary; data: ExpensesData; t:
         <Line label={t("exp_line_unpaid")} indent>
           {s.outstanding.count > 0 && s.outstanding.amount !== null ? <>{s.outstanding.amount} {c} <span className={hint}>({s.outstanding.count})</span></> : <span className="text-muted-foreground">—</span>}
         </Line>
+        {overdue && overdue.count > 0 && (
+          <Line label={t("exp_line_overdue")} indent>
+            <span className="text-destructive">{overdue.amount ?? "?"} {c}</span> <span className={hint}>({overdue.count}{overdue.since ? ` · ${t("exp_overdue_since")} ${overdue.since}` : ""})</span>
+          </Line>
+        )}
         <Line label={t("line_fees")}><MoneyText m={s.fees} currency={c} t={t} /></Line>
         <Line label={t("exp_line_payments")} strong><MoneyText m={s.payments} currency={c} t={t} /></Line>
       </dl>
@@ -115,10 +121,43 @@ function ClassForm({ accountId, data, t, onDone }: { accountId: string; data: Ex
   );
 }
 
+/** Whether a monthly statement is expected for the account. A setting only: it decides what is reported as missing. */
+function RequirementField({ accountId, value, t }: { accountId: string; value: "required" | "not_applicable" | null; t: Tr }) {
+  const save = useServerFn(setStatementRequirementFn);
+  const refresh = useRefreshAccounting();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(IDLE);
+  async function change(next: string) {
+    if (next !== "required" && next !== "not_applicable" && next !== "not_configured") return;
+    setBusy(true);
+    setStatus(IDLE);
+    try {
+      const result = await save({ data: { accountId, statement: next } });
+      if (result.ok) await refresh(); else setStatus({ kind: "error", code: result.code });
+    } catch {
+      setStatus({ kind: "error", code: "failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2">
+      <select aria-label={t("exp_req_label")} title={t("exp_req_note")} disabled={busy} value={value ?? "not_configured"} onChange={(e) => void change(e.target.value)}
+        className="h-8 min-w-0 rounded-md border border-border/60 bg-background px-2 text-xs text-foreground">
+        <option value="not_configured">{t("exp_req_not_configured")}</option>
+        <option value="required">{t("exp_req_required")}</option>
+        <option value="not_applicable">{t("exp_req_not_applicable")}</option>
+      </select>
+      <StatusLine status={status} t={t} />
+    </span>
+  );
+}
+
 function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine; data: ExpensesData; onReconcile: () => void; t: Tr; lang: Lang }) {
   const a = line.account;
   const [classing, setClassing] = useState(false);
   const cls = classOf(data.classes, a.id, data.lastMonth);
+  const late = useMemo(() => overdueStatements(data).filter((s) => s.accountId === a.id), [data, a.id]);
   const named = (id: string | null | undefined, names: { id: string; name: string }[]) => (id ? names.find((x) => x.id === id)?.name ?? id : t("class_unassigned"));
   const span = (from: string, to: string) => (from.length > 10 ? `${when(from, lang, data.timeZone)} — ${when(to, lang, data.timeZone)}` : `${from} — ${to}`);
   const none = <span className="text-muted-foreground">—</span>;
@@ -131,6 +170,8 @@ function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine
           <p className="truncate text-sm font-medium text-foreground">{a.providerName} — {a.serviceName}</p>
           <p className={hint}>{t(`exp_billing_${a.billingMethod}`)} · {a.currency}{a.monitoring ? "" : ` · ${t("exp_account_off")}`}</p>
           <p className={hint}>{t("exp_field_category")}: {named(cls?.categoryId, data.categories)} · {t("exp_field_department")}: {named(cls?.departmentId, data.departments)}</p>
+          <p className={hint}>{t("exp_req_label")}: <span className={a.statement === null ? "text-destructive" : ""}>{t(`exp_req_${a.statement ?? "not_configured"}`)}</span></p>
+          {hasAccounting(data.rights, "manage_settings") && <RequirementField accountId={a.id} value={a.statement} t={t} />}
           {hasAccounting(data.rights, "manage_settings") && !classing && (
             <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => setClassing(true)}>{t("class_open")}</button>
           )}
@@ -144,6 +185,11 @@ function ProviderCard({ line, data, onReconcile, t, lang }: { line: ProviderLine
         <Line label={t("exp_prov_reported")}>{line.reported !== null ? `${line.reported} ${a.currency}` : none}</Line>
         <Line label={t("exp_prov_estimated")}>{line.estimated !== null ? `${line.estimated} ${a.currency}` : none}</Line>
         {line.unpaid.length > 0 && <Line label={t("exp_prov_unpaid")}>{list(line.unpaid)}</Line>}
+        {late.length > 0 && (
+          <Line label={t("exp_prov_overdue")}>
+            <span className="text-destructive">{late.map((s) => `${s.month.slice(0, 7)}: ${s.amount} ${s.currency} (${s.dueDate})`).join(" · ")}</span>
+          </Line>
+        )}
         <Line label={t("exp_prov_balance")}>
           {a.balance ? <>{a.balance.amount} {a.currency} <span className={hint}>· {t(`exp_balance_${a.balance.kind}`)} · {when(a.balance.at, lang, data.timeZone)}</span></> : <span className="text-xs text-muted-foreground">{t("exp_not_recorded")}</span>}
         </Line>
@@ -278,6 +324,7 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
   const [value, setValue] = useState<EntryValue>(() => emptyEntry(data.reportingCurrency, data.today));
   const [paid, setPaid] = useState(false);
   const [paymentDate, setPaymentDate] = useState(data.today);
+  const [due, setDue] = useState("");
   const [department, setDepartment] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -288,10 +335,10 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
   const categories = useMemo(() => data.categories.filter((c) => c.active), [data.categories]);
   const departments = useMemo(() => data.departments.filter((d) => d.active), [data.departments]);
   const entry = entryOf(value);
-  const ready = entry !== null && (!paid || isDateText(paymentDate)) && confirmed;
+  const ready = entry !== null && (!paid || isDateText(paymentDate)) && (paid || due === "" || isDateText(due)) && confirmed;
   async function submit() {
     if (!entry || !ready) return;
-    const body = { ...entry, departmentId: department || null, paid, paymentDate: paid ? paymentDate : null };
+    const body = { ...entry, departmentId: department || null, paid, paymentDate: paid ? paymentDate : null, dueDate: !paid && due ? due : null };
     const signature = JSON.stringify(body);
     if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
@@ -302,6 +349,7 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
         attempt.current = null;
         setValue(emptyEntry(data.reportingCurrency, data.today));
         setPaid(false);
+        setDue("");
         setDepartment("");
         setConfirmed(false);
         setStatus({ kind: "saved" });
@@ -333,6 +381,11 @@ function ManualExpense({ data, t, lang }: { data: ExpensesData; t: Tr; lang: Lan
                 <option value="paid">{t("exp_status_paid")}</option>
               </select>
             </Field>
+            {!paid && (
+              <Field label={t("exp_due_optional")} note={t("exp_due_note")}>
+                <input type="date" className={wide} value={due} onChange={(e) => { setDue(e.target.value); setConfirmed(false); }} />
+              </Field>
+            )}
             {paid && (
               <Field label={t("exp_pay_date")}>
                 <input type="date" className={wide} value={paymentDate} onChange={(e) => { setPaymentDate(e.target.value); setConfirmed(false); }} />

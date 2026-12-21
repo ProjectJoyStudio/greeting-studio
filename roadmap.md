@@ -630,3 +630,10 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Unit tests of the rules run (control.test.ts). Not run by request: Preview check, any real check run, any settings change.
 - [ ] Waits on the owner: grant the two permissions where wanted, set start date and thresholds, switch monitoring on, authorize a schedule for automatic checks.
 
+# Accounting stage 8: finalization and verification (2026-12-22, order 35.7)
+- [x] Statement requirement per provider account (required / not applicable / not configured), respected by Financial Control and the completeness indicators.
+- [x] Optional payment deadlines on manual expenses and confirmed statements; overdue shown and warned apart from unpaid.
+- [x] Provider balance differences in Financial Control with their own thresholds.
+- [x] Verification: accounting tests, an isolated database check that undoes itself, export files opened, every Accounting page opened in Preview.
+- [ ] Activation of background processes (provider and credit figures refresh, Financial Control monitoring): waits for the owner's settings and confirmation.
+- [ ] Payment recording and history import: wait for a real, verified payment provider.

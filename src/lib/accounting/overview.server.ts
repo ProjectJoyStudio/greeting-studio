@@ -114,13 +114,23 @@ export async function financialsData(actor: string, rights: AccountingRights, qu
 }
 
 /** Works out the credit movements of whole months from the wallet history, one month per database call. Wallets are only read. */
-export async function consolidateCredits(actor: string, months: string[]): Promise<AccountingSave> {
+export async function consolidateCredits(actor: string | null, months: string[]): Promise<AccountingSave> {
   const db = await service();
   for (const month of months) {
     const result = saved(await db.rpc("accounting_credit_consolidate", { p_actor: actor, p_month: month }));
     if (!result.ok) return result;
   }
   return { ok: true };
+}
+
+/**
+ * The site's own refresh of the credit statistics of the current and the previous month, for a schedule.
+ * It reads the wallet history and writes only Accounting's own daily totals; no wallet is touched.
+ */
+export async function consolidateRecentCredits(): Promise<AccountingSave> {
+  const now = new Date();
+  const first = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString().slice(0, 10);
+  return consolidateCredits(null, [first(-1), first(0)]);
 }
 
 /** Writes the export to the action history. The database refuses a caller without the export right. */
