@@ -6,7 +6,6 @@ import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/lib/i18n";
 import { musicCopy } from "@/lib/music/ui-copy";
 import { MUSIC_RUNTIME_FLAGS } from "@/lib/music/readiness";
-import { musicGenerator } from "@/lib/music/generators";
 import { setMusicRuntimeFlag, type getProductMusicAdministration } from "@/lib/music/processing-admin.functions";
 import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
 
@@ -42,10 +41,10 @@ export function MusicActivationPanel({ data, onSaved }: { data: Admin; onSaved: 
   const readiness = data.readiness;
   if (!readiness) return null;
   const label = (code: string) => t[code as keyof typeof t] ?? code;
-  const modelLabel = (key: string | null) => { const model = key ? musicGenerator(key) : undefined; return model ? `${model.provider} · ${model.model}` : c.notSet; };
+  const modelLabel = (label: string | null) => label ?? c.notSet;
   return <section className="space-y-3 border-t border-border pt-4 text-sm">
     <h3 className="font-medium">{t.title}</h3>
-    <p className="break-words">{t.primary}: {modelLabel(readiness.primary)} · {t.backup}: {modelLabel(readiness.backup)}</p>
+    <p className="break-words">{t.primary}: {modelLabel(readiness.labels.primary)} · {t.backup}: {modelLabel(readiness.labels.backup)}</p>
     <p>{t.credentials}: Replicate {readiness.credentials.Replicate ? t.configured : t.missing} · Runware {readiness.credentials.Runware ? t.configured : t.missing}</p>
     <p>{t.storage}: {readiness.storageConfigured ? t.configured : t.missing}</p>
     <p>{t.background}: {readiness.background ? t.configured : t.missing}</p>

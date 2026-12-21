@@ -1,8 +1,7 @@
 import { parseBuffer } from "music-metadata";
 import { musicDb, musicRuntime, providerRequest } from "./operations.server";
 import type { MusicBrief } from "./operations";
-import { musicGenerator, type MusicGeneratorKey } from "./generators";
-import { MusicProviderError, musicProviderOrder, pollMusic, submitMusic, type MusicProviderResult } from "./providers.server";
+import { MusicProviderError, musicProviderOrder, pollMusic, resolveMusicModel, submitMusic, type MusicProviderResult } from "./providers.server";
 import { exactCustomerKey, storeCustomerFileInR2 } from "@/lib/storage/customer-files.server";
 import { storageFor } from "@/lib/storage/registry.server";
 import { fairMusicBatch } from "./dispatch";
@@ -119,7 +118,7 @@ export async function processMusicOperation(id: string) {
     }
     const brief = op.request as unknown as MusicBrief;
     const request = providerRequest(brief);
-    const configured = (Array.isArray(op.provider_order) ? op.provider_order : []).filter((k): k is MusicGeneratorKey => typeof k === "string" && Boolean(musicGenerator(k)));
+    const configured = (Array.isArray(op.provider_order) ? op.provider_order : []).filter((k): k is string => typeof k === "string" && k.length > 0);
     let active: Attempt;
     let result: MusicProviderResult;
     if (!last || last.status === "failed") {
@@ -134,7 +133,7 @@ export async function processMusicOperation(id: string) {
         await checkpoint(db, id, token, { status: "needs_review", error_code: "music_generator_configuration_changed" });
         return;
       }
-      const model = musicGenerator(next);
+      const model = await resolveMusicModel(next);
       if (!model) throw new Error("music_model_unknown");
       if (!runtime.generation_enabled || !runtime.dispatch_enabled) {
         await checkpoint(db, id, token, { status: "queued", error_code: "music_generation_paused", next_attempt_at: new Date(Date.now() + WAIT).toISOString() });
@@ -147,10 +146,12 @@ export async function processMusicOperation(id: string) {
         return;
       }
       const taskUuid = crypto.randomUUID();
-      const row = { operation_id: id, attempt: attempts.length + 1, generator_key: next, provider: model.provider, model: model.model, task_uuid: taskUuid, provider_task_id: model.provider === "Runware" ? taskUuid : null, status: "submitting" };
+      const row = { operation_id: id, attempt: attempts.length + 1, generator_key: next, provider: model.provider, model: model.model, task_uuid: taskUuid, provider_task_id: model.provider === "Runware" ? taskUuid : null, status: "submitting",
+        // The exact validated configuration this attempt is sent with; kept with the attempt for good.
+        adapter: (model.profile ? { contract: "replicate_music", model: model.model, profile: model.profile } : null) as unknown as Attempt["adapter"] };
       await checkpoint(db, id, token, { status: "submitting" }, row);
       active = { ...row, id: "", audio_url: null, cost_usd: null, error_code: null, created_at: new Date().toISOString(), completed_at: null };
-      try { result = await submitMusic(next, request, taskUuid); }
+      try { result = await submitMusic(model, request, taskUuid); }
       catch (e) {
         const failure = e instanceof MusicProviderError ? e : new MusicProviderError("music_provider_outcome_uncertain", false, null);
         if (failure.message === "music_provider_http_429") await pauseMusicProvider(model.provider, failure.message);
@@ -175,7 +176,7 @@ export async function processMusicOperation(id: string) {
       if (last.status === "succeeded" && last.audio_url) {
         result = { status: "succeeded", taskId: last.provider_task_id ?? last.task_uuid, audioUrl: last.audio_url, costUsd: last.cost_usd, lyrics: null };
       } else if (last.provider_task_id) {
-        result = await pollMusic(last.generator_key as MusicGeneratorKey, last.provider_task_id);
+        result = await pollMusic(last.provider, last.provider_task_id);
       } else {
         await checkpoint(db, id, token, { status: "needs_review", error_code: "music_provider_identity_unknown" });
         return;

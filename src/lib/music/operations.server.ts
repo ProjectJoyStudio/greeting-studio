@@ -9,7 +9,7 @@ export async function musicDb() {
 }
 export function providerRequest(brief: MusicBrief): MusicRequest {
   const details = [brief.prompt, brief.recipient && `Recipient: ${brief.recipient}`, brief.occasion && `Occasion: ${brief.occasion}`, brief.style && `Style: ${brief.style}`, brief.mood && `Mood: ${brief.mood}`, brief.wishes && `Wishes: ${brief.wishes}`].filter(Boolean).join("\n");
-  return { kind: brief.kind, language: brief.language, prompt: details.slice(0, 1800), lyrics: brief.lyrics };
+  return { kind: brief.kind, language: brief.language, prompt: details.slice(0, 1800), lyrics: brief.lyrics, seconds: brief.seconds };
 }
 export async function musicRuntime() {
   const { data, error } = await (await musicDb()).from("music_runtime_state").select("generation_enabled,customer_enabled,mp4_enabled,pause_reason,dispatch_enabled,updated_at").eq("id", true).single();

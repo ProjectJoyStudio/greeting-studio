@@ -162,6 +162,7 @@ function summarizeInputs(openapi: unknown): { fields: Record<string, InputField>
       }
       if (typeof prop["minimum"] === "number") field.min = prop["minimum"] as number;
       if (typeof prop["maximum"] === "number") field.max = prop["maximum"] as number;
+      if (typeof prop["maxLength"] === "number") field.maxLength = prop["maxLength"] as number;
       if (required.includes(name)) field.required = true;
       fields[name] = field;
     }

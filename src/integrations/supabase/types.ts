@@ -9649,6 +9649,7 @@ export type Database = {
       }
       music_provider_attempts: {
         Row: {
+          adapter: Json | null
           attempt: number
           audio_url: string | null
           completed_at: string | null
@@ -9666,6 +9667,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          adapter?: Json | null
           attempt: number
           audio_url?: string | null
           completed_at?: string | null
@@ -9682,6 +9684,7 @@ export type Database = {
           task_uuid?: string
         }
         Update: {
+          adapter?: Json | null
           attempt?: number
           audio_url?: string | null
           completed_at?: string | null

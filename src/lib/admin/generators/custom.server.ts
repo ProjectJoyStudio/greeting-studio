@@ -88,7 +88,7 @@ export interface CustomGeneratorInput {
  * `problem` names what the metadata lacks; the model then stays a draft.
  */
 async function profileFor(
-  kind: "replicate_video" | "elevenlabs_speech",
+  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music",
   provider: string,
   model: string,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
@@ -104,6 +104,13 @@ async function profileFor(
     known = await catalog.loadReplicateDetails(model).catch(() => known);
   }
   if (!known) return { profile: null, problem: "details_not_loaded" };
+  if (kind === "replicate_music") {
+    const { deriveReplicateMusicProfile } = await import("./catalog");
+    const music = deriveReplicateMusicProfile(known);
+    return music.ok
+      ? { profile: music.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: music.missing };
+  }
   const { deriveReplicateVideoProfile } = await import("./catalog");
   const { liveCardsDurations } = await import("@/lib/live-cards/env.server");
   const derived = deriveReplicateVideoProfile(known, liveCardsDurations());

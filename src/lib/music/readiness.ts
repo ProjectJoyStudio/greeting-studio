@@ -1,5 +1,6 @@
 import type { GeneratorControlSettings } from "@/lib/admin/generators/settings";
-import { musicGenerator } from "./generators";
+import type { CustomGeneratorRecord } from "@/lib/admin/generators/custom";
+import { findMusicModel } from "./generators";
 import type { MusicTariffs, MusicTariff } from "./operations";
 
 export const MUSIC_RUNTIME_FLAGS = ["dispatch_enabled", "generation_enabled", "customer_enabled"] as const;
@@ -17,9 +18,13 @@ export function assessCardMusicReadiness(input: {
   settings: GeneratorControlSettings; credentials: { Replicate: boolean; Runware: boolean };
   tariffs: MusicTariffs; runtime: RuntimeSwitches; background: boolean;
   endpointConfigured: boolean; runpodKeyConfigured: boolean; storageConfigured: boolean;
+  /** Administrator-added models, so an added music model is recognised as a real choice. */
+  custom?: readonly CustomGeneratorRecord[];
 }) {
   const route = input.settings.functions["shared_music.composition"];
-  const primary = route?.primary ? musicGenerator(route.primary) : undefined;
+  const primary = findMusicModel(route?.primary, input.custom);
+  const backup = findMusicModel(route?.backup, input.custom);
+  const label = (model: typeof primary) => model ? `${model.provider} · ${model.model}` : null;
   const entry = primary ? input.settings.generators[primary.key] : undefined;
   const provider: string[] = [];
   if (!primary) provider.push("music_no_eligible_generator");
@@ -29,7 +34,7 @@ export function assessCardMusicReadiness(input: {
   }
   const tariffs = {
     instrumental: musicTariffConfigured(input.tariffs.instrumental) && Boolean(primary?.instrumental),
-    vocal: musicTariffConfigured(input.tariffs.vocal) && Boolean(entry?.songLanguages?.length),
+    vocal: musicTariffConfigured(input.tariffs.vocal) && Boolean(primary?.lyrics) && Boolean(entry?.songLanguages?.length),
   };
   const common = [...(!input.background ? ["music_background_unavailable"] : []), ...(!input.storageConfigured ? ["music_storage_not_configured"] : [])];
   const mp4 = [...common, ...(!input.endpointConfigured || !input.runpodKeyConfigured ? ["card_mp4_service_not_configured"] : [])];
@@ -47,7 +52,7 @@ export function assessCardMusicReadiness(input: {
     ...(!input.runtime.customer_enabled ? ["music_customer_not_activated"] : []),
   ];
   const generationBlockers = [...new Set([...switches, ...generation])];
-  return { primary: route?.primary ?? null, backup: route?.backup ?? null, autoFailover: route?.autoFailover === true, credentials: input.credentials, background: input.background, storageConfigured: input.storageConfigured, tariffs, enable,
+  return { primary: route?.primary ?? null, backup: route?.backup ?? null, labels: { primary: label(primary), backup: label(backup) }, autoFailover: route?.autoFailover === true, credentials: input.credentials, background: input.background, storageConfigured: input.storageConfigured, tariffs, enable,
     generationReady: generationBlockers.length === 0,
     deliveryReady: mp4.length === 0 && input.runtime.customer_enabled && input.runtime.mp4_enabled && input.runtime.dispatch_enabled,
     generationBlockers,

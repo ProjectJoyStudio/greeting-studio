@@ -3,7 +3,7 @@
 
 import { functionsWith, generatorsWith, type CustomGeneratorRecord } from "./custom";
 import type { GeneratorPermission } from "./permissions";
-import { allowedMusicLanguages, musicGenerator, type SongLanguage } from "@/lib/music/generators";
+import { allowedSongLanguages, findMusicModel, type SongLanguage } from "@/lib/music/generators";
 
 export type ParallelJobs = "auto" | number;
 
@@ -125,7 +125,7 @@ export function defaultGeneratorSettings(
       reserve: 0,
       archived: false,
       removed: gen.custom?.removed === true,
-      ...(musicGenerator(gen.key) ? { songLanguages: [] } : {}),
+      ...(findMusicModel(gen.key, custom) ? { songLanguages: [] } : {}),
     };
   }
   const functions: Record<string, FunctionSettings> = {};
@@ -175,7 +175,8 @@ export function mergeGeneratorSettings(
       ...(typeof (entry as GeneratorEntrySettings)?.removedNote === "string"
         ? { removedNote: (entry as GeneratorEntrySettings).removedNote!.slice(0, 300) }
         : {}),
-      ...(musicGenerator(key) ? { songLanguages: allowedMusicLanguages(key, entry?.songLanguages) } : {}),
+      // Song languages are kept for built-in and added music models alike, never wider than the model allows.
+      ...(findMusicModel(key, custom) ? { songLanguages: allowedSongLanguages(findMusicModel(key, custom), entry?.songLanguages) } : {}),
     };
   }
 

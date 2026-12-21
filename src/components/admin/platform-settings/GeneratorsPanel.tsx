@@ -29,7 +29,8 @@ import { gp } from "./generators-pool-i18n";
 import { AddGeneratorForm, type AddGeneratorValues } from "./AddGeneratorForm";
 import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
-import { MUSIC_GENERATORS, SONG_LANGUAGES, musicGenerator, type SongLanguage } from "@/lib/music/generators";
+import { MUSIC_GENERATORS, SONG_LANGUAGES, customMusicModel, type MusicModel, type SongLanguage } from "@/lib/music/generators";
+import { MusicModelFacts } from "./MusicModelFacts";
 import {
   assignmentsOf,
   defaultGeneratorSettings,
@@ -568,6 +569,12 @@ export function GeneratorsPanel() {
 
   const features = useMemo(() => featuresWith(custom), [custom]);
   const engines = useMemo(() => generatorsWith(custom), [custom]);
+  // Built-in music models, then every added Replicate music model (a draft shows why it cannot run).
+  const musicRows = useMemo(() => [
+    ...MUSIC_GENERATORS.map((generator) => ({ generator: generator as MusicModel, record: null as CustomGeneratorRecord | null })),
+    ...custom.filter((r) => r.capability === "music" && r.provider === "Replicate" && !r.retired && !r.removed)
+      .map((record) => ({ generator: customMusicModel(record), record: record as CustomGeneratorRecord | null })),
+  ], [custom]);
 
   async function reload() {
     setLoading(true);
@@ -1041,25 +1048,33 @@ export function GeneratorsPanel() {
       <section className="border-t border-border pt-4">
         <h4 className="text-sm font-semibold">{t("gc_song_languages")}</h4>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
-          {MUSIC_GENERATORS.map((generator) => {
-            const entry = settings.generators[generator.key];
+          {musicRows.map(({ generator, record }) => {
+            const key = generator?.key ?? record!.key;
+            const entry = settings.generators[key];
             const languages = entry?.songLanguages ?? [];
-            const official = musicGenerator(generator.key)?.officialLanguages;
+            const official = generator?.officialLanguages ?? null;
+            const songs = generator?.lyrics === true;
             return (
-              <div key={generator.key} className="space-y-2">
-                <p className="break-words text-xs font-medium">{generator.provider} · {generator.model}</p>
-                <div className="flex flex-wrap gap-3">
-                  {SONG_LANGUAGES.map((language) => (
-                    <label key={language} className="inline-flex items-center gap-1.5 text-xs">
-                      <input type="checkbox" checked={languages.includes(language)}
-                        disabled={loading || saving || !canSongs || Boolean(official && !(official as readonly string[]).includes(language))}
-                        onChange={(event) => patchGenerator(generator.key, { songLanguages: event.target.checked
-                          ? [...languages, language] as SongLanguage[] : languages.filter((value) => value !== language) })} />
-                      {new Intl.DisplayNames([lang], { type: "language" }).of(language) ?? language}
-                    </label>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">{t(official ? "gc_music_language_restricted" : "gc_music_unverified")}</p>
+              <div key={key} className="min-w-0 space-y-2">
+                <p className="break-words text-xs font-medium">
+                  {record ? `${record.displayName} · ` : ""}{generator?.provider ?? record!.provider} · {generator?.model ?? record!.model}
+                  {record && <span className="ml-2 rounded-full border border-border/60 px-2 py-0.5 text-[10px] font-normal text-muted-foreground">{g("mf_added")}</span>}
+                </p>
+                {record && <MusicModelFacts lang={lang as Lang} record={record} />}
+                {songs && (
+                  <div className="flex flex-wrap gap-3">
+                    {SONG_LANGUAGES.map((language) => (
+                      <label key={language} className="inline-flex items-center gap-1.5 text-xs">
+                        <input type="checkbox" checked={languages.includes(language)}
+                          disabled={loading || saving || !canSongs || Boolean(official && !official.includes(language))}
+                          onChange={(event) => patchGenerator(key, { songLanguages: event.target.checked
+                            ? [...languages, language] as SongLanguage[] : languages.filter((value) => value !== language) })} />
+                        {new Intl.DisplayNames([lang], { type: "language" }).of(language) ?? language}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {songs && <p className="text-xs text-muted-foreground">{record ? g("mf_languages") : t(official ? "gc_music_language_restricted" : "gc_music_unverified")}</p>}
               </div>
             );
           })}

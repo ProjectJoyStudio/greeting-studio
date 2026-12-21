@@ -71,6 +71,8 @@ export interface InputField {
   enum?: Array<string | number>;
   min?: number;
   max?: number;
+  /** Longest text the provider states for a string input. */
+  maxLength?: number;
   required?: boolean;
 }
 
@@ -159,7 +161,31 @@ export interface ElevenLabsSpeechProfile {
   creditMultiplier: number | null;
 }
 
-export type AdapterProfile = ReplicateVideoProfile | ElevenLabsSpeechProfile;
+/**
+ * v1 mapping of a shared music request onto a Replicate model's inputs. Every
+ * name and limit comes from the input description the provider publishes for
+ * that exact version; an input the description does not state is never sent.
+ */
+export interface ReplicateMusicProfile {
+  v: 1;
+  kind: "replicate_music";
+  /** Exact model version the mapping was derived from; that version is the one run. */
+  version: string;
+  prompt: string;
+  promptMax?: number;
+  /** Text input for song lyrics; absent = the model takes no lyrics. */
+  lyrics?: { field: string; required: boolean; max?: number };
+  /** Boolean input that asks for music without vocals. */
+  instrumental?: string;
+  /** Boolean input that lets the model write the lyrics itself. */
+  autoLyrics?: string;
+  duration?: { field: string; unit: "s" | "ms"; rule: { min: number; max: number } | { values: number[] } };
+  /** Output-format input and its provider-stated MP3 value. */
+  format: { field: string; value: string };
+  output: "uri" | "uri_list";
+}
+
+export type AdapterProfile = ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile;
 
 const IMAGE_INPUTS = ["first_frame", "first_frame_image", "start_image", "image", "input_image", "image_url"];
 const DURATION_INPUTS = ["duration", "seconds", "num_seconds"];
@@ -213,6 +239,86 @@ export function deriveReplicateVideoProfile(model: CatalogModel, offered: number
   const mute = MUTE_INPUTS.find((name) => fields[name]?.type === "boolean");
   if (mute) profile.mute = mute;
   return { ok: true, profile };
+}
+
+// --- music profile ---------------------------------------------------------
+
+const INSTRUMENTAL_INPUTS = ["is_instrumental", "instrumental", "force_instrumental", "make_instrumental"];
+const AUTO_LYRICS_INPUTS = ["lyrics_optimizer", "auto_lyrics", "generate_lyrics"];
+const FORMAT_INPUTS = ["output_format", "audio_format", "format"];
+const MUSIC_DURATION_INPUTS: Array<[string, "s" | "ms"]> = [
+  ["duration", "s"], ["duration_seconds", "s"], ["seconds", "s"], ["seconds_total", "s"], ["length_seconds", "s"],
+  ["music_length_ms", "ms"], ["duration_ms", "ms"],
+];
+
+export type MusicProfileResult =
+  | { ok: true; profile: ReplicateMusicProfile }
+  | { ok: false; missing: "details_not_loaded" | "prompt_input" | "audio_output" | "audio_format" | "music_duration_range" | "required_input" };
+
+/**
+ * Builds the music mapping strictly from the provider's published input
+ * schema. Nothing is taken from the model's name. No profile is produced when
+ * the schema lacks a text prompt, does not offer MP3 (the only format the
+ * shared music storage and delivery accept), or requires an input the shared
+ * music request cannot fill.
+ */
+export function deriveReplicateMusicProfile(model: CatalogModel): MusicProfileResult {
+  const fields = model.inputFields;
+  const version = model.limits?.version ?? "";
+  if (!fields || !version) return { ok: false, missing: "details_not_loaded" };
+  if (model.outputKind !== "uri" && model.outputKind !== "uri_list") return { ok: false, missing: "audio_output" };
+  const prompt = fields["prompt"];
+  if (prompt?.type !== "string" || prompt.enum?.length) return { ok: false, missing: "prompt_input" };
+
+  const formatField = FORMAT_INPUTS.find((name) => fields[name]?.enum?.length);
+  const formats = formatField ? (fields[formatField]!.enum ?? []).filter((v): v is string => typeof v === "string") : [];
+  const mp3 = formats.find((v) => v.toLowerCase() === "mp3") ?? formats.find((v) => v.toLowerCase().startsWith("mp3"));
+  if (!formatField || !mp3) return { ok: false, missing: "audio_format" };
+
+  const profile: ReplicateMusicProfile = {
+    v: 1, kind: "replicate_music", version, prompt: "prompt",
+    format: { field: formatField, value: mp3 }, output: model.outputKind,
+  };
+  if (typeof prompt.maxLength === "number" && prompt.maxLength > 0) profile.promptMax = prompt.maxLength;
+  const mapped = new Set<string>(["prompt", formatField]);
+
+  const lyrics = fields["lyrics"];
+  if (lyrics?.type === "string" && !lyrics.enum?.length) {
+    profile.lyrics = {
+      field: "lyrics", required: lyrics.required === true,
+      ...(typeof lyrics.maxLength === "number" && lyrics.maxLength > 0 ? { max: lyrics.maxLength } : {}),
+    };
+    mapped.add("lyrics");
+  }
+  const instrumental = INSTRUMENTAL_INPUTS.find((name) => fields[name]?.type === "boolean");
+  if (instrumental) { profile.instrumental = instrumental; mapped.add(instrumental); }
+  const autoLyrics = AUTO_LYRICS_INPUTS.find((name) => fields[name]?.type === "boolean");
+  if (autoLyrics && profile.lyrics) { profile.autoLyrics = autoLyrics; mapped.add(autoLyrics); }
+
+  const duration = MUSIC_DURATION_INPUTS.find(([name]) => fields[name] && isNumeric(fields[name]!));
+  if (duration) {
+    const [name, unit] = duration;
+    const rule = fields[name]!;
+    const values = (rule.enum ?? []).filter((v): v is number => typeof v === "number" && v > 0);
+    if (values.length) profile.duration = { field: name, unit, rule: { values } };
+    else if (typeof rule.min === "number" && typeof rule.max === "number" && rule.max >= rule.min && rule.max > 0) {
+      profile.duration = { field: name, unit, rule: { min: rule.min, max: rule.max } };
+    } else if (rule.required) return { ok: false, missing: "music_duration_range" };
+    if (profile.duration) mapped.add(name);
+  }
+  // A required input the shared request cannot fill would need invented values.
+  for (const [name, field] of Object.entries(fields)) {
+    if (field.required && !mapped.has(name)) return { ok: false, missing: "required_input" };
+  }
+  return { ok: true, profile };
+}
+
+/** What a stored music profile lets the model do — read from the profile only. */
+export function musicProfileCapabilities(profile: ReplicateMusicProfile) {
+  const vocal = Boolean(profile.lyrics);
+  // With a switch the model is told directly; a prompt-only model is asked in the description.
+  const instrumental: "switch" | "prompt" | null = profile.instrumental ? "switch" : !profile.lyrics ? "prompt" : null;
+  return { vocal, instrumental, automaticLyrics: Boolean(profile.autoLyrics), lyricsRequired: profile.lyrics?.required === true };
 }
 
 // --- compatibility ---------------------------------------------------------
@@ -274,6 +380,12 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
   }
   if (contract.profile === "replicate_video") {
     const derived = deriveReplicateVideoProfile(model, offered);
+    if (!derived.ok) {
+      return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
+    }
+  }
+  if (contract.profile === "replicate_music") {
+    const derived = deriveReplicateMusicProfile(model);
     if (!derived.ok) {
       return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
     }

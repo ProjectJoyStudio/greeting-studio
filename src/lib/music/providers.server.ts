@@ -1,14 +1,11 @@
 // Shared music adapter. Caller MUST persist its operation/attempt and task UUID
 // before submit; these helpers never retry, charge, publish, or store output.
-import { musicGenerator, type MusicGeneratorKey, type MusicGenerationKind, type SongLanguage } from "./generators";
+import { findMusicModel, musicGenerator, musicModelAccepts, type MusicGeneratorKey, type MusicModel, type MusicRequest } from "./generators";
+import { profiledMusicInput } from "./replicate-profile";
 import { readGeneratorSettings } from "@/lib/admin/generators/settings.server";
+import { readCustomGenerators } from "@/lib/admin/generators/custom.server";
 
-export interface MusicRequest {
-  kind: MusicGenerationKind;
-  language: SongLanguage;
-  prompt: string;
-  lyrics: string;
-}
+export type { MusicRequest } from "./generators";
 
 export type MusicProviderResult =
   | { status: "processing"; taskId: string }
@@ -22,20 +19,27 @@ export class MusicProviderError extends Error {
   }
 }
 
+/** Built-in or administrator-added model behind one key; an unreadable list fails instead of looking empty. */
+export async function resolveMusicModel(key: string): Promise<MusicModel | undefined> {
+  return musicGenerator(key) ?? findMusicModel(key, key.startsWith("cx_") ? await readCustomGenerators() : []);
+}
+
 /** Uses ONLY saved Primary/Backup settings and Admin-approved song language. */
-export async function musicProviderOrder(request: MusicRequest): Promise<MusicGeneratorKey[]> {
+export async function musicProviderOrder(request: MusicRequest): Promise<string[]> {
   const settings = await readGeneratorSettings(); // fail closed, not fallback defaults
   const config = settings.functions["shared_music.composition"];
   if (!config) return [];
-  const eligible = (key: string | null): key is MusicGeneratorKey => {
+  const custom = [config.primary, config.backup].some((key) => key?.startsWith("cx_")) ? await readCustomGenerators() : [];
+  const eligible = (key: string | null): key is string => {
     if (!key) return false;
-    const generator = musicGenerator(key);
+    const generator = findMusicModel(key, custom);
     const entry = settings.generators[key];
-    if (!generator || entry?.enabled !== true) return false;
-    if (request.kind === "instrumental" && !generator.instrumental) return false;
+    // An added model is enabled only by its own explicit activation and never while archived or removed.
+    if (!generator || entry?.enabled !== true || (generator.profile && (entry.archived || entry.removed))) return false;
+    if (!musicModelAccepts(generator, request)) return false;
     if (request.kind === "vocal" && !entry.songLanguages?.includes(request.language)) return false;
-    if (request.kind === "vocal" && generator.officialLanguages && !(generator.officialLanguages as readonly string[]).includes(request.language)) return false;
-    if (request.kind === "vocal" && !generator.automaticLyrics && !request.lyrics.trim()) return false;
+    // The model's own published limits (lyrics, lengths) must cover this request.
+    if (generator.profile && !profiledMusicInput(generator.profile, request).ok) return false;
     return true;
   };
   // No load balancing and no parallel primary/backup music requests.
@@ -87,11 +91,10 @@ export function musicProviderPayload(key: MusicGeneratorKey, request: MusicReque
   }];
 }
 
-function credentials(key: MusicGeneratorKey) {
-  const generator = modelFor(key);
-  const token = generator.provider === "Replicate" ? process.env["REPLICATE_API_TOKEN"] : process.env["RUNWARE_API_KEY"];
+function credentials(provider: "Replicate" | "Runware") {
+  const token = provider === "Replicate" ? process.env["REPLICATE_API_TOKEN"] : process.env["RUNWARE_API_KEY"];
   if (!token) throw new MusicProviderError("music_provider_not_configured", true, null);
-  return { generator, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } };
+  return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 }
 
 async function requestJson(url: string, headers: Record<string, string>, taskId: string | null, body?: unknown, submission = false) {
@@ -117,7 +120,8 @@ function parseReplicate(row: Record<string, unknown>): MusicProviderResult {
   if (typeof id !== "string") throw new MusicProviderError("music_provider_outcome_uncertain", false, null);
   if (row["status"] === "failed" || row["status"] === "canceled") return { status: "failed", taskId: id, error: String(row["error"] ?? row["status"]).slice(0, 300) };
   if (row["status"] !== "succeeded") return { status: "processing", taskId: id };
-  const output = row["output"];
+  // A model may answer with one address or a list of addresses; the first file is the track.
+  const output = Array.isArray(row["output"]) ? row["output"][0] : row["output"];
   if (typeof output !== "string" || !output.startsWith("https://")) throw new MusicProviderError("music_result_unavailable", false, id);
   // Runtime metrics are not provider billing. Never invent a cost from latency.
   return { status: "succeeded", taskId: id, audioUrl: output, costUsd: null, lyrics: null };
@@ -141,10 +145,28 @@ function parseRunware(body: Record<string, unknown>, taskId: string): MusicProvi
   return { status: "succeeded", taskId, audioUrl: url, costUsd: typeof row["cost"] === "number" && Number.isFinite(row["cost"]) ? row["cost"] : null, lyrics: typeof outputs?.["lyrics"] === "string" ? outputs["lyrics"] : null };
 }
 
+/** Request body of an added Replicate model: its exact validated version and mapped inputs only. */
+export function profiledMusicPayload(model: MusicModel, request: MusicRequest, taskId: string): { version: string; input: Record<string, unknown> } {
+  if (!model.profile) throw new MusicProviderError("unknown_music_model", true, taskId);
+  if (!request.prompt.trim() || request.prompt.length > 1800 || request.lyrics.length > 3500) {
+    throw new MusicProviderError("invalid_music_request", true, taskId);
+  }
+  const built = profiledMusicInput(model.profile, request);
+  if (!built.ok) throw new MusicProviderError(built.code, true, taskId);
+  return { version: model.profile.version, input: built.input };
+}
+
 /** Call exactly once after the durable attempt has been claimed. */
-export async function submitMusic(key: MusicGeneratorKey, input: MusicRequest, persistedTaskId: string): Promise<MusicProviderResult> {
+export async function submitMusic(model: MusicModel, input: MusicRequest, persistedTaskId: string): Promise<MusicProviderResult> {
   if (!/^[0-9a-f-]{36}$/i.test(persistedTaskId)) throw new MusicProviderError("music_task_id_required", true, null);
-  const { generator, headers } = credentials(key);
+  if (model.profile) {
+    // An added model always runs the version its mapping was validated for.
+    const body = profiledMusicPayload(model, input, persistedTaskId);
+    return parseReplicate(await requestJson("https://api.replicate.com/v1/predictions", credentials("Replicate"), null, body, true));
+  }
+  const key = model.key as MusicGeneratorKey;
+  const generator = modelFor(key);
+  const headers = credentials(generator.provider);
   const body = musicProviderPayload(key, input, persistedTaskId);
   if (generator.provider === "Replicate") {
     return parseReplicate(await requestJson(`https://api.replicate.com/v1/models/${generator.model}/predictions`, headers, null, body, true));
@@ -152,11 +174,16 @@ export async function submitMusic(key: MusicGeneratorKey, input: MusicRequest, p
   return parseRunware(await requestJson("https://api.runware.ai/v1", headers, persistedTaskId, body, true), persistedTaskId);
 }
 
-/** Status read only; never generates, falls back or refunds. */
-export async function pollMusic(key: MusicGeneratorKey, taskId: string): Promise<MusicProviderResult> {
+/**
+ * Status read only; never generates, falls back or refunds. It needs only the
+ * provider and task recorded with the attempt, so a model that was changed,
+ * switched off or retired afterwards never blocks an attempt already sent.
+ */
+export async function pollMusic(provider: string, taskId: string): Promise<MusicProviderResult> {
   if (!/^[a-zA-Z0-9_-]{1,100}$/.test(taskId)) throw new MusicProviderError("invalid_music_task", true, null);
-  const { generator, headers } = credentials(key);
-  return generator.provider === "Replicate"
+  if (provider !== "Replicate" && provider !== "Runware") throw new MusicProviderError("unknown_music_model", true, taskId);
+  const headers = credentials(provider);
+  return provider === "Replicate"
     ? parseReplicate(await requestJson(`https://api.replicate.com/v1/predictions/${taskId}`, headers, taskId))
     : parseRunware(await requestJson("https://api.runware.ai/v1", headers, taskId, [{ taskType: "getResponse", taskUUID: taskId }]), taskId);
 }
