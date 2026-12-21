@@ -81,6 +81,8 @@ export interface CustomGeneratorInput {
   costUsd: number | null;
   /** True when the description was taken from the provider catalog. */
   fromCatalog?: boolean | undefined;
+  /** Runware music only: the model's settings as stated in the provider's documentation. */
+  musicSetup?: unknown;
 }
 
 /**
@@ -88,10 +90,19 @@ export interface CustomGeneratorInput {
  * `problem` names what the metadata lacks; the model then stays a draft.
  */
 async function profileFor(
-  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music",
+  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music",
   provider: string,
   model: string,
+  musicSetup?: unknown,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  if (kind === "runware_music") {
+    // No provider request: the profile is what the administrator stated, checked against the fixed choices.
+    const { runwareMusicProfile } = await import("./runware-music");
+    const built = runwareMusicProfile(musicSetup);
+    return built.ok
+      ? { profile: built.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: `rw_${built.missing}` };
+  }
   const catalog = await import("./catalog.server");
   if (kind === "elevenlabs_speech") {
     const known = await catalog.readCatalogModel(provider, model).catch(() => null);
@@ -160,7 +171,12 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   if (problem) throw new CustomGeneratorError(problem);
   let profile: Record<string, unknown> | null = null;
   if (contract?.profile) {
-    const built = await profileFor(contract.profile, provider, model);
+    // An edit that does not touch the Runware settings keeps the stored, already validated profile.
+    const kept = contract.profile === "runware_music" && input.musicSetup === undefined && input.key
+      ? (await rowOf(await service(), input.key))?.profile : null;
+    const built = kept?.["kind"] === "runware_music" && kept["v"] === 1
+      ? { profile: kept, problem: null }
+      : await profileFor(contract.profile, provider, model, input.musicSetup);
     profile = built.profile;
     if (!profile) {
       // Without a profile the adapter cannot run the model: a draft at most.

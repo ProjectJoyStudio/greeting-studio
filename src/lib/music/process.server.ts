@@ -148,7 +148,7 @@ export async function processMusicOperation(id: string) {
       const taskUuid = crypto.randomUUID();
       const row = { operation_id: id, attempt: attempts.length + 1, generator_key: next, provider: model.provider, model: model.model, task_uuid: taskUuid, provider_task_id: model.provider === "Runware" ? taskUuid : null, status: "submitting",
         // The exact validated configuration this attempt is sent with; kept with the attempt for good.
-        adapter: (model.profile ? { contract: "replicate_music", model: model.model, profile: model.profile } : null) as unknown as Attempt["adapter"] };
+        adapter: (model.profile ? { contract: model.profile.kind, model: model.model, profile: model.profile } : null) as unknown as Attempt["adapter"] };
       await checkpoint(db, id, token, { status: "submitting" }, row);
       active = { ...row, id: "", audio_url: null, cost_usd: null, error_code: null, created_at: new Date().toISOString(), completed_at: null };
       try { result = await submitMusic(model, request, taskUuid); }

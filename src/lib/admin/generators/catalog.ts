@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { contractFor, type CustomCapability, type CustomProvider } from "./custom";
+import type { RunwareMusicProfile } from "./runware-music";
 
 /** How the centre learns about one provider's models. */
 export type DiscoveryKind =
@@ -185,7 +186,7 @@ export interface ReplicateMusicProfile {
   output: "uri" | "uri_list";
 }
 
-export type AdapterProfile = ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile;
+export type AdapterProfile = ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile | RunwareMusicProfile;
 
 const IMAGE_INPUTS = ["first_frame", "first_frame_image", "start_image", "image", "input_image", "image_url"];
 const DURATION_INPUTS = ["duration", "seconds", "num_seconds"];
@@ -390,6 +391,9 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
       return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
     }
   }
+  // Runware publishes no input description of a music model: it runs only
+  // after a Super Admin enters its settings from the documentation.
+  if (contract.profile === "runware_music") return { state: "unverified", reason: "runware_music_setup", capability };
   return { state: "ready", reason: model.providerStatus === "not_listed" ? "not_in_last_listing" : "adapter_exists", capability };
 }
 

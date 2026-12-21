@@ -569,10 +569,10 @@ export function GeneratorsPanel() {
 
   const features = useMemo(() => featuresWith(custom), [custom]);
   const engines = useMemo(() => generatorsWith(custom), [custom]);
-  // Built-in music models, then every added Replicate music model (a draft shows why it cannot run).
+  // Built-in music models, then every added Replicate or Runware music model (a draft shows why it cannot run).
   const musicRows = useMemo(() => [
     ...MUSIC_GENERATORS.map((generator) => ({ generator: generator as MusicModel, record: null as CustomGeneratorRecord | null })),
-    ...custom.filter((r) => r.capability === "music" && r.provider === "Replicate" && !r.retired && !r.removed)
+    ...custom.filter((r) => r.capability === "music" && (r.provider === "Replicate" || r.provider === "Runware") && !r.retired && !r.removed)
       .map((record) => ({ generator: customMusicModel(record), record: record as CustomGeneratorRecord | null })),
   ], [custom]);
 
@@ -1074,7 +1074,7 @@ export function GeneratorsPanel() {
                     ))}
                   </div>
                 )}
-                {songs && <p className="text-xs text-muted-foreground">{record ? g("mf_languages") : t(official ? "gc_music_language_restricted" : "gc_music_unverified")}</p>}
+                {songs && <p className="text-xs text-muted-foreground">{official ? t("gc_music_language_restricted") : record ? g("mf_languages") : t("gc_music_unverified")}</p>}
               </div>
             );
           })}

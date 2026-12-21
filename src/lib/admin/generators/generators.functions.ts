@@ -219,6 +219,15 @@ const modelInput = z.object({
   functions: z.array(z.string().min(1).max(80)).max(40),
   costUsd: z.number().nonnegative().max(100000).nullable(),
   fromCatalog: z.boolean().optional(),
+  // Runware music only: fixed choices, no free-form parameter names and no addresses.
+  musicSetup: z.object({
+    mp3: z.boolean(), textOnly: z.boolean(),
+    instrumental: z.enum(["switch", "prompt", "none"]), lyrics: z.enum(["settings", "prompt", "none"]),
+    autoLyrics: z.boolean(),
+    promptMax: z.number().int().min(1).max(100000).nullable(), lyricsMax: z.number().int().min(1).max(100000).nullable(),
+    durationMin: z.number().int().min(1).max(3600).nullable(), durationMax: z.number().int().min(1).max(3600).nullable(),
+    languages: z.array(z.enum(["ru", "uk", "de", "en", "pl", "fr"])).max(6).nullable(),
+  }).strict().optional(),
 });
 
 /** Adds or edits a model. It is always stored switched off for customer jobs. */

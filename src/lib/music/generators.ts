@@ -3,6 +3,7 @@
 // runware.ai/docs/models/{minimax-music-2-6,google-lyria-3-pro}.md.
 import type { CustomGeneratorRecord } from "@/lib/admin/generators/custom";
 import type { ReplicateMusicProfile } from "@/lib/admin/generators/catalog";
+import type { RunwareMusicProfile } from "@/lib/admin/generators/runware-music";
 
 export const SONG_LANGUAGES = ["ru", "uk", "de", "en", "pl", "fr"] as const;
 export type SongLanguage = (typeof SONG_LANGUAGES)[number];
@@ -40,8 +41,8 @@ export interface MusicModel {
   lyrics: boolean;
   automaticLyrics: boolean;
   officialLanguages: readonly string[] | null;
-  /** Present for an added Replicate model: the validated mapping of its exact version. */
-  profile?: ReplicateMusicProfile;
+  /** Present for an added model: the validated mapping its requests are built from. */
+  profile?: ReplicateMusicProfile | RunwareMusicProfile;
   displayName?: string;
 }
 
@@ -52,8 +53,20 @@ export interface MusicModel {
  */
 export function customMusicModel(record: CustomGeneratorRecord | undefined | null): MusicModel | null {
   const profile = record?.profile;
-  if (!record || record.retired || record.removed || record.provider !== "Replicate" || record.capability !== "music") return null;
-  if (record.contract !== "replicate_music" || profile?.kind !== "replicate_music" || profile.v !== 1) return null;
+  if (!record || record.retired || record.removed || record.capability !== "music") return null;
+  if (record.provider === "Runware") {
+    if (record.contract !== "runware_music" || profile?.kind !== "runware_music" || profile.v !== 1) return null;
+    return {
+      key: record.key, provider: "Runware", model: record.model, displayName: record.displayName,
+      instrumental: profile.instrumental !== "none",
+      lyrics: profile.lyrics !== "none",
+      automaticLyrics: profile.autoLyrics && profile.lyrics === "settings",
+      // Only the languages the provider's documentation states; none stated = unverified.
+      officialLanguages: profile.languages ?? null,
+      profile,
+    };
+  }
+  if (record.provider !== "Replicate" || record.contract !== "replicate_music" || profile?.kind !== "replicate_music" || profile.v !== 1) return null;
   return {
     key: record.key, provider: "Replicate", model: record.model, displayName: record.displayName,
     instrumental: Boolean(profile.instrumental) || !profile.lyrics,

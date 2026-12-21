@@ -43,7 +43,7 @@ export interface GeneratorContract {
    * Set when the adapter needs a profile derived from the provider's own
    * metadata (catalog.ts); a bare model ID is then not enough to run it.
    */
-  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music";
+  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music";
 }
 
 const IMAGE_FUNCTIONS = [
@@ -78,6 +78,9 @@ export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   // Shared music: runs only from a stored profile of the model's exact version
   // (prompt, lyrics, length and MP3 output as the provider publishes them).
   { id: "replicate_music", provider: "Replicate", capability: "music", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["shared_music.composition"], profile: "replicate_music" },
+  // Shared music on Runware: runs only from a stored profile a Super Admin
+  // entered from the model's documentation (Runware publishes no input schema).
+  { id: "runware_music", provider: "Runware", capability: "music", check: "runware", credential: "RUNWARE_API_KEY", functions: ["shared_music.composition"], profile: "runware_music" },
   { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
 ];
 

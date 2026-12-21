@@ -2,6 +2,7 @@
 // before submit; these helpers never retry, charge, publish, or store output.
 import { findMusicModel, musicGenerator, musicModelAccepts, type MusicGeneratorKey, type MusicModel, type MusicRequest } from "./generators";
 import { profiledMusicInput } from "./replicate-profile";
+import { runwareMusicTask } from "./runware-profile";
 import { readGeneratorSettings } from "@/lib/admin/generators/settings.server";
 import { readCustomGenerators } from "@/lib/admin/generators/custom.server";
 
@@ -39,11 +40,23 @@ export async function musicProviderOrder(request: MusicRequest): Promise<string[
     if (!musicModelAccepts(generator, request)) return false;
     if (request.kind === "vocal" && !entry.songLanguages?.includes(request.language)) return false;
     // The model's own published limits (lyrics, lengths) must cover this request.
-    if (generator.profile && !profiledMusicInput(generator.profile, request).ok) return false;
+    if (generator.profile && !profiledRequest(generator, request, "00000000-0000-4000-8000-000000000000").ok) return false;
     return true;
   };
   // No load balancing and no parallel primary/backup music requests.
   return [...new Set([config.primary, ...(config.autoFailover ? [config.backup] : [])].filter(eligible))];
+}
+
+/** The provider request of an added model, built only from its stored profile. */
+function profiledRequest(model: MusicModel, request: MusicRequest, taskId: string) {
+  const profile = model.profile;
+  if (!profile) return { ok: false as const, code: "unknown_music_model" };
+  if (profile.kind === "runware_music") {
+    const built = runwareMusicTask(profile, model.model, request, taskId);
+    return built.ok ? { ok: true as const, provider: "Runware" as const, body: [built.task] as unknown } : built;
+  }
+  const built = profiledMusicInput(profile, request);
+  return built.ok ? { ok: true as const, provider: "Replicate" as const, body: { version: profile.version, input: built.input } as unknown } : built;
 }
 
 function modelFor(key: MusicGeneratorKey) {
@@ -145,24 +158,29 @@ function parseRunware(body: Record<string, unknown>, taskId: string): MusicProvi
   return { status: "succeeded", taskId, audioUrl: url, costUsd: typeof row["cost"] === "number" && Number.isFinite(row["cost"]) ? row["cost"] : null, lyrics: typeof outputs?.["lyrics"] === "string" ? outputs["lyrics"] : null };
 }
 
-/** Request body of an added Replicate model: its exact validated version and mapped inputs only. */
-export function profiledMusicPayload(model: MusicModel, request: MusicRequest, taskId: string): { version: string; input: Record<string, unknown> } {
+/**
+ * Request body of an added model: for Replicate its exact validated version and
+ * mapped inputs, for Runware one audio task with the documented parts its profile names.
+ */
+export function profiledMusicPayload(model: MusicModel, request: MusicRequest, taskId: string) {
   if (!model.profile) throw new MusicProviderError("unknown_music_model", true, taskId);
   if (!request.prompt.trim() || request.prompt.length > 1800 || request.lyrics.length > 3500) {
     throw new MusicProviderError("invalid_music_request", true, taskId);
   }
-  const built = profiledMusicInput(model.profile, request);
+  const built = profiledRequest(model, request, taskId);
   if (!built.ok) throw new MusicProviderError(built.code, true, taskId);
-  return { version: model.profile.version, input: built.input };
+  return { provider: built.provider, body: built.body };
 }
 
 /** Call exactly once after the durable attempt has been claimed. */
 export async function submitMusic(model: MusicModel, input: MusicRequest, persistedTaskId: string): Promise<MusicProviderResult> {
   if (!/^[0-9a-f-]{36}$/i.test(persistedTaskId)) throw new MusicProviderError("music_task_id_required", true, null);
   if (model.profile) {
-    // An added model always runs the version its mapping was validated for.
-    const body = profiledMusicPayload(model, input, persistedTaskId);
-    return parseReplicate(await requestJson("https://api.replicate.com/v1/predictions", credentials("Replicate"), null, body, true));
+    // An added model always runs the configuration its mapping was validated for.
+    const sent = profiledMusicPayload(model, input, persistedTaskId);
+    return sent.provider === "Runware"
+      ? parseRunware(await requestJson("https://api.runware.ai/v1", credentials("Runware"), persistedTaskId, sent.body, true), persistedTaskId)
+      : parseReplicate(await requestJson("https://api.replicate.com/v1/predictions", credentials("Replicate"), null, sent.body, true));
   }
   const key = model.key as MusicGeneratorKey;
   const generator = modelFor(key);

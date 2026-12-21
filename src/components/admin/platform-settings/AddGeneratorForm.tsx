@@ -16,7 +16,9 @@ import {
   type CustomProvider,
 } from "@/lib/admin/generators/custom";
 import type { GeneratorFeatureDef } from "@/lib/admin/generators/registry";
+import { EMPTY_RUNWARE_MUSIC_CONFIG, runwareMusicConfigOf, runwareMusicProfile, type RunwareMusicConfig } from "@/lib/admin/generators/runware-music";
 import { gx, gxError } from "./generators-custom-i18n";
+import { RunwareMusicSetup, runwareConfigOf, runwareDraftOf } from "./RunwareMusicSetup";
 
 const inputCls =
   "w-full rounded-md border border-border/60 bg-background px-2 py-1.5 text-xs outline-none focus:border-primary/60";
@@ -32,6 +34,8 @@ export interface AddGeneratorValues {
   costUsd: number | null;
   /** True when the description was taken from the provider catalog. */
   fromCatalog?: boolean | undefined;
+  /** Runware music only: the model's settings as stated in the provider's documentation. */
+  musicSetup?: RunwareMusicConfig | undefined;
 }
 
 export function AddGeneratorForm(props: {
@@ -51,11 +55,18 @@ export function AddGeneratorForm(props: {
   const [displayName, setDisplayName] = useState(editing?.displayName ?? "");
   const [functions, setFunctions] = useState<string[]>(editing?.functions ?? []);
   const [cost, setCost] = useState(editing?.costUsd === null || editing?.costUsd === undefined ? "" : String(editing.costUsd));
+  const [setup, setSetup] = useState(() => runwareDraftOf(
+    editing?.profile?.kind === "runware_music" ? runwareMusicConfigOf(editing.profile) : EMPTY_RUNWARE_MUSIC_CONFIG));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const providers = providersFor(capability);
   const contract = contractFor(provider, capability);
+  // A Runware music model runs only from settings entered here; until they are complete it is a draft.
+  const runwareMusic = contract?.profile === "runware_music";
+  const setupConfig = runwareConfigOf(setup);
+  const setupCheck = runwareMusic ? runwareMusicProfile(setupConfig) : null;
+  const usable = Boolean(contract) && (!setupCheck || setupCheck.ok);
   const choices = useMemo(
     () =>
       props.features.flatMap((feature) =>
@@ -96,8 +107,10 @@ export function AddGeneratorForm(props: {
       model: model.trim(),
       displayName: displayName.trim(),
       capability,
-      functions: contract ? functions : [],
+      functions: usable ? functions : [],
       costUsd: costNumber,
+      // Incomplete settings are sent as "nothing stated", so an earlier profile is never kept by mistake.
+      ...(setupCheck ? { musicSetup: setupCheck.ok ? setupConfig : EMPTY_RUNWARE_MUSIC_CONFIG } : {}),
     });
     setBusy(false);
     if (code) setError(gxError(lang, code));
@@ -147,9 +160,13 @@ export function AddGeneratorForm(props: {
         </label>
       </div>
 
-      {contract ? (
+      {runwareMusic && (
+        <RunwareMusicSetup lang={lang} value={setup} problem={setupCheck && !setupCheck.ok ? setupCheck.missing : null} onChange={setSetup} />
+      )}
+
+      {runwareMusic && !usable ? null : contract ? (
         <>
-          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, `gx_contract_${capability}`)}</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, runwareMusic ? "gx_contract_music_runware" : `gx_contract_${capability}`)}</p>
           <fieldset className="mt-3">
             <legend className={labelCls}>{gx(lang, "gx_functions")}</legend>
             <p className="text-[11px] text-muted-foreground">{gx(lang, "gx_functions_hint")}</p>

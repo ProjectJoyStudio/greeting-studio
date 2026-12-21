@@ -647,3 +647,7 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 ## Order 38.1 — added Replicate music models (2026-12-21)
 - [x] Compatible Replicate music models can be registered in Generators, shown with their capabilities, given song languages, activated and assigned as primary or backup; eligibility, readiness and routing recognise them; each attempt keeps the exact validated configuration.
 - [ ] Not run by request: tests (written, not run), provider requests, any generation. No model was added or activated.
+
+## Order 38.2 — added Runware music models (2026-12-21)
+- [x] Compatible Runware music models can be registered in Generators with settings entered from the provider's documentation (fixed choices only), shown with their capabilities, given song languages within the documented list, activated and assigned as primary or backup; eligibility, readiness and routing recognise them; each attempt keeps its exact settings. No database change.
+- [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
