@@ -11,6 +11,7 @@ import type { AccountingRead } from "@/lib/accounting/model";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 
+import { ControlIndicator } from "./control-indicator";
 import { ac } from "./i18n";
 
 export { Badge, Loaded, card, chip, hint } from "@/components/admin/greeting-calendar/shared";
@@ -29,9 +30,12 @@ export function Shell({ t, title, intro, home, children }: { t: Tr; title: strin
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
       {!home && <Link to="/admin/accounting" className={backClass}><ArrowLeft className="h-3.5 w-3.5" /> {t("title")}</Link>}
-      <div className="min-w-0">
-        <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{title}</h1>
-        <p className={`${hint} mt-1 max-w-3xl`}>{intro}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <div className="min-w-0">
+          <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground">{title}</h1>
+          <p className={`${hint} mt-1 max-w-3xl`}>{intro}</p>
+        </div>
+        <ControlIndicator t={t} />
       </div>
       {children}
     </div>

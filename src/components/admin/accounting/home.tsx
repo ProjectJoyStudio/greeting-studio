@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { FileText, HeartHandshake, LayoutDashboard, Settings, TrendingDown, TrendingUp } from "lucide-react";
+import { FileText, HeartHandshake, LayoutDashboard, Settings, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 
 import { loadAccountingHomeFn } from "@/lib/accounting/accounting.functions";
 import {
@@ -19,6 +19,7 @@ const ICONS: Record<AccountingSectionKey, ReactNode> = {
   expenses: <TrendingDown className={icon} />,
   charity: <HeartHandshake className={icon} />,
   documents: <FileText className={icon} />,
+  control: <ShieldCheck className={icon} />,
   settings: <Settings className={icon} />,
 };
 
@@ -42,6 +43,7 @@ function SectionCard({ sectionKey, rights, t }: { sectionKey: AccountingSectionK
   if (state === "open" && sectionKey === "expenses") return <Link to="/admin/accounting/expenses">{body}</Link>;
   if (state === "open" && sectionKey === "charity") return <Link to="/admin/accounting/charity">{body}</Link>;
   if (state === "open" && sectionKey === "documents") return <Link to="/admin/accounting/documents">{body}</Link>;
+  if (state === "open" && sectionKey === "control") return <Link to="/admin/accounting/control">{body}</Link>;
   if (state === "open" && sectionKey === "overview") return <Link to="/admin/accounting/overview">{body}</Link>;
   return <div aria-disabled="true">{body}</div>;
 }

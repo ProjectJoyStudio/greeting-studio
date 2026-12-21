@@ -7,6 +7,7 @@ import { DOCUMENTS_MORE_TEXTS } from "./i18n-documents-more";
 import { DOCUMENTS_FINAL_TEXTS } from "./i18n-documents-final";
 import { EXPENSES_TEXTS } from "./i18n-expenses";
 import { INCOME_TEXTS } from "./i18n-income";
+import { CONTROL_TEXTS } from "./i18n-control";
 import { OVERVIEW_TEXTS } from "./i18n-overview";
 
 const AC: Texts = {
@@ -265,6 +266,8 @@ const AC: Texts = {
   err_no_permissions: L("Tick at least one permission, or revoke the access instead.", "Отметьте хотя бы одно право или отзовите доступ.", "Mindestens eine Berechtigung ankreuzen oder den Zugriff entziehen.", "Позначте хоча б одне право або відкличте доступ.", "Cochez au moins une autorisation, ou révoquez l'accès.", "Zaznacz co najmniej jedno uprawnienie albo odbierz dostęp."),
   // Order 35.5: the overview, reports, conversions and provider classes; a few earlier texts are restated there.
   ...OVERVIEW_TEXTS,
+  // Order 35.6: Financial Control.
+  ...CONTROL_TEXTS,
 };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */

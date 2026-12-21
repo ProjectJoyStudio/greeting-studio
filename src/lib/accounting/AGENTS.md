@@ -99,4 +99,17 @@
 - Credit statistics read the wallet history into `accounting_credit_days` (`accounting_credit_consolidate`, one month per call) and never write to a wallet table. Only the wallet's own bucket split (purchased / bonus) is told apart; test wallets are left out. Credits are never money.
 - Exports are written in the browser from the `ReportDoc` shown (`report-export.ts`); `startReportExportFn` checks `export_reports` and writes the action history first; single records come page by page from the existing record readers with their own rights. Every text cell passes `safeCell`. More than `EXPORT_MAX_ROWS` is refused, never cut. Never send an export to a service or an address, and never put e-mails, customer ids or storage keys in one.
 - `accounting_document_deletion_block` also answers `unpaid_expense` and `open_reconciliation`; reasons are only ever added there, never removed automatically.
-- No schedule, reminder or notification exists for any of this; each needs a separate owner order.
+- Reminders and notifications belong to Financial Control (below); no schedule exists for any of this.
+
+## Financial Control (Order 35.6)
+
+- The checks have no calculation of their own: `runControl` reads `financialsData` and `expensesData` (with the Super Admin's view) and `detect` (control.ts, pure) looks at those answers with `buildOverview`, `expenseBreakdown`, `statementGap`, `charityDifference`. Never add a query that totals records for a check, and never read single operations or wallet transactions in a run.
+- A rule answers `ok`, `problems`, `unknown`, `not_configured` or `disabled`. Only `ok` / `problems` may open, change or resolve warnings (`accounting_control_finish`); anything else leaves them untouched. `controlStatus` is green only after a completed check with every visible rule really checked. Never show green by default.
+- No threshold, deadline or interval in code: all live in `accounting_control_settings`; a rule without its setting is `not_configured`. The site records no payment deadline, so nothing is ever called overdue.
+- One open warning per `fingerprint` (unique index). A warning is resolved by a checked rule no longer finding it, never by a person: "seen" is a note. A rule switched off closes its warnings as `rule_off`, not as resolved. `accounting_control_events` is insert-only.
+- Every finding names `needs`: all the permissions a person must hold. `accounting_control_read` returns only rows with `needs <@` the caller's permissions, and `RULE_SCOPE` hides rule lines of sections the person may not open. Counts follow the same filter. Never return a warning, count or rule state around it.
+- Provider balance and quota warnings stay in `provider_finance_warnings`; they are read live for people with `view_expenses`, never copied into a control warning.
+- Notifications reuse `notification_jobs`: one per person and run, only when a warning the person may see appeared, changed level or reached its configured reminder. The payload carries no figure, name or count, because the general Notifications page lists these rows to administrators without accounting access.
+- A run is claimed in `accounting_control_claim` (one lease, five minutes; the scheduler also needs the interval) and is safe to repeat. `/api/public/accounting-control` uses `authenticateCronRequest`. No schedule exists; creating one needs the owner's authorization. A run never contacts a provider and never changes a financial record.
+- Rights: `view_control` (page, indicator, "Check now", "seen"), `manage_control` (settings). Settings changes go to `admin_audit_log`.
+

@@ -362,6 +362,14 @@ export function edgeBalance(reading: BalanceReading | null, gap: BalanceGap | nu
   const amount = fromUnits(gap.before ? units(reading.amount) + moved : units(reading.amount) - moved);
   return { kind: u.estimatedOps !== null ? "estimated" : "calculated", amount, ...base };
 }
+/**
+ * Statement − (the provider's own figures + estimates) of the same month, both in the account's currency.
+ * Null when the provider recorded no figure at all: nothing to compare with is not a difference of zero.
+ */
+export function statementGap(statement: string, u: Pick<ProviderUsage, "summaries" | "reportedOps" | "estimatedOps">): string | null {
+  const reported = addAmounts(u.summaries, u.reportedOps);
+  return reported !== null || u.estimatedOps !== null ? subAmounts(statement, addAmounts(reported, u.estimatedOps) ?? "0") : null;
+}
 export function reconcile(r: Reconciliation): ReconciliationView {
   const limits: ReconciliationView["limits"] = [];
   const u = r.usage;
@@ -381,7 +389,7 @@ export function reconcile(r: Reconciliation): ReconciliationView {
   let statementDifference: string | null = null;
   if (r.statement && r.statement.amount !== null) {
     if (r.statement.currency !== r.account.currency) limits.push("statement_currency");
-    else if (reported !== null || u.estimatedOps !== null) statementDifference = subAmounts(r.statement.amount, addAmounts(reported, u.estimatedOps) ?? "0");
+    else statementDifference = statementGap(r.statement.amount, u);
   }
   return {
     reported, estimated: u.estimatedOps, calculated, calculatedUntil: r.span?.until ?? null, difference, statementDifference, limits,

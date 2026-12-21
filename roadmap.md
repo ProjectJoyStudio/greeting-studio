@@ -624,3 +624,9 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Owner's additions: pictures in saved report versions of the action history stay protected; illustration replacement has the same removal lock and removal-state check as report saving.
 - [ ] Not run by request: tests (written, not run), Preview checks, any correction, upload, report action or file deletion. Nothing of this stage was exercised.
 - [ ] Waits on the owner: authorization before any real picture deletion.
+
+# Accounting stage 7: Financial Control (2026-12-21, order 35.6)
+- [x] Page /admin/accounting/control (status, checks, active warnings, provider warnings read from Provider Finance, resolved history, settings), indicator on every Accounting page, two permissions (view_control, manage_control), run with lease, scheduler address /api/public/accounting-control.
+- [x] Unit tests of the rules run (control.test.ts). Not run by request: Preview check, any real check run, any settings change.
+- [ ] Waits on the owner: grant the two permissions where wanted, set start date and thresholds, switch monitoring on, authorize a schedule for automatic checks.
+
