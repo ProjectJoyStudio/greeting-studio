@@ -1,0 +1,2 @@
+ALTER TABLE public.image_attempt_reservations ADD COLUMN IF NOT EXISTS prepared_prompt text;
+COMMENT ON COLUMN public.image_attempt_reservations.prepared_prompt IS 'English generator prompt prepared (translated and enhanced) once for this attempt; the customer''s own description stays in the product record. Server-only.';

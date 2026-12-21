@@ -24,7 +24,7 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
     const { createLiveCardImage, LiveCardImageServiceError } = await import(
       "./image-service/service.server"
     );
-    const { translatePromptToEnglish } = await import("@/lib/ai/prompt-translate.server");
+    const { prepareCustomerImagePrompt } = await import("@/lib/ai/prompt-translate.server");
     const { liveCardsImageBucket } = await import("./env.server");
     const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
     return withImageAttempt<LiveCardResult>({
@@ -48,8 +48,9 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
       return { ok: false, errorCode: "storage_failed", errorMessage: "Storage is temporarily unavailable." };
     }
 
-    // Universal translation layer — the engine only ever receives English.
-    const translated = await translatePromptToEnglish(data.prompt, "image");
+    // Shared preparation — one prepared English prompt per attempt; the
+    // customer's own description is stored beside it, unchanged.
+    const translated = await prepareCustomerImagePrompt(data.prompt, attempt);
 
     let routed;
     try {

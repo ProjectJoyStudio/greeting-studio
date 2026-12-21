@@ -7218,6 +7218,7 @@ export type Database = {
           error_code: string | null
           id: string
           input_hash: string
+          prepared_prompt: string | null
           product: string
           provider_key: string | null
           provider_outcome: string | null
@@ -7238,6 +7239,7 @@ export type Database = {
           error_code?: string | null
           id?: string
           input_hash: string
+          prepared_prompt?: string | null
           product: string
           provider_key?: string | null
           provider_outcome?: string | null
@@ -7257,6 +7259,7 @@ export type Database = {
           error_code?: string | null
           id?: string
           input_hash?: string
+          prepared_prompt?: string | null
           product?: string
           provider_key?: string | null
           provider_outcome?: string | null

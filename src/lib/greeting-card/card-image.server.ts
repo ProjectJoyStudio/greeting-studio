@@ -25,7 +25,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
 
     const { runModel, ReplicateError, PRIMARY_MODEL, FALLBACK_MODEL } =
       await import("@/lib/replicate/replicate.server");
-    const { toEnglishImagePrompt } = await import("./prompt-translate.server");
+    const { prepareCustomerImagePrompt } = await import("@/lib/ai/prompt-translate.server");
     const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
     return withImageAttempt<GenerateCardResult>({
       userId: context.userId, product: "create_card", sessionKey: data.sessionKey,
@@ -40,8 +40,9 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
           imageUrl: (await signedCustomerUrl(existing.storage_bucket, existing.storage_path, 60 * 60 * 24)) ?? "" };
       },
       run: async (attempt) => {
-    // The person writes in their own language; the engine always receives English.
-    const enginePrompt = await toEnglishImagePrompt(data.prompt);
+    // The person writes in their own language and keeps seeing their own
+    // words; the engine receives one prepared English prompt, made once per attempt.
+    const enginePrompt = (await prepareCustomerImagePrompt(data.prompt, attempt)).english;
 
     let imageSource: string | null = null;
     let imageBytes: Uint8Array | null = null;

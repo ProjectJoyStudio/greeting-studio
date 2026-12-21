@@ -63,6 +63,20 @@ export class ImageAttempt {
     }
   }
 
+  /** The generator prompt already prepared for this attempt, so it is never requested twice. */
+  async preparedPrompt(): Promise<string | null> {
+    const { data } = await supabaseAdmin.from("image_attempt_reservations").select("prepared_prompt")
+      .eq("id", this.id).eq("user_id", this.userId).maybeSingle();
+    return data?.prepared_prompt?.trim() || null;
+  }
+
+  /** Keeps the prepared prompt with the attempt, apart from the customer's own description. */
+  async keepPreparedPrompt(english: string): Promise<void> {
+    const { error } = await supabaseAdmin.from("image_attempt_reservations").update({ prepared_prompt: english })
+      .eq("id", this.id).eq("user_id", this.userId).eq("claim_token", this.claimToken);
+    if (error) throw new Error("prepared_prompt_not_kept");
+  }
+
   async consume() {
     if (await this.settle("consume") !== "consumed") throw new Error("attempt_completion_failed");
   }

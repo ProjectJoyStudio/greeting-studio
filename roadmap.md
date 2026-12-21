@@ -642,3 +642,4 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Settings tab "Automatic processes" (Super Admin only), process table, one scheduler address `/api/public/accounting-processes`
 - [x] Single 15-minute schedule created (id 246, owner approved 21 Dec 2026, all processes off)
 - [ ] Verify a real scheduled call: waits on publication — the 17:30 UTC call was sent but answered "Project not found" (404) because managed schedules call the published address and the site is not published
+- [x] Order 36: combined translation and enhancement of customer picture descriptions (Create Card, Live Cards), one request per attempt; live generation not exercised (owner restriction)

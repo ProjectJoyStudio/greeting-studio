@@ -7,6 +7,8 @@
 // The English text is never shown in the interface.
 // ---------------------------------------------------------------------------
 
+import { prepareImagePrompt, type PreparedImagePrompt } from "./image-prompt";
+
 export type PromptKind = "image" | "animation" | "text";
 
 export interface TranslatedPrompt {
@@ -29,6 +31,11 @@ const SYSTEM: Record<PromptKind, string> = {
     "You convert an animation instruction written in any language into one precise English motion prompt for an image-to-video generator. Preserve every described movement: camera moves, wind, water, falling snow or petals, flames, people and object motion, speed and mood. Never invent new elements and never describe the still picture itself beyond what is needed for the motion. Reply with the English prompt only — no quotes, no notes.",
   text: "You translate the given text into natural, high-quality English, preserving meaning, tone and detail. Reply with the English text only — no quotes, no notes.",
 };
+
+/** The registry slot an administrator configures in Generators. */
+const PROMPT_FUNCTION = "greeting_cards.prompt_translation";
+/** Built-in engines of that slot; the saved routing decides which of them runs. */
+const PROMPT_ENGINES = ["gemini_25_flash", "replicate_gemini_25_flash", "rw_gemini_3_flash", "rw_gemini_31_flash_lite"];
 
 /** True when the text can safely be treated as English already. */
 export function looksEnglish(text: string): boolean {
@@ -53,17 +60,11 @@ export async function translatePromptToEnglish(
     const text = (
       await completeText(
         {
-          functionId: "greeting_cards.prompt_translation",
+          functionId: PROMPT_FUNCTION,
           system: SYSTEM[kind],
           user: original,
         },
-        [
-          "gemini_25_flash",
-          "replicate_gemini_25_flash",
-          "rw_gemini_3_flash",
-          "rw_gemini_31_flash_lite",
-        ],
-
+        PROMPT_ENGINES,
       )
     ).trim();
     if (!text) return { original, english: original, translated: false };
@@ -75,4 +76,27 @@ export async function translatePromptToEnglish(
   } catch {
     return { original, english: original, translated: false };
   }
+}
+
+/** The part of a generation attempt that keeps its prepared prompt. */
+export interface PromptMemory {
+  preparedPrompt: () => Promise<string | null>;
+  keepPreparedPrompt: (english: string) => Promise<void>;
+}
+
+/**
+ * Customer picture descriptions: translation and enhancement in ONE writing
+ * request through the same configurable slot, for every language including
+ * English. With an attempt, its earlier preparation is reused instead of
+ * asking again. Falls back to the customer's own text exactly as the plain
+ * translation does.
+ */
+export async function prepareCustomerImagePrompt(prompt: string, attempt?: PromptMemory): Promise<PreparedImagePrompt> {
+  return prepareImagePrompt(prompt, {
+    complete: async (system, user) => {
+      const { completeText } = await import("./text-engine.server");
+      return completeText({ functionId: PROMPT_FUNCTION, system, user }, PROMPT_ENGINES);
+    },
+    ...(attempt ? { recall: () => attempt.preparedPrompt(), remember: (english: string) => attempt.keepPreparedPrompt(english) } : {}),
+  });
 }
