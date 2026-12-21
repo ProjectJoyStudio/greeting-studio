@@ -76,7 +76,7 @@ export type IntervalUnit = (typeof INTERVAL_UNITS)[number];
 const UNIT_MINUTES: Record<IntervalUnit, number> = { minutes: 1, hours: 60, days: 1440 };
 export function splitInterval(minutes: number | null): { value: string; unit: IntervalUnit } {
   if (minutes === null) return { value: "", unit: "hours" };
-  if (minutes % 1440 === 0) return { value: String(minutes / 1440), unit: "days" };
+  if (minutes % 1440 === 0 && minutes > 1440) return { value: String(minutes / 1440), unit: "days" };
   if (minutes % 60 === 0) return { value: String(minutes / 60), unit: "hours" };
   return { value: String(minutes), unit: "minutes" };
 }

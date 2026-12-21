@@ -37,9 +37,10 @@ describe("next expected run", () => {
 });
 
 describe("interval entry", () => {
-  it("shows 360 minutes as 6 hours and 1440 as 1 day", () => {
+  it("shows 360 minutes as 6 hours, 1440 as 24 hours and 2880 as 2 days", () => {
     expect(splitInterval(360)).toEqual({ value: "6", unit: "hours" });
-    expect(splitInterval(1440)).toEqual({ value: "1", unit: "days" });
+    expect(splitInterval(1440)).toEqual({ value: "24", unit: "hours" });
+    expect(splitInterval(2880)).toEqual({ value: "2", unit: "days" });
     expect(splitInterval(45)).toEqual({ value: "45", unit: "minutes" });
   });
   it("accepts 15 minutes to 7 days only", () => {
