@@ -10,6 +10,7 @@ import { INCOME_TEXTS } from "./i18n-income";
 import { CONTROL_TEXTS } from "./i18n-control";
 import { OVERVIEW_TEXTS } from "./i18n-overview";
 import { FINAL_TEXTS } from "./i18n-final";
+import { PROCESSES_TEXTS } from "./i18n-processes";
 
 const AC: Texts = {
   ...INCOME_TEXTS,
@@ -270,6 +271,7 @@ const AC: Texts = {
   // Order 35.6: Financial Control.
   ...CONTROL_TEXTS,
   ...FINAL_TEXTS,
+  ...PROCESSES_TEXTS,
 };
 
 /** The text of a key in a language; English, then the key itself, when it is missing. */

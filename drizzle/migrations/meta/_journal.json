@@ -1142,6 +1142,13 @@
       "when": 1797871404950,
       "tag": "0162_accounting_stage8_finalization",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1797873444105,
+      "tag": "0163_accounting_automatic_processes",
+      "breakpoints": true
     }
   ]
 }

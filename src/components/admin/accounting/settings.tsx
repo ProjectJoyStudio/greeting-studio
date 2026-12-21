@@ -20,6 +20,7 @@ import type { Lang } from "@/lib/i18n/types";
 
 import { AccessTab } from "./access";
 import { AntivirusSwitch, RetentionTab } from "./settings-documents";
+import { ProcessesTab } from "./settings-processes";
 import {
   Badge, Field, IDLE, Loaded, Note, Shell, StatusLine, area, card, chip, dangerButton, heading, hint, plainButton, primaryButton,
   useAccountingQuery, useAc, useRefreshAccounting, wide, type Status, type Tr,
@@ -407,8 +408,8 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
     <Shell t={t} title={t("sec_settings")} intro={t("settings_intro")}>
       <Loaded q={q} t={t}>
         {(data) => {
-          // The access tab exists for the Super Admin only; the server refuses everyone else anyway.
-          const tabs = SETTINGS_TABS.filter((k) => k !== "access" || data.rights.superAdmin);
+          // The access and automatic-processes tabs exist for the Super Admin only; the server refuses everyone else anyway.
+          const tabs = SETTINGS_TABS.filter((k) => (k !== "access" && k !== "processes") || data.rights.superAdmin);
           const current = tabs.includes(tab) ? tab : "general";
           const version = data.settings.version;
           return (
@@ -437,6 +438,7 @@ export function AccountingSettingsPage({ tab, setTab }: { tab: SettingsTab; setT
               {current === "sources" && <SourcesTab data={data} t={t} />}
               {current === "tax" && <TaxTab key={version} data={data} t={t} lang={lang} />}
               {current === "retention" && <RetentionTab superAdmin={data.rights.superAdmin} t={t} />}
+              {current === "processes" && data.rights.superAdmin && <ProcessesTab t={t} lang={lang} />}
               {current === "access" && data.rights.superAdmin && <AccessTab t={t} />}
             </>
           );

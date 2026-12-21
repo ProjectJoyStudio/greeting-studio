@@ -323,7 +323,7 @@ function SettingsForm({ data, t, onChanged }: { data: ControlData; t: Tr; onChan
         <Field label={t("fc_set_start")} note={t("fc_set_start_note")}>
           <input type="date" className={wide} disabled={locked} value={draft.startDate} onChange={(e) => { setStatus(IDLE); setDraft({ ...draft, startDate: e.target.value }); }} />
         </Field>
-        {box("intervalMinutes", "fc_set_interval", "fc_set_interval_note")}
+        <p className={`${hint} self-end`}>{t("fc_set_interval_moved")}</p>
       </div>
       <fieldset>
         <legend className={heading}>{t("fc_set_rules")}</legend>

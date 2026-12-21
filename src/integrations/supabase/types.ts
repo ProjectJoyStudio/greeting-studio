@@ -1250,6 +1250,81 @@ export type Database = {
           },
         ]
       }
+      accounting_process_scheduler: {
+        Row: {
+          calls: number
+          id: boolean
+          last_call_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          calls?: number
+          id?: boolean
+          last_call_at?: string | null
+        }
+        Update: {
+          calls?: number
+          id?: boolean
+          last_call_at?: string | null
+        }
+        Relationships: []
+      }
+      accounting_processes: {
+        Row: {
+          enabled: boolean
+          interval_minutes: number | null
+          key: string
+          last_attempt_at: string | null
+          last_error: string | null
+          last_error_at: string | null
+          last_finished_at: string | null
+          last_note: string | null
+          last_result: string | null
+          last_success_at: string | null
+          lease_token: string | null
+          lease_until: string | null
+          updated_at: string
+          updated_by: string | null
+          version: number
+          accounting_process_json: Json | null
+        }
+        ComputedFields: "accounting_process_json"
+        Insert: {
+          enabled?: boolean
+          interval_minutes?: number | null
+          key: string
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          last_finished_at?: string | null
+          last_note?: string | null
+          last_result?: string | null
+          last_success_at?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          enabled?: boolean
+          interval_minutes?: number | null
+          key?: string
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          last_finished_at?: string | null
+          last_note?: string | null
+          last_result?: string | null
+          last_success_at?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       accounting_provider_classes: {
         Row: {
           account_id: string
@@ -15862,6 +15937,40 @@ export type Database = {
         Returns: Json
       }
       accounting_perms: { Args: Record<PropertyKey, never>; Returns: string[] }
+      accounting_process_claim: { Args: { p_key: string }; Returns: Json }
+      accounting_process_finish: {
+        Args: {
+          p_code: string
+          p_key: string
+          p_result: string
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_process_json: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["accounting_processes"]["Row"],
+            Database["public"]["Tables"]["accounting_processes"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      accounting_process_set: {
+        Args: {
+          p_actor: string
+          p_enabled: boolean
+          p_expected_version: number
+          p_interval: number
+          p_key: string
+        }
+        Returns: Json
+      }
+      accounting_process_tick: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      accounting_processes_read: { Args: { p_actor: string }; Returns: Json }
       accounting_provider_classify: {
         Args: { p_account: string; p_actor: string; p_value: Json }
         Returns: Json

@@ -637,3 +637,7 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Verification: accounting tests, an isolated database check that undoes itself, export files opened, every Accounting page opened in Preview.
 - [ ] Activation of background processes (provider and credit figures refresh, Financial Control monitoring): waits for the owner's settings and confirmation.
 - [ ] Payment recording and history import: wait for a real, verified payment provider.
+
+## Order 35.7.1 — Accounting automatic processes
+- [x] Settings tab "Automatic processes" (Super Admin only), process table, one scheduler address `/api/public/accounting-processes`
+- [ ] Create the single 15-minute schedule (owner approved 21 Dec 2026, all processes off) and verify a real call
