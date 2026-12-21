@@ -640,4 +640,5 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 ## Order 35.7.1 — Accounting automatic processes
 - [x] Settings tab "Automatic processes" (Super Admin only), process table, one scheduler address `/api/public/accounting-processes`
-- [ ] Create the single 15-minute schedule (owner approved 21 Dec 2026, all processes off) and verify a real call
+- [x] Single 15-minute schedule created (id 246, owner approved 21 Dec 2026, all processes off)
+- [ ] Verify a real scheduled call: waits on publication — the 17:30 UTC call was sent but answered "Project not found" (404) because managed schedules call the published address and the site is not published
