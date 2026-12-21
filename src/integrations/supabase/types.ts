@@ -276,6 +276,224 @@ export type Database = {
           },
         ]
       }
+      accounting_control_checks: {
+        Row: {
+          checked_at: string
+          completed_at: string | null
+          detail: NonNullable<Json>
+          rule: string
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at: string
+          completed_at?: string | null
+          detail?: NonNullable<Json>
+          rule: string
+          state: string
+        }
+        Update: {
+          checked_at?: string
+          completed_at?: string | null
+          detail?: NonNullable<Json>
+          rule?: string
+          state?: string
+        }
+        Relationships: []
+      }
+      accounting_control_events: {
+        Row: {
+          actor: string | null
+          created_at: string
+          event: string
+          id: number
+          level: string
+          warning_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          created_at?: string
+          event: string
+          id?: never
+          level: string
+          warning_id: string
+        }
+        Update: {
+          actor?: string | null
+          created_at?: string
+          event?: string
+          id?: never
+          level?: string
+          warning_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_control_events_warning_id_fkey"
+            columns: ["warning_id"]
+            isOneToOne: false
+            referencedRelation: "accounting_control_warnings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      accounting_control_settings: {
+        Row: {
+          enabled: boolean
+          freshness_red_hours: number | null
+          freshness_yellow_hours: number | null
+          id: boolean
+          increase_min_amount: number | null
+          increase_red_percent: number | null
+          increase_yellow_percent: number | null
+          interval_minutes: number | null
+          reconcile_red_percent: number | null
+          reconcile_yellow_percent: number | null
+          rules: NonNullable<Json>
+          start_date: string | null
+          statement_red_days: number | null
+          statement_reminder_days: number | null
+          statement_yellow_days: number | null
+          updated_at: string
+          updated_by: string | null
+          version: number
+          accounting_control_settings_json: Json | null
+        }
+        ComputedFields: "accounting_control_settings_json"
+        Insert: {
+          enabled?: boolean
+          freshness_red_hours?: number | null
+          freshness_yellow_hours?: number | null
+          id?: boolean
+          increase_min_amount?: number | null
+          increase_red_percent?: number | null
+          increase_yellow_percent?: number | null
+          interval_minutes?: number | null
+          reconcile_red_percent?: number | null
+          reconcile_yellow_percent?: number | null
+          rules?: NonNullable<Json>
+          start_date?: string | null
+          statement_red_days?: number | null
+          statement_reminder_days?: number | null
+          statement_yellow_days?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          enabled?: boolean
+          freshness_red_hours?: number | null
+          freshness_yellow_hours?: number | null
+          id?: boolean
+          increase_min_amount?: number | null
+          increase_red_percent?: number | null
+          increase_yellow_percent?: number | null
+          interval_minutes?: number | null
+          reconcile_red_percent?: number | null
+          reconcile_yellow_percent?: number | null
+          rules?: NonNullable<Json>
+          start_date?: string | null
+          statement_red_days?: number | null
+          statement_reminder_days?: number | null
+          statement_yellow_days?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      accounting_control_state: {
+        Row: {
+          id: boolean
+          last_attempt_at: string | null
+          last_error: string | null
+          last_error_at: string | null
+          last_success_at: string | null
+          last_trigger: string | null
+          lease_token: string | null
+          lease_until: string | null
+          runs: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          last_success_at?: string | null
+          last_trigger?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          runs?: number
+        }
+        Update: {
+          id?: boolean
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          last_success_at?: string | null
+          last_trigger?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          runs?: number
+        }
+        Relationships: []
+      }
+      accounting_control_warnings: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          detail: NonNullable<Json>
+          fingerprint: string
+          first_level: string
+          id: string
+          last_seen_at: string
+          level: string
+          needs: string[]
+          opened_at: string
+          reminded_at: string | null
+          resolution: string | null
+          resolved_at: string | null
+          rule: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          detail?: NonNullable<Json>
+          fingerprint: string
+          first_level: string
+          id?: string
+          last_seen_at?: string
+          level: string
+          needs: string[]
+          opened_at?: string
+          reminded_at?: string | null
+          resolution?: string | null
+          resolved_at?: string | null
+          rule: string
+          updated_at?: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          detail?: NonNullable<Json>
+          fingerprint?: string
+          first_level?: string
+          id?: string
+          last_seen_at?: string
+          level?: string
+          needs?: string[]
+          opened_at?: string
+          reminded_at?: string | null
+          resolution?: string | null
+          resolved_at?: string | null
+          rule?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       accounting_credit_days: {
         Row: {
           bucket: string
@@ -15069,6 +15287,46 @@ export type Database = {
         Returns: Json
       }
       accounting_connection_source: { Args: { p_key: string }; Returns: string }
+      accounting_control_acknowledge: {
+        Args: { p_actor: string; p_warning: string }
+        Returns: Json
+      }
+      accounting_control_claim: {
+        Args: { p_actor: string; p_manual: boolean }
+        Returns: Json
+      }
+      accounting_control_finish: {
+        Args: {
+          p_error: string
+          p_findings: Json
+          p_ok: boolean
+          p_results: Json
+          p_token: string
+        }
+        Returns: Json
+      }
+      accounting_control_perms: { Args: { p_user: string }; Returns: string[] }
+      accounting_control_read: {
+        Args: { p_actor: string; p_filter: Json }
+        Returns: Json
+      }
+      accounting_control_rules: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      accounting_control_settings_json: {
+        Args: {
+          s: Omit<
+            Database["public"]["Tables"]["accounting_control_settings"]["Row"],
+            Database["public"]["Tables"]["accounting_control_settings"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      accounting_control_settings_save: {
+        Args: { p_actor: string; p_expected_version: number; p_value: Json }
+        Returns: Json
+      }
       accounting_conversion_get: {
         Args: { p_actor: string; p_record: string }
         Returns: Json
