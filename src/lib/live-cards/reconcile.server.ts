@@ -15,6 +15,7 @@ type PendingRow = {
   user_id: string;
   status: string;
   generator_key: string | null;
+  generator_model?: string | null;
   prediction_id: string | null;
   title: string | null;
   duration_seconds: number | null;
@@ -30,7 +31,7 @@ export async function reconcileAnimation(animationId: string): Promise<Reconcile
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("live_card_animations")
-    .select("id, user_id, status, generator_key, prediction_id, title, duration_seconds, source_bucket, source_path, source_card_id")
+    .select("id, user_id, status, generator_key, generator_model, prediction_id, title, duration_seconds, source_bucket, source_path, source_card_id")
     .eq("id", animationId)
     .maybeSingle();
   const row = data as PendingRow | null;
@@ -56,7 +57,7 @@ async function reconcileClaimed(row: PendingRow): Promise<ReconcileOutcome> {
 
   try {
     const { pollVideoRequest } = await import("./generators/router.server");
-    const progress = await pollVideoRequest(row.generator_key ?? "", row.prediction_id ?? "");
+    const progress = await pollVideoRequest(row.generator_key ?? "", row.prediction_id ?? "", row.generator_model ?? null);
 
     if (progress.state === "queued" || progress.state === "processing") {
       if (row.status !== progress.state) await patch({ status: progress.state });

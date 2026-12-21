@@ -43,7 +43,7 @@ export interface GeneratorContract {
    * Set when the adapter needs a profile derived from the provider's own
    * metadata (catalog.ts); a bare model ID is then not enough to run it.
    */
-  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music";
+  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video";
 }
 
 const IMAGE_FUNCTIONS = [
@@ -81,6 +81,9 @@ export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   // Shared music on Runware: runs only from a stored profile a Super Admin
   // entered from the model's documentation (Runware publishes no input schema).
   { id: "runware_music", provider: "Runware", capability: "music", check: "runware", credential: "RUNWARE_API_KEY", functions: ["shared_music.composition"], profile: "runware_music" },
+  // Live Cards animation on Runware: runs only from a stored profile a Super
+  // Admin entered from the model's documentation (lengths, picture size, sound switch).
+  { id: "runware_video", provider: "Runware", capability: "animation", check: "runware", credential: "RUNWARE_API_KEY", functions: ["live_cards.animation"], profile: "runware_video" },
   { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
 ];
 
@@ -90,7 +93,7 @@ export const DRAFT_PROVIDERS: Record<CustomCapability, CustomProvider[]> = {
   text: [],
   transcription: [],
   scene_image: ["Replicate", "Runware"],
-  animation: ["Runware"],
+  animation: [],
   final_video: ["Replicate", "Runware"],
   speech: ["Runware"],
   music: ["Replicate", "Runware"],

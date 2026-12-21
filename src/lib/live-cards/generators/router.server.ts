@@ -81,6 +81,10 @@ async function addedVideoEngine(
   record: import("@/lib/admin/generators/custom").CustomGeneratorRecord,
 ): Promise<VideoGenerator | null> {
   const profile = record.profile;
+  if (record.contract === "runware_video" && profile?.kind === "runware_video" && profile.v === 1) {
+    const { profiledRunwareVideo } = await import("./runware-video.server");
+    return profiledRunwareVideo(record.key, record.model, profile);
+  }
   if (record.contract !== "replicate_video" || profile?.kind !== "replicate_video" || profile.v !== 1) return null;
   const { profiledReplicateVideo } = await import("./replicate-video.server");
   return profiledReplicateVideo(record.key, record.model, profile);
@@ -205,10 +209,15 @@ export async function startVideoRequest(
   );
 }
 
-/** Reads the progress of an accepted animation from the engine that owns it. */
+/**
+ * Reads the progress of an accepted animation from the engine that owns it.
+ * `recordedModel` is the model identifier stored with the animation when it
+ * was sent; it decides which provider is asked, not the model's settings now.
+ */
 export async function pollVideoRequest(
   generatorKey: string,
   jobId: string,
+  recordedModel?: string | null,
 ): Promise<VideoProgress> {
   let engine: VideoGenerator | null = VIDEO_GENERATORS.find((g) => g.key === generatorKey) ?? null;
   if (!engine && generatorKey.startsWith("cx_")) {
@@ -216,6 +225,13 @@ export async function pollVideoRequest(
     // switched off or retired for new jobs.
     const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
     const record = await customGenerator(generatorKey).catch(() => null);
+    const { modelIdProblem } = await import("@/lib/admin/generators/custom");
+    if (modelIdProblem("Runware", recordedModel || record?.model || "") === null) {
+      // A Runware animation is read by its recorded task alone, so editing the
+      // model's settings or making it a draft cannot lose a paid animation.
+      const { runwareVideoProgress } = await import("./runware-video.server");
+      return runwareVideoProgress(jobId);
+    }
     engine = record ? await addedVideoEngine(record) : null;
   }
   if (!engine) {

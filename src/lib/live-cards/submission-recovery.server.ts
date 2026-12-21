@@ -135,7 +135,11 @@ export async function recoverSubmission(animationId: string, opts: { force?: boo
     if (saved?.[1]) return await resume(saved[1], attempt?.generatorKey ?? row.generator_key, "recorded_accepted_job");
 
     // B2. Runware: read-only lookup by the taskUUID recorded before sending.
-    if (attempt?.submissionId && attempt.generatorKey?.startsWith("rw_")) {
+    // An added Runware model is recognised by the model identifier recorded with the attempt.
+    const { modelIdProblem } = await import("@/lib/admin/generators/custom");
+    const sentToRunware = attempt?.generatorKey?.startsWith("rw_") === true
+      || (attempt?.generatorKey?.startsWith("cx_") === true && modelIdProblem("Runware", attempt.generatorModel ?? "") === null);
+    if (attempt?.submissionId && sentToRunware) {
       const look = await runwareLookup(attempt.submissionId);
       if (look.found) return await resume(attempt.submissionId, attempt.generatorKey, look.note);
       const checks = row.recovery_checks + 1;

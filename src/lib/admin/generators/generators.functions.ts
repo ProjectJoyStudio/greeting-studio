@@ -210,6 +210,8 @@ export const loadCustomGenerators = createServerFn({ method: "POST" })
     return { models, rights };
   });
 
+const videoSize = z.object({ width: z.number().int().min(128).max(4096), height: z.number().int().min(128).max(4096) }).strict();
+
 const modelInput = z.object({
   key: z.string().regex(/^cx_[a-z0-9]{8,40}$/).optional(),
   provider: z.string().min(1).max(40),
@@ -227,6 +229,17 @@ const modelInput = z.object({
     promptMax: z.number().int().min(1).max(100000).nullable(), lyricsMax: z.number().int().min(1).max(100000).nullable(),
     durationMin: z.number().int().min(1).max(3600).nullable(), durationMax: z.number().int().min(1).max(3600).nullable(),
     languages: z.array(z.enum(["ru", "uk", "de", "en", "pl", "fr"])).max(6).nullable(),
+  }).strict().optional(),
+  // Runware animation only: fixed choices; the provider section is a plain identifier, never an address.
+  videoSetup: z.object({
+    firstFrame: z.boolean(), mp4: z.boolean(),
+    durations: z.array(z.number().int().min(1).max(600)).min(1).max(60).nullable(),
+    durationMin: z.number().int().min(1).max(600).nullable(), durationMax: z.number().int().min(1).max(600).nullable(),
+    size: z.enum(["unset", "picture", "resolution", "dimensions"]),
+    resolution: z.enum(["360p", "480p", "540p", "720p", "1080p"]).nullable(),
+    dimensions: z.record(z.enum(["1:1", "4:5", "9:16", "16:9"]), videoSize),
+    sound: z.enum(["unset", "silent", "settings", "provider_audio", "provider_sound"]),
+    section: z.string().max(30).regex(/^([a-z][A-Za-z0-9]{1,29})?$/),
   }).strict().optional(),
 });
 

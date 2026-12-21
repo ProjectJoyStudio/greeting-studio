@@ -83,6 +83,8 @@ export interface CustomGeneratorInput {
   fromCatalog?: boolean | undefined;
   /** Runware music only: the model's settings as stated in the provider's documentation. */
   musicSetup?: unknown;
+  /** Runware animation only: the model's settings as stated in the provider's documentation. */
+  videoSetup?: unknown;
 }
 
 /**
@@ -90,11 +92,19 @@ export interface CustomGeneratorInput {
  * `problem` names what the metadata lacks; the model then stays a draft.
  */
 async function profileFor(
-  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music",
+  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video",
   provider: string,
   model: string,
   musicSetup?: unknown,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  if (kind === "runware_video") {
+    // No provider request: the profile is what the administrator stated, checked against the fixed choices.
+    const { runwareVideoProfile } = await import("./runware-video");
+    const built = runwareVideoProfile(musicSetup);
+    return built.ok
+      ? { profile: built.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: `rw_${built.missing}` };
+  }
   if (kind === "runware_music") {
     // No provider request: the profile is what the administrator stated, checked against the fixed choices.
     const { runwareMusicProfile } = await import("./runware-music");
@@ -171,12 +181,15 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   if (problem) throw new CustomGeneratorError(problem);
   let profile: Record<string, unknown> | null = null;
   if (contract?.profile) {
-    // An edit that does not touch the Runware settings keeps the stored, already validated profile.
-    const kept = contract.profile === "runware_music" && input.musicSetup === undefined && input.key
+    // An edit that does not touch the entered Runware settings keeps the stored, already validated profile.
+    const entered = contract.profile === "runware_music" ? input.musicSetup
+      : contract.profile === "runware_video" ? input.videoSetup : undefined;
+    const stated = contract.profile === "runware_music" || contract.profile === "runware_video";
+    const kept = stated && entered === undefined && input.key
       ? (await rowOf(await service(), input.key))?.profile : null;
-    const built = kept?.["kind"] === "runware_music" && kept["v"] === 1
+    const built = kept?.["kind"] === contract.profile && kept["v"] === 1
       ? { profile: kept, problem: null }
-      : await profileFor(contract.profile, provider, model, input.musicSetup);
+      : await profileFor(contract.profile, provider, model, entered);
     profile = built.profile;
     if (!profile) {
       // Without a profile the adapter cannot run the model: a draft at most.

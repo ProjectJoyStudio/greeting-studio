@@ -253,7 +253,15 @@ export const refreshLiveCardAnimation = createServerFn({ method: "POST" })
     }
 
     const { pollVideoRequest } = await import("./generators/router.server");
-    const progress = await pollVideoRequest(current.generator_key ?? "", current.prediction_id);
+    // An added model is followed by the model identifier recorded when the
+    // animation was sent, not by the model's settings as they are now.
+    let recordedModel: string | null = null;
+    if (current.generator_key?.startsWith("cx_")) {
+      const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+      const { data: sent } = await admin.from("live_card_animations").select("generator_model").eq("id", current.id).maybeSingle();
+      recordedModel = sent?.generator_model ?? null;
+    }
+    const progress = await pollVideoRequest(current.generator_key ?? "", current.prediction_id, recordedModel);
 
     type AnimationPatch = {
       status: string;
