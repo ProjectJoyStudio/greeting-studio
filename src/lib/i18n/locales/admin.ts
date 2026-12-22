@@ -69,19 +69,15 @@ const K: Record<string, Row> = {
 
   // Overview
   admin_overview_title: { en: "Overview", ru: "Обзор", de: "Übersicht", uk: "Огляд", fr: "Aperçu", pl: "Przegląd" },
-  admin_overview_note: {
-    en: "Demonstration values. Real statistics will appear after backend integration.",
-    ru: "Демонстрационные значения. Реальная статистика появится после интеграции с бэкендом.",
-    de: "Demowerte. Echte Statistiken erscheinen nach Backend-Anbindung.",
-    uk: "Демонстраційні значення. Реальна статистика зʼявиться після інтеграції з бекендом.",
-    fr: "Valeurs de démonstration. Les statistiques réelles apparaîtront après intégration backend.",
-    pl: "Wartości demonstracyjne. Rzeczywiste statystyki pojawią się po integracji z backendem.",
+  admin_overview_unavailable: {
+    en: "Data unavailable", ru: "Данные недоступны", de: "Daten nicht verfügbar",
+    uk: "Дані недоступні", fr: "Données indisponibles", pl: "Dane niedostępne",
   },
   admin_metric_active_orders: { en: "Active Orders", ru: "Активные заказы", de: "Aktive Bestellungen", uk: "Активні замовлення", fr: "Commandes actives", pl: "Aktywne zamówienia" },
   admin_metric_completed_orders: { en: "Completed Orders", ru: "Завершённые заказы", de: "Abgeschlossene Bestellungen", uk: "Виконані замовлення", fr: "Commandes terminées", pl: "Ukończone zamówienia" },
   admin_metric_users: { en: "Registered Users", ru: "Зарегистрированные пользователи", de: "Registrierte Benutzer", uk: "Зареєстровані користувачі", fr: "Utilisateurs inscrits", pl: "Zarejestrowani użytkownicy" },
   admin_metric_credits_sold: { en: "Credits Sold", ru: "Продано кредитов", de: "Verkaufte Credits", uk: "Продано кредитів", fr: "Crédits vendus", pl: "Sprzedane kredyty" },
-  admin_metric_revenue: { en: "Estimated Revenue", ru: "Оценка выручки", de: "Geschätzter Umsatz", uk: "Оцінка виручки", fr: "Revenu estimé", pl: "Szacowany przychód" },
+  admin_metric_revenue: { en: "Revenue", ru: "Выручка", de: "Umsatz", uk: "Виручка", fr: "Revenu", pl: "Przychód" },
   admin_metric_costs: { en: "Platform Costs", ru: "Затраты платформы", de: "Plattformkosten", uk: "Витрати платформи", fr: "Coûts de la plateforme", pl: "Koszty platformy" },
   admin_placeholder_module_title: { en: "Module coming soon", ru: "Модуль скоро появится", de: "Modul demnächst", uk: "Модуль незабаром", fr: "Module bientôt disponible", pl: "Moduł wkrótce" },
   admin_placeholder_module_body: {

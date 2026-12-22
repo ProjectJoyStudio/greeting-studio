@@ -670,3 +670,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Compatible Runware speech models can be registered in Generators from settings entered with fixed choices (MP3, how the chosen voice arrives, language, pace, longest text); a model with only its own voices or incomplete settings stays an inactive draft with the reason; the chosen voice is never exchanged; existing routing, queue, failover, storage and cost recording reused. No database change was needed.
 - [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
 
+## Order 40 — Admin Overview on real records (2026-12-22)
+- [x] The six compact cards read existing Create Card, Live Cards, Video Greetings, Memory Book, registered-account, confirmed credit-purchase and Accounting/Provider Finance records. No demonstration notice, duplicate statistics register or database change.
+- [x] Full-administrator authorization plus existing individual Live Cards, Video Greetings and Accounting viewing rights; unavailable or incomplete figures are shown as “Data unavailable”, never invented as zero. Currencies stay separate, and provider top-ups/payments/estimates are not counted as platform costs.
+- [ ] Not run by request: tests, audits, Preview checks and external provider requests.
+
