@@ -684,4 +684,7 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 # Order 42 — Manual reward credits
 - [x] Database function `admin_award_reward_credits` (migration 0168): atomic, one record per operation ID, active customers only.
 - [x] Award Credits action, confirmation dialog, reward history, six languages on Admin → Reward candidates.
-- [ ] Customer notifications about rewards — waits for the next owner order.
+- [x] Customer notifications about rewards — Order 43.
+
+# Order 43 — One-time reward notification
+- [x] Pop-up in the customer account for each `admin_reward` record, acknowledged on close through the existing in-site notification records (no migration).

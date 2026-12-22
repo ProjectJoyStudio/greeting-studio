@@ -27,6 +27,7 @@ import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useSupportDesk } from "@/lib/support/desk";
 import { deskAttention } from "@/lib/support/operators-model";
+import { RewardNotice } from "@/components/dashboard/RewardNotice";
 
 const items = [
   { to: "/dashboard", key: "nav_dashboard", icon: LayoutDashboard },
@@ -92,6 +93,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         <main className="flex-1">{children}</main>
       </div>
       <Footer />
+      {isAuthenticated && <RewardNotice />}
     </div>
   );
 }
