@@ -28,9 +28,13 @@ export const Route = createFileRoute("/admin/reward-candidates")({
   ] }),
   component: CandidatesPage,
   errorComponent: CandidatesError,
-  notFoundComponent: CandidatesError,
+  notFoundComponent: CandidatesNotFound,
 });
 function CandidatesError() {
+  const { t } = useI18n();
+  return <p role="alert" className="text-sm text-muted-foreground">{t("admin_overview_unavailable")}</p>;
+}
+function CandidatesNotFound() {
   const { t } = useI18n();
   return <p role="alert" className="text-sm text-muted-foreground">{t("admin_overview_unavailable")}</p>;
 }
@@ -63,7 +67,7 @@ function CandidatesPage() {
       <Button type="submit">{t("admin_rewards_find")}</Button>
       <Button type="button" variant="outline" onClick={e => { e.currentTarget.form?.reset(); void navigate({ search: {} }); }}>{t("admin_rewards_reset")}</Button>
     </form>
-    {data.unavailable ? <CandidatesError /> : <>
+    {data.unavailable ? <p role="alert" className="text-sm text-muted-foreground">{t("admin_overview_unavailable")}</p> : <>
       <p className="text-xs text-muted-foreground">{t("admin_rewards_limit")}</p>
       <div className="rounded-xl border border-border bg-card">
         <Table>
