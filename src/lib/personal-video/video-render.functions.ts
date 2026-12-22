@@ -301,7 +301,7 @@ export const startPvgVideo = createServerFn({ method: "POST" })
       const spokenSeconds = Number(voiceover.durationSeconds ?? 0);
       const audioSeconds = Math.max(spokenSeconds, duration);
       const { maxGreetingAudioSeconds, finalVideoOrder } = await import("./generator/pipeline.server");
-      const maxAudio = maxGreetingAudioSeconds(route);
+      const maxAudio = await maxGreetingAudioSeconds(route);
       if (audioSeconds > maxAudio) {
         return {
           ok: false,

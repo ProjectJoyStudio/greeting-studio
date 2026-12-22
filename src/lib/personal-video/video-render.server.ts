@@ -319,7 +319,7 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
       return statusOf(row.status);
     }
 
-    const { pollStage, finalVideoCostUsd } = await import("./generator/pipeline.server");
+    const { pollStage, finalVideoCostUsd, addedFinalVideoCostUsd } = await import("./generator/pipeline.server");
     let progress;
     try {
       progress = await pollStage(predictionId);
@@ -385,10 +385,14 @@ export async function reconcileVideo(videoId: string): Promise<PvgVideoStatus> {
         storage_bucket: stored.bucket,
         storage_path: stored.path,
         video_predict_seconds: progress.predictSeconds,
-        video_cost_usd: finalVideoCostUsd(
-          row.video_generator_key ?? "",
-          Number(row.audio_seconds ?? row.duration_seconds ?? 0),
-        ),
+        // An added model has no built-in price per second: its cost is what the
+        // provider reported, or the cost the Super Admin entered for the model.
+        video_cost_usd: row.video_generator_key?.startsWith("cx_")
+          ? await addedFinalVideoCostUsd(row.video_generator_key, progress.providerCostUsd)
+          : finalVideoCostUsd(
+              row.video_generator_key ?? "",
+              Number(row.audio_seconds ?? row.duration_seconds ?? 0),
+            ),
         error_code: null,
         error_message: null,
         completed_at: new Date().toISOString(),

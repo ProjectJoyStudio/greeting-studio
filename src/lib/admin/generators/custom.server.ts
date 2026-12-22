@@ -88,11 +88,14 @@ export interface CustomGeneratorInput {
   videoSetup?: unknown;
   /** Runware starting scene only: the model's settings as stated in the provider's documentation. */
   sceneSetup?: unknown;
+  /** Final film only: the statements (and, for Runware, the settings) from the provider's documentation. */
+  finalSetup?: unknown;
 }
 
 /** Profiles a Super Admin states from documentation, and the input that carries each. */
-const STATED: Partial<Record<NonNullable<GeneratorContract["profile"]>, "musicSetup" | "videoSetup" | "sceneSetup">> = {
+const STATED: Partial<Record<NonNullable<GeneratorContract["profile"]>, "musicSetup" | "videoSetup" | "sceneSetup" | "finalSetup">> = {
   runware_music: "musicSetup", runware_video: "videoSetup", runware_scene: "sceneSetup",
+  replicate_final: "finalSetup", runware_final: "finalSetup",
 };
 
 /**
@@ -105,6 +108,14 @@ async function profileFor(
   model: string,
   musicSetup?: unknown,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  if (kind === "runware_final") {
+    // No provider request: the profile is what the administrator stated, checked against the fixed choices.
+    const { runwareFinalProfile } = await import("./final-video");
+    const built = runwareFinalProfile(musicSetup);
+    return built.ok
+      ? { profile: built.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: `rw_${built.missing}` };
+  }
   if (kind === "runware_scene") {
     // No provider request: the profile is what the administrator stated, checked against the fixed choices.
     const { runwareSceneProfile } = await import("./scene-image");
@@ -141,6 +152,14 @@ async function profileFor(
     known = await catalog.loadReplicateDetails(model).catch(() => known);
   }
   if (!known) return { profile: null, problem: "details_not_loaded" };
+  if (kind === "replicate_final") {
+    const { replicateFinalProfile } = await import("./final-video");
+    const film = replicateFinalProfile(known, musicSetup);
+    return film.ok
+      ? { profile: film.profile as unknown as Record<string, unknown>, problem: null }
+      // A missing statement is named like an entered setting; a gap in the published description by itself.
+      : { profile: null, problem: film.stated ? `rw_${film.missing}` : film.missing };
+  }
   if (kind === "replicate_scene") {
     const { deriveReplicateSceneProfile } = await import("./scene-image");
     const scene = deriveReplicateSceneProfile(known);
@@ -206,6 +225,11 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   if (capability === "scene_image") {
     const { sceneModelExcluded } = await import("./scene-image");
     if (sceneModelExcluded(provider, model)) throw new CustomGeneratorError("scene_model_excluded");
+  }
+  // The same holds for the final film.
+  if (capability === "final_video") {
+    const { finalModelExcluded } = await import("./final-video");
+    if (finalModelExcluded(provider, model)) throw new CustomGeneratorError("final_model_excluded");
   }
   let profile: Record<string, unknown> | null = null;
   if (contract?.profile) {

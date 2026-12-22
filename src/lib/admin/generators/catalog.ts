@@ -9,6 +9,7 @@
 import { contractFor, type CustomCapability, type CustomProvider } from "./custom";
 import type { RunwareMusicProfile } from "./runware-music";
 import type { RunwareVideoProfile } from "./runware-video";
+import { deriveReplicateFinalMapping, finalModelExcluded, type ReplicateFinalProfile, type RunwareFinalProfile } from "./final-video";
 import { deriveReplicateSceneProfile, sceneModelExcluded, type ReplicateSceneProfile, type RunwareSceneProfile } from "./scene-image";
 
 /** How the centre learns about one provider's models. */
@@ -190,7 +191,7 @@ export interface ReplicateMusicProfile {
 
 export type AdapterProfile =
   | ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile | RunwareMusicProfile | RunwareVideoProfile
-  | ReplicateSceneProfile | RunwareSceneProfile;
+  | ReplicateSceneProfile | RunwareSceneProfile | ReplicateFinalProfile | RunwareFinalProfile;
 
 const IMAGE_INPUTS = ["first_frame", "first_frame_image", "start_image", "image", "input_image", "image_url"];
 const DURATION_INPUTS = ["duration", "seconds", "num_seconds"];
@@ -380,6 +381,10 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
   if (capability === "scene_image" && sceneModelExcluded(model.provider, model.model)) {
     return { state: "unavailable", reason: "scene_excluded", capability };
   }
+  // The same holds for the final film.
+  if (capability === "final_video" && finalModelExcluded(model.provider, model.model)) {
+    return { state: "unavailable", reason: "final_excluded", capability };
+  }
   const contract = contractFor(model.provider as CustomProvider, capability);
   if (!contract) return { state: "needs_adapter", reason: NO_ADAPTER_REASON[capability], capability };
   if (!contract.functions.includes(functionId)) return { state: "needs_adapter", reason: "function_format", capability };
@@ -404,6 +409,17 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
     if (!derived.ok) {
       return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
     }
+  }
+  if (contract.profile === "replicate_final") {
+    const derived = deriveReplicateFinalMapping(model);
+    if (!derived.ok) {
+      return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
+    }
+  }
+  // No description proves that a model keeps the supplied sound or which route it serves:
+  // a final-film model runs only after a Super Admin states that from its documentation.
+  if (contract.profile === "replicate_final" || contract.profile === "runware_final") {
+    return { state: "unverified", reason: "final_video_setup", capability };
   }
   // A Runware start-scene model runs only from settings entered from its documentation.
   if (contract.profile === "runware_scene") return { state: "unverified", reason: "runware_scene_setup", capability };

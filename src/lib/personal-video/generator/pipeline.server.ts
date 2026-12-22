@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { isQueueSignal } from "@/lib/admin/generators/failover";
+import type { FinalAdapterSnapshot } from "@/lib/admin/generators/final-video";
 
 const API_BASE = "https://api.replicate.com/v1";
 
@@ -59,6 +60,12 @@ export interface FinalVideoEngine {
    */
   requiresPerson?: boolean;
   buildInput: (input: FinalVideoInput) => Record<string, unknown>;
+  /**
+   * Set for an administrator-added model: the provider, exact version and
+   * adapter settings its request is built from, recorded with the film before
+   * anything is sent.
+   */
+  adapter?: FinalAdapterSnapshot;
 }
 
 /** Quality mode of Kling Avatar V2: "std" (cheaper) or "pro". */
@@ -116,19 +123,64 @@ export const FINAL_VIDEO_ENGINES: Record<string, FinalVideoEngine> = {
 /** Prefix of a film that runs at Runware instead of Replicate. */
 const RUNWARE_PREFIX = "runware:";
 
+/**
+ * Administrator-added models switched on for the final film, as engines. Each
+ * runs only from its stored, validated profile; a model ruled out for the
+ * final film is never offered, however it was registered. Unreadable settings
+ * mean no added engine — never a guess.
+ */
+async function addedEngines(): Promise<Record<string, FinalVideoEngine>> {
+  const out: Record<string, FinalVideoEngine> = {};
+  try {
+    const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+    const { finalModelExcluded } = await import("@/lib/admin/generators/final-video");
+    for (const record of await customGeneratorsFor(FINAL_VIDEO_FUNCTION_ID)) {
+      const profile = record.profile;
+      if (finalModelExcluded(record.provider, record.model)) continue;
+      const replicate = record.provider === "Replicate" && profile?.kind === "replicate_final";
+      const runware = record.provider === "Runware" && profile?.kind === "runware_final";
+      if (!profile || (!replicate && !runware)) continue;
+      if (profile.kind !== "replicate_final" && profile.kind !== "runware_final") continue;
+      out[record.key] = {
+        key: record.key,
+        model: record.model,
+        provider: replicate ? "replicate" : "runware",
+        maxAudioSeconds: profile.maxAudioSeconds,
+        // The provider cost of an added model is read from its own record (addedFinalVideoCostUsd).
+        usdPerSecond: 0,
+        keepsPreparedVoice: true,
+        requiresPerson: profile.speaker === "avatar",
+        buildInput: () => ({}),
+        adapter: {
+          v: 1, provider: replicate ? "Replicate" : "Runware", model: record.model,
+          version: profile.kind === "replicate_final" ? profile.version : null, profile,
+        },
+      };
+    }
+  } catch (err) {
+    console.error("Added final-film models could not be read; only the built-in engines are offered.", err);
+  }
+  return out;
+}
+
 /** Engines able to serve the talking-person film with the greeting inside. */
-function enginesFor(route: FinalVideoRoute = "person"): FinalVideoEngine[] {
+function enginesFor(route: FinalVideoRoute, table: Record<string, FinalVideoEngine>): FinalVideoEngine[] {
   // The no-speaker film (route "scene") animates the approved scene under the
   // greeting voice-over; avatar engines that need a visible talking face are
   // never used for it.
-  return Object.values(FINAL_VIDEO_ENGINES).filter(
+  return Object.values(table).filter(
     (e) => e.keepsPreparedVoice && (route === "person" || !e.requiresPerson),
   );
 }
 
-/** The longest greeting voice the active engines of one route can speak. */
-export function maxGreetingAudioSeconds(route: FinalVideoRoute = "person"): number {
-  const values = enginesFor(route).map((e) => e.maxAudioSeconds);
+/** Built-in and switched-on added engines, by key. */
+async function engineTable(): Promise<Record<string, FinalVideoEngine>> {
+  return { ...(await addedEngines()), ...FINAL_VIDEO_ENGINES };
+}
+
+/** The longest greeting voice the engines of one route can speak. */
+export async function maxGreetingAudioSeconds(route: FinalVideoRoute = "person"): Promise<number> {
+  const values = enginesFor(route, await engineTable()).map((e) => e.maxAudioSeconds);
   return values.length ? Math.max(...values) : 0;
 }
 
@@ -136,10 +188,13 @@ export function maxGreetingAudioSeconds(route: FinalVideoRoute = "person"): numb
  * The engines of the group, in the order this job should try them: the
  * administrator's primary first, then any allowed alternative.
  */
-export async function finalVideoOrder(route: FinalVideoRoute = "person"): Promise<string[]> {
+export async function finalVideoOrder(
+  route: FinalVideoRoute = "person",
+  table?: Record<string, FinalVideoEngine>,
+): Promise<string[]> {
   // The administrator's own choice decides which engine is called: primary
   // first, then the configured reserve. No engine is ever chosen implicitly.
-  const usable = enginesFor(route).map((e) => e.key);
+  const usable = enginesFor(route, table ?? (await engineTable())).map((e) => e.key);
   try {
     const { generatorOrder } = await import("@/lib/admin/generators/runtime.server");
     return await generatorOrder(FINAL_VIDEO_FUNCTION_ID, usable);
@@ -207,19 +262,23 @@ async function createPrediction(
   model: string,
   input: Record<string, unknown>,
   webhook: string | null,
+  /** Exact model version of an added model; that version runs instead of the latest. */
+  version?: string,
 ): Promise<string> {
   const apiToken = token(); // Missing configuration is a definite pre-submit failure.
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/models/${model}/predictions`, {
+    res = await fetch(version ? `${API_BASE}/predictions` : `${API_BASE}/models/${model}/predictions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
       // Replicate documents no idempotency key. The signed webhook (start +
       // completed) carries our operation id, so a response lost in transit is
       // still matched to the paid job without a second submission.
-      body: JSON.stringify(
-        webhook ? { input, webhook, webhook_events_filter: ["start", "completed"] } : { input },
-      ),
+      body: JSON.stringify({
+        ...(version ? { version } : {}),
+        input,
+        ...(webhook ? { webhook, webhook_events_filter: ["start", "completed"] } : {}),
+      }),
     });
   } catch {
     throw new PvgSubmissionUncertain();
@@ -255,13 +314,19 @@ export async function startFinalVideo(
       model: string;
       predictionId: string | null;
       fingerprint: string;
+      /** Provider, version and adapter settings of an added model; null for a built-in engine. */
+      adapter: FinalAdapterSnapshot | null;
     }) => Promise<void>;
   },
 ): Promise<FinalVideoStartResult> {
   const route: FinalVideoRoute = input.route ?? "person";
   let lastError: unknown = null;
-  for (const key of await finalVideoOrder(route)) {
-    const engine = FINAL_VIDEO_ENGINES[key];
+  // Resolved once: the order, the record written before sending and the
+  // request itself all use these same engines and settings.
+  const table = await engineTable();
+  const seconds = Math.ceil(input.audioSeconds);
+  for (const key of await finalVideoOrder(route, table)) {
+    const engine = table[key];
     if (!engine) continue;
     if (!engine.keepsPreparedVoice) {
       lastError = new PvgStageError(
@@ -277,6 +342,14 @@ export async function startFinalVideo(
       );
       continue;
     }
+    if (engine.adapter) {
+      const { finalLengthAccepted } = await import("@/lib/admin/generators/final-video");
+      // The film is never shortened or stretched to fit a model.
+      if (!finalLengthAccepted(engine.adapter.profile, seconds)) {
+        lastError = new PvgStageError("engine_incompatible", `${engine.model} does not accept a film of ${seconds}s.`);
+        continue;
+      }
+    }
     let attempted = false;
     try {
       const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
@@ -287,8 +360,12 @@ export async function startFinalVideo(
           model: engine.model,
           predictionId: taskUUID ? `${RUNWARE_PREFIX}${taskUUID}` : null,
           fingerprint: await dispatchFingerprint(engine.model, input.imageUrl, input.audioUrl),
+          adapter: engine.adapter ?? null,
         });
         attempted = true;
+        if (engine.adapter) {
+          return sendAddedFinalVideo(engine.adapter, { imageUrl: input.imageUrl, audioUrl: input.audioUrl, prompt: input.prompt, seconds }, taskUUID, input.webhookUrl ?? null);
+        }
         if (engine.provider === "runware") {
           const { runwareStartVideo, RunwareError } = await import("@/lib/runware/runware.server");
           try {
@@ -346,6 +423,46 @@ export async function startFinalVideo(
     : new PvgStageError("api_error", "No final-video engine is available.");
 }
 
+/**
+ * Sends one film to an administrator-added model, building the request only
+ * from the settings recorded for this film. Acceptance is judged exactly as
+ * for the built-in engines: a definite refusal ends this engine, anything
+ * else is uncertain and the film is never sent a second time.
+ */
+async function sendAddedFinalVideo(
+  adapter: FinalAdapterSnapshot,
+  ask: { imageUrl: string; audioUrl: string; prompt: string; seconds: number },
+  taskUUID: string | null,
+  webhook: string | null,
+): Promise<string> {
+  const films = await import("@/lib/admin/generators/final-video");
+  const unfit = () => new PvgStageError("engine_incompatible", `${adapter.model} does not accept a film of ${ask.seconds}s.`);
+
+  if (adapter.profile.kind === "replicate_final") {
+    const built = films.replicateFinalInput(adapter.profile, ask);
+    if (!built.ok) throw unfit();
+    return createPrediction(adapter.model, built.value, webhook, adapter.profile.version);
+  }
+
+  if (!taskUUID) throw new PvgStageError("api_error", "The film has no task identity; nothing was sent.");
+  const built = films.runwareFinalTask(adapter.model, adapter.profile, ask, taskUUID);
+  if (!built.ok) throw unfit();
+  if (!process.env["RUNWARE_API_KEY"]) throw new PvgStageError("missing_token", "The video engine is not configured.");
+  const { runwareTasks, RunwareError } = await import("@/lib/runware/runware.server");
+  try {
+    await runwareTasks([built.value]);
+  } catch (err) {
+    if (
+      err instanceof RunwareError &&
+      (err.definitelyRejected || ["missing_token", "invalid_token", "insufficient_credit", "rate_limited"].includes(err.code))
+    ) {
+      throw new PvgStageError(err.code as PvgStageErrorCode, err.message);
+    }
+    throw new PvgSubmissionUncertain();
+  }
+  return `${RUNWARE_PREFIX}${taskUUID}`;
+}
+
 export type StageProgress =
   | { state: "processing"; transient?: boolean; unknown?: boolean }
   | {
@@ -354,6 +471,8 @@ export type StageProgress =
       contentType: string;
       fileExtension: string;
       predictSeconds: number;
+      /** What the provider itself reported for this film, when it reports a cost. */
+      providerCostUsd?: number;
     }
   | { state: "failed"; errorCode: string; errorMessage: string };
 
@@ -389,6 +508,7 @@ export async function pollStage(predictionId: string): Promise<StageProgress> {
       contentType: "video/mp4",
       fileExtension: "mp4",
       predictSeconds: 0,
+      ...(state.costUsd > 0 ? { providerCostUsd: state.costUsd } : {}),
     };
   }
   try {
@@ -462,6 +582,21 @@ export function finalVideoCostUsd(engineKey: string, seconds: number): number {
   const engine = FINAL_VIDEO_ENGINES[engineKey];
   if (!engine || seconds <= 0) return 0;
   return Math.round(engine.usdPerSecond * seconds * 10_000) / 10_000;
+}
+
+/**
+ * Provider cost of one finished film of an administrator-added model: what
+ * the provider itself reported, else the cost per generation the Super Admin
+ * entered for the model, else unknown (null) — never an invented figure.
+ */
+export async function addedFinalVideoCostUsd(engineKey: string, reportedUsd?: number): Promise<number | null> {
+  if (typeof reportedUsd === "number" && reportedUsd > 0) return Math.round(reportedUsd * 10_000) / 10_000;
+  try {
+    const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
+    return (await customGenerator(engineKey))?.costUsd ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** One Replicate prediction, read server-side with our own token. Never throws. */

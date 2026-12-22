@@ -1,5 +1,6 @@
 // Texts of the "Add generator" part of Admin → Generators, in six languages.
 import type { Lang } from "@/lib/i18n/types";
+import { FINAL_TEXTS } from "./generators-final-i18n";
 import { SCENE_TEXTS } from "./generators-scene-i18n";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
@@ -152,6 +153,7 @@ export const GX: Record<string, Record<Lang, string>> = {
   err_generic: L("The change was not saved. Nothing was switched on.", "Изменение не сохранено. Ничего не включено.", "Die Änderung wurde nicht gespeichert. Nichts wurde eingeschaltet.", "Зміну не збережено. Нічого не ввімкнено.", "La modification n'a pas été enregistrée. Rien n'a été activé.", "Zmiana nie została zapisana. Nic nie zostało włączone."),
   // Added starting-scene models; these also replace the earlier "adapter missing" note.
   ...SCENE_TEXTS,
+  ...FINAL_TEXTS,
 };
 
 export function gx(lang: Lang, key: string): string {
@@ -162,7 +164,7 @@ export function gxError(lang: Lang, code: string): string {
   // A Runware music model names the exact setting that keeps it a draft.
   const key = code.startsWith("profile_rw_") ? `rw_problem_${code.slice(11)}`
     // A starting-scene model names what its published description lacks.
-    : code.startsWith("profile_scene_") ? `rs_${code.slice(8)}`
+    : code.startsWith("profile_scene_") || code.startsWith("profile_final_") ? `rs_${code.slice(8)}`
     : code.startsWith("profile_") ? "err_profile" : `err_${code}`;
   return GX[key]?.[lang] ?? gx(lang, "err_generic");
 }

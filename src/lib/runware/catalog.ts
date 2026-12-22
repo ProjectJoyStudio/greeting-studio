@@ -141,6 +141,21 @@ export const RUNWARE_ANIMATION_KEYS = Object.keys(RUNWARE_VIDEO_MODELS);
 /** The final Personal Video film never uses PixVerse V6. */
 export const RUNWARE_FINAL_VIDEO_KEYS = ["rw_wan26_flash", "rw_pvideo_avatar"];
 
+/**
+ * The final-film exclusions by model address: a built-in video model that may
+ * not serve the final film (it cannot carry the prepared greeting, or was
+ * ruled out) may not reach it as an administrator-added model either.
+ */
+const FINAL_VIDEO_EXCLUDED_AIRS = new Set(
+  Object.values(RUNWARE_VIDEO_MODELS)
+    .filter((m) => !RUNWARE_FINAL_VIDEO_KEYS.includes(m.key))
+    .map((m) => m.air.toLowerCase()),
+);
+
+export function isFinalVideoExcludedModel(air: string): boolean {
+  return FINAL_VIDEO_EXCLUDED_AIRS.has(air.trim().toLowerCase());
+}
+
 export function isRunwareImageKey(key: string): boolean {
   return Boolean(RUNWARE_IMAGE_MODELS[key]);
 }

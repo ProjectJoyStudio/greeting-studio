@@ -241,6 +241,17 @@ const modelInput = z.object({
     sound: z.enum(["unset", "silent", "settings", "provider_audio", "provider_sound"]),
     section: z.string().max(30).regex(/^([a-z][A-Za-z0-9]{1,29})?$/),
   }).strict().optional(),
+  // Final film only: statements and fixed choices, no free-form names.
+  finalSetup: z.object({
+    keepsAudio: z.boolean(), speaker: z.enum(["unset", "avatar", "scene"]),
+    maxAudioSeconds: z.number().int().min(1).max(600).nullable(),
+    firstFrame: z.boolean(), mp4: z.boolean(),
+    duration: z.enum(["unset", "audio", "seconds"]),
+    durationMin: z.number().int().min(1).max(600).nullable(), durationMax: z.number().int().min(1).max(600).nullable(),
+    size: z.enum(["unset", "picture", "resolution", "dimensions"]),
+    resolution: z.enum(["360p", "480p", "540p", "720p", "1080p"]).nullable(),
+    width: z.number().int().min(128).max(4096).nullable(), height: z.number().int().min(128).max(4096).nullable(),
+  }).strict().optional(),
   // Runware starting scene only: fixed choices and numbers, no free-form names.
   sceneSetup: z.object({
     textOnly: z.boolean(), jpg: z.boolean(),

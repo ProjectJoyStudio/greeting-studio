@@ -31,6 +31,7 @@ import { FindGeneratorsSection } from "./FindGeneratorsSection";
 import { gx, gxError } from "./generators-custom-i18n";
 import { MUSIC_GENERATORS, SONG_LANGUAGES, customMusicModel, type MusicModel, type SongLanguage } from "@/lib/music/generators";
 import { MusicModelFacts } from "./MusicModelFacts";
+import { FinalModelFacts } from "./FinalVideoSetup";
 import { SceneModelFacts } from "./RunwareSceneSetup";
 import {
   assignmentsOf,
@@ -1125,6 +1126,7 @@ export function GeneratorsPanel() {
                     <td className="px-2 py-2 text-muted-foreground">
                       {!added ? g("gx_compat_builtin") : added.contract && !added.retired ? g("gx_compat_ok") : added.retired ? g("gx_badge_retired") : g(`gx_need_${added.capability}`)}
                       {added && added.contract && !added.retired && <SceneModelFacts lang={lang as Lang} record={added} />}
+                      {added && added.contract && !added.retired && <FinalModelFacts lang={lang as Lang} record={added} />}
                       {added && added.contract && !added.retired && added.costUsd === null && (
                         <span className="mt-1 block text-[10px] text-amber-700">{g("gx_cost_missing")}</span>
                       )}

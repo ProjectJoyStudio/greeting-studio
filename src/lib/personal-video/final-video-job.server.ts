@@ -186,7 +186,10 @@ export async function finalVideoJob(run: JobRun): Promise<JobOutcome> {
             video_prediction_id: attempt.predictionId,
             dispatch_fingerprint: attempt.fingerprint,
             dispatched_at: new Date().toISOString(),
-          })
+            // An added model's provider, exact version and adapter settings are on
+            // record before anything is sent (model and setting names only).
+            ...(attempt.adapter ? { video_generator_adapter: attempt.adapter } : {}),
+          } as never)
           .eq("id", row.id)
           .eq("status", "pending")
           .eq("submission_state", claimed ? "dispatching" : "queued")
