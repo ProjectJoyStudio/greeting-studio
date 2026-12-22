@@ -8,6 +8,7 @@ import { rejectedImageHttp, type ImagePredictionCheckpoint } from "@/lib/image-a
 // ---------------------------------------------------------------------------
 
 import { RUNWARE_IMAGE_MODELS, RUNWARE_VIDEO_MODELS, type RunwareVideoModel } from "./catalog";
+import { runwareSpeechTask, type RunwareSpeechProfile, type SpeechTaskInput } from "@/lib/admin/generators/runware-speech";
 
 const API_URL = "https://api.runware.ai/v1";
 
@@ -586,6 +587,43 @@ export async function runwareSynthesizeSpeech(
     mimeType: "audio/mpeg",
     extension: "mp3",
     air: model.air,
+    cost: Number.isFinite(cost) ? cost : null,
+    taskUUID,
+  };
+}
+
+/**
+ * Speaks one text with an administrator-added Runware speech model. The task
+ * is built from the model's stored profile (runware-speech.ts) and sent as it
+ * is; nothing is added here, so the chosen voice is the one the task names.
+ */
+export async function runwareSpeakAddedModel(
+  model: string,
+  profile: RunwareSpeechProfile,
+  input: Omit<SpeechTaskInput, "taskUUID">,
+): Promise<RunwareSpeechOutput> {
+  const taskUUID = crypto.randomUUID();
+  const rows = await runwareTasks([runwareSpeechTask(model, profile, { ...input, taskUUID })]);
+
+  const row = rows.find((r) => r["taskUUID"] === taskUUID) ?? rows[0];
+  const url = typeof row?.["audioURL"] === "string" ? (row["audioURL"] as string) : "";
+  if (!url) {
+    throw new RunwareError("generation_failed", "Runware returned no speech audio.", taskUUID);
+  }
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new RunwareError("api_error", `Runware audio download failed [${res.status}].`, taskUUID);
+  }
+  const audio = new Uint8Array(await res.arrayBuffer());
+  if (audio.byteLength === 0) {
+    throw new RunwareError("generation_failed", "Runware returned empty speech audio.", taskUUID);
+  }
+  const cost = Number(row?.["cost"] ?? NaN);
+  return {
+    audio,
+    mimeType: "audio/mpeg",
+    extension: "mp3",
+    air: model,
     cost: Number.isFinite(cost) ? cost : null,
     taskUUID,
   };

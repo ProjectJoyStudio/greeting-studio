@@ -20,11 +20,13 @@ import { EMPTY_RUNWARE_MUSIC_CONFIG, runwareMusicConfigOf, runwareMusicProfile, 
 import { EMPTY_RUNWARE_VIDEO_CONFIG, runwareVideoConfigOf, runwareVideoProfile, type RunwareVideoConfig } from "@/lib/admin/generators/runware-video";
 import { EMPTY_FINAL_VIDEO_CONFIG, finalStatements, finalVideoConfigOf, runwareFinalProfile, type FinalVideoConfig } from "@/lib/admin/generators/final-video";
 import { EMPTY_RUNWARE_SCENE_CONFIG, runwareSceneConfigOf, runwareSceneProfile, type RunwareSceneConfig } from "@/lib/admin/generators/scene-image";
+import { EMPTY_RUNWARE_SPEECH_CONFIG, runwareSpeechConfigOf, runwareSpeechProfile, type RunwareSpeechConfig } from "@/lib/admin/generators/runware-speech";
 import { gx, gxError } from "./generators-custom-i18n";
 import { RunwareMusicSetup, runwareConfigOf, runwareDraftOf } from "./RunwareMusicSetup";
 import { FinalVideoSetup, finalVideoConfigFrom, finalVideoDraftOf } from "./FinalVideoSetup";
 import { RunwareSceneSetup, runwareSceneConfigFrom, runwareSceneDraftOf } from "./RunwareSceneSetup";
 import { RunwareVideoSetup, runwareVideoConfigFrom, runwareVideoDraftOf } from "./RunwareVideoSetup";
+import { RunwareSpeechSetup, runwareSpeechConfigFrom, runwareSpeechDraftOf } from "./RunwareSpeechSetup";
 
 const inputCls =
   "w-full rounded-md border border-border/60 bg-background px-2 py-1.5 text-xs outline-none focus:border-primary/60";
@@ -48,6 +50,8 @@ export interface AddGeneratorValues {
   sceneSetup?: RunwareSceneConfig | undefined;
   /** Final film only: the statements (and, for Runware, the settings) from the provider's documentation. */
   finalSetup?: FinalVideoConfig | undefined;
+  /** Runware speech only: the model's settings as stated in the provider's documentation. */
+  speechSetup?: RunwareSpeechConfig | undefined;
 }
 
 export function AddGeneratorForm(props: {
@@ -76,6 +80,8 @@ export function AddGeneratorForm(props: {
   const [finalSetup, setFinalSetup] = useState(() => finalVideoDraftOf(
     editing?.profile?.kind === "replicate_final" || editing?.profile?.kind === "runware_final"
       ? finalVideoConfigOf(editing.profile) : EMPTY_FINAL_VIDEO_CONFIG));
+  const [speechSetup, setSpeechSetup] = useState(() => runwareSpeechDraftOf(
+    editing?.profile?.kind === "runware_speech" ? runwareSpeechConfigOf(editing.profile) : EMPTY_RUNWARE_SPEECH_CONFIG));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -97,8 +103,12 @@ export function AddGeneratorForm(props: {
   const finalFilm = contract?.profile === "replicate_final" || contract?.profile === "runware_final";
   const finalConfig = finalVideoConfigFrom(finalSetup);
   const finalCheck = !finalFilm ? null : contract?.profile === "runware_final" ? runwareFinalProfile(finalConfig) : finalStatements(finalConfig);
+  // A Runware speech model runs only after it is stated how it receives the chosen voice.
+  const runwareSpeech = contract?.profile === "runware_speech";
+  const speechConfig = runwareSpeechConfigFrom(speechSetup);
+  const speechCheck = runwareSpeech ? runwareSpeechProfile(speechConfig) : null;
   const usable = Boolean(contract) && (!setupCheck || setupCheck.ok) && (!videoCheck || videoCheck.ok) && (!sceneCheck || sceneCheck.ok)
-    && (!finalCheck || finalCheck.ok);
+    && (!finalCheck || finalCheck.ok) && (!speechCheck || speechCheck.ok);
   const choices = useMemo(
     () =>
       props.features.flatMap((feature) =>
@@ -146,6 +156,7 @@ export function AddGeneratorForm(props: {
       ...(videoCheck ? { videoSetup: videoCheck.ok ? videoConfig : EMPTY_RUNWARE_VIDEO_CONFIG } : {}),
       ...(sceneCheck ? { sceneSetup: sceneCheck.ok ? sceneConfig : EMPTY_RUNWARE_SCENE_CONFIG } : {}),
       ...(finalCheck ? { finalSetup: finalCheck.ok ? finalConfig : EMPTY_FINAL_VIDEO_CONFIG } : {}),
+      ...(speechCheck ? { speechSetup: speechCheck.ok ? speechConfig : EMPTY_RUNWARE_SPEECH_CONFIG } : {}),
     });
     setBusy(false);
     if (code) setError(gxError(lang, code));
@@ -212,9 +223,13 @@ export function AddGeneratorForm(props: {
           problem={finalCheck && !finalCheck.ok ? finalCheck.missing : null} onChange={setFinalSetup} />
       )}
 
-      {(runwareMusic || runwareVideo || runwareScene || finalFilm) && !usable ? null : contract ? (
+      {runwareSpeech && (
+        <RunwareSpeechSetup lang={lang} value={speechSetup} problem={speechCheck && !speechCheck.ok ? speechCheck.missing : null} onChange={setSpeechSetup} />
+      )}
+
+      {(runwareMusic || runwareVideo || runwareScene || finalFilm || runwareSpeech) && !usable ? null : contract ? (
         <>
-          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, runwareMusic ? "gx_contract_music_runware" : runwareVideo ? "gx_contract_animation_runware" : runwareScene ? "gx_contract_scene_runware" : contract.profile === "runware_final" ? "gx_contract_final_runware" : `gx_contract_${capability}`)}</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, runwareMusic ? "gx_contract_music_runware" : runwareVideo ? "gx_contract_animation_runware" : runwareScene ? "gx_contract_scene_runware" : contract.profile === "runware_final" ? "gx_contract_final_runware" : runwareSpeech ? "gx_contract_speech_runware" : `gx_contract_${capability}`)}</p>
           <fieldset className="mt-3">
             <legend className={labelCls}>{gx(lang, "gx_functions")}</legend>
             <p className="text-[11px] text-muted-foreground">{gx(lang, "gx_functions_hint")}</p>

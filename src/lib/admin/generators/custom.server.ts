@@ -90,12 +90,14 @@ export interface CustomGeneratorInput {
   sceneSetup?: unknown;
   /** Final film only: the statements (and, for Runware, the settings) from the provider's documentation. */
   finalSetup?: unknown;
+  /** Runware speech only: the model's settings as stated in the provider's documentation. */
+  speechSetup?: unknown;
 }
 
 /** Profiles a Super Admin states from documentation, and the input that carries each. */
-const STATED: Partial<Record<NonNullable<GeneratorContract["profile"]>, "musicSetup" | "videoSetup" | "sceneSetup" | "finalSetup">> = {
+const STATED: Partial<Record<NonNullable<GeneratorContract["profile"]>, "musicSetup" | "videoSetup" | "sceneSetup" | "finalSetup" | "speechSetup">> = {
   runware_music: "musicSetup", runware_video: "videoSetup", runware_scene: "sceneSetup",
-  replicate_final: "finalSetup", runware_final: "finalSetup",
+  replicate_final: "finalSetup", runware_final: "finalSetup", runware_speech: "speechSetup",
 };
 
 /**
@@ -108,6 +110,14 @@ async function profileFor(
   model: string,
   musicSetup?: unknown,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  if (kind === "runware_speech") {
+    // No provider request: the profile is what the administrator stated, checked against the fixed choices.
+    const { runwareSpeechProfile } = await import("./runware-speech");
+    const built = runwareSpeechProfile(musicSetup);
+    return built.ok
+      ? { profile: built.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: `rw_${built.missing}` };
+  }
   if (kind === "runware_final") {
     // No provider request: the profile is what the administrator stated, checked against the fixed choices.
     const { runwareFinalProfile } = await import("./final-video");

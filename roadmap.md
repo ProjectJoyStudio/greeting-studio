@@ -665,3 +665,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Compatible models can be registered for the final film in Generators (Replicate from the published description of one exact version; Runware from settings entered with fixed choices; both with the Super Admin's statements about the sound, the route and the longest sound); unsuitable or ruled-out models stay unavailable with the reason; both routes kept; engines resolved once per send; cost from the provider's report or the model's entered cost.
 - [x] Database column `pvg_videos.video_generator_adapter` (optional JSON, no default): approved by the owner and applied on 2026-12-22, exactly one statement; holds only provider, model, version and adapter settings.
 - [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
+
+## Order 38.6 — added Runware speech models for the Personal Video voice (2026-12-22)
+- [x] Compatible Runware speech models can be registered in Generators from settings entered with fixed choices (MP3, how the chosen voice arrives, language, pace, longest text); a model with only its own voices or incomplete settings stays an inactive draft with the reason; the chosen voice is never exchanged; existing routing, queue, failover, storage and cost recording reused. No database change was needed.
+- [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
+

@@ -3,6 +3,7 @@
 
 import { PVG_VOICE_MAX_CHARS } from "./catalog";
 import type { PersonalVoiceStyle } from "./personal-voices";
+import type { RunwareSpeechSnapshot } from "@/lib/admin/generators/runware-speech";
 
 export interface SynthesisRequest {
   text: string;
@@ -20,6 +21,11 @@ export interface SynthesisRequest {
    * reproduce a voice from a recording need it; the others ignore it.
    */
   reference?: { audio: string; text: string } | null;
+  /**
+   * An administrator-added Runware model: its identifier and stored settings.
+   * Only the engine of added models reads it; names and settings, nothing else.
+   */
+  adapter?: RunwareSpeechSnapshot | null;
 }
 
 export interface SynthesisResult {
@@ -229,15 +235,45 @@ const runwareFishTts: VoiceEngine = {
   },
 };
 
+/** Engine id of every administrator-added Runware speech model. */
+export const RUNWARE_ADDED_VOICE_ENGINE = "runware_added";
+
+/**
+ * An administrator-added Runware speech model. The request is built only from
+ * the model's stored settings: the chosen voice is reproduced from its own
+ * authorized recording or named by its own identifier, never exchanged.
+ */
+const runwareAdded: VoiceEngine = {
+  id: RUNWARE_ADDED_VOICE_ENGINE,
+  isReady: () => Boolean(process.env["RUNWARE_API_KEY"]),
+  async synthesize({ text, voiceId, language, speed, reference, adapter }) {
+    if (!adapter) throw new Error("voice_service_unavailable");
+    const { runwareSpeakAddedModel } = await import("@/lib/runware/runware.server");
+    const { mp3DurationSeconds } = await import("./mp3-duration");
+    const result = await runwareSpeakAddedModel(adapter.model, adapter.profile, { text, voiceId, language, speed, reference });
+    return {
+      audio: result.audio,
+      mimeType: result.mimeType,
+      extension: result.extension,
+      durationSeconds: mp3DurationSeconds(result.audio),
+      modelId: adapter.model,
+      creditsUsed: null,
+      operationId: result.taskUUID,
+      costUsd: result.cost !== null && result.cost > 0 ? result.cost : null,
+    };
+  },
+};
+
 const ENGINES: Record<string, VoiceEngine> = {
   [elevenLabs.id]: elevenLabs,
   [runwareFishTts.id]: runwareFishTts,
+  [runwareAdded.id]: runwareAdded,
 };
 
 export const DEFAULT_VOICE_PROVIDER = elevenLabs.id;
 
 /** The provider that bills an engine's requests, as named in the provider list. */
-const BILLED_BY: Record<string, string> = { [elevenLabs.id]: "ElevenLabs", [runwareFishTts.id]: "Runware" };
+const BILLED_BY: Record<string, string> = { [elevenLabs.id]: "ElevenLabs", [runwareFishTts.id]: "Runware", [runwareAdded.id]: "Runware" };
 
 /**
  * Provider finance: the cost of one finished voice request, recorded once. Every voice request of
@@ -251,7 +287,9 @@ async function noteVoiceExpense(engineId: string, request: SynthesisRequest, res
     const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
     const characters = Math.min(request.text.length, PVG_VOICE_MAX_CHARS);
     const base = {
-      source: "voice" as const, key: crypto.randomUUID(), product: "voice", provider: BILLED_BY[engineId] ?? null, engine: engineId,
+      source: "voice" as const, key: crypto.randomUUID(), product: "voice", provider: BILLED_BY[engineId] ?? null,
+      // An added model is named by its own generator key, so its expenses are not merged with another model's.
+      engine: request.adapter?.key ?? engineId,
       service: result.modelId || engineId, operationId: result.operationId ?? null,
     };
     if (typeof result.costUsd === "number" && result.costUsd > 0) {
@@ -260,6 +298,11 @@ async function noteVoiceExpense(engineId: string, request: SynthesisRequest, res
     }
     let cost: { amount: number; currency: string; basis: "estimated"; rate: number; rateUnit: string } | null = null;
     let credits: number | null = result.creditsUsed;
+    // An added model that reports no cost is priced with the cost per request a Super Admin entered for it, as an estimate.
+    const entered = request.adapter?.costUsd;
+    if (typeof entered === "number" && Number.isFinite(entered) && entered > 0) {
+      cost = { amount: entered, currency: "USD", basis: "estimated", rate: entered, rateUnit: "request" };
+    }
     if (engineId === elevenLabs.id) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.from("voice_models").select("credit_multiplier, usd_per_1000_credits")

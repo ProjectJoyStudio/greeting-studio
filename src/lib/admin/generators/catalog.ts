@@ -8,6 +8,7 @@
 
 import { contractFor, type CustomCapability, type CustomProvider } from "./custom";
 import type { RunwareMusicProfile } from "./runware-music";
+import type { RunwareSpeechProfile } from "./runware-speech";
 import type { RunwareVideoProfile } from "./runware-video";
 import { deriveReplicateFinalMapping, finalModelExcluded, type ReplicateFinalProfile, type RunwareFinalProfile } from "./final-video";
 import { deriveReplicateSceneProfile, sceneModelExcluded, type ReplicateSceneProfile, type RunwareSceneProfile } from "./scene-image";
@@ -191,7 +192,7 @@ export interface ReplicateMusicProfile {
 
 export type AdapterProfile =
   | ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile | RunwareMusicProfile | RunwareVideoProfile
-  | ReplicateSceneProfile | RunwareSceneProfile | ReplicateFinalProfile | RunwareFinalProfile;
+  | ReplicateSceneProfile | RunwareSceneProfile | ReplicateFinalProfile | RunwareFinalProfile | RunwareSpeechProfile;
 
 const IMAGE_INPUTS = ["first_frame", "first_frame_image", "start_image", "image", "input_image", "image_url"];
 const DURATION_INPUTS = ["duration", "seconds", "num_seconds"];
@@ -421,6 +422,8 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
   if (contract.profile === "replicate_final" || contract.profile === "runware_final") {
     return { state: "unverified", reason: "final_video_setup", capability };
   }
+  // A Runware speech model runs only after a Super Admin states how it receives the chosen voice.
+  if (contract.profile === "runware_speech") return { state: "unverified", reason: "runware_speech_setup", capability };
   // A Runware start-scene model runs only from settings entered from its documentation.
   if (contract.profile === "runware_scene") return { state: "unverified", reason: "runware_scene_setup", capability };
   // Runware publishes no input description of a music model: it runs only

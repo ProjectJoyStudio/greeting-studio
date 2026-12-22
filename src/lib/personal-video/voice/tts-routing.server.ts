@@ -3,7 +3,7 @@
 // truth: the configured engine is asked first, and the configured backup only
 // after a real technical failure. One greeting stays one operation.
 
-import { getVoiceEngine, DEFAULT_VOICE_PROVIDER } from "./providers.server";
+import { getVoiceEngine, DEFAULT_VOICE_PROVIDER, RUNWARE_ADDED_VOICE_ENGINE } from "./providers.server";
 import type { SynthesisRequest, SynthesisResult } from "./providers.server";
 
 /** Engines an administrator may choose for the Personal Video voice. */
@@ -57,16 +57,25 @@ export async function speak(args: {
   const cloneKey = args.voiceProvider === "elevenlabs" ? "elevenlabs_tts" : args.voiceProvider;
 
   const { generatorOrder, customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
-  // ElevenLabs speech models a Super Admin added and switched on. They speak
-  // stock voices only: a cloned voice stays with its own studio model below.
+  // Speech models a Super Admin added and switched on. An added ElevenLabs
+  // model speaks stock voices only: a cloned voice stays with its own studio
+  // model below. An added Runware model speaks only what its stored settings
+  // allow; a request it may not speak is never sent to it.
   const added = (await customGeneratorsFor("personal_video.voice").catch(() => []))
-    .filter((r) => r.contract === "elevenlabs_speech");
+    .filter((r) => r.contract === "elevenlabs_speech" || (r.contract === "runware_speech" && r.profile?.kind === "runware_speech"));
+  const speechProfileOf = (key: string) => {
+    const record = added.find((r) => r.key === key);
+    return record?.contract === "runware_speech" && record.profile?.kind === "runware_speech" ? record.profile : null;
+  };
   const configured = await generatorOrder("personal_video.voice", [...VOICE_GENERATORS, ...added.map((r) => r.key)]);
 
   if (args.personal) {
     // A cloned voice stays either with the studio that holds the clone, or with
     // a studio that reproduces it from the customer's own recording.
-    order.push(...configured.filter((key) => REFERENCE_ENGINES.has(key) || key === cloneKey));
+    order.push(...configured.filter((key) => {
+      const profile = speechProfileOf(key);
+      return REFERENCE_ENGINES.has(key) || key === cloneKey || (profile?.voice === "reference" && profile.personal);
+    }));
     if (order.length === 0) order.push(cloneKey);
   } else {
     order.push(...configured);
@@ -95,11 +104,36 @@ export async function speak(args: {
   const jobKey = attemptJobKey("personal_video.voice");
   for (const key of order) {
     const addedModel = added.find((r) => r.key === key);
-    const providerId = addedModel ? "elevenlabs" : engineIdFor(key);
+    const speechProfile = speechProfileOf(key);
+    // An added Runware model is recorded under its own key; the other engines keep their names.
+    const engineId = speechProfile ? RUNWARE_ADDED_VOICE_ENGINE : addedModel ? "elevenlabs" : engineIdFor(key);
+    const providerId = speechProfile ? key : engineId;
+    if (speechProfile) {
+      // Decided before anything is sent: the voice is never exchanged, the text
+      // never cut and the language never guessed to make a model fit.
+      const { speechRefusal } = await import("@/lib/admin/generators/runware-speech");
+      let refusal: string | null = speechRefusal(speechProfile, {
+        personal: args.personal,
+        voiceStudio: args.voiceProvider || DEFAULT_VOICE_PROVIDER,
+        language: args.request.language,
+        characters: args.request.text.length,
+      });
+      if (!refusal && speechProfile.voice === "reference") {
+        const recording = await referenceFor();
+        if (!recording?.audio || (speechProfile.transcript && !recording.text)) refusal = "reference_missing";
+      }
+      if (refusal) {
+        const voiceReason = refusal === "personal_voice" || refusal === "voice_not_offered" || refusal === "reference_missing";
+        lastError ??= new Error(`${voiceReason ? "voice_not_available" : "voice_service_unavailable"}:model_${refusal}`);
+        continue;
+      }
+    }
     try {
-      const engine = getVoiceEngine(providerId);
-      const isElevenLabs = providerId === "elevenlabs";
-      const model = addedModel
+      const engine = getVoiceEngine(engineId);
+      const isElevenLabs = engineId === "elevenlabs";
+      const model = speechProfile && addedModel
+        ? { modelKey: addedModel.model, label: addedModel.displayName, multiplier: 1 }
+        : addedModel
         ? {
             modelKey: addedModel.model,
             label: addedModel.displayName,
@@ -113,7 +147,7 @@ export async function speak(args: {
             return { modelKey: entry?.air ?? key, label: entry?.label ?? key, multiplier: 1 };
           })();
 
-      const needsReference = REFERENCE_ENGINES.has(key);
+      const needsReference = REFERENCE_ENGINES.has(key) || speechProfile?.voice === "reference";
       const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
       const voiceReference = needsReference ? await referenceFor() : null;
       const result = await withGeneratorSlot(key, () =>
@@ -121,6 +155,9 @@ export async function speak(args: {
           ...args.request,
           modelId: model.modelKey,
           reference: voiceReference,
+          ...(speechProfile && addedModel
+            ? { adapter: { key, model: addedModel.model, profile: speechProfile, costUsd: addedModel.costUsd } }
+            : {}),
         }), { functionId: "personal_video.voice", jobKey });
       if (!result.audio || result.audio.byteLength === 0) throw new Error("voice_empty_response");
       return {

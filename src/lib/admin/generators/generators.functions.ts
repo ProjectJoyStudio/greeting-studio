@@ -252,6 +252,16 @@ const modelInput = z.object({
     resolution: z.enum(["360p", "480p", "540p", "720p", "1080p"]).nullable(),
     width: z.number().int().min(128).max(4096).nullable(), height: z.number().int().min(128).max(4096).nullable(),
   }).strict().optional(),
+  // Runware speech only: fixed choices, numbers and two-letter language codes, no free-form names.
+  speechSetup: z.object({
+    mp3: z.boolean(), voice: z.enum(["unset", "reference", "library", "own"]),
+    transcript: z.enum(["unset", "with_text", "audio_only"]), personal: z.boolean(),
+    language: z.enum(["unset", "none", "code"]),
+    languages: z.array(z.string().regex(/^[a-z]{2}$/)).max(200).nullable(),
+    speed: z.enum(["unset", "none", "speech"]),
+    speedMin: z.number().min(0.25).max(4).nullable(), speedMax: z.number().min(0.25).max(4).nullable(),
+    textMax: z.number().int().min(1).max(100000).nullable(),
+  }).strict().optional(),
   // Runware starting scene only: fixed choices and numbers, no free-form names.
   sceneSetup: z.object({
     textOnly: z.boolean(), jpg: z.boolean(),

@@ -33,6 +33,7 @@ import { MUSIC_GENERATORS, SONG_LANGUAGES, customMusicModel, type MusicModel, ty
 import { MusicModelFacts } from "./MusicModelFacts";
 import { FinalModelFacts } from "./FinalVideoSetup";
 import { SceneModelFacts } from "./RunwareSceneSetup";
+import { SpeechModelFacts } from "./RunwareSpeechSetup";
 import {
   assignmentsOf,
   defaultGeneratorSettings,
@@ -1127,6 +1128,7 @@ export function GeneratorsPanel() {
                       {!added ? g("gx_compat_builtin") : added.contract && !added.retired ? g("gx_compat_ok") : added.retired ? g("gx_badge_retired") : g(`gx_need_${added.capability}`)}
                       {added && added.contract && !added.retired && <SceneModelFacts lang={lang as Lang} record={added} />}
                       {added && added.contract && !added.retired && <FinalModelFacts lang={lang as Lang} record={added} />}
+                      {added && added.contract && !added.retired && <SpeechModelFacts lang={lang as Lang} record={added} />}
                       {added && added.contract && !added.retired && added.costUsd === null && (
                         <span className="mt-1 block text-[10px] text-amber-700">{g("gx_cost_missing")}</span>
                       )}

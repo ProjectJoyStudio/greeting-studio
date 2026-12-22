@@ -2,6 +2,7 @@
 import type { Lang } from "@/lib/i18n/types";
 import { FINAL_TEXTS } from "./generators-final-i18n";
 import { SCENE_TEXTS } from "./generators-scene-i18n";
+import { SPEECH_TEXTS } from "./generators-speech-i18n";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
   ({ en, ru, de, uk, fr, pl });
@@ -154,6 +155,7 @@ export const GX: Record<string, Record<Lang, string>> = {
   // Added starting-scene models; these also replace the earlier "adapter missing" note.
   ...SCENE_TEXTS,
   ...FINAL_TEXTS,
+  ...SPEECH_TEXTS,
 };
 
 export function gx(lang: Lang, key: string): string {

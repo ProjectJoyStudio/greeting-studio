@@ -43,7 +43,7 @@ export interface GeneratorContract {
    * Set when the adapter needs a profile derived from the provider's own
    * metadata (catalog.ts); a bare model ID is then not enough to run it.
    */
-  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video" | "replicate_scene" | "runware_scene" | "replicate_final" | "runware_final";
+  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video" | "replicate_scene" | "runware_scene" | "replicate_final" | "runware_final" | "runware_speech";
 }
 
 const IMAGE_FUNCTIONS = [
@@ -96,6 +96,10 @@ export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   // need the Super Admin's statements about the sound, the route and its length.
   { id: "replicate_final", provider: "Replicate", capability: "final_video", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["personal_video.final_video"], profile: "replicate_final" },
   { id: "runware_final", provider: "Runware", capability: "final_video", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.final_video"], profile: "runware_final" },
+  // Personal Video voice on Runware: runs only from a stored profile a Super
+  // Admin entered from the model's documentation (how the chosen voice is
+  // named, language, pace, MP3). The chosen voice is never exchanged.
+  { id: "runware_speech", provider: "Runware", capability: "speech", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.voice"], profile: "runware_speech" },
   { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
 ];
 
@@ -107,7 +111,7 @@ export const DRAFT_PROVIDERS: Record<CustomCapability, CustomProvider[]> = {
   scene_image: [],
   animation: [],
   final_video: [],
-  speech: ["Runware"],
+  speech: [],
   music: ["Replicate", "Runware"],
 };
 

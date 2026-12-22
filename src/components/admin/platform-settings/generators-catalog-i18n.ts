@@ -2,6 +2,7 @@
 import type { Lang } from "@/lib/i18n/types";
 import { FINAL_TEXTS } from "./generators-final-i18n";
 import { SCENE_TEXTS } from "./generators-scene-i18n";
+import { SPEECH_TEXTS } from "./generators-speech-i18n";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
   ({ en, ru, de, uk, fr, pl });
@@ -101,6 +102,7 @@ const GC: Record<string, Record<Lang, string>> = {
   ce_generic: L("The action failed. Nothing was changed.", "Действие не выполнено. Ничего не изменено.", "Die Aktion ist fehlgeschlagen. Nichts wurde geändert.", "Дію не виконано. Нічого не змінено.", "L'action a échoué. Rien n'a été modifié.", "Akcja nie powiodła się. Nic nie zmieniono."),
   ...SCENE_TEXTS,
   ...FINAL_TEXTS,
+  ...SPEECH_TEXTS,
 };
 
 export function gc(lang: Lang, key: string, vars?: Record<string, string | number>): string {
