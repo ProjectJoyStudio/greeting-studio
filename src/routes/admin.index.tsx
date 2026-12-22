@@ -13,6 +13,7 @@ const adminOverviewQuery = queryOptions({
 });
 
 export const Route = createFileRoute("/admin/")({
+  ssr: false,
   head: () => ({ meta: [
     { title: "Overview — Project Joy Admin" },
     { name: "robots", content: "noindex, nofollow" },
