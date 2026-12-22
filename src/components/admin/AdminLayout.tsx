@@ -284,6 +284,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className="flex flex-col gap-0.5 p-3 text-sm">
+          {role === "super_admin" && (
+            <Link to="/admin/reward-candidates" className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${pathname.startsWith("/admin/reward-candidates") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"}`}>
+              <Gift className="h-4 w-4" /><span>{t("admin_rewards_title")}</span>
+            </Link>
+          )}
           {NAV.map(({ to, key, icon: Icon }) => {
             const active = to === "/admin" ? pathname === "/admin" : pathname.startsWith(to);
             return (

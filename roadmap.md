@@ -1,3 +1,8 @@
+# Order 41 — Customer reward candidates
+
+- [x] Add a recommendation-only Super Admin page, real activity and completed-order evidence, separate credit activity, six languages.
+- [x] Read the automatic error check; no tests, audits, Preview checks or external requests authorized.
+
 # Accounting, stage 6 — Financial Overview and reports (2026-12-20, order 35.5)
 
 Built, nothing exercised (no tests, audits, Preview checks, exports, imports, uploads, downloads, deletions or provider requests, by the owner's instruction).
