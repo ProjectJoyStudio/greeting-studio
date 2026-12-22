@@ -18,8 +18,10 @@ import {
 import type { GeneratorFeatureDef } from "@/lib/admin/generators/registry";
 import { EMPTY_RUNWARE_MUSIC_CONFIG, runwareMusicConfigOf, runwareMusicProfile, type RunwareMusicConfig } from "@/lib/admin/generators/runware-music";
 import { EMPTY_RUNWARE_VIDEO_CONFIG, runwareVideoConfigOf, runwareVideoProfile, type RunwareVideoConfig } from "@/lib/admin/generators/runware-video";
+import { EMPTY_RUNWARE_SCENE_CONFIG, runwareSceneConfigOf, runwareSceneProfile, type RunwareSceneConfig } from "@/lib/admin/generators/scene-image";
 import { gx, gxError } from "./generators-custom-i18n";
 import { RunwareMusicSetup, runwareConfigOf, runwareDraftOf } from "./RunwareMusicSetup";
+import { RunwareSceneSetup, runwareSceneConfigFrom, runwareSceneDraftOf } from "./RunwareSceneSetup";
 import { RunwareVideoSetup, runwareVideoConfigFrom, runwareVideoDraftOf } from "./RunwareVideoSetup";
 
 const inputCls =
@@ -40,6 +42,8 @@ export interface AddGeneratorValues {
   musicSetup?: RunwareMusicConfig | undefined;
   /** Runware animation only: the model's settings as stated in the provider's documentation. */
   videoSetup?: RunwareVideoConfig | undefined;
+  /** Runware starting scene only: the model's settings as stated in the provider's documentation. */
+  sceneSetup?: RunwareSceneConfig | undefined;
 }
 
 export function AddGeneratorForm(props: {
@@ -63,6 +67,8 @@ export function AddGeneratorForm(props: {
     editing?.profile?.kind === "runware_music" ? runwareMusicConfigOf(editing.profile) : EMPTY_RUNWARE_MUSIC_CONFIG));
   const [videoSetup, setVideoSetup] = useState(() => runwareVideoDraftOf(
     editing?.profile?.kind === "runware_video" ? runwareVideoConfigOf(editing.profile) : EMPTY_RUNWARE_VIDEO_CONFIG));
+  const [sceneSetup, setSceneSetup] = useState(() => runwareSceneDraftOf(
+    editing?.profile?.kind === "runware_scene" ? runwareSceneConfigOf(editing.profile) : EMPTY_RUNWARE_SCENE_CONFIG));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,7 +82,11 @@ export function AddGeneratorForm(props: {
   const runwareVideo = contract?.profile === "runware_video";
   const videoConfig = runwareVideoConfigFrom(videoSetup);
   const videoCheck = runwareVideo ? runwareVideoProfile(videoConfig) : null;
-  const usable = Boolean(contract) && (!setupCheck || setupCheck.ok) && (!videoCheck || videoCheck.ok);
+  // And for a Runware starting-scene model.
+  const runwareScene = contract?.profile === "runware_scene";
+  const sceneConfig = runwareSceneConfigFrom(sceneSetup);
+  const sceneCheck = runwareScene ? runwareSceneProfile(sceneConfig) : null;
+  const usable = Boolean(contract) && (!setupCheck || setupCheck.ok) && (!videoCheck || videoCheck.ok) && (!sceneCheck || sceneCheck.ok);
   const choices = useMemo(
     () =>
       props.features.flatMap((feature) =>
@@ -122,6 +132,7 @@ export function AddGeneratorForm(props: {
       // Incomplete settings are sent as "nothing stated", so an earlier profile is never kept by mistake.
       ...(setupCheck ? { musicSetup: setupCheck.ok ? setupConfig : EMPTY_RUNWARE_MUSIC_CONFIG } : {}),
       ...(videoCheck ? { videoSetup: videoCheck.ok ? videoConfig : EMPTY_RUNWARE_VIDEO_CONFIG } : {}),
+      ...(sceneCheck ? { sceneSetup: sceneCheck.ok ? sceneConfig : EMPTY_RUNWARE_SCENE_CONFIG } : {}),
     });
     setBusy(false);
     if (code) setError(gxError(lang, code));
@@ -179,9 +190,13 @@ export function AddGeneratorForm(props: {
         <RunwareVideoSetup lang={lang} value={videoSetup} problem={videoCheck && !videoCheck.ok ? videoCheck.missing : null} onChange={setVideoSetup} />
       )}
 
-      {(runwareMusic || runwareVideo) && !usable ? null : contract ? (
+      {runwareScene && (
+        <RunwareSceneSetup lang={lang} value={sceneSetup} problem={sceneCheck && !sceneCheck.ok ? sceneCheck.missing : null} onChange={setSceneSetup} />
+      )}
+
+      {(runwareMusic || runwareVideo || runwareScene) && !usable ? null : contract ? (
         <>
-          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, runwareMusic ? "gx_contract_music_runware" : runwareVideo ? "gx_contract_animation_runware" : `gx_contract_${capability}`)}</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">{gx(lang, runwareMusic ? "gx_contract_music_runware" : runwareVideo ? "gx_contract_animation_runware" : runwareScene ? "gx_contract_scene_runware" : `gx_contract_${capability}`)}</p>
           <fieldset className="mt-3">
             <legend className={labelCls}>{gx(lang, "gx_functions")}</legend>
             <p className="text-[11px] text-muted-foreground">{gx(lang, "gx_functions_hint")}</p>

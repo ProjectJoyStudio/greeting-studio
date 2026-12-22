@@ -75,10 +75,17 @@ export async function submitScene(input: {
         ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
         // Past its waiting limit the scene no longer queues: a busy generator then refuses it.
         ...(left >= 60 ? { holdSeconds: left } : {}),
-        beforeSubmit: async (engineKey) => {
+        // The exact generator of this attempt is on record before anything is
+        // sent: its key and model, and for an administrator-added model also the
+        // provider, version and adapter settings the request is built from.
+        beforeSubmit: async (engine) => {
           const { data: marked, error } = await store
             .from("pvg_scenes")
-            .update({ error_code: "submitting", generator_key: engineKey, submitted_at: now(), updated_at: now() })
+            .update({
+              error_code: "submitting", generator_key: engine.key, generator_model: engine.model,
+              ...(engine.adapter ? { generator_adapter: engine.adapter } : {}),
+              submitted_at: now(), updated_at: now(),
+            })
             .eq("id", input.sceneId)
             .eq("status", "pending")
             .eq("error_code", "dispatching")

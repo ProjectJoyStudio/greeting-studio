@@ -9,6 +9,7 @@
 import { contractFor, type CustomCapability, type CustomProvider } from "./custom";
 import type { RunwareMusicProfile } from "./runware-music";
 import type { RunwareVideoProfile } from "./runware-video";
+import { deriveReplicateSceneProfile, sceneModelExcluded, type ReplicateSceneProfile, type RunwareSceneProfile } from "./scene-image";
 
 /** How the centre learns about one provider's models. */
 export type DiscoveryKind =
@@ -187,7 +188,9 @@ export interface ReplicateMusicProfile {
   output: "uri" | "uri_list";
 }
 
-export type AdapterProfile = ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile | RunwareMusicProfile | RunwareVideoProfile;
+export type AdapterProfile =
+  | ReplicateVideoProfile | ElevenLabsSpeechProfile | ReplicateMusicProfile | RunwareMusicProfile | RunwareVideoProfile
+  | ReplicateSceneProfile | RunwareSceneProfile;
 
 const IMAGE_INPUTS = ["first_frame", "first_frame_image", "start_image", "image", "input_image", "image_url"];
 const DURATION_INPUTS = ["duration", "seconds", "num_seconds"];
@@ -373,6 +376,10 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
   if (model.providerStatus === "deprecated" || model.providerStatus === "retired") {
     return { state: "unavailable", reason: model.providerStatus, capability };
   }
+  // A model ruled out for start scenes stays ruled out, however it is found.
+  if (capability === "scene_image" && sceneModelExcluded(model.provider, model.model)) {
+    return { state: "unavailable", reason: "scene_excluded", capability };
+  }
   const contract = contractFor(model.provider as CustomProvider, capability);
   if (!contract) return { state: "needs_adapter", reason: NO_ADAPTER_REASON[capability], capability };
   if (!contract.functions.includes(functionId)) return { state: "needs_adapter", reason: "function_format", capability };
@@ -392,6 +399,14 @@ export function assess(model: CatalogModel, functionId: string, offered?: number
       return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
     }
   }
+  if (contract.profile === "replicate_scene") {
+    const derived = deriveReplicateSceneProfile(model);
+    if (!derived.ok) {
+      return { state: derived.missing === "details_not_loaded" ? "unverified" : "needs_adapter", reason: derived.missing, capability };
+    }
+  }
+  // A Runware start-scene model runs only from settings entered from its documentation.
+  if (contract.profile === "runware_scene") return { state: "unverified", reason: "runware_scene_setup", capability };
   // Runware publishes no input description of a music model: it runs only
   // after a Super Admin enters its settings from the documentation.
   if (contract.profile === "runware_music") return { state: "unverified", reason: "runware_music_setup", capability };

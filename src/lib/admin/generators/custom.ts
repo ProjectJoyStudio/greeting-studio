@@ -43,7 +43,7 @@ export interface GeneratorContract {
    * Set when the adapter needs a profile derived from the provider's own
    * metadata (catalog.ts); a bare model ID is then not enough to run it.
    */
-  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video";
+  profile?: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video" | "replicate_scene" | "runware_scene";
 }
 
 const IMAGE_FUNCTIONS = [
@@ -84,6 +84,12 @@ export const GENERATOR_CONTRACTS: GeneratorContract[] = [
   // Live Cards animation on Runware: runs only from a stored profile a Super
   // Admin entered from the model's documentation (lengths, picture size, sound switch).
   { id: "runware_video", provider: "Runware", capability: "animation", check: "runware", credential: "RUNWARE_API_KEY", functions: ["live_cards.animation"], profile: "runware_video" },
+  // Personal Video starting scene: the request is mapped from the model's
+  // published input schema, so it runs only with a stored profile of that exact version.
+  { id: "replicate_scene", provider: "Replicate", capability: "scene_image", check: "replicate", credential: "REPLICATE_API_TOKEN", functions: ["personal_video.start_scene"], profile: "replicate_scene" },
+  // The same on Runware: runs only from a stored profile a Super Admin entered
+  // from the model's documentation (reference pictures, 16:9 size, JPG output).
+  { id: "runware_scene", provider: "Runware", capability: "scene_image", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.start_scene"], profile: "runware_scene" },
   { id: "runware_transcribe", provider: "Runware", capability: "transcription", check: "runware", credential: "RUNWARE_API_KEY", functions: ["personal_video.transcription"] },
 ];
 
@@ -92,7 +98,7 @@ export const DRAFT_PROVIDERS: Record<CustomCapability, CustomProvider[]> = {
   image: [],
   text: [],
   transcription: [],
-  scene_image: ["Replicate", "Runware"],
+  scene_image: [],
   animation: [],
   final_video: ["Replicate", "Runware"],
   speech: ["Runware"],

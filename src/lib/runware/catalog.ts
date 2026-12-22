@@ -122,6 +122,20 @@ export const RUNWARE_SCENE_IMAGE_KEYS = Object.values(RUNWARE_IMAGE_MODELS)
   .filter((m) => m.supportsReferenceImages && !SCENE_IMAGE_EXCLUDED.has(m.key))
   .map((m) => m.key);
 
+/**
+ * The same exclusions by model address: a built-in picture model that may not
+ * serve start scenes may not reach them as an administrator-added model either.
+ */
+const SCENE_EXCLUDED_AIRS = new Set(
+  Object.values(RUNWARE_IMAGE_MODELS)
+    .filter((m) => !RUNWARE_SCENE_IMAGE_KEYS.includes(m.key))
+    .map((m) => m.air.toLowerCase()),
+);
+
+export function isSceneExcludedModel(air: string): boolean {
+  return SCENE_EXCLUDED_AIRS.has(air.trim().toLowerCase());
+}
+
 export const RUNWARE_ANIMATION_KEYS = Object.keys(RUNWARE_VIDEO_MODELS);
 
 /** The final Personal Video film never uses PixVerse V6. */

@@ -13,6 +13,8 @@
 // greeting-card or live-card generators.
 // ---------------------------------------------------------------------------
 
+import type { SceneAdapterSnapshot } from "@/lib/admin/generators/scene-image";
+
 const API_BASE = "https://api.replicate.com/v1";
 
 /** The engine used when nothing is configured. */
@@ -69,39 +71,64 @@ const ENGINE_BY_ADMIN_KEY: Record<string, string> = {
 /** Prefix of a render that runs at Runware instead of Replicate. */
 const RUNWARE_PREFIX = "runware:";
 
-/**
- * The engine used for one NEW scene. The administrator's saved routing
- * configuration decides; an engine that is not selected is never used.
- */
-async function activeEngine(): Promise<EngineDefinition> {
-  const { primaryGenerator } = await import("@/lib/admin/generators/runtime.server");
-  const { RUNWARE_SCENE_IMAGE_KEYS } = await import("@/lib/runware/catalog");
-  const key = await primaryGenerator(
-    "personal_video.start_scene",
-    [...Object.keys(ENGINE_BY_ADMIN_KEY), ...RUNWARE_SCENE_IMAGE_KEYS],
-  );
-  const name = key ? ENGINE_BY_ADMIN_KEY[key] : undefined;
-  const chosen = name ? ENGINES[name] : undefined;
-  if (!chosen) {
-    throw new Error("No scene generator is configured right now.");
-  }
-  const override = process.env["PVG_IMAGE_MODEL"];
-  return override ? { ...chosen, model: override } : chosen;
+const SCENE_FUNCTION = "personal_video.start_scene";
+
+/** What a scene's own record keeps about its generator before anything is sent. */
+export interface SceneEngineRecord {
+  key: string;
+  /** The model identifier exactly as the provider receives it. */
+  model: string;
+  /** Provider, exact version and adapter settings of an administrator-added model. */
+  adapter: SceneAdapterSnapshot | null;
 }
 
-/** The Runware scene engine the administrator selected, if any. */
-async function activeRunwareEngine(): Promise<string | null> {
-  try {
-    const { primaryGenerator } = await import("@/lib/admin/generators/runtime.server");
-    const { RUNWARE_SCENE_IMAGE_KEYS, isRunwareImageKey } = await import("@/lib/runware/catalog");
-    const key = await primaryGenerator("personal_video.start_scene", [
-      ...Object.keys(ENGINE_BY_ADMIN_KEY),
-      ...RUNWARE_SCENE_IMAGE_KEYS,
-    ]);
-    return key && isRunwareImageKey(key) ? key : null;
-  } catch {
-    return null;
+type SceneChoice =
+  | { via: "replicate"; key: string; model: string; engine: EngineDefinition }
+  | { via: "runware"; key: string; model: string }
+  | { via: "added"; key: string; model: string; adapter: SceneAdapterSnapshot };
+
+/**
+ * The engine of one NEW scene, resolved once: the place in the generator
+ * queue, the record written before sending and the request itself all use
+ * this one answer, so a settings change during the wait cannot move the scene
+ * to another model. The administrator's saved routing decides; an engine that
+ * is not selected is never used.
+ */
+async function chooseSceneEngine(): Promise<SceneChoice> {
+  const { generatorOrder, customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
+  const { RUNWARE_SCENE_IMAGE_KEYS, RUNWARE_IMAGE_MODELS } = await import("@/lib/runware/catalog");
+  const added = await customGeneratorsFor(SCENE_FUNCTION);
+  const order = await generatorOrder(SCENE_FUNCTION, [
+    ...Object.keys(ENGINE_BY_ADMIN_KEY),
+    ...RUNWARE_SCENE_IMAGE_KEYS,
+    ...added.map((record) => record.key),
+  ]);
+  const key = order[0];
+  if (!key) throw new Error("No scene generator is configured right now.");
+
+  const name = ENGINE_BY_ADMIN_KEY[key];
+  const builtIn = name ? ENGINES[name] : undefined;
+  if (builtIn) {
+    const override = process.env["PVG_IMAGE_MODEL"];
+    const engine = override ? { ...builtIn, model: override } : builtIn;
+    return { via: "replicate", key: engine.key, model: engine.model, engine };
   }
+  const runware = RUNWARE_SCENE_IMAGE_KEYS.includes(key) ? RUNWARE_IMAGE_MODELS[key] : undefined;
+  if (runware) return { via: "runware", key, model: runware.air };
+
+  // An administrator-added model runs only from its stored, validated profile.
+  const record = added.find((item) => item.key === key);
+  const { sceneModelExcluded } = await import("@/lib/admin/generators/scene-image");
+  const profile = record?.profile;
+  if (record && !sceneModelExcluded(record.provider, record.model)) {
+    if (record.provider === "Replicate" && profile?.kind === "replicate_scene") {
+      return { via: "added", key, model: record.model, adapter: { v: 1, provider: "Replicate", model: record.model, version: profile.version, profile } };
+    }
+    if (record.provider === "Runware" && profile?.kind === "runware_scene") {
+      return { via: "added", key, model: record.model, adapter: { v: 1, provider: "Runware", model: record.model, version: null, profile } };
+    }
+  }
+  throw new Error("No scene generator is configured right now.");
 }
 
 /** Key of the engine currently in use, stored with every generated scene. */
@@ -167,24 +194,27 @@ export async function startSceneRender(input: {
     /** How long the scene may keep its turn in the queue after this call ends. */
     holdSeconds?: number;
     /** Durable checkpoint, taken with a place in hand and before anything is sent. */
-    beforeSubmit: (engineKey: string) => Promise<void>;
+    beforeSubmit: (engine: SceneEngineRecord) => Promise<void>;
   };
 }): Promise<PvgStartResult> {
-  // The engine is chosen once per scene, so both branches below agree on it.
-  const runwareKey = await activeRunwareEngine();
-  const engineKey = runwareKey ?? (await activeEngine()).key;
+  // The engine is chosen once per scene; everything below uses that one choice.
+  const choice = await chooseSceneEngine();
   // The scene takes a place of its generator like every other job: when all
   // places are taken it waits its turn instead of being sent on top.
   const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
   return withGeneratorSlot(
-    engineKey,
+    choice.key,
     async () => {
-      await input.job.beforeSubmit(engineKey);
-      return sendSceneRender(input, runwareKey);
+      await input.job.beforeSubmit({
+        key: choice.key,
+        model: choice.model,
+        adapter: choice.via === "added" ? choice.adapter : null,
+      });
+      return sendSceneRender(input, choice);
     },
     {
-      functionId: "personal_video.start_scene",
-      jobKey: `personal_video.start_scene:${input.job.sceneId}`,
+      functionId: SCENE_FUNCTION,
+      jobKey: `${SCENE_FUNCTION}:${input.job.sceneId}`,
       ...(input.job.waitMs !== undefined ? { waitMs: input.job.waitMs } : {}),
       ...(input.job.holdSeconds !== undefined ? { holdSeconds: input.job.holdSeconds } : {}),
     },
@@ -193,25 +223,22 @@ export async function startSceneRender(input: {
 
 async function sendSceneRender(
   input: { prompt: string; referenceUrls: string[] },
-  runwareKey: string | null,
+  choice: SceneChoice,
 ): Promise<PvgStartResult> {
+  if (choice.via === "added") return sendAddedSceneRender(input, choice.key, choice.adapter);
+
   // Runware engines keep the identity of the reference photographs through
   // their own reference-image input.
-  if (runwareKey) {
+  if (choice.via === "runware") {
     const { runwareStartImage, RunwareError } = await import("@/lib/runware/runware.server");
-    const { RUNWARE_IMAGE_MODELS } = await import("@/lib/runware/catalog");
     try {
       const taskUUID = await runwareStartImage({
-        generatorKey: runwareKey,
+        generatorKey: choice.key,
         prompt: input.prompt,
         aspectRatio: "16:9",
         referenceImages: input.referenceUrls,
       });
-      return {
-        predictionId: `${RUNWARE_PREFIX}${taskUUID}`,
-        model: RUNWARE_IMAGE_MODELS[runwareKey]!.air,
-        engineKey: runwareKey,
-      };
+      return { predictionId: `${RUNWARE_PREFIX}${taskUUID}`, model: choice.model, engineKey: choice.key };
     } catch (err) {
       const code = err instanceof RunwareError ? err.code : "api_error";
       throw new PvgEngineError(
@@ -221,11 +248,10 @@ async function sendSceneRender(
     }
   }
 
-  const active = await activeEngine();
-  const res = await fetch(`${API_BASE}/models/${active.model}/predictions`, {
+  const res = await fetch(`${API_BASE}/models/${choice.model}/predictions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ input: active.buildInput(input) }),
+    body: JSON.stringify({ input: choice.engine.buildInput(input) }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -238,7 +264,62 @@ async function sendSceneRender(
   if (!prediction.id) {
     throw new PvgEngineError("api_error", "The engine did not accept the request.");
   }
-  return { predictionId: prediction.id, model: active.model, engineKey: active.key };
+  return { predictionId: prediction.id, model: choice.model, engineKey: choice.key };
+}
+
+/**
+ * Sends one scene to an administrator-added model, building the request only
+ * from the settings recorded for this attempt. A request the model's settings
+ * do not cover is refused before anything leaves the server. Failures carry
+ * the provider's status number so generator monitoring can see them.
+ */
+async function sendAddedSceneRender(
+  input: { prompt: string; referenceUrls: string[] },
+  key: string,
+  adapter: SceneAdapterSnapshot,
+): Promise<PvgStartResult> {
+  const scenes = await import("@/lib/admin/generators/scene-image");
+  const refused = () => Object.assign(
+    new PvgEngineError("api_error", "This engine does not accept that many reference portraits; nothing was sent."),
+    { notSent: true },
+  );
+
+  if (adapter.profile.kind === "runware_scene") {
+    const taskUUID = crypto.randomUUID();
+    const built = scenes.runwareSceneTask(adapter.model, adapter.profile, input, taskUUID);
+    if (!built.ok) throw refused();
+    const { runwareTasks, RunwareError } = await import("@/lib/runware/runware.server");
+    try {
+      await runwareTasks([built.value]);
+    } catch (err) {
+      const known = err instanceof RunwareError ? err : null;
+      const failure = new PvgEngineError(
+        (known?.code ?? "api_error") as PvgEngineErrorCode,
+        err instanceof Error ? err.message : "The scene engine could not be reached.",
+      );
+      throw known?.httpStatus != null ? Object.assign(failure, { status: known.httpStatus }) : failure;
+    }
+    return { predictionId: `${RUNWARE_PREFIX}${taskUUID}`, model: adapter.model, engineKey: key };
+  }
+
+  const built = scenes.replicateSceneInput(adapter.profile, input);
+  if (!built.ok) throw refused();
+  // The recorded version runs, never whatever is the latest one by now.
+  const res = await fetch(`${API_BASE}/predictions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ version: adapter.profile.version, input: built.value }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw Object.assign(
+      new PvgEngineError(codeForStatus(res.status), `Starting-scene engine error [${res.status}]: ${body.slice(0, 300)}`),
+      { status: res.status },
+    );
+  }
+  const prediction = (await res.json()) as { id?: string };
+  if (!prediction.id) throw new PvgEngineError("api_error", "The engine did not accept the request.");
+  return { predictionId: prediction.id, model: adapter.model, engineKey: key };
 }
 
 export type PvgProgress =

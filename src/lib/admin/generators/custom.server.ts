@@ -11,6 +11,7 @@ import {
   type CustomCapability,
   type CustomGeneratorRecord,
   type CustomProvider,
+  type GeneratorContract,
 } from "./custom";
 import type { AdapterProfile } from "./catalog";
 import { ALL_FUNCTIONS } from "./registry";
@@ -85,18 +86,33 @@ export interface CustomGeneratorInput {
   musicSetup?: unknown;
   /** Runware animation only: the model's settings as stated in the provider's documentation. */
   videoSetup?: unknown;
+  /** Runware starting scene only: the model's settings as stated in the provider's documentation. */
+  sceneSetup?: unknown;
 }
+
+/** Profiles a Super Admin states from documentation, and the input that carries each. */
+const STATED: Partial<Record<NonNullable<GeneratorContract["profile"]>, "musicSetup" | "videoSetup" | "sceneSetup">> = {
+  runware_music: "musicSetup", runware_video: "videoSetup", runware_scene: "sceneSetup",
+};
 
 /**
  * The adapter profile a contract needs, built only from provider metadata.
  * `problem` names what the metadata lacks; the model then stays a draft.
  */
 async function profileFor(
-  kind: "replicate_video" | "elevenlabs_speech" | "replicate_music" | "runware_music" | "runware_video",
+  kind: NonNullable<GeneratorContract["profile"]>,
   provider: string,
   model: string,
   musicSetup?: unknown,
 ): Promise<{ profile: Record<string, unknown> | null; problem: string | null }> {
+  if (kind === "runware_scene") {
+    // No provider request: the profile is what the administrator stated, checked against the fixed choices.
+    const { runwareSceneProfile } = await import("./scene-image");
+    const built = runwareSceneProfile(musicSetup);
+    return built.ok
+      ? { profile: built.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: `rw_${built.missing}` };
+  }
   if (kind === "runware_video") {
     // No provider request: the profile is what the administrator stated, checked against the fixed choices.
     const { runwareVideoProfile } = await import("./runware-video");
@@ -125,6 +141,13 @@ async function profileFor(
     known = await catalog.loadReplicateDetails(model).catch(() => known);
   }
   if (!known) return { profile: null, problem: "details_not_loaded" };
+  if (kind === "replicate_scene") {
+    const { deriveReplicateSceneProfile } = await import("./scene-image");
+    const scene = deriveReplicateSceneProfile(known);
+    return scene.ok
+      ? { profile: scene.profile as unknown as Record<string, unknown>, problem: null }
+      : { profile: null, problem: scene.missing };
+  }
   if (kind === "replicate_music") {
     const { deriveReplicateMusicProfile } = await import("./catalog");
     const music = deriveReplicateMusicProfile(known);
@@ -179,12 +202,17 @@ export async function saveCustomGenerator(input: CustomGeneratorInput, actor: st
   const model = input.model.trim();
   const problem = modelIdProblem(provider, model);
   if (problem) throw new CustomGeneratorError(problem);
+  // A model ruled out for start scenes is not registered for them under another name.
+  if (capability === "scene_image") {
+    const { sceneModelExcluded } = await import("./scene-image");
+    if (sceneModelExcluded(provider, model)) throw new CustomGeneratorError("scene_model_excluded");
+  }
   let profile: Record<string, unknown> | null = null;
   if (contract?.profile) {
     // An edit that does not touch the entered Runware settings keeps the stored, already validated profile.
-    const entered = contract.profile === "runware_music" ? input.musicSetup
-      : contract.profile === "runware_video" ? input.videoSetup : undefined;
-    const stated = contract.profile === "runware_music" || contract.profile === "runware_video";
+    const carrier = STATED[contract.profile];
+    const entered = carrier ? input[carrier] : undefined;
+    const stated = Boolean(carrier);
     const kept = stated && entered === undefined && input.key
       ? (await rowOf(await service(), input.key))?.profile : null;
     const built = kept?.["kind"] === contract.profile && kept["v"] === 1

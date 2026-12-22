@@ -1,5 +1,6 @@
 // Texts of "Find and add generators" in Admin → Generators, in six languages.
 import type { Lang } from "@/lib/i18n/types";
+import { SCENE_TEXTS } from "./generators-scene-i18n";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
   ({ en, ru, de, uk, fr, pl });
@@ -97,6 +98,7 @@ const GC: Record<string, Record<Lang, string>> = {
   ce_query_too_short: L("Type at least two characters.", "Введите не меньше двух символов.", "Mindestens zwei Zeichen eingeben.", "Введіть щонайменше два символи.", "Saisissez au moins deux caractères.", "Wpisz co najmniej dwa znaki."),
   ce_model_not_found: L("The provider does not know this model.", "Провайдер не знает такую модель.", "Der Anbieter kennt dieses Modell nicht.", "Провайдер не знає такої моделі.", "Le fournisseur ne connaît pas ce modèle.", "Dostawca nie zna tego modelu."),
   ce_generic: L("The action failed. Nothing was changed.", "Действие не выполнено. Ничего не изменено.", "Die Aktion ist fehlgeschlagen. Nichts wurde geändert.", "Дію не виконано. Нічого не змінено.", "L'action a échoué. Rien n'a été modifié.", "Akcja nie powiodła się. Nic nie zmieniono."),
+  ...SCENE_TEXTS,
 };
 
 export function gc(lang: Lang, key: string, vars?: Record<string, string | number>): string {

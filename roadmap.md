@@ -655,3 +655,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 ## Order 38.3 — added Runware animation models for Live Cards (2026-12-21)
 - [x] Compatible Runware picture-to-video models can be registered in Generators with settings entered from the provider's documentation (lengths, picture size, sound switch, MP4); incomplete settings keep a draft with the exact reason; sent animations are followed by their recorded task and model identifier. No database change.
 - [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
+
+## Order 38.4 — added Replicate and Runware starting-scene models for Personal Video (2026-12-22)
+- [x] Compatible Replicate (from the published description of one exact version) and Runware (settings entered with fixed choices) picture models can be registered for the starting scene in Generators; unsuitable or ruled-out models stay unavailable with the reason; the generator of an attempt is resolved once and recorded before sending.
+- [ ] Database column `pvg_scenes.generator_adapter` (optional JSON): waits for the owner's approval; until then an added starting-scene model sends nothing.
+- [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.

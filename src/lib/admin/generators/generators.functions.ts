@@ -241,6 +241,13 @@ const modelInput = z.object({
     sound: z.enum(["unset", "silent", "settings", "provider_audio", "provider_sound"]),
     section: z.string().max(30).regex(/^([a-z][A-Za-z0-9]{1,29})?$/),
   }).strict().optional(),
+  // Runware starting scene only: fixed choices and numbers, no free-form names.
+  sceneSetup: z.object({
+    textOnly: z.boolean(), jpg: z.boolean(),
+    reference: z.enum(["unset", "inputs", "root"]),
+    maxReferences: z.number().int().min(1).max(16).nullable(),
+    width: z.number().int().min(256).max(4096).nullable(), height: z.number().int().min(256).max(4096).nullable(),
+  }).strict().optional(),
 });
 
 /** Adds or edits a model. It is always stored switched off for customer jobs. */

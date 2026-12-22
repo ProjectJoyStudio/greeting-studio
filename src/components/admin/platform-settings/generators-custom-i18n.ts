@@ -1,5 +1,6 @@
 // Texts of the "Add generator" part of Admin → Generators, in six languages.
 import type { Lang } from "@/lib/i18n/types";
+import { SCENE_TEXTS } from "./generators-scene-i18n";
 
 const L = (en: string, ru: string, de: string, uk: string, fr: string, pl: string): Record<Lang, string> =>
   ({ en, ru, de, uk, fr, pl });
@@ -149,6 +150,8 @@ export const GX: Record<string, Record<Lang, string>> = {
   rw_problem_video_sound: L("It is not chosen how the model's own sound is switched off. A living card must stay silent.", "Не выбрано, как отключается собственный звук модели. Живая открытка должна оставаться без звука.", "Es ist nicht gewählt, wie der eigene Ton des Modells ausgeschaltet wird. Eine lebendige Karte muss stumm bleiben.", "Не вибрано, як вимикається власний звук моделі. Жива листівка має залишатися без звуку.", "Le mode de coupure du son propre au modèle n'est pas choisi. Une carte animée doit rester silencieuse.", "Nie wybrano, jak wyłącza się własny dźwięk modelu. Żywa kartka musi pozostać bez dźwięku."),
   rw_problem_video_section: L("The name of the provider's section is missing or is not a single word of Latin letters and digits starting with a small letter.", "Название раздела провайдера не указано или не является одним словом из латинских букв и цифр, начинающимся со строчной буквы.", "Der Name des Anbieterabschnitts fehlt oder ist kein einzelnes Wort aus lateinischen Buchstaben und Ziffern, das mit einem Kleinbuchstaben beginnt.", "Назву розділу провайдера не вказано або вона не є одним словом із латинських літер і цифр, що починається з малої літери.", "Le nom de la section du fournisseur manque ou n'est pas un seul mot de lettres latines et de chiffres commençant par une minuscule.", "Brak nazwy sekcji dostawcy albo nie jest ona jednym słowem z liter łacińskich i cyfr zaczynającym się małą literą."),
   err_generic: L("The change was not saved. Nothing was switched on.", "Изменение не сохранено. Ничего не включено.", "Die Änderung wurde nicht gespeichert. Nichts wurde eingeschaltet.", "Зміну не збережено. Нічого не ввімкнено.", "La modification n'a pas été enregistrée. Rien n'a été activé.", "Zmiana nie została zapisana. Nic nie zostało włączone."),
+  // Added starting-scene models; these also replace the earlier "adapter missing" note.
+  ...SCENE_TEXTS,
 };
 
 export function gx(lang: Lang, key: string): string {
@@ -157,6 +160,9 @@ export function gx(lang: Lang, key: string): string {
 
 export function gxError(lang: Lang, code: string): string {
   // A Runware music model names the exact setting that keeps it a draft.
-  const key = code.startsWith("profile_rw_") ? `rw_problem_${code.slice(11)}` : code.startsWith("profile_") ? "err_profile" : `err_${code}`;
+  const key = code.startsWith("profile_rw_") ? `rw_problem_${code.slice(11)}`
+    // A starting-scene model names what its published description lacks.
+    : code.startsWith("profile_scene_") ? `rs_${code.slice(8)}`
+    : code.startsWith("profile_") ? "err_profile" : `err_${code}`;
   return GX[key]?.[lang] ?? gx(lang, "err_generic");
 }
