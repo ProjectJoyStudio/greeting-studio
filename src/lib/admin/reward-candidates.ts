@@ -1,5 +1,13 @@
+export type RewardView = "all" | "ranking";
+export const REWARD_PAGE_SIZE = 25;
 export interface RewardCandidate {
   userId: string;
+  /** Name from the customer's My Profile; empty when the customer gave none. */
+  name: string;
+  /** Registered e-mail; empty when the account has none, null when it could not be read. */
+  email: string | null;
+  /** Account status as recorded (active, suspended, deleted). It says nothing about being online. */
+  status: string;
   completedOrders: number | null;
   activeDays: number | null;
   lastActivity: string | null;
@@ -13,7 +21,9 @@ export interface RewardCandidate {
 export interface RewardCandidatesData {
   allowed: boolean;
   unavailable: boolean;
+  /** Customer accounts matching the search (staff excluded). */
   total: number;
+  page: number;
   rows: RewardCandidate[];
 }
 export interface RewardHistoryRow {

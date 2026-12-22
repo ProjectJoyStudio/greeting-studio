@@ -6,15 +6,15 @@ import type { RewardAwardResult, RewardCandidatesData, RewardHistoryData } from 
 
 export const loadRewardCandidatesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ userId: z.string().trim().max(36) }))
+  .inputValidator(z.object({ search: z.string().trim().max(254), view: z.enum(["all", "ranking"]), page: z.number().int().min(1).max(1_000_000) }))
   .handler(async ({ context, data }): Promise<RewardCandidatesData> => {
     setResponseHeader("Cache-Control", "private, no-store");
     const { data: allowed, error } = await context.supabase.rpc("has_role", {
       _user_id: context.userId, _role: "super_admin",
     });
-    if (error || allowed !== true) return { allowed: false, unavailable: false, rows: [], total: 0 };
+    if (error || allowed !== true) return { allowed: false, unavailable: false, rows: [], total: 0, page: 1 };
     const { readRewardCandidates } = await import("./reward-candidates.server");
-    return readRewardCandidates(data.userId);
+    return readRewardCandidates(data.search, data.view, data.page);
   });
 
 export const loadRewardHistoryFn = createServerFn({ method: "POST" })

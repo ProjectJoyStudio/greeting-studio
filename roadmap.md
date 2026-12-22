@@ -691,3 +691,6 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 # Order 43.1 — Translated reward reasons
 - [x] Reason shown in the customer's language via existing DeepL; one saved translation per reward and language in the in-site notification records (no migration); original on failure.
+
+# Order 41.2 — Reward page: all customers, account details, activity ranking
+- [x] "All customers" view in pages with name, email, status; search by name, email or User ID; separate "Most active" view; closed-only sessions no longer count as completed (no migration).

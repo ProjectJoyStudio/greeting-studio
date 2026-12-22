@@ -1,12 +1,12 @@
 // Read-only projection of existing product registers and the credit ledger, plus the manual reward
 // (Order 42): credits move only inside the database function admin_award_reward_credits.
-import type { RewardAwardResult, RewardCandidate, RewardCandidatesData, RewardHistoryData } from "./reward-candidates";
+import { REWARD_PAGE_SIZE, type RewardAwardResult, type RewardCandidate, type RewardCandidatesData, type RewardHistoryData, type RewardView } from "./reward-candidates";
 // Existing admin clients use this boundary for tables not covered by their generated types.
 type Row = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOP = 100; // Display size, never an eligibility threshold; every matching customer is considered.
+const TOP = 100; // Size of the activity ranking, never an eligibility threshold; "All customers" lists every account.
 
 async function scan(db: Db, table: string, columns: string, userId: string | null, visit: (r: Row) => void, filter?: (q: Db) => Db) {
   // Stream one page at a time. Advance by received rows: the service may cap a page below 1,000.
@@ -31,7 +31,8 @@ const numeric = (v: unknown): number => {
   return v;
 };
 
-async function candidate(db: Db, userId: string): Promise<RewardCandidate> {
+type Activity = Omit<RewardCandidate, "name" | "email" | "status">;
+async function candidate(db: Db, userId: string): Promise<Activity> {
   const days = new Set<string>();
   let last: string | null = null;
   let activityReliable = true;
@@ -56,10 +57,11 @@ async function candidate(db: Db, userId: string): Promise<RewardCandidate> {
       }
     });
     const linked = new Set<string>();
-    await scan(db, "user_card_attempt_sessions", "id,session_key,free_order_id,created_at,closed_at,completed_at,delivered_card_id", userId, r => {
-      activity(r["created_at"], r["completed_at"], r["closed_at"]);
+    await scan(db, "user_card_attempt_sessions", "id,session_key,free_order_id,created_at,completed_at,delivered_card_id", userId, r => {
+      // A session that was only closed (abandoned, expired) is neither a completed order nor customer activity.
+      activity(r["created_at"], r["completed_at"]);
       if (typeof r["free_order_id"] === "string") linked.add(r["free_order_id"]);
-      if (r["closed_at"] || r["completed_at"] || r["delivered_card_id"] || deliveredKeys.has(String(r["session_key"]))) completedOrders! += 1;
+      if (r["completed_at"] || r["delivered_card_id"] || deliveredKeys.has(String(r["session_key"]))) completedOrders! += 1;
     });
     await scan(db, "orders", "id,status,created_at,completed_at", userId, r => {
       activity(r["created_at"], r["completed_at"]);
@@ -124,38 +126,109 @@ async function candidate(db: Db, userId: string): Promise<RewardCandidate> {
   return { userId, completedOrders, activeDays: activityReliable ? days.size : null,
     lastActivity: activityReliable ? last : null, paidCredits, purchaseBonus, giftCredits, promotionalCredits, adjustments, spentCredits };
 }
-const rank = (a: RewardCandidate, b: RewardCandidate) =>
+const rank = (a: Activity, b: Activity) =>
   (b.activeDays ?? -1) - (a.activeDays ?? -1) || (b.completedOrders ?? -1) - (a.completedOrders ?? -1)
   || (b.lastActivity ?? "").localeCompare(a.lastActivity ?? "") || a.userId.localeCompare(b.userId);
 
-export async function readRewardCandidates(search: string): Promise<RewardCandidatesData> {
-  if (search && !UUID.test(search)) return { allowed: true, unavailable: false, rows: [], total: 0 };
-  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  let total = 0;
-  const rows: RewardCandidate[] = [];
+interface Profile { id: string; display_name: string | null; account_status: string; created_at: string }
+const PROFILE = "id,display_name,account_status,created_at";
+const newestFirst = (a: Profile, b: Profile) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
+
+/** Staff accounts (any role other than customer) never appear on this page. */
+async function staffIds(db: Db): Promise<Set<string>> {
+  const staff = new Set<string>();
+  await scan(db, "user_roles", "id,user_id,role", null, r => { staff.add(String(r["user_id"])); }, q => q.neq("role", "customer"));
+  return staff;
+}
+/** Account IDs whose profile name or registered e-mail contains the text, or the account with that User ID. */
+async function matchingIds(db: Db, search: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  if (UUID.test(search)) { ids.add(search.toLowerCase()); return ids; }
+  const needle = search.toLowerCase();
+  const pattern = `%${search.replace(/[\\%_]/g, c => `\\${c}`)}%`;
+  await scan(db, "profiles", "id", null, r => { ids.add(String(r["id"])); }, q => q.ilike("display_name", pattern));
+  // E-mail addresses live only in the sign-in records; they are read there and never copied.
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error || !data || !Array.isArray(data.users)) throw new Error("unavailable");
+    for (const u of data.users) if (typeof u.email === "string" && u.email.toLowerCase().includes(needle)) ids.add(u.id);
+    if (data.users.length === 0 || !data.nextPage) break;
+  }
+  return ids;
+}
+async function profilesByIds(db: Db, ids: string[]): Promise<Profile[]> {
+  const found: Profile[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from("profiles").select(PROFILE).in("id", ids.slice(i, i + 100));
+    if (error || !Array.isArray(data)) throw new Error("unavailable");
+    found.push(...(data as Profile[]));
+  }
+  return found;
+}
+async function emailOf(db: Db, userId: string): Promise<string | null> {
   try {
-    // Profile pages are processed serially; keep only the displayed leaders, never all customer records.
-    for (let offset = 0; ; ) {
-      let q = db.from("profiles").select("id").eq("account_status", "active").order("id");
-      if (search) q = q.eq("id", search.toLowerCase());
-      const { data, error } = await q.range(offset, offset + 49);
-      if (error || !data) throw new Error("unavailable");
-      if (!data.length) break;
-      const { data: roles, error: roleError } = await db.from("user_roles").select("user_id,role").in("user_id", data.map(r => r.id));
-      if (roleError || !roles) throw new Error("unavailable");
-      const staff = new Set(roles.filter(r => r.role !== "customer").map(r => r.user_id));
-      for (const profile of data) {
-        if (staff.has(profile.id)) continue;
-        const row = await candidate(db, profile.id);
-        // No eligibility cutoff: accounts with no activity remain at the bottom with verified zeros.
-        total++;
-        rows.push(row); rows.sort(rank);
-        if (rows.length > TOP) rows.pop();
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error || !data?.user) return null;
+    return typeof data.user.email === "string" ? data.user.email : "";
+  } catch { return null; }
+}
+async function describe(db: Db, profile: Profile, activity?: Activity): Promise<RewardCandidate> {
+  const [figures, email] = await Promise.all([activity ?? candidate(db, profile.id), emailOf(db, profile.id)]);
+  return { ...figures, name: (profile.display_name ?? "").trim(), email, status: String(profile.account_status) };
+}
+async function inBatches<T, R>(items: T[], run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += 5) out.push(...await Promise.all(items.slice(i, i + 5).map(run)));
+  return out;
+}
+
+export async function readRewardCandidates(search: string, view: RewardView, page: number): Promise<RewardCandidatesData> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db: Db = supabaseAdmin;
+  try {
+    const staff = await staffIds(db);
+    // With a search, the matching accounts are resolved first; without one, every profile is read in pages.
+    const matched = search ? (await profilesByIds(db, [...await matchingIds(db, search)])).filter(p => !staff.has(p.id)).sort(newestFirst) : null;
+
+    if (view === "all") {
+      let total: number;
+      let shown: Profile[];
+      if (matched) {
+        total = matched.length;
+        shown = matched.slice((page - 1) * REWARD_PAGE_SIZE, page * REWARD_PAGE_SIZE);
+      } else {
+        // Every registered customer account, whatever its status or activity; newest registrations first.
+        let q = db.from("profiles").select(PROFILE, { count: "exact" }).order("created_at", { ascending: false }).order("id");
+        if (staff.size) q = q.not("id", "in", `(${[...staff].join(",")})`);
+        const { data, error, count: exact } = await q.range((page - 1) * REWARD_PAGE_SIZE, page * REWARD_PAGE_SIZE - 1);
+        if (error || !Array.isArray(data) || typeof exact !== "number") throw new Error("unavailable");
+        total = exact;
+        shown = data as Profile[];
       }
+      return { allowed: true, unavailable: false, total, page, rows: await inBatches(shown, p => describe(db, p)) };
+    }
+
+    // Activity ranking: every customer account is measured; only the leaders are kept for display.
+    let total = 0;
+    const leaders: { profile: Profile; figures: Activity }[] = [];
+    const order = (a: { figures: Activity }, b: { figures: Activity }) => rank(a.figures, b.figures);
+    const consider = async (profile: Profile) => {
+      if (staff.has(profile.id)) return;
+      total++;
+      leaders.push({ profile, figures: await candidate(db, profile.id) });
+      leaders.sort(order);
+      if (leaders.length > TOP) leaders.pop();
+    };
+    if (matched) for (const profile of matched) await consider(profile);
+    else for (let offset = 0; ; ) {
+      const { data, error } = await db.from("profiles").select(PROFILE).order("id").range(offset, offset + 49);
+      if (error || !Array.isArray(data)) throw new Error("unavailable");
+      if (!data.length) break;
+      for (const profile of data as Profile[]) await consider(profile);
       offset += data.length;
     }
-    return { allowed: true, unavailable: false, rows, total };
-  } catch { return { allowed: true, unavailable: true, rows: [], total: 0 }; }
+    return { allowed: true, unavailable: false, total, page: 1, rows: await inBatches(leaders, l => describe(db, l.profile, l.figures)) };
+  } catch { return { allowed: true, unavailable: true, rows: [], total: 0, page: 1 }; }
 }
 
 const HISTORY = 100;

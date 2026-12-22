@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { useAdminRole } from "@/lib/admin/role";
 import { awardRewardCreditsFn, loadRewardCandidatesFn, loadRewardHistoryFn } from "@/lib/admin/reward-candidates.functions";
-import type { RewardAwardError } from "@/lib/admin/reward-candidates";
+import { REWARD_PAGE_SIZE, type RewardAwardError, type RewardView } from "@/lib/admin/reward-candidates";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,9 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const candidatesQuery = (userId: string) => queryOptions({
-  queryKey: ["admin-reward-candidates", userId],
-  queryFn: () => loadRewardCandidatesFn({ data: { userId } }),
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const candidatesQuery = (search: string, view: RewardView, page: number) => queryOptions({
+  queryKey: ["admin-reward-candidates", search, view, page],
+  queryFn: () => loadRewardCandidatesFn({ data: { search, view, page } }),
   staleTime: 60_000,
 });
 const historyQuery = (userId: string) => queryOptions({
@@ -34,11 +35,18 @@ const AWARD_ERRORS: Record<RewardAwardError, string> = {
 const parseAmount = (v: string): number | null => /^[1-9]\d{0,9}$/.test(v.trim()) && Number(v.trim()) <= 2147483647 ? Number(v.trim()) : null;
 export const Route = createFileRoute("/admin/reward-candidates")({
   ssr: false,
-  validateSearch: (s: Record<string, unknown>): { userId?: string } => typeof s["userId"] === "string" && s["userId"] ? { userId: s["userId"] } : {},
-  loaderDeps: ({ search }) => ({ userId: search.userId ?? "" }),
+  validateSearch: (s: Record<string, unknown>): { q?: string; view?: "ranking"; page?: number } => {
+    const page = Math.floor(Number(s["page"]));
+    return {
+      ...(typeof s["q"] === "string" && s["q"].trim() ? { q: s["q"].trim().slice(0, 254) } : {}),
+      ...(s["view"] === "ranking" ? { view: "ranking" as const } : {}),
+      ...(Number.isFinite(page) && page > 1 && page <= 1_000_000 ? { page } : {}),
+    };
+  },
+  loaderDeps: ({ search }): { q: string; view: RewardView; page: number } => ({ q: search.q ?? "", view: search.view ?? "all", page: search.page ?? 1 }),
   loader: ({ context, deps }) => Promise.all([
-    context.queryClient.ensureQueryData(candidatesQuery(deps.userId)),
-    context.queryClient.ensureQueryData(historyQuery(deps.userId)),
+    context.queryClient.ensureQueryData(candidatesQuery(deps.q, deps.view, deps.page)),
+    context.queryClient.ensureQueryData(historyQuery(UUID.test(deps.q) ? deps.q : "")),
   ]),
   head: () => ({ meta: [
     { title: "Reward candidates — Project Joy Admin" },
@@ -64,10 +72,11 @@ function CandidatesNotFound() {
 function CandidatesPage() {
   const { t, lang } = useI18n();
   const { role, loading } = useAdminRole();
-  const { userId = "" } = Route.useSearch();
+  const { q = "", view = "all", page = 1 } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data } = useSuspenseQuery(candidatesQuery(userId));
-  const { data: history } = useSuspenseQuery(historyQuery(userId));
+  const { data } = useSuspenseQuery(candidatesQuery(q, view, page));
+  // Reward history narrows only for a full User ID; a name or e-mail search leaves it complete.
+  const { data: history } = useSuspenseQuery(historyQuery(UUID.test(q) ? q : ""));
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<AwardDraft | null>(null);
   const award = useServerFn(awardRewardCreditsFn);
@@ -92,27 +101,35 @@ function CandidatesPage() {
     ["giftCredits", "admin_rewards_gift"], ["promotionalCredits", "admin_rewards_promo"],
     ["adjustments", "admin_rewards_adjust"], ["spentCredits", "admin_rewards_spent"],
   ] as const;
+  const pages = Math.max(1, Math.ceil(data.total / REWARD_PAGE_SIZE));
+  const statusLabel = (s: string) => s === "active" || s === "suspended" || s === "deleted" ? t(`admin_rewards_status_${s}`) : s;
+  const tab = (active: boolean) => `rounded-lg border px-3 py-1.5 text-sm transition ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted"}`;
   return <div className="space-y-4">
     <header className="space-y-2">
       <h1 className="font-[Fraunces] text-3xl font-semibold">{t("admin_rewards_title")}</h1>
       <p className="text-sm font-medium text-primary">{t("admin_rewards_note")}</p>
       <p className="max-w-3xl text-xs text-muted-foreground">{t("admin_rewards_basis")}</p>
     </header>
-    <form key={userId} className="flex flex-col gap-2 sm:flex-row" onSubmit={e => {
+    <nav className="flex flex-wrap gap-2" aria-label={t("admin_rewards_title")}>
+      <Link to="/admin/reward-candidates" search={q ? { q } : {}} className={tab(view === "all")} aria-current={view === "all" ? "page" : undefined}>{t("admin_rewards_view_all")}</Link>
+      <Link to="/admin/reward-candidates" search={q ? { q, view: "ranking" } : { view: "ranking" }} className={tab(view === "ranking")} aria-current={view === "ranking" ? "page" : undefined}>{t("admin_rewards_view_ranking")}</Link>
+    </nav>
+    <form key={q} className="flex flex-col gap-2 sm:flex-row" onSubmit={e => {
       e.preventDefault();
-      const draft = String(new FormData(e.currentTarget).get("userId") ?? "").trim();
-      void navigate({ search: draft ? { userId: draft } : {} });
+      const text = String(new FormData(e.currentTarget).get("q") ?? "").trim();
+      void navigate({ search: { ...(text ? { q: text } : {}), ...(view === "ranking" ? { view } : {}) } });
     }}>
-      <Input name="userId" className="sm:max-w-sm" aria-label={t("admin_rewards_search")} placeholder={t("admin_rewards_search")} defaultValue={userId} maxLength={36} />
+      <Input name="q" className="sm:max-w-sm" aria-label={t("admin_rewards_search_any")} placeholder={t("admin_rewards_search_any")} defaultValue={q} maxLength={254} />
       <Button type="submit">{t("admin_rewards_find")}</Button>
-      <Button type="button" variant="outline" onClick={e => { e.currentTarget.form?.reset(); void navigate({ search: {} }); }}>{t("admin_rewards_reset")}</Button>
+      <Button type="button" variant="outline" onClick={e => { e.currentTarget.form?.reset(); void navigate({ search: view === "ranking" ? { view } : {} }); }}>{t("admin_rewards_reset")}</Button>
     </form>
     {data.unavailable ? <p role="alert" className="text-sm text-muted-foreground">{t("admin_overview_unavailable")}</p> : <>
-      <p className="text-xs text-muted-foreground">{t("admin_rewards_limit")}</p>
+      <p className="text-xs text-muted-foreground">{t(view === "ranking" ? "admin_rewards_ranking_note" : "admin_rewards_all_note")} {t("admin_rewards_total")}: {number(data.total)}</p>
       <div className="rounded-xl border border-border bg-card">
         <Table>
           <TableHeader><TableRow>
-            <TableHead>{t("admin_rewards_user")}</TableHead>
+            <TableHead>{t("admin_rewards_customer")}</TableHead>
+            <TableHead>{t("admin_rewards_status")}</TableHead>
             <TableHead>{t("admin_metric_completed_orders")}</TableHead>
             <TableHead>{t("admin_rewards_days")}</TableHead>
             <TableHead>{t("admin_rewards_last")}</TableHead>
@@ -120,16 +137,26 @@ function CandidatesPage() {
             <TableHead />
           </TableRow></TableHeader>
           <TableBody>{data.rows.map(row => <TableRow key={row.userId}>
-            <TableCell className="font-mono text-xs">{row.userId}</TableCell>
+            <TableCell className="space-y-0.5 text-xs">
+              {row.name && <div className="text-sm font-medium break-words">{row.name}</div>}
+              <div className="break-all">{row.email === null ? t("admin_overview_unavailable") : row.email}</div>
+              <div className="font-mono text-muted-foreground break-all">{row.userId}</div>
+            </TableCell>
+            <TableCell className="text-xs"><span className={row.status === "active" ? "" : "font-medium text-destructive"}>{statusLabel(row.status)}</span></TableCell>
             <TableCell>{number(row.completedOrders)}</TableCell>
             <TableCell>{number(row.activeDays)}</TableCell>
             <TableCell className="text-xs">{row.lastActivity ? new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(row.lastActivity)) : t(row.activeDays === null ? "admin_overview_unavailable" : "admin_rewards_no_date")}</TableCell>
             <TableCell><dl className="min-w-56 space-y-1 text-xs">{creditFields.map(([key, label]) => <div key={key} className="flex justify-between gap-3"><dt className="text-muted-foreground">{t(label)}</dt><dd>{number(row[key])}</dd></div>)}</dl></TableCell>
-            <TableCell><Button type="button" size="sm" variant="outline" onClick={() => setDraft({ userId: row.userId, operationId: crypto.randomUUID(), amount: "", reason: "", step: "form", error: null })}>{t("admin_rewards_award")}</Button></TableCell>
+            <TableCell><Button type="button" size="sm" variant="outline" disabled={row.status !== "active"} title={row.status !== "active" ? t("admin_rewards_award_blocked") : undefined} onClick={() => setDraft({ userId: row.userId, operationId: crypto.randomUUID(), amount: "", reason: "", step: "form", error: null })}>{t("admin_rewards_award")}</Button></TableCell>
           </TableRow>)}</TableBody>
         </Table>
-        {data.rows.length === 0 && <p className="p-5 text-sm text-muted-foreground">{t("admin_rewards_empty")}</p>}
+        {data.rows.length === 0 && <p className="p-5 text-sm text-muted-foreground">{t("admin_rewards_none")}</p>}
       </div>
+      {view === "all" && pages > 1 && <nav className="flex flex-wrap items-center gap-3 text-sm" aria-label={t("admin_rewards_page")}>
+        <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => void navigate({ search: prev => ({ ...prev, page: page - 1 > 1 ? page - 1 : undefined }) })}>{t("admin_rewards_prev")}</Button>
+        <span className="text-muted-foreground">{t("admin_rewards_page")} {number(page)} / {number(pages)}</span>
+        <Button type="button" size="sm" variant="outline" disabled={page >= pages} onClick={() => void navigate({ search: prev => ({ ...prev, page: page + 1 }) })}>{t("admin_rewards_next")}</Button>
+      </nav>}
     </>}
     <section className="space-y-2">
       <h2 className="font-[Fraunces] text-xl font-semibold">{t("admin_rewards_history")}</h2>
