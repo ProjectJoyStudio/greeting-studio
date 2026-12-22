@@ -11457,6 +11457,7 @@ export type Database = {
           created_at: string
           error_code: string | null
           error_message: string | null
+          generator_adapter: Json | null
           generator_key: string | null
           generator_model: string | null
           id: string
@@ -11479,6 +11480,7 @@ export type Database = {
           created_at?: string
           error_code?: string | null
           error_message?: string | null
+          generator_adapter?: Json | null
           generator_key?: string | null
           generator_model?: string | null
           id?: string
@@ -11500,6 +11502,7 @@ export type Database = {
           created_at?: string
           error_code?: string | null
           error_message?: string | null
+          generator_adapter?: Json | null
           generator_key?: string | null
           generator_model?: string | null
           id?: string

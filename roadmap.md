@@ -658,5 +658,5 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 ## Order 38.4 — added Replicate and Runware starting-scene models for Personal Video (2026-12-22)
 - [x] Compatible Replicate (from the published description of one exact version) and Runware (settings entered with fixed choices) picture models can be registered for the starting scene in Generators; unsuitable or ruled-out models stay unavailable with the reason; the generator of an attempt is resolved once and recorded before sending.
-- [ ] Database column `pvg_scenes.generator_adapter` (optional JSON): waits for the owner's approval; until then an added starting-scene model sends nothing.
+- [x] Database column `pvg_scenes.generator_adapter` (optional JSON, no default, no constraints) added with the owner's approval on 22 Dec 2026; it holds provider, model, version and adapter settings only — never keys, secrets or customer data.
 - [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.
