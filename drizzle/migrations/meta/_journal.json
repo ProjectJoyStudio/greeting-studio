@@ -1170,6 +1170,13 @@
       "when": 1797953746701,
       "tag": "0166_pvg_scene_generator_adapter",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1797954762444,
+      "tag": "0167_pvg_video_generator_adapter",
+      "breakpoints": true
     }
   ]
 }

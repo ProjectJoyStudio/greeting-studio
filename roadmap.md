@@ -663,5 +663,5 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 ## Order 38.5 — added Replicate and Runware final-film models for Personal Video (2026-12-22)
 - [x] Compatible models can be registered for the final film in Generators (Replicate from the published description of one exact version; Runware from settings entered with fixed choices; both with the Super Admin's statements about the sound, the route and the longest sound); unsuitable or ruled-out models stay unavailable with the reason; both routes kept; engines resolved once per send; cost from the provider's report or the model's entered cost.
-- [ ] Database column `pvg_videos.video_generator_adapter` (optional JSON, no default): the exact SQL was shown; waits for the owner's approval. Until then an added final-film model sends nothing.
+- [x] Database column `pvg_videos.video_generator_adapter` (optional JSON, no default): approved by the owner and applied on 2026-12-22, exactly one statement; holds only provider, model, version and adapter settings.
 - [ ] Not run by request: tests (written, not run), Preview checks, provider requests, any generation. No model was added or activated.

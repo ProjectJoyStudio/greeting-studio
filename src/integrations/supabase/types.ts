@@ -11590,6 +11590,7 @@ export type Database = {
           variant_index: number
           video_audio_enabled: boolean
           video_cost_usd: number | null
+          video_generator_adapter: Json | null
           video_generator_key: string | null
           video_generator_model: string | null
           video_predict_seconds: number | null
@@ -11657,6 +11658,7 @@ export type Database = {
           variant_index?: number
           video_audio_enabled?: boolean
           video_cost_usd?: number | null
+          video_generator_adapter?: Json | null
           video_generator_key?: string | null
           video_generator_model?: string | null
           video_predict_seconds?: number | null
@@ -11723,6 +11725,7 @@ export type Database = {
           variant_index?: number
           video_audio_enabled?: boolean
           video_cost_usd?: number | null
+          video_generator_adapter?: Json | null
           video_generator_key?: string | null
           video_generator_model?: string | null
           video_predict_seconds?: number | null
