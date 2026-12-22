@@ -688,3 +688,6 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 # Order 43 — One-time reward notification
 - [x] Pop-up in the customer account for each `admin_reward` record, acknowledged on close through the existing in-site notification records (no migration).
+
+# Order 43.1 — Translated reward reasons
+- [x] Reason shown in the customer's language via existing DeepL; one saved translation per reward and language in the in-site notification records (no migration); original on failure.

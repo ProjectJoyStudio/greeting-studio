@@ -7,8 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
-import { acknowledgeRewardNoticeFn, listRewardNoticesFn } from "@/lib/rewards/reward-notice.functions";
-import type { RewardNotice as Notice } from "@/lib/rewards/reward-notice";
+import { acknowledgeRewardNoticeFn, listRewardNoticesFn, translateRewardReasonFn } from "@/lib/rewards/reward-notice.functions";
+import { REWARD_LANGS, type RewardLang, type RewardNotice as Notice } from "@/lib/rewards/reward-notice";
 
 type Text = { title: string; message: string; credits: string; reason: string; close: string };
 const TEXT: Record<Lang, Text> = {
@@ -41,13 +41,15 @@ export function RewardNotice() {
   const text = TEXT[lang as Lang] ?? TEXT.en;
   const list = useServerFn(listRewardNoticesFn);
   const acknowledge = useServerFn(acknowledgeRewardNoticeFn);
+  const translate = useServerFn(translateRewardReasonFn);
+  const reader: RewardLang = (REWARD_LANGS as readonly string[]).includes(lang) ? (lang as RewardLang) : "en";
   const client = useQueryClient();
   // Keyed by account, so one person never sees notices loaded for another in the same browser.
   const { user } = useAuth();
-  const queryKey = ["reward-notices", user?.id ?? ""];
+  const queryKey = ["reward-notices", user?.id ?? "", reader];
   // Notices closed in this visit; one whose acknowledgement failed stays unrecorded and returns next visit.
   const [closed, setClosed] = useState<string[]>([]);
-  const { data } = useQuery({ queryKey, queryFn: () => list(), staleTime: Infinity, refetchOnWindowFocus: false, retry: false });
+  const { data } = useQuery({ queryKey, queryFn: () => list({ data: { lang: reader } }), staleTime: Infinity, refetchOnWindowFocus: false, retry: false });
   const closing = useMutation({
     mutationFn: (id: string) => acknowledge({ data: { id } }),
     onSuccess: (result, id) => {
@@ -56,7 +58,14 @@ export function RewardNotice() {
     },
   });
   const notice = data?.notices.find(n => !closed.includes(n.id));
+  // The reason in the reader's language: asked once, saved on the server; the original shows meanwhile and on failure.
+  const wording = useQuery({
+    queryKey: ["reward-reason", user?.id ?? "", notice?.id ?? "", reader],
+    queryFn: () => translate({ data: { id: notice?.id ?? "", lang: reader } }),
+    enabled: Boolean(notice?.translate), staleTime: Infinity, refetchOnWindowFocus: false, retry: false,
+  });
   if (!notice) return null;
+  const reason = wording.data?.text ?? notice.translated ?? notice.reason;
   const close = () => {
     setClosed(ids => [...ids, notice.id]);
     closing.mutate(notice.id);
@@ -73,10 +82,10 @@ export function RewardNotice() {
           <p className="text-xs text-muted-foreground">{text.credits}</p>
           <p className="font-display text-4xl font-semibold text-primary">+{new Intl.NumberFormat(lang).format(notice.amount)}</p>
         </div>
-        {notice.reason && (
+        {reason && (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">{text.reason}</p>
-            <p className="whitespace-pre-wrap break-words text-sm text-foreground">{notice.reason}</p>
+            <p className="whitespace-pre-wrap break-words text-sm text-foreground">{reason}</p>
           </div>
         )}
         <DialogFooter className="sm:justify-center">
