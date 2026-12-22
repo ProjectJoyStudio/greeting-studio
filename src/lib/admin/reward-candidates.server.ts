@@ -1,5 +1,6 @@
-// Read-only projection of existing product registers and the credit ledger. No reward/debit RPCs.
-import type { RewardCandidate, RewardCandidatesData } from "./reward-candidates";
+// Read-only projection of existing product registers and the credit ledger, plus the manual reward
+// (Order 42): credits move only inside the database function admin_award_reward_credits.
+import type { RewardAwardResult, RewardCandidate, RewardCandidatesData, RewardHistoryData } from "./reward-candidates";
 // Existing admin clients use this boundary for tables not covered by their generated types.
 type Row = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -155,4 +156,44 @@ export async function readRewardCandidates(search: string): Promise<RewardCandid
     }
     return { allowed: true, unavailable: false, rows, total };
   } catch { return { allowed: true, unavailable: true, rows: [], total: 0 }; }
+}
+
+const HISTORY = 100;
+/** Latest manual rewards from the existing credit history (source "admin_reward"), newest first. */
+export async function readRewardHistory(search: string): Promise<RewardHistoryData> {
+  if (search && !UUID.test(search)) return { allowed: true, unavailable: false, rows: [] };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db: Db = supabaseAdmin;
+  let q = db.from("credit_transactions").select("id,user_id,amount,description,metadata,reference_id,created_at")
+    .eq("source", "admin_reward").order("created_at", { ascending: false }).order("id");
+  if (search) q = q.eq("user_id", search.toLowerCase());
+  const { data, error } = await q.range(0, HISTORY - 1);
+  if (error || !Array.isArray(data)) return { allowed: true, unavailable: true, rows: [] };
+  const text = (v: unknown) => typeof v === "string" && v ? v : null;
+  return { allowed: true, unavailable: false, rows: (data as Row[]).map(r => {
+    const meta = r["metadata"] && typeof r["metadata"] === "object" ? r["metadata"] as Row : {};
+    return { id: String(r["id"]), operationId: text(r["reference_id"]), userId: String(r["user_id"]),
+      amount: typeof r["amount"] === "number" ? r["amount"] : 0, reason: text(r["description"]),
+      adminId: text(meta["admin_id"]), createdAt: String(r["created_at"]) };
+  }) };
+}
+
+/**
+ * One confirmed reward. `actor` is the signed-in Super Admin taken from the server session, never from
+ * the browser. Eligibility, the balance change, the history record and the audit entry happen together
+ * in the database; a repeated operation ID adds nothing.
+ */
+export async function awardRewardCredits(actor: string, input: { userId: string; amount: number; reason: string; operationId: string }): Promise<RewardAwardResult> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db: Db = supabaseAdmin;
+  const { data, error } = await db.rpc("admin_award_reward_credits", {
+    _actor: actor, _user_id: input.userId, _amount: input.amount, _reason: input.reason, _operation_id: input.operationId,
+  });
+  if (error || !data || typeof data !== "object") return { ok: false, error: "failed" };
+  const result = data as Row;
+  if (result["ok"] === true) return { ok: true, reused: result["reused"] === true };
+  const code = String(result["error"]);
+  if (code === "forbidden" || code === "not_eligible" || code === "operation_mismatch") return { ok: false, error: code };
+  if (code === "invalid_amount" || code === "reason_required") return { ok: false, error: "invalid" };
+  return { ok: false, error: "failed" };
 }

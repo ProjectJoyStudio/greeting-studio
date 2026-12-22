@@ -680,3 +680,8 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 - [x] Full-administrator authorization plus existing individual Live Cards, Video Greetings and Accounting viewing rights; unavailable or incomplete figures are shown as “Data unavailable”, never invented as zero. Currencies stay separate, and provider top-ups/payments/estimates are not counted as platform costs.
 - [ ] Not run by request: tests, audits, Preview checks and external provider requests.
 
+
+# Order 42 — Manual reward credits
+- [x] Database function `admin_award_reward_credits` (migration 0168): atomic, one record per operation ID, active customers only.
+- [x] Award Credits action, confirmation dialog, reward history, six languages on Admin → Reward candidates.
+- [ ] Customer notifications about rewards — waits for the next owner order.

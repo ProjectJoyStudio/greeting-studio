@@ -16,3 +16,21 @@ export interface RewardCandidatesData {
   total: number;
   rows: RewardCandidate[];
 }
+export interface RewardHistoryRow {
+  id: string;
+  operationId: string | null;
+  userId: string;
+  amount: number;
+  reason: string | null;
+  adminId: string | null;
+  createdAt: string;
+}
+export interface RewardHistoryData {
+  allowed: boolean;
+  unavailable: boolean;
+  rows: RewardHistoryRow[];
+}
+export type RewardAwardError = "forbidden" | "invalid" | "not_eligible" | "operation_mismatch" | "failed";
+export type RewardAwardResult =
+  | { ok: true; reused: boolean }
+  | { ok: false; error: RewardAwardError };

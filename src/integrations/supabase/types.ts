@@ -16147,6 +16147,16 @@ export type Database = {
         Args: { _amount: number; _reason?: string; _user_id: string }
         Returns: number
       }
+      admin_award_reward_credits: {
+        Args: {
+          _actor: string
+          _amount: number
+          _operation_id: string
+          _reason: string
+          _user_id: string
+        }
+        Returns: Json
+      }
       admin_extend_memory_book: {
         Args: {
           _actor: string
