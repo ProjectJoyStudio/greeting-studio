@@ -694,3 +694,6 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 # Order 41.2 — Reward page: all customers, account details, activity ranking
 - [x] "All customers" view in pages with name, email, status; search by name, email or User ID; separate "Most active" view; closed-only sessions no longer count as completed (no migration).
+
+# Order 44 — Real Customers page
+- [x] Admin → Customers reads the sign-in records, profiles, wallets and the existing order reader; search, status filter, pages, read-only details; demo records and fake actions removed; First Free Greeting kept (no migration).

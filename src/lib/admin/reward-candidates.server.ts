@@ -1,5 +1,6 @@
 // Read-only projection of existing product registers and the credit ledger, plus the manual reward
 // (Order 42): credits move only inside the database function admin_award_reward_credits.
+import type { CustomerProducts } from "./customers";
 import { REWARD_PAGE_SIZE, type RewardAwardResult, type RewardCandidate, type RewardCandidatesData, type RewardHistoryData, type RewardView } from "./reward-candidates";
 // Existing admin clients use this boundary for tables not covered by their generated types.
 type Row = Record<string, unknown>;
@@ -8,7 +9,7 @@ type Db = any;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOP = 100; // Size of the activity ranking, never an eligibility threshold; "All customers" lists every account.
 
-async function scan(db: Db, table: string, columns: string, userId: string | null, visit: (r: Row) => void, filter?: (q: Db) => Db) {
+export async function scan(db: Db, table: string, columns: string, userId: string | null, visit: (r: Row) => void, filter?: (q: Db) => Db) {
   // Stream one page at a time. Advance by received rows: the service may cap a page below 1,000.
   for (let offset = 0; ; ) {
     let q = db.from(table).select(columns).order("id");
@@ -33,6 +34,20 @@ const numeric = (v: unknown): number => {
 
 type Activity = Omit<RewardCandidate, "name" | "email" | "status">;
 async function candidate(db: Db, userId: string): Promise<Activity> {
+  const { products, ...figures } = await measureCustomer(db, userId);
+  void products;
+  return figures;
+}
+/**
+ * One customer's recorded figures. `products` splits the same completed-order count by product and adds
+ * how many records were started there (Customers page, Order 44); null when any product could not be read.
+ */
+export async function measureCustomer(db: Db, userId: string): Promise<Activity & { products: CustomerProducts | null }> {
+  const products: CustomerProducts = {
+    cards: { started: 0, completed: 0 }, live: { started: 0, completed: 0 }, video: { started: 0, completed: 0 },
+    books: { started: 0, completed: 0 }, other: { started: 0, completed: 0 },
+  };
+  let productsReliable = true;
   const days = new Set<string>();
   let last: string | null = null;
   let activityReliable = true;
@@ -51,9 +66,10 @@ async function candidate(db: Db, userId: string): Promise<Activity> {
     const deliveredKeys = new Set<string>();
     await scan(db, "user_greeting_cards", "id,attempt_session_key,created_at,delivered_at,retention_started_at", userId, r => {
       activity(r["created_at"], r["delivered_at"]);
+      if (typeof r["attempt_session_key"] !== "string") products.cards.started += 1;
       if (r["delivered_at"] || r["retention_started_at"]) {
         if (typeof r["attempt_session_key"] === "string") deliveredKeys.add(r["attempt_session_key"]);
-        else completedOrders! += 1;
+        else { completedOrders! += 1; products.cards.completed += 1; }
       }
     });
     const linked = new Set<string>();
@@ -61,11 +77,14 @@ async function candidate(db: Db, userId: string): Promise<Activity> {
       // A session that was only closed (abandoned, expired) is neither a completed order nor customer activity.
       activity(r["created_at"], r["completed_at"]);
       if (typeof r["free_order_id"] === "string") linked.add(r["free_order_id"]);
-      if (r["completed_at"] || r["delivered_card_id"] || deliveredKeys.has(String(r["session_key"]))) completedOrders! += 1;
+      products.cards.started += 1;
+      if (r["completed_at"] || r["delivered_card_id"] || deliveredKeys.has(String(r["session_key"]))) { completedOrders! += 1; products.cards.completed += 1; }
     });
     await scan(db, "orders", "id,status,created_at,completed_at", userId, r => {
       activity(r["created_at"], r["completed_at"]);
-      if (!linked.has(String(r["id"])) && r["status"] === "completed") completedOrders! += 1;
+      if (linked.has(String(r["id"]))) return;
+      products.other.started += 1;
+      if (r["status"] === "completed") { completedOrders! += 1; products.other.completed += 1; }
     });
     // Existing SQL-backed Live Cards order classifier handles sessions and standalone legacy images.
     const { searchLiveOrders } = await import("./live-orders/orders.server");
@@ -77,16 +96,20 @@ async function candidate(db: Db, userId: string): Promise<Activity> {
       if (result.total !== expected) throw new Error("unavailable");
       for (const r of result.rows) {
         activity(r.createdAt, r.firstDeliveredAt);
-        if (r.stage === "completed" || r.stage === "delivered" || r.firstDeliveredAt !== null || r.finalized > 0) completedOrders! += 1;
+        if (r.stage === "completed" || r.stage === "delivered" || r.firstDeliveredAt !== null || r.finalized > 0) { completedOrders! += 1; products.live.completed += 1; }
       }
       seen += result.rows.length;
       if (seen >= expected) break;
       if (!result.rows.length) throw new Error("unavailable");
     }
-    completedOrders += await count(db.from("pvg_projects").select("id", { count: "exact", head: true }).eq("user_id", userId)
+    products.live.started = expected ?? 0;
+    products.video.completed = await count(db.from("pvg_projects").select("id", { count: "exact", head: true }).eq("user_id", userId)
       .or("status.eq.completed,and(status_before_delete.eq.completed,deleted_at.not.is.null),and(status_before_delete.eq.completed,permanently_deleted.is.true)"));
-    completedOrders += await count(db.from("memory_book_projects").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "completed"));
-  } catch { completedOrders = null; activityReliable = false; }
+    products.books.completed = await count(db.from("memory_book_projects").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "completed"));
+    completedOrders += products.video.completed + products.books.completed;
+    products.video.started = await count(db.from("pvg_projects").select("id", { count: "exact", head: true }).eq("user_id", userId));
+    products.books.started = await count(db.from("memory_book_projects").select("id", { count: "exact", head: true }).eq("user_id", userId));
+  } catch { completedOrders = null; activityReliable = false; productsReliable = false; }
 
   // Product creations, saved drafts and recorded completion/handoff events, not background updated_at.
   for (const [table, columns] of [
@@ -123,7 +146,7 @@ async function candidate(db: Db, userId: string): Promise<Activity> {
       if (amount < 0 && ["order_charge", "storage_extension", "charity_donation"].includes(String(r["txn_type"]))) spentCredits! += -amount;
     }, q => q.eq("status", "completed"));
   } catch { giftCredits = promotionalCredits = adjustments = spentCredits = null; activityReliable = false; }
-  return { userId, completedOrders, activeDays: activityReliable ? days.size : null,
+  return { userId, products: productsReliable ? products : null, completedOrders, activeDays: activityReliable ? days.size : null,
     lastActivity: activityReliable ? last : null, paidCredits, purchaseBonus, giftCredits, promotionalCredits, adjustments, spentCredits };
 }
 const rank = (a: Activity, b: Activity) =>
@@ -135,7 +158,7 @@ const PROFILE = "id,display_name,account_status,created_at";
 const newestFirst = (a: Profile, b: Profile) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
 
 /** Staff accounts (any role other than customer) never appear on this page. */
-async function staffIds(db: Db): Promise<Set<string>> {
+export async function staffIds(db: Db): Promise<Set<string>> {
   const staff = new Set<string>();
   await scan(db, "user_roles", "id,user_id,role", null, r => { staff.add(String(r["user_id"])); }, q => q.neq("role", "customer"));
   return staff;
@@ -176,7 +199,7 @@ async function describe(db: Db, profile: Profile, activity?: Activity): Promise<
   const [figures, email] = await Promise.all([activity ?? candidate(db, profile.id), emailOf(db, profile.id)]);
   return { ...figures, name: (profile.display_name ?? "").trim(), email, status: String(profile.account_status) };
 }
-async function inBatches<T, R>(items: T[], run: (item: T) => Promise<R>): Promise<R[]> {
+export async function inBatches<T, R>(items: T[], run: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += 5) out.push(...await Promise.all(items.slice(i, i + 5).map(run)));
   return out;

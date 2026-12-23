@@ -1,972 +1,255 @@
-import { useMemo, useState } from "react";
+// Admin → Customers (Order 44): a read-only list of real registered customer accounts with a compact
+// detail view. Nothing on this page changes an account, a balance or an order.
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { RefreshCw } from "lucide-react";
 
 import { FirstFreePanel } from "./FirstFreePanel";
-import {
-  Plus, RefreshCw, Search, Eye, Pencil, Ban, ShieldCheck, Trash2, X, AlertTriangle,
-  Mail, MessageSquare, Bell, KeyRound, Gift, Crown, Star, Trophy, ExternalLink, Copy, XCircle,
-  Monitor, Globe2, Wallet, Clock, ClipboardList,
-} from "lucide-react";
-
-import { useI18n } from "@/lib/i18n";
-import { LANGS, type Lang } from "@/lib/i18n/types";
-import {
-  DEMO_USERS, ACCOUNT_STATUSES, SUBSCRIPTION_TYPES, STATUS_TONE, SUBSCRIPTION_TONE,
-  COUNTRY_CODES, makeTestUser, validateUser, enrichUser, totalSpentFor, avgOrderValueFor,
-  ORDER_STATUS_TONE, NOTIF_STATUS_TONE, SUB_HISTORY_TONE, VIP_TONE,
-  type UserRecord, type AccountStatus, type SubscriptionType, type EnrichedUser,
-  type InternalNote, type VipTier,
-} from "@/lib/admin/users";
 import { useLocalUsers, type LocalUsers } from "./i18n";
+import { useI18n } from "@/lib/i18n";
+import type { Lang } from "@/lib/i18n/types";
+import { useAdminRole } from "@/lib/admin/role";
+import { loadCustomerDetailsFn, loadCustomersFn } from "@/lib/admin/customers.functions";
+import {
+  CUSTOMER_PAGE_SIZE, CUSTOMER_STATUS_FILTERS,
+  type CustomerCredits, type CustomerDetails, type CustomerProducts, type CustomerStatusFilter,
+} from "@/lib/admin/customers";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const inputCls =
-  "w-full rounded-md border border-border/60 bg-background px-2.5 py-1.5 text-sm outline-none focus:border-primary/60";
-const btnBase =
-  "inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted/50 disabled:opacity-40 disabled:pointer-events-none";
-const btnPrimary =
-  "inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow hover:bg-primary/90";
-const btnDanger =
-  "inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-200";
-
-type SortKey = "newest" | "oldest" | "credits" | "orders";
+const route = getRouteApi("/admin/users");
+const KNOWN_STATUS = new Set(["active", "suspended", "deleted"]);
 
 export function UsersPage() {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const L = useLocalUsers(lang);
-
-  const [users, setUsers] = useState<UserRecord[]>(() => [...DEMO_USERS]);
-  const [tick, setTick] = useState(0);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | AccountStatus>("all");
-  const [countryFilter, setCountryFilter] = useState<"all" | string>("all");
-  const [languageFilter, setLanguageFilter] = useState<"all" | Lang>("all");
-  const [subFilter, setSubFilter] = useState<"all" | SubscriptionType>("all");
-  const [sortKey, setSortKey] = useState<SortKey>("newest");
-
-  const [viewing, setViewing] = useState<UserRecord | null>(null);
-  const [editing, setEditing] = useState<UserRecord | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<UserRecord | null>(null);
-  const [notesByUser, setNotesByUser] = useState<Record<string, InternalNote[]>>({});
-
-  const filtered = useMemo(() => {
-    void tick;
-    const q = query.trim().toLowerCase();
-    let list = users.filter((u) => {
-      if (statusFilter !== "all" && u.status !== statusFilter) return false;
-      if (countryFilter !== "all" && u.country !== countryFilter) return false;
-      if (languageFilter !== "all" && u.language !== languageFilter) return false;
-      if (subFilter !== "all" && u.subscription !== subFilter) return false;
-      if (q) {
-        const hay = `${u.id} ${u.fullName} ${u.email}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-    list = [...list].sort((a, b) => {
-      switch (sortKey) {
-        case "newest": return b.registrationDate.localeCompare(a.registrationDate);
-        case "oldest": return a.registrationDate.localeCompare(b.registrationDate);
-        case "credits": return b.creditsBalance - a.creditsBalance;
-        case "orders": return b.totalOrders - a.totalOrders;
-      }
-    });
-    return list;
-  }, [users, query, statusFilter, countryFilter, languageFilter, subFilter, sortKey, tick]);
-
-  const setStatus = (id: string, status: AccountStatus) =>
-    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status } : u)));
-
-  const doDelete = (u: UserRecord) => {
-    setUsers((prev) => prev.filter((x) => x.id !== u.id));
-    setConfirmDelete(null);
+  const { role, loading: roleLoading } = useAdminRole();
+  const { q = "", status = "all", page = 1 } = route.useSearch();
+  const navigate = route.useNavigate();
+  const [opened, setOpened] = useState<string | null>(null);
+  // The server decides again; this only avoids a request that is certain to be refused.
+  const mayRead = role === "admin" || role === "super_admin";
+  const list = useQuery({
+    queryKey: ["admin-customers", q, status, page],
+    queryFn: () => loadCustomersFn({ data: { search: q, status, page } }),
+    enabled: mayRead,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+  const data = list.data;
+  const number = (n: number) => new Intl.NumberFormat(lang).format(n);
+  const statusLabel = (s: string | null) => s === null ? L("unavailable") : KNOWN_STATUS.has(s) ? t(`admin_rewards_status_${s}`) : s;
+  const filterLabel = (s: CustomerStatusFilter) => s === "all" ? L("st_all") : s === "none" ? L("st_none") : statusLabel(s);
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / CUSTOMER_PAGE_SIZE));
+  const go = (next: { q?: string; status?: CustomerStatusFilter; page?: number }) => {
+    const text = next.q ?? q;
+    const filter = next.status ?? status;
+    const target = next.page ?? 1;
+    void navigate({ search: { ...(text ? { q: text } : {}), ...(filter !== "all" ? { status: filter } : {}), ...(target > 1 ? { page: target } : {}) } });
   };
-
-  const doSave = (draft: UserRecord) => {
-    setUsers((prev) => prev.map((u) => (u.id === draft.id ? draft : u)));
-    setEditing(null);
-  };
-
-  const activeCountries = useMemo(() => {
-    const s = new Set<string>(COUNTRY_CODES);
-    users.forEach((u) => s.add(u.country));
-    return Array.from(s).sort();
-  }, [users]);
 
   return (
     <div className="space-y-6">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <div className="min-w-0">
           <h1 className="font-[Fraunces] text-2xl font-semibold text-foreground sm:text-3xl">{L("title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{L("subtitle")}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setTick((n) => n + 1)} className={btnBase}>
-            <RefreshCw className="h-4 w-4" /> {L("refresh")}
-          </button>
-          <button type="button" onClick={() => setUsers((prev) => [makeTestUser(), ...prev])} className={btnPrimary}>
-            <Plus className="h-4 w-4" /> {L("create_test")}
-          </button>
-        </div>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={!mayRead || list.isFetching} onClick={() => void list.refetch()}>
+          <RefreshCw className={`h-4 w-4 ${list.isFetching ? "animate-spin" : ""}`} /> {L("refresh")}
+        </Button>
       </header>
-
-      <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{L("demo_notice")}</span>
-      </div>
 
       <FirstFreePanel />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={L("search_placeholder")}
-            className="w-full rounded-md border border-border/60 bg-background py-1.5 pl-8 pr-3 text-sm outline-none focus:border-primary/60"
-          />
-        </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} aria-label={L("filter_status")} className="rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm">
-          <option value="all">{L("filter_status")}: {L("filter_all")}</option>
-          {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{L(`st_${s}`)}</option>)}
-        </select>
-        <select value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} aria-label={L("filter_country")} className="rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm">
-          <option value="all">{L("filter_country")}: {L("filter_all")}</option>
-          {activeCountries.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select value={languageFilter} onChange={(e) => setLanguageFilter(e.target.value as typeof languageFilter)} aria-label={L("filter_language")} className="rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm">
-          <option value="all">{L("filter_language")}: {L("filter_all")}</option>
-          {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-        </select>
-        <select value={subFilter} onChange={(e) => setSubFilter(e.target.value as typeof subFilter)} aria-label={L("filter_subscription")} className="rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm">
-          <option value="all">{L("filter_subscription")}: {L("filter_all")}</option>
-          {SUBSCRIPTION_TYPES.map((s) => <option key={s} value={s}>{L(`sub_${s}`)}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="hidden sm:inline">{L("sort_by")}</span>
-          <select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} className="rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm text-foreground">
-            <option value="newest">{L("sort_newest")}</option>
-            <option value="oldest">{L("sort_oldest")}</option>
-            <option value="credits">{L("sort_credits")}</option>
-            <option value="orders">{L("sort_orders")}</option>
-          </select>
-        </label>
-      </div>
+      {roleLoading ? <p className="text-sm text-muted-foreground">{L("loading")}</p>
+        : !mayRead || data?.allowed === false ? <p role="alert" className="text-sm text-muted-foreground">{L("denied")}</p>
+        : <section className="space-y-4" aria-label={L("title")}>
+          <form key={q} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" onSubmit={e => {
+            e.preventDefault();
+            go({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() });
+          }}>
+            <Input name="q" className="sm:max-w-sm" aria-label={L("search")} placeholder={L("search")} defaultValue={q} maxLength={254} />
+            <Button type="submit">{L("find")}</Button>
+            <Button type="button" variant="outline" onClick={e => { e.currentTarget.form?.reset(); void navigate({ search: {} }); }}>{L("reset")}</Button>
+            <Select value={status} onValueChange={v => go({ status: CUSTOMER_STATUS_FILTERS.find(s => s === v) ?? "all" })}>
+              <SelectTrigger className="sm:w-56" aria-label={L("status_filter")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CUSTOMER_STATUS_FILTERS.map(s => <SelectItem key={s} value={s}>{filterLabel(s)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </form>
+          <p className="text-xs text-muted-foreground">{L("note")}</p>
 
-      {/* Desktop table */}
-      <div className="hidden overflow-x-auto rounded-xl border border-border/60 bg-card/70 md:block">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2">{L("col_id")}</th>
-              <th className="px-3 py-2">{L("col_name")}</th>
-              <th className="px-3 py-2">{L("col_email")}</th>
-              <th className="px-3 py-2">{L("col_country")}</th>
-              <th className="px-3 py-2">{L("col_language")}</th>
-              <th className="px-3 py-2">{L("col_registered")}</th>
-              <th className="px-3 py-2">{L("col_status")}</th>
-              <th className="px-3 py-2 text-right">{L("col_credits")}</th>
-              <th className="px-3 py-2">{L("col_subscription")}</th>
-              <th className="px-3 py-2 text-right">{L("col_orders")}</th>
-              <th className="px-3 py-2 text-right">{L("col_actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((u) => (
-              <tr key={u.id} className="border-t border-border/50 hover:bg-muted/20">
-                <td className="px-3 py-2 font-mono text-xs">{u.id}</td>
-                <td className="px-3 py-2 font-medium text-foreground">{u.fullName}</td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{u.email}</td>
-                <td className="px-3 py-2 text-xs">{u.country}</td>
-                <td className="px-3 py-2 text-xs uppercase text-muted-foreground">{u.language}</td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(u.registrationDate, lang)}</td>
-                <td className="px-3 py-2"><StatusPill status={u.status} L={L} /></td>
-                <td className="px-3 py-2 text-right font-medium">{u.creditsBalance}</td>
-                <td className="px-3 py-2"><SubPill sub={u.subscription} L={L} /></td>
-                <td className="px-3 py-2 text-right text-xs">{u.totalOrders}</td>
-                <td className="px-3 py-2">
-                  <RowActions
-                    L={L}
-                    user={u}
-                    onView={() => setViewing(u)}
-                    onEdit={() => setEditing({ ...u })}
-                    onBlock={() => setStatus(u.id, "blocked")}
-                    onUnblock={() => setStatus(u.id, "active")}
-                    onDelete={() => setConfirmDelete(u)}
-                  />
-                </td>
-              </tr>
-            ))}
-            {filtered.length === 0 && (
-              <tr><td colSpan={11} className="px-3 py-8 text-center text-sm text-muted-foreground">{L("empty")}</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile stacked cards */}
-      <div className="grid gap-3 md:hidden">
-        {filtered.map((u) => (
-          <div key={u.id} className="rounded-xl border border-border/60 bg-card/70 p-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate font-medium text-foreground">{u.fullName}</div>
-                <div className="truncate text-[11px] text-muted-foreground">{u.email}</div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{u.id}</div>
+          {list.isError || data?.unavailable ? <p role="alert" className="text-sm text-muted-foreground">{L("unavailable")}</p>
+            : !data ? <p className="text-sm text-muted-foreground">{L("loading")}</p>
+            : <>
+              <p className="text-xs text-muted-foreground">{L("found")}: {number(data.total)}</p>
+              <div className="rounded-xl border border-border bg-card">
+                <Table>
+                  <TableHeader><TableRow>
+                    <TableHead>{L("col_customer")}</TableHead>
+                    <TableHead>{L("col_registered")}</TableHead>
+                    <TableHead>{L("col_status")}</TableHead>
+                    <TableHead className="text-right">{L("col_credits")}</TableHead>
+                    <TableHead className="text-right">{L("col_orders")}</TableHead>
+                    <TableHead />
+                  </TableRow></TableHeader>
+                  <TableBody>
+                    {data.rows.map(row => <TableRow key={row.userId}>
+                      <TableCell className="space-y-0.5 text-xs">
+                        <div className={row.name ? "text-sm font-medium text-foreground" : "text-sm text-muted-foreground"}>{row.name || L("not_provided")}</div>
+                        <div className="break-all text-muted-foreground">{row.email || L("not_provided")}</div>
+                        <div className="break-all font-mono text-[11px] text-muted-foreground">{row.userId}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">{date(row.registeredAt, lang, L)}</TableCell>
+                      <TableCell className="text-xs">
+                        <div>{statusLabel(row.status)}</div>
+                        {row.signInBlocked && <div className="text-destructive">{L("sign_in_blocked")}</div>}
+                      </TableCell>
+                      <TableCell className="text-right font-medium">{row.credits ? number(total(row.credits)) : L("unavailable")}</TableCell>
+                      <TableCell className="text-right">{row.completedOrders === null ? L("unavailable") : number(row.completedOrders)}</TableCell>
+                      <TableCell className="text-right">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setOpened(row.userId)}>{L("details")}</Button>
+                      </TableCell>
+                    </TableRow>)}
+                    {data.rows.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">{L("empty")}</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
               </div>
-              <StatusPill status={u.status} L={L} />
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-              <Info label={L("col_country")} value={u.country} />
-              <Info label={L("col_language")} value={u.language.toUpperCase()} />
-              <Info label={L("col_credits")} value={String(u.creditsBalance)} />
-              <Info label={L("col_orders")} value={String(u.totalOrders)} />
-              <Info label={L("col_registered")} value={formatDate(u.registrationDate, lang)} />
-              <div className="flex items-center gap-2"><span className="text-muted-foreground">{L("col_subscription")}:</span><SubPill sub={u.subscription} L={L} /></div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <RowActions
-                L={L}
-                user={u}
-                onView={() => setViewing(u)}
-                onEdit={() => setEditing({ ...u })}
-                onBlock={() => setStatus(u.id, "blocked")}
-                onUnblock={() => setStatus(u.id, "active")}
-                onDelete={() => setConfirmDelete(u)}
-              />
-            </div>
-          </div>
-        ))}
-        {filtered.length === 0 && (
-          <div className="rounded-xl border border-border/60 bg-card/70 p-6 text-center text-sm text-muted-foreground">{L("empty")}</div>
-        )}
-      </div>
+              <nav className="flex flex-wrap items-center justify-between gap-2" aria-label={L("page_of", { n: page, m: pages })}>
+                <span className="text-xs text-muted-foreground">{L("page_of", { n: page, m: pages })}</span>
+                <span className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: page - 1 })}>{L("prev")}</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: page + 1 })}>{L("next")}</Button>
+                </span>
+              </nav>
+            </>}
+        </section>}
 
-      {viewing && (
-        <ViewModal
-          user={viewing}
-          L={L}
-          lang={lang}
-          notes={notesByUser[viewing.id] ?? []}
-          onNotesChange={(next) => setNotesByUser((m) => ({ ...m, [viewing.id]: next }))}
-          onStatusChange={(s) => {
-            setStatus(viewing.id, s);
-            setViewing((v) => (v ? { ...v, status: s } : v));
-          }}
-          onGrantCredits={(amount) => {
-            setUsers((prev) =>
-              prev.map((u) =>
-                u.id === viewing.id
-                  ? { ...u, creditsBalance: u.creditsBalance + amount, creditsPurchased: u.creditsPurchased + amount }
-                  : u,
-              ),
-            );
-            setViewing((v) => (v ? { ...v, creditsBalance: v.creditsBalance + amount, creditsPurchased: v.creditsPurchased + amount } : v));
-          }}
-          onClose={() => setViewing(null)}
-          onEdit={() => { setEditing({ ...viewing }); setViewing(null); }}
-        />
-      )}
-      {editing && (
-        <EditModal
-          initial={editing}
-          users={users}
-          L={L}
-          onClose={() => setEditing(null)}
-          onSave={doSave}
-        />
-      )}
-      {confirmDelete && (
-        <ConfirmDialog
-          title={L("confirm_delete_title")}
-          body={`${L("confirm_delete_body")} — ${confirmDelete.fullName} (${confirmDelete.email})`}
-          confirmLabel={L("act_delete")}
-          onCancel={() => setConfirmDelete(null)}
-          onConfirm={() => doDelete(confirmDelete)}
-          danger
-          L={L}
-        />
-      )}
+      {opened && <CustomerDialog userId={opened} L={L} lang={lang} statusLabel={statusLabel} number={number} onClose={() => setOpened(null)} />}
     </div>
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="truncate text-foreground">{value}</div>
-    </div>
-  );
+const total = (c: CustomerCredits) => c.bonus + c.purchased;
+function date(iso: string | null, lang: Lang, L: LocalUsers, withTime = false): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return L("unavailable");
+  return withTime ? new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) : new Date(iso).toLocaleDateString(lang, { dateStyle: "medium" });
 }
 
-function StatusPill({ status, L }: { status: AccountStatus; L: LocalUsers }) {
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[status]}`}>
-      {L(`st_${status}`)}
-    </span>
-  );
-}
+// Each product keeps its own administration section; this page only points to it.
+const PRODUCTS = [
+  { key: "cards", label: "p_cards", to: "/admin/user-drafts" },
+  { key: "live", label: "p_live", to: "/admin/user-live-cards" },
+  { key: "video", label: "p_video", to: "/admin/user-video-greetings" },
+  { key: "books", label: "p_books", to: "/admin/memory-book" },
+  { key: "other", label: "p_other", to: null },
+] as const satisfies readonly { key: keyof CustomerProducts; label: string; to: string | null }[];
 
-function SubPill({ sub, L }: { sub: SubscriptionType; L: LocalUsers }) {
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${SUBSCRIPTION_TONE[sub]}`}>
-      {L(`sub_${sub}`)}
-    </span>
-  );
-}
-
-function RowActions({
-  L, user, onView, onEdit, onBlock, onUnblock, onDelete,
-}: {
-  L: LocalUsers;
-  user: UserRecord;
-  onView: () => void;
-  onEdit: () => void;
-  onBlock: () => void;
-  onUnblock: () => void;
-  onDelete: () => void;
+function CustomerDialog({ userId, L, lang, statusLabel, number, onClose }: {
+  userId: string; L: LocalUsers; lang: Lang; statusLabel: (s: string | null) => string; number: (n: number) => string; onClose: () => void;
 }) {
-  const isBlocked = user.status === "blocked";
+  const details = useQuery({
+    queryKey: ["admin-customer", userId],
+    queryFn: () => loadCustomerDetailsFn({ data: { userId } }),
+    staleTime: 0,
+  });
+  const data = details.data;
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <button type="button" onClick={onView} className={btnBase} title={L("act_view")}><Eye className="h-3.5 w-3.5" /><span className="hidden sm:inline">{L("act_view")}</span></button>
-      <button type="button" onClick={onEdit} className={btnBase} title={L("act_edit")}><Pencil className="h-3.5 w-3.5" /><span className="hidden sm:inline">{L("act_edit")}</span></button>
-      {isBlocked ? (
-        <button type="button" onClick={onUnblock} className={btnBase} title={L("act_unblock")}><ShieldCheck className="h-3.5 w-3.5" /><span className="hidden sm:inline">{L("act_unblock")}</span></button>
-      ) : (
-        <button type="button" onClick={onBlock} className={btnBase} title={L("act_block")}><Ban className="h-3.5 w-3.5" /><span className="hidden sm:inline">{L("act_block")}</span></button>
-      )}
-      <button type="button" onClick={onDelete} className={btnDanger} title={L("act_delete")}><Trash2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">{L("act_delete")}</span></button>
-    </div>
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{L("d_title")}</DialogTitle>
+          <DialogDescription>{L("d_readonly")}</DialogDescription>
+        </DialogHeader>
+        {details.isError || data?.unavailable ? <p role="alert" className="text-sm text-muted-foreground">{L("unavailable")}</p>
+          : !data ? <p className="text-sm text-muted-foreground">{L("loading")}</p>
+          : !data.allowed ? <p role="alert" className="text-sm text-muted-foreground">{L("denied")}</p>
+          : !data.customer ? <p role="alert" className="text-sm text-muted-foreground">{L("d_missing")}</p>
+          : <CustomerBody c={data.customer} L={L} lang={lang} statusLabel={statusLabel} number={number} />}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>{L("close")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function formatDate(iso: string, lang: Lang): string {
-  try {
-    return new Date(iso).toLocaleDateString(lang, { year: "numeric", month: "short", day: "2-digit" });
-  } catch {
-    return iso.slice(0, 10);
-  }
-}
-
-function formatDateTime(iso: string | null, lang: Lang, L: LocalUsers): string {
-  if (!iso) return L("none");
-  try {
-    return new Date(iso).toLocaleString(lang, { year: "numeric", month: "short", day: "2-digit" });
-  } catch {
-    return iso;
-  }
-}
-
-type ProfileTab = "overview" | "orders" | "credits" | "subs" | "notifs" | "notes" | "activity";
-
-function ViewModal({
-  user, L, lang, notes, onNotesChange, onStatusChange, onGrantCredits, onClose, onEdit,
-}: {
-  user: UserRecord;
-  L: LocalUsers;
-  lang: Lang;
-  notes: InternalNote[];
-  onNotesChange: (next: InternalNote[]) => void;
-  onStatusChange: (s: AccountStatus) => void;
-  onGrantCredits: (amount: number) => void;
-  onClose: () => void;
-  onEdit: () => void;
+function CustomerBody({ c, L, lang, statusLabel, number }: {
+  c: CustomerDetails; L: LocalUsers; lang: Lang; statusLabel: (s: string | null) => string; number: (n: number) => string;
 }) {
-  const [tab, setTab] = useState<ProfileTab>("overview");
-  const [toast, setToast] = useState<string | null>(null);
-  const enriched: EnrichedUser = useMemo(() => enrichUser(user), [user]);
-  const remaining = Math.max(0, user.creditsPurchased - user.creditsUsed);
-
-  const flash = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2200);
-  };
-
-  const tabs: { id: ProfileTab; label: string }[] = [
-    { id: "overview", label: L("tab_overview") },
-    { id: "orders", label: L("tab_orders") },
-    { id: "credits", label: L("tab_credits") },
-    { id: "subs", label: L("tab_subs") },
-    { id: "notifs", label: L("tab_notifs") },
-    { id: "notes", label: L("tab_notes") },
-    { id: "activity", label: L("tab_activity") },
-  ];
-
+  const count = (n: number | null) => n === null ? L("unavailable") : number(n);
   return (
-    <Modal onClose={onClose} title={L("view_title")}>
-      {/* Header identity */}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border/60 bg-background/70 p-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-[Fraunces] text-xl font-semibold text-foreground">{user.fullName}</h3>
-            <VipBadge tier={user.vipTier ?? "none"} L={L} />
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="font-mono">{user.id}</span>
-            <span>{user.email}</span>
-            <span>{user.country}</span>
-            <span className="uppercase">{user.language}</span>
-          </div>
-        </div>
-        <QuickActions L={L} user={user} onStatusChange={onStatusChange} onGrantCredits={onGrantCredits} onFlash={flash} />
-      </div>
-
-      {/* Tabs */}
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-border/60">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`rounded-t-md px-3 py-1.5 text-xs font-medium transition ${
-              tab === t.id ? "bg-primary/10 text-foreground border border-border/60 border-b-transparent" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "overview" && (
-        <div className="grid gap-5 md:grid-cols-2">
-          <Section title={L("section_personal")}>
-            <Field label={L("f_full_name")} value={user.fullName} />
-            <Field label={L("f_email")} value={user.email} />
-            <Field label={L("f_country")} value={user.country} />
-            <Field label={L("f_language")} value={user.language.toUpperCase()} />
-            <Field label={L("f_registration")} value={formatDate(user.registrationDate, lang)} />
-          </Section>
-          <Section title={L("section_account")}>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{L("f_status")}</span>
-              <StatusPill status={user.status} L={L} />
-            </div>
-            <Field label={L("f_balance")} value={String(user.creditsBalance)} />
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{L("f_sub_type")}</span>
-              <SubPill sub={user.subscription} L={L} />
-            </div>
-            <Field label={L("f_sub_start")} value={formatDateTime(user.subscriptionStart, lang, L)} />
-            <Field label={L("f_sub_end")} value={formatDateTime(user.subscriptionEnd, lang, L)} />
-          </Section>
-          <Section title={L("section_stats")}>
-            <Field label={L("f_total_orders")} value={String(user.totalOrders)} />
-            <Field label={L("f_credits_purchased")} value={String(user.creditsPurchased)} />
-            <Field label={L("f_credits_used")} value={String(user.creditsUsed)} />
-          </Section>
-          <Section title={L("section_credits")}>
-            <Field label={L("f_balance")} value={String(user.creditsBalance)} />
-            <Field label={L("f_credits_purchased")} value={String(user.creditsPurchased)} />
-            <Field label={L("f_credits_used")} value={String(user.creditsUsed)} />
-            <Field label={L("f_credits_remaining")} value={String(remaining)} />
-          </Section>
-          <Section title={L("section_login")}>
-            <Field label={L("f_last_login")} value={user.lastLoginAt ? formatDateTime(user.lastLoginAt, lang, L) : L("none")} />
-            <Field label={L("f_last_ip")} value={user.lastIp ?? L("none")} />
-            <Field label={L("f_last_device")} value={user.lastDevice ?? L("none")} />
-          </Section>
-          <Section title={L("section_spend")}>
-            <Field label={L("f_total_spent")} value={formatMoney(totalSpentFor(user), user.currency)} />
-            <Field label={L("f_lifetime_value")} value={formatMoney(totalSpentFor(user), user.currency)} />
-            <Field label={L("f_avg_order")} value={formatMoney(avgOrderValueFor(user), user.currency)} />
-          </Section>
-        </div>
-      )}
-
-      {tab === "orders" && <OrdersTab enriched={enriched} L={L} lang={lang} onFlash={flash} />}
-      {tab === "credits" && <CreditsTab enriched={enriched} L={L} lang={lang} />}
-      {tab === "subs" && <SubsTab enriched={enriched} L={L} lang={lang} />}
-      {tab === "notifs" && <NotifsTab enriched={enriched} L={L} lang={lang} />}
-      {tab === "notes" && <NotesTab L={L} lang={lang} notes={notes} onChange={onNotesChange} />}
-      {tab === "activity" && <ActivityTab enriched={enriched} L={L} lang={lang} />}
-
-      <div className="mt-6 flex items-center justify-between gap-2">
-        <div className="min-h-[24px] text-xs text-emerald-700 dark:text-emerald-300">{toast ?? ""}</div>
-        <div className="flex gap-2">
-          <button type="button" onClick={onClose} className={btnBase}>{L("close")}</button>
-          <button type="button" onClick={onEdit} className={btnPrimary}><Pencil className="h-3.5 w-3.5" />{L("act_edit")}</button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function formatMoney(v: number, currency?: string): string {
-  const c = currency ?? "USD";
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: c, maximumFractionDigits: 2 }).format(v);
-  } catch {
-    return `${v} ${c}`;
-  }
-}
-
-function VipBadge({ tier, L }: { tier: VipTier; L: LocalUsers }) {
-  if (tier === "none") return null;
-  const icon =
-    tier === "vip" ? <Star className="h-3 w-3" /> :
-    tier === "premium" ? <Crown className="h-3 w-3" /> :
-    <Trophy className="h-3 w-3" />;
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${VIP_TONE[tier]}`}>
-      {icon}
-      {L(`vip_${tier}`)}
-    </span>
-  );
-}
-
-function QuickActions({
-  L, user, onStatusChange, onGrantCredits, onFlash,
-}: {
-  L: LocalUsers;
-  user: UserRecord;
-  onStatusChange: (s: AccountStatus) => void;
-  onGrantCredits: (amount: number) => void;
-  onFlash: (msg: string) => void;
-}) {
-  const [granting, setGranting] = useState(false);
-  const [amount, setAmount] = useState<number>(10);
-  const isBlocked = user.status === "blocked";
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <button type="button" className={btnBase} onClick={() => onFlash(L("qa_done"))}><Mail className="h-3.5 w-3.5" />{L("qa_send_email")}</button>
-      <button type="button" className={btnBase} onClick={() => onFlash(L("qa_done"))}><MessageSquare className="h-3.5 w-3.5" />{L("qa_send_sms")}</button>
-      <button type="button" className={btnBase} onClick={() => setGranting((g) => !g)}><Gift className="h-3.5 w-3.5" />{L("qa_grant_credits")}</button>
-      {granting && (
-        <span className="inline-flex items-center gap-1">
-          <input type="number" min={1} value={amount} onChange={(e) => setAmount(Math.max(1, Number(e.target.value) || 1))} className="w-16 rounded-md border border-border/60 bg-background px-2 py-1 text-xs" aria-label={L("qa_grant_amount")} />
-          <button type="button" className={btnPrimary} onClick={() => { onGrantCredits(amount); setGranting(false); onFlash(L("qa_done")); }}>+{amount}</button>
-        </span>
-      )}
-      {isBlocked ? (
-        <button type="button" className={btnBase} onClick={() => onStatusChange("active")}><ShieldCheck className="h-3.5 w-3.5" />{L("act_unblock")}</button>
-      ) : (
-        <button type="button" className={btnBase} onClick={() => onStatusChange("blocked")}><Ban className="h-3.5 w-3.5" />{L("act_block")}</button>
-      )}
-      <button type="button" className={btnBase} onClick={() => onFlash(L("qa_done"))}><KeyRound className="h-3.5 w-3.5" />{L("qa_reset_password")}</button>
+    <div className="space-y-4 text-sm">
+      <Block title={L("d_profile")}>
+        <Line label={L("d_name")} value={c.name || L("not_provided")} />
+        <Line label={L("d_email")} value={c.email || L("not_provided")} />
+        <Line label={L("d_email_confirmed")} value={L(c.emailConfirmed ? "yes" : "no")} />
+        <Line label={L("d_id")} value={c.userId} mono />
+        <Line label={L("col_registered")} value={date(c.registeredAt, lang, L, true)} />
+        <Line label={L("col_status")} value={c.signInBlocked ? `${statusLabel(c.status)} · ${L("sign_in_blocked")}` : statusLabel(c.status)} />
+        <Line label={L("d_profile_record")} value={L(c.hasProfile ? "d_exists" : "d_absent")} />
+        <Line label={L("d_language")} value={c.language ? c.language.toUpperCase() : L("not_provided")} />
+      </Block>
+      <Block title={L("d_credits")}>
+        {c.credits ? <>
+          <Line label={L("d_bonus")} value={number(c.credits.bonus)} />
+          <Line label={L("d_purchased")} value={number(c.credits.purchased)} />
+          <Line label={L("d_total")} value={number(total(c.credits))} />
+          <Line label={L("d_reserved")} value={number(c.credits.reserved)} />
+        </> : <p className="text-muted-foreground">{L("unavailable")}</p>}
+      </Block>
+      <Block title={L("d_activity")}>
+        <Line label={L("d_days")} value={count(c.activeDays)} />
+        <Line label={L("d_last")} value={c.activeDays === null ? L("unavailable") : c.lastActivity ? date(c.lastActivity, lang, L, true) : L("d_none")} />
+        <p className="text-xs text-muted-foreground">{L("d_activity_note")}</p>
+      </Block>
+      <Block title={L("d_orders")}>
+        <Line label={L("d_completed")} value={count(c.completedOrders)} />
+        {c.products ? <Table>
+          <TableHeader><TableRow>
+            <TableHead>{L("d_product")}</TableHead>
+            <TableHead className="text-right">{L("d_completed")}</TableHead>
+            <TableHead className="text-right">{L("d_unfinished")}</TableHead>
+            <TableHead className="text-right">{L("d_section")}</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {PRODUCTS.map(p => {
+              const figures = c.products?.[p.key];
+              if (!figures) return null;
+              return <TableRow key={p.key}>
+                <TableCell>{L(p.label)}</TableCell>
+                <TableCell className="text-right">{number(figures.completed)}</TableCell>
+                <TableCell className="text-right">{number(Math.max(0, figures.started - figures.completed))}</TableCell>
+                <TableCell className="text-right">{p.to ? <Link to={p.to} className="text-primary underline-offset-2 hover:underline">{L("d_open")}</Link> : "—"}</TableCell>
+              </TableRow>;
+            })}
+          </TableBody>
+        </Table> : <p className="text-muted-foreground">{L("unavailable")}</p>}
+        <p className="text-xs text-muted-foreground">{L("d_orders_note")}</p>
+      </Block>
     </div>
   );
 }
 
-function OrdersTab({ enriched, L, lang, onFlash }: { enriched: EnrichedUser; L: LocalUsers; lang: Lang; onFlash: (m: string) => void }) {
-  if (enriched.orders.length === 0) return <EmptyBox L={L} />;
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2">{L("col_order_id")}</th>
-            <th className="px-3 py-2">{L("col_product")}</th>
-            <th className="px-3 py-2 text-right">{L("col_credits")}</th>
-            <th className="px-3 py-2">{L("col_status")}</th>
-            <th className="px-3 py-2">{L("col_queue")}</th>
-            <th className="px-3 py-2">{L("col_estimate")}</th>
-            <th className="px-3 py-2">{L("col_created")}</th>
-            <th className="px-3 py-2 text-right">{L("col_actions")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {enriched.orders.map((o) => (
-            <tr key={o.id} className="border-t border-border/50">
-              <td className="px-3 py-2 font-mono text-xs">{o.id}</td>
-              <td className="px-3 py-2">{L(o.product)}</td>
-              <td className="px-3 py-2 text-right">{o.credits}</td>
-              <td className="px-3 py-2">
-                <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${ORDER_STATUS_TONE[o.status]}`}>{L(`ost_${o.status}`)}</span>
-              </td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{o.queuePosition ? L("queue_pos", { n: o.queuePosition }) : L("queue_in")}</td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{L(o.estimateKey)}</td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(o.createdAt, lang)}</td>
-              <td className="px-3 py-2">
-                <div className="flex justify-end gap-1.5">
-                  <button className={btnBase} onClick={() => onFlash(L("qa_done"))}><ExternalLink className="h-3 w-3" />{L("act_open")}</button>
-                  <button className={btnBase} onClick={() => onFlash(L("qa_done"))}><Copy className="h-3 w-3" />{L("act_duplicate")}</button>
-                  <button className={btnDanger} onClick={() => onFlash(L("qa_done"))}><XCircle className="h-3 w-3" />{L("act_cancel_order")}</button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      {children}
+    </section>
   );
 }
-
-function CreditsTab({ enriched, L, lang }: { enriched: EnrichedUser; L: LocalUsers; lang: Lang }) {
-  if (enriched.credits.length === 0) return <EmptyBox L={L} />;
+function Line({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2">{L("col_ch_date")}</th>
-            <th className="px-3 py-2">{L("col_ch_type")}</th>
-            <th className="px-3 py-2 text-right">{L("col_ch_credits")}</th>
-            <th className="px-3 py-2 text-right">{L("col_ch_balance")}</th>
-            <th className="px-3 py-2">{L("col_ch_desc")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {enriched.credits.map((c) => (
-            <tr key={c.id} className="border-t border-border/50">
-              <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(c.date, lang)}</td>
-              <td className="px-3 py-2 text-xs">{L(`ct_${c.type}`)}</td>
-              <td className={`px-3 py-2 text-right font-medium ${c.credits >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>
-                {c.credits >= 0 ? `+${c.credits}` : c.credits}
-              </td>
-              <td className="px-3 py-2 text-right">{c.balanceAfter}</td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{L(c.description)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SubsTab({ enriched, L, lang }: { enriched: EnrichedUser; L: LocalUsers; lang: Lang }) {
-  if (enriched.subscriptions.length === 0) return <EmptyBox L={L} />;
-  return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2">{L("col_sh_plan")}</th>
-            <th className="px-3 py-2">{L("col_sh_start")}</th>
-            <th className="px-3 py-2">{L("col_sh_end")}</th>
-            <th className="px-3 py-2">{L("col_status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {enriched.subscriptions.map((s) => (
-            <tr key={s.id} className="border-t border-border/50">
-              <td className="px-3 py-2"><SubPill sub={s.plan} L={L} /></td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(s.startDate, lang)}</td>
-              <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(s.endDate, lang)}</td>
-              <td className="px-3 py-2">
-                <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${SUB_HISTORY_TONE[s.status]}`}>{L(`sh_${s.status}`)}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function NotifsTab({ enriched, L, lang }: { enriched: EnrichedUser; L: LocalUsers; lang: Lang }) {
-  if (enriched.notifications.length === 0) return <EmptyBox L={L} />;
-  return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2">{L("col_ch_date")}</th>
-            <th className="px-3 py-2">{L("col_notif_channel")}</th>
-            <th className="px-3 py-2">{L("col_notif_subject")}</th>
-            <th className="px-3 py-2">{L("col_status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {enriched.notifications.map((n) => (
-            <tr key={n.id} className="border-t border-border/50">
-              <td className="px-3 py-2 text-xs text-muted-foreground">{formatDate(n.date, lang)}</td>
-              <td className="px-3 py-2 text-xs">{L(`ch_${n.channel}`)}</td>
-              <td className="px-3 py-2 text-xs">{L(n.subject)}</td>
-              <td className="px-3 py-2">
-                <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${NOTIF_STATUS_TONE[n.status]}`}>{L(`ns_${n.status}`)}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function NotesTab({ L, lang, notes, onChange }: { L: LocalUsers; lang: Lang; notes: InternalNote[]; onChange: (n: InternalNote[]) => void }) {
-  const [text, setText] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingText, setEditingText] = useState("");
-
-  const add = () => {
-    const t = text.trim();
-    if (!t) return;
-    const note: InternalNote = {
-      id: `NOTE-${Date.now()}`,
-      date: new Date().toISOString(),
-      author: L("notes_author"),
-      text: t,
-    };
-    onChange([note, ...notes]);
-    setText("");
-  };
-  const del = (id: string) => onChange(notes.filter((n) => n.id !== id));
-  const saveEdit = (id: string) => {
-    onChange(notes.map((n) => (n.id === id ? { ...n, text: editingText } : n)));
-    setEditingId(null);
-    setEditingText("");
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2 rounded-md border border-border/60 bg-background/70 p-3">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={L("notes_placeholder")}
-          className="min-h-[64px] flex-1 resize-y rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm outline-none focus:border-primary/60"
-        />
-        <button type="button" onClick={add} disabled={!text.trim()} className={btnPrimary}>
-          <Plus className="h-3.5 w-3.5" />{L("notes_add")}
-        </button>
-      </div>
-      <p className="text-[11px] italic text-muted-foreground">{L("notes_customer_hidden")}</p>
-      {notes.length === 0 ? <EmptyBox L={L} keyId="notes_empty" /> : (
-        <ul className="space-y-2">
-          {notes.map((n) => (
-            <li key={n.id} className="rounded-md border border-border/60 bg-background/70 p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="text-[11px] text-muted-foreground">
-                  <span className="font-medium text-foreground">{n.author}</span> · {formatDateTime(n.date, lang, L)}
-                </div>
-                <div className="flex gap-1">
-                  {editingId === n.id ? (
-                    <>
-                      <button className={btnPrimary} onClick={() => saveEdit(n.id)}>{L("save")}</button>
-                      <button className={btnBase} onClick={() => { setEditingId(null); setEditingText(""); }}>{L("cancel")}</button>
-                    </>
-                  ) : (
-                    <>
-                      <button className={btnBase} onClick={() => { setEditingId(n.id); setEditingText(n.text); }}><Pencil className="h-3 w-3" />{L("notes_edit")}</button>
-                      <button className={btnDanger} onClick={() => del(n.id)}><Trash2 className="h-3 w-3" />{L("notes_delete")}</button>
-                    </>
-                  )}
-                </div>
-              </div>
-              {editingId === n.id ? (
-                <textarea value={editingText} onChange={(e) => setEditingText(e.target.value)} className="mt-2 w-full rounded-md border border-border/60 bg-background px-2 py-1.5 text-sm" />
-              ) : (
-                <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{n.text}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function ActivityTab({ enriched, L, lang }: { enriched: EnrichedUser; L: LocalUsers; lang: Lang }) {
-  if (enriched.activity.length === 0) return <EmptyBox L={L} />;
-  const icon = (k: string) => {
-    switch (k) {
-      case "registered": return <ClipboardList className="h-3.5 w-3.5" />;
-      case "purchased_credits": return <Wallet className="h-3.5 w-3.5" />;
-      case "created_order": return <Bell className="h-3.5 w-3.5" />;
-      case "cancelled_order": return <XCircle className="h-3.5 w-3.5" />;
-      case "subscription_purchased": return <Crown className="h-3.5 w-3.5" />;
-      case "password_changed": return <KeyRound className="h-3.5 w-3.5" />;
-      case "language_changed": return <Globe2 className="h-3.5 w-3.5" />;
-      case "login": return <Monitor className="h-3.5 w-3.5" />;
-      default: return <Clock className="h-3.5 w-3.5" />;
-    }
-  };
-  return (
-    <ol className="space-y-2">
-      {enriched.activity.map((a) => (
-        <li key={a.id} className="flex items-start gap-3 rounded-md border border-border/60 bg-background/70 px-3 py-2 text-sm">
-          <span className="mt-0.5 text-muted-foreground">{icon(a.kind)}</span>
-          <div className="min-w-0 flex-1">
-            <div className="text-foreground">{L(`act_${a.kind}`)}{a.details ? ` — ${a.details}` : ""}</div>
-            <div className="text-[11px] text-muted-foreground">{formatDateTime(a.date, lang, L)}</div>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function EmptyBox({ L, keyId }: { L: LocalUsers; keyId?: string }) {
-  return (
-    <div className="rounded-lg border border-dashed border-border/60 bg-background/50 px-4 py-8 text-center text-sm text-muted-foreground">
-      {L(keyId ?? "empty_list")}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-border/60 bg-background/70 p-4">
-      <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
-      <div className="space-y-2">{children}</div>
-    </div>
-  );
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 text-sm">
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
       <span className="text-muted-foreground">{label}</span>
-      <span className="truncate text-foreground">{value}</span>
-    </div>
-  );
-}
-
-function EditModal({
-  initial, users, L, onClose, onSave,
-}: {
-  initial: UserRecord;
-  users: UserRecord[];
-  L: LocalUsers;
-  onClose: () => void;
-  onSave: (u: UserRecord) => void;
-}) {
-  const [draft, setDraft] = useState<UserRecord>(initial);
-
-  const errors = useMemo(() => validateUser(users, draft, initial.id), [users, draft, initial.id]);
-  const canSave = Object.keys(errors).length === 0;
-
-  const set = <K extends keyof UserRecord>(k: K, v: UserRecord[K]) =>
-    setDraft((d) => ({ ...d, [k]: v }));
-
-  const toDateInput = (iso: string | null): string => (iso ? iso.slice(0, 10) : "");
-  const fromDateInput = (v: string): string | null => (v ? new Date(v).toISOString() : null);
-
-  return (
-    <Modal onClose={onClose} title={L("edit_title")}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_full_name")}</label>
-            <input className={inputCls} value={draft.fullName} onChange={(e) => set("fullName", e.target.value)} />
-            {errors.fullName && <p className="mt-1 text-xs text-rose-600">{L(errors.fullName)}</p>}
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_email")}</label>
-            <input className={inputCls} value={draft.email} onChange={(e) => set("email", e.target.value)} />
-            {errors.email && <p className="mt-1 text-xs text-rose-600">{L(errors.email)}</p>}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-muted-foreground">{L("f_country")}</label>
-              <select className={inputCls} value={draft.country} onChange={(e) => set("country", e.target.value)}>
-                {COUNTRY_CODES.map((c) => <option key={c} value={c}>{c}</option>)}
-                {!COUNTRY_CODES.includes(draft.country as (typeof COUNTRY_CODES)[number]) && (
-                  <option value={draft.country}>{draft.country}</option>
-                )}
-              </select>
-              {errors.country && <p className="mt-1 text-xs text-rose-600">{L(errors.country)}</p>}
-            </div>
-            <div>
-              <label className="text-xs text-muted-foreground">{L("f_language")}</label>
-              <select className={inputCls} value={draft.language} onChange={(e) => set("language", e.target.value as Lang)}>
-                {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-              </select>
-              {errors.language && <p className="mt-1 text-xs text-rose-600">{L(errors.language)}</p>}
-            </div>
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_status")}</label>
-            <select className={inputCls} value={draft.status} onChange={(e) => set("status", e.target.value as AccountStatus)}>
-              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{L(`st_${s}`)}</option>)}
-            </select>
-          </div>
-        </div>
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_balance")}</label>
-            <input type="number" min={0} className={inputCls} value={draft.creditsBalance}
-              onChange={(e) => set("creditsBalance", Math.max(0, Number(e.target.value) || 0))} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-muted-foreground">{L("f_credits_purchased")}</label>
-              <input type="number" min={0} className={inputCls} value={draft.creditsPurchased}
-                onChange={(e) => set("creditsPurchased", Math.max(0, Number(e.target.value) || 0))} />
-            </div>
-            <div>
-              <label className="text-xs text-muted-foreground">{L("f_credits_used")}</label>
-              <input type="number" min={0} className={inputCls} value={draft.creditsUsed}
-                onChange={(e) => set("creditsUsed", Math.max(0, Number(e.target.value) || 0))} />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_sub_type")}</label>
-            <select className={inputCls} value={draft.subscription} onChange={(e) => set("subscription", e.target.value as SubscriptionType)}>
-              {SUBSCRIPTION_TYPES.map((s) => <option key={s} value={s}>{L(`sub_${s}`)}</option>)}
-            </select>
-          </div>
-          {draft.subscription !== "none" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-muted-foreground">{L("f_sub_start")}</label>
-                <input type="date" className={inputCls} value={toDateInput(draft.subscriptionStart)}
-                  onChange={(e) => set("subscriptionStart", fromDateInput(e.target.value))} />
-              </div>
-              <div>
-                <label className="text-xs text-muted-foreground">{L("f_sub_end")}</label>
-                <input type="date" className={inputCls} value={toDateInput(draft.subscriptionEnd)}
-                  onChange={(e) => set("subscriptionEnd", fromDateInput(e.target.value))} />
-              </div>
-            </div>
-          )}
-          <div>
-            <label className="text-xs text-muted-foreground">{L("f_total_orders")}</label>
-            <input type="number" min={0} className={inputCls} value={draft.totalOrders}
-              onChange={(e) => set("totalOrders", Math.max(0, Number(e.target.value) || 0))} />
-          </div>
-        </div>
-      </div>
-      <div className="mt-6 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={btnBase}>{L("cancel")}</button>
-        <button type="button" disabled={!canSave} onClick={() => onSave(draft)} className={btnPrimary}>{L("save")}</button>
-      </div>
-    </Modal>
-  );
-}
-
-function ConfirmDialog({
-  title, body, confirmLabel, onCancel, onConfirm, danger, L,
-}: {
-  title: string;
-  body: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  danger?: boolean;
-  L: LocalUsers;
-}) {
-  return (
-    <Modal onClose={onCancel} title={title} narrow>
-      <p className="text-sm text-muted-foreground">{body}</p>
-      <div className="mt-6 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={btnBase}>{L("cancel")}</button>
-        <button type="button" onClick={onConfirm} className={danger ? btnDanger : btnPrimary}>{confirmLabel}</button>
-      </div>
-    </Modal>
-  );
-}
-
-function Modal({
-  title, onClose, children, narrow,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-  narrow?: boolean;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 backdrop-blur-sm">
-      <div className={`mt-8 w-full ${narrow ? "max-w-md" : "max-w-3xl"} rounded-2xl border border-border/60 bg-card p-5 shadow-xl`}>
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="font-[Fraunces] text-lg font-semibold text-foreground">{title}</h2>
-          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
+      <span className={`min-w-0 break-words text-right text-foreground ${mono ? "break-all font-mono text-xs" : ""}`}>{value}</span>
     </div>
   );
 }

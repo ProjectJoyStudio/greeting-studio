@@ -110,7 +110,7 @@ const K: Record<string, Row> = {
   admin_nav_overview: { en: "Overview", ru: "Обзор", de: "Übersicht", uk: "Огляд", fr: "Aperçu", pl: "Przegląd" },
   admin_nav_economy: { en: "Economy", ru: "Экономика", de: "Ökonomie", uk: "Економіка", fr: "Économie", pl: "Ekonomia" },
   admin_nav_orders: { en: "Orders", ru: "Заказы", de: "Bestellungen", uk: "Замовлення", fr: "Commandes", pl: "Zamówienia" },
-  admin_nav_users: { en: "Users", ru: "Пользователи", de: "Benutzer", uk: "Користувачі", fr: "Utilisateurs", pl: "Użytkownicy" },
+  admin_nav_users: { en: "Customers", ru: "Клиенты", de: "Kunden", uk: "Клієнти", fr: "Clients", pl: "Klienci" },
   admin_nav_catalog: { en: "Catalog", ru: "Каталог", de: "Katalog", uk: "Каталог", fr: "Catalogue", pl: "Katalog" },
   admin_nav_credit_packages: { en: "Credit Packages", ru: "Пакеты кредитов", de: "Kreditpakete", uk: "Пакети кредитів", fr: "Packs de crédits", pl: "Pakiety kredytów" },
   admin_nav_dev_credits: { en: "Bonus Credits", ru: "Бонусные кредиты", de: "Bonus-Credits", uk: "Бонусні кредити", fr: "Crédits bonus", pl: "Kredyty bonusowe" },
