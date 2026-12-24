@@ -31,17 +31,50 @@ export function canShareFiles(): boolean {
   }
 }
 
-/** Loads the already finished media and checks it is a real, non-empty file. */
+/** Why the finished file could not be read in the browser. */
+export type ShareFileErrorCode =
+  /** The request never completed: no connection, or the browser blocked the cross-site read. */
+  | "media_network"
+  /** The storage answered with an error, e.g. the signed link has expired. */
+  | "media_unavailable"
+  | "media_empty";
+
+/**
+ * Loads the already finished media and checks it is a real, non-empty file.
+ * Options are opt-in so existing callers keep their behaviour:
+ * - `fresh` reads straight from storage, never from a copy the page's media
+ *   player cached without cross-site read permission;
+ * - `plainType` hands the file over with its bare type ("video/mp4"), because
+ *   share targets refuse types that carry codec parameters.
+ */
 export async function fetchShareFile(
   url: string,
   filename: string,
   fallbackType: string,
+  options?: { fresh?: boolean; plainType?: boolean; signal?: AbortSignal },
 ): Promise<File> {
-  const res = await fetch(url);
+  let res: Response;
+  try {
+    const init: RequestInit = {};
+    if (options?.fresh) init.cache = "no-store";
+    if (options?.signal) init.signal = options.signal;
+    res = await fetch(url, init);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new Error("media_network");
+  }
   if (!res.ok) throw new Error("media_unavailable");
-  const blob = await res.blob();
+  let blob: Blob;
+  try {
+    blob = await res.blob();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new Error("media_network");
+  }
   if (!blob.size) throw new Error("media_empty");
-  return new File([blob], filename, { type: blob.type || fallbackType });
+  const type = blob.type || fallbackType;
+  const bare = (type.split(";")[0] ?? "").trim().toLowerCase();
+  return new File([blob], filename, { type: options?.plainType ? bare || fallbackType : type });
 }
 
 /**
