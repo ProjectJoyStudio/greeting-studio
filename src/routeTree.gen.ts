@@ -61,7 +61,6 @@ import { Route as AdminMemoryBookRouteImport } from './routes/admin.memory-book'
 import { Route as AdminMemoryBookDecorationsRouteImport } from './routes/admin.memory-book-decorations'
 import { Route as AdminMusicRouteImport } from './routes/admin.music'
 import { Route as AdminNotificationsRouteImport } from './routes/admin.notifications'
-import { Route as AdminOrdersRouteImport } from './routes/admin.orders'
 import { Route as AdminPlatformSettingsRouteImport } from './routes/admin.platform-settings'
 import { Route as AdminPricingRouteImport } from './routes/admin.pricing'
 import { Route as AdminPromotionsRouteImport } from './routes/admin.promotions'
@@ -468,11 +467,6 @@ const AdminMusicRoute = AdminMusicRouteImport.update({
 const AdminNotificationsRoute = AdminNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminOrdersRoute = AdminOrdersRouteImport.update({
-  id: '/orders',
-  path: '/orders',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminPlatformSettingsRoute = AdminPlatformSettingsRouteImport.update({
@@ -1342,7 +1336,6 @@ export interface FileRoutesByFullPath {
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
   '/admin/notifications': typeof AdminNotificationsRoute
-  '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
@@ -1540,7 +1533,6 @@ export interface FileRoutesByTo {
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
   '/admin/notifications': typeof AdminNotificationsRoute
-  '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
@@ -1741,7 +1733,6 @@ export interface FileRoutesById {
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
   '/admin/notifications': typeof AdminNotificationsRoute
-  '/admin/orders': typeof AdminOrdersRoute
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
@@ -1944,7 +1935,6 @@ export interface FileRouteTypes {
     | '/admin/memory-book-decorations'
     | '/admin/music'
     | '/admin/notifications'
-    | '/admin/orders'
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
@@ -2142,7 +2132,6 @@ export interface FileRouteTypes {
     | '/admin/memory-book-decorations'
     | '/admin/music'
     | '/admin/notifications'
-    | '/admin/orders'
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
@@ -2342,7 +2331,6 @@ export interface FileRouteTypes {
     | '/admin/memory-book-decorations'
     | '/admin/music'
     | '/admin/notifications'
-    | '/admin/orders'
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
@@ -2918,13 +2906,6 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/admin/notifications'
       preLoaderRoute: typeof AdminNotificationsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/orders': {
-      id: '/admin/orders'
-      path: '/orders'
-      fullPath: '/admin/orders'
-      preLoaderRoute: typeof AdminOrdersRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/platform-settings': {
@@ -4020,7 +4001,6 @@ interface AdminRouteChildren {
   AdminMemoryBookDecorationsRoute: typeof AdminMemoryBookDecorationsRoute
   AdminMusicRoute: typeof AdminMusicRoute
   AdminNotificationsRoute: typeof AdminNotificationsRoute
-  AdminOrdersRoute: typeof AdminOrdersRoute
   AdminPlatformSettingsRoute: typeof AdminPlatformSettingsRoute
   AdminPricingRoute: typeof AdminPricingRoute
   AdminPromotionsRoute: typeof AdminPromotionsRoute
@@ -4130,7 +4110,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminMemoryBookDecorationsRoute: AdminMemoryBookDecorationsRoute,
   AdminMusicRoute: AdminMusicRoute,
   AdminNotificationsRoute: AdminNotificationsRoute,
-  AdminOrdersRoute: AdminOrdersRoute,
   AdminPlatformSettingsRoute: AdminPlatformSettingsRoute,
   AdminPricingRoute: AdminPricingRoute,
   AdminPromotionsRoute: AdminPromotionsRoute,

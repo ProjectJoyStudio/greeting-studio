@@ -1,3 +1,9 @@
+# Order 51 — Remove obsolete demo Admin Orders
+
+- [x] Remove only the demo menu entry, route, page and exclusively used support modules/translations.
+- [x] Preserve global search, other menu ordering/permissions, real product orders and shared statistics.
+- [x] Automatic compilation passed; no tests, audits, live queries or Preview checks performed.
+
 # Order 50.1 — Shared completed-order statistics
 
 - [x] Share evidence-based completion classification across Overview and Customers, preserving Active Orders and rewards.

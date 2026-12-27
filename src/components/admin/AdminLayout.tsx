@@ -3,7 +3,6 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Coins,
-  ShoppingBag,
   Users,
   BookOpen,
   Package,
@@ -81,7 +80,6 @@ const NAV: NavItem[] = [
   { to: "/admin/studio-promos", key: "spw_admin_title", icon: Clapperboard },
   { to: "/admin/economy", key: "admin_nav_economy", icon: Coins },
   { to: "/admin/pricing", key: "pp_title", icon: Coins },
-  { to: "/admin/orders", key: "admin_nav_orders", icon: ShoppingBag },
   { to: "/admin/users", key: "admin_nav_users", icon: Users },
   { to: "/admin/catalog", key: "admin_nav_catalog", icon: BookOpen },
   { to: "/admin/memory-book", key: "mb_admin_title", icon: BookOpen },
