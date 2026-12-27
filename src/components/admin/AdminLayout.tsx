@@ -20,7 +20,6 @@ import {
   Trash2,
   ShieldCheck,
   Menu,
-  Search,
   FlaskConical,
   Mic2,
   Music2,
@@ -473,14 +472,6 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <div className="relative hidden max-w-xs flex-1 sm:block">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              placeholder={t("admin_search_placeholder")}
-              className="w-full rounded-md border border-border/60 bg-background py-1.5 pl-8 pr-3 text-sm outline-none focus:border-primary/60"
-            />
-          </div>
           <div className="ml-auto flex items-center gap-3">
             <FinanceBell enabled={financeEntry} />
             <MarkWarningBell enabled={markingManage} />

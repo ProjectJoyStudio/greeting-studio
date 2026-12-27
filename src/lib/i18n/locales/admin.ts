@@ -69,9 +69,6 @@ const K: Record<string, Row> = {
     de: "Project Joy Admin", uk: "Адмін-панель Project Joy",
     fr: "Admin Project Joy", pl: "Panel administratora Project Joy",
   },
-  admin_search_placeholder: {
-    en: "Search…", ru: "Поиск…", de: "Suchen…", uk: "Пошук…", fr: "Rechercher…", pl: "Szukaj…",
-  },
   admin_notifications: {
     en: "Notifications", ru: "Уведомления", de: "Benachrichtigungen",
     uk: "Сповіщення", fr: "Notifications", pl: "Powiadomienia",
