@@ -66,7 +66,11 @@ export async function readCustomers(search: string, status: CustomerStatusFilter
     const matching = accounts.filter(a => {
       if (staff.has(a.id)) return false;
       const p = profiles.get(a.id);
-      if (status === "none" ? p?.status != null : status !== "all" && p?.status !== status) return false;
+      // Keep recorded profile status separate from the current sign-in restriction.
+      if (status === "active" && (p?.status !== "active" || a.signInBlocked)) return false;
+      if (status === "suspended" && p?.status !== "suspended" && !a.signInBlocked) return false;
+      if (status === "deleted" && p?.status !== "deleted") return false;
+      if (status === "none" && p?.status != null) return false;
       if (!needle) return true;
       if (exactId) return a.id.toLowerCase() === needle;
       return a.email.toLowerCase().includes(needle) || (p?.name ?? "").toLowerCase().includes(needle) || a.id.toLowerCase().includes(needle);
