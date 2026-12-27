@@ -10,12 +10,12 @@ export const JOURNAL: Record<string, Record<Lang, string>> = {
     "fr": "ID utilisateur, commande/élément ou opération"
   },
   "apply": {
-    "en": "Apply filters",
-    "ru": "Применить фильтры",
-    "uk": "Застосувати фільтри",
-    "pl": "Zastosuj filtry",
-    "de": "Filter anwenden",
-    "fr": "Appliquer les filtres"
+    "en": "Apply ID search",
+    "ru": "Применить поиск по ID",
+    "uk": "Застосувати пошук за ID",
+    "pl": "Zastosuj wyszukiwanie ID",
+    "de": "ID-Suche anwenden",
+    "fr": "Appliquer la recherche par ID"
   },
   "product": {
     "en": "Product type",
@@ -192,6 +192,22 @@ export const JOURNAL: Record<string, Record<Lang, string>> = {
     "pl": "Wpisz pełny UUID i poprawny zakres dat.",
     "de": "Vollständige UUID und gültigen Datumsbereich eingeben.",
     "fr": "Saisissez un UUID complet et une période valide."
+  },
+  "invalidQuery": {
+    "en": "Enter a complete UUID for the ID search.",
+    "ru": "Введите полный UUID для поиска по ID.",
+    "uk": "Введіть повний UUID для пошуку за ID.",
+    "pl": "Wpisz pełny UUID, aby wyszukiwać po ID.",
+    "de": "Geben Sie für die ID-Suche eine vollständige UUID ein.",
+    "fr": "Saisissez un UUID complet pour la recherche par ID."
+  },
+  "invalidDateRange": {
+    "en": "Select a valid date range. The from date must not be after the through date.",
+    "ru": "Выберите корректный диапазон дат: начальная дата не может быть позже конечной.",
+    "uk": "Виберіть правильний діапазон дат: початкова дата не може бути пізнішою за кінцеву.",
+    "pl": "Wybierz poprawny zakres dat: data początkowa nie może być późniejsza niż końcowa.",
+    "de": "Wählen Sie einen gültigen Datumsbereich. Das Startdatum darf nicht nach dem Enddatum liegen.",
+    "fr": "Sélectionnez une période valide. La date de début ne peut pas être postérieure à la date de fin."
   },
   "noFiles": {
     "en": "No file details recorded.",

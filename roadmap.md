@@ -1,3 +1,11 @@
+# Order 64 — Cleanup journal filter behavior
+
+- [x] Apply status, product, trigger, test and valid UTC-date selections immediately; keep Apply for UUID searches and reset to page 1.
+- [x] Preserve every filter in the URL across pagination and Refresh.
+- [x] Make the combined status mean IN_PROGRESS or RETRY_REQUIRED only; keep Pending and administrator review separate.
+- [x] Add six-language no-match, UUID-validation and date-range messages.
+- [x] Automatic compilation passed; no tests, Preview checks, database operations, cleanup execution, generator runs or provider calls performed.
+
 # Order 63 — Cleanup journal direct problem navigation
 
 - [x] Make failed, unverified and administrator-review statuses open details and focus the first problematic file.

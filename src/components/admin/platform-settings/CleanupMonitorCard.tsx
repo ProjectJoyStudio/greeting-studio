@@ -44,15 +44,16 @@ const T: Dict = {
   },
   verified: { en: "Verified deleted", ru: "Удалено, проверено", uk: "Видалено, перевірено", pl: "Usunięte, sprawdzone", de: "Gelöscht, geprüft", fr: "Supprimés, vérifiés" },
   absent: { en: "Already absent", ru: "Уже отсутствовали", uk: "Вже були відсутні", pl: "Już nieobecne", de: "Bereits fehlend", fr: "Déjà absents" },
-  pending: { en: "Pending", ru: "В ожидании", uk: "Очікують", pl: "Oczekujące", de: "Ausstehend", fr: "En attente" },
+  pending: { en: "Open operations", ru: "Открытые операции", uk: "Відкриті операції", pl: "Otwarte operacje", de: "Offene Vorgänge", fr: "Opérations ouvertes" },
   failed: { en: "Failed", ru: "Ошибка", uk: "Помилка", pl: "Błąd", de: "Fehlgeschlagen", fr: "Échec" },
   notVerified: { en: "Not verified", ru: "Не подтверждено", uk: "Не підтверджено", pl: "Niepotwierdzone", de: "Nicht bestätigt", fr: "Non vérifié" },
   lastRun: { en: "Last run", ru: "Последний запуск", uk: "Останній запуск", pl: "Ostatnie uruchomienie", de: "Letzter Lauf", fr: "Dernière exécution" },
   nextRetry: { en: "Next retry", ru: "Следующая попытка", uk: "Наступна спроба", pl: "Następna próba", de: "Nächster Versuch", fr: "Prochain essai" },
   filter: { en: "Show", ru: "Показать", uk: "Показати", pl: "Pokaż", de: "Anzeigen", fr: "Afficher" },
   f_all: { en: "All", ru: "Все", uk: "Усі", pl: "Wszystkie", de: "Alle", fr: "Toutes" },
-  f_open: { en: "In progress / retrying", ru: "В работе / повтор", uk: "У роботі / повтор", pl: "W toku / ponawiane", de: "In Arbeit / Wiederholung", fr: "En cours / relance" },
+  f_open: { en: "In progress / retry scheduled", ru: "Выполняется / запланирован повтор", uk: "Виконується / заплановано повтор", pl: "W toku / zaplanowano ponowienie", de: "In Arbeit / Wiederholung geplant", fr: "En cours / nouvel essai prévu" },
   empty: { en: "No cleanup operations yet.", ru: "Операций очистки пока нет.", uk: "Операцій очищення ще немає.", pl: "Brak operacji czyszczenia.", de: "Noch keine Bereinigungen.", fr: "Aucune opération de nettoyage." },
+  emptyFiltered: { en: "No cleanup operations match the selected filters.", ru: "Нет операций очистки, соответствующих выбранным фильтрам.", uk: "Немає операцій очищення, що відповідають вибраним фільтрам.", pl: "Brak operacji czyszczenia pasujących do wybranych filtrów.", de: "Keine Bereinigungsvorgänge entsprechen den ausgewählten Filtern.", fr: "Aucune opération de nettoyage ne correspond aux filtres sélectionnés." },
   files: { en: "files", ru: "файлов", uk: "файлів", pl: "plików", de: "Dateien", fr: "fichiers" },
   tries: { en: "attempts", ru: "попыток", uk: "спроб", pl: "prób", de: "Versuche", fr: "tentatives" },
   details: { en: "File history", ru: "История файлов", uk: "Історія файлів", pl: "Historia plików", de: "Dateiverlauf", fr: "Historique des fichiers" },
@@ -128,6 +129,13 @@ function formatDate(iso: string | null, lang: Lang) {
   }
 }
 
+function isValidJournalDate(value: string) {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 function operationResult(r: CleanupOperationRow, t: (key: string) => string) {
   if (r.status === "COMPLETED") return `${r.verified + r.absent}/${r.total} ${t("confirmedFiles")}`;
   if (r.lastError?.startsWith("needs_admin_review")) return t("reviewResult");
@@ -171,6 +179,7 @@ export function CleanupMonitorCard({ onOpenCustomerFiles }: { onOpenCustomerFile
   const trigger = search.cleanupTrigger === "manual" || search.cleanupTrigger === "automatic" ? search.cleanupTrigger : "all";
   const requestedPage = Math.max(1, Math.min(1000000, Math.trunc(search.cleanupPage ?? 1) || 1));
   const input = { status: filter, product, trigger, page: requestedPage, query: search.cleanupQuery ?? "", dateFrom: search.cleanupFrom ?? "", dateTo: search.cleanupTo ?? "", includeTests: search.cleanupTests === true } as const;
+  const hasActiveFilters = filter !== "all" || product !== "all" || trigger !== "all" || !!input.query || !!input.dateFrom || !!input.dateTo || input.includeTests;
   const listFn = useServerFn(listCleanupOperations);
   const objectsFn = useServerFn(listCleanupObjects);
   const query = useQuery({ queryKey: ["cleanup-journal", input], queryFn: () => listFn({ data: input }), retry: false, gcTime: 0 });
@@ -179,11 +188,14 @@ export function CleanupMonitorCard({ onOpenCustomerFiles }: { onOpenCustomerFile
   const summary = loading ? null : query.data?.summary;
   const page = query.data?.page ?? requestedPage;
   const total = query.data?.total ?? 0;
-  const [draft, setDraft] = useState(input);
+  const [queryDraft, setQueryDraft] = useState(input.query);
+  const [dateDraft, setDateDraft] = useState({ dateFrom: input.dateFrom, dateTo: input.dateTo });
   useEffect(() => {
-    setDraft({ status: filter, product, trigger, page: requestedPage, query: search.cleanupQuery ?? "", dateFrom: search.cleanupFrom ?? "", dateTo: search.cleanupTo ?? "", includeTests: search.cleanupTests === true });
-  }, [filter, product, trigger, requestedPage, search.cleanupQuery, search.cleanupFrom, search.cleanupTo, search.cleanupTests]);
-  const [invalid, setInvalid] = useState(false);
+    setQueryDraft(search.cleanupQuery ?? "");
+    setDateDraft({ dateFrom: search.cleanupFrom ?? "", dateTo: search.cleanupTo ?? "" });
+  }, [search.cleanupQuery, search.cleanupFrom, search.cleanupTo]);
+  const [queryInvalid, setQueryInvalid] = useState(false);
+  const [dateInvalid, setDateInvalid] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [objects, setObjects] = useState<Record<string, CleanupObjectRow[]>>({});
   const [objectLoading, setObjectLoading] = useState<string | null>(null);
@@ -201,11 +213,32 @@ export function CleanupMonitorCard({ onOpenCustomerFiles }: { onOpenCustomerFile
     setFocusRequest(null);
   }, [focusRequest, objects, open, objectProblem]);
   const reload = () => query.refetch();
+  const updateFilters = (patch: {
+    cleanupQuery?: string;
+    cleanupStatus?: Filter;
+    cleanupProduct?: (typeof PRODUCTS)[number];
+    cleanupTrigger?: "all" | "automatic" | "manual";
+    cleanupFrom?: string;
+    cleanupTo?: string;
+    cleanupTests?: boolean;
+  }) => {
+    setOpen(null); setObjects({}); setFocusRequest(null);
+    void navigate({ search: prev => ({ ...prev, ...patch, cleanupPage: 1 }), replace: true });
+  };
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((draft.query && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(draft.query.trim())) || (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo)) { setInvalid(true); return; }
-    setInvalid(false); setOpen(null); setObjects({}); setFocusRequest(null);
-    void navigate({ search: prev => ({ ...prev, cleanupPage: 1, cleanupStatus: draft.status, cleanupProduct: draft.product, cleanupTrigger: draft.trigger, cleanupQuery: draft.query.trim(), cleanupFrom: draft.dateFrom, cleanupTo: draft.dateTo, cleanupTests: draft.includeTests }), replace: true });
+    const query = queryDraft.trim();
+    if (query && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query)) { setQueryInvalid(true); return; }
+    setQueryInvalid(false);
+    updateFilters({ cleanupQuery: query });
+  };
+  const changeDate = (field: "dateFrom" | "dateTo", value: string) => {
+    const next = field === "dateFrom" ? { dateFrom: value, dateTo: dateDraft.dateTo } : { dateFrom: dateDraft.dateFrom, dateTo: value };
+    setDateDraft(next);
+    const valid = isValidJournalDate(next.dateFrom) && isValidJournalDate(next.dateTo) && (!next.dateFrom || !next.dateTo || next.dateFrom <= next.dateTo);
+    setDateInvalid(!valid);
+    if (!valid) return;
+    updateFilters({ cleanupFrom: next.dateFrom, cleanupTo: next.dateTo });
   };
   const changePage = (next: number) => {
     setOpen(null); setObjects({}); setFocusRequest(null);
@@ -286,20 +319,26 @@ export function CleanupMonitorCard({ onOpenCustomerFiles }: { onOpenCustomerFile
       <p className="mt-1 text-xs text-muted-foreground">{t("fileStatsLimit")}</p>
       {!loading && query.data && !summary && <p className="mt-2 text-xs text-destructive">{t("statsUnavailable")}</p>}
       <form className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3" onSubmit={apply}>
-        <label className="space-y-1 sm:col-span-2 lg:col-span-3">{t("search")}<Input value={draft.query} onChange={e => setDraft(d => ({ ...d, query: e.target.value }))} aria-label={t("search")} /></label>
-        <label>{t("filter")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value as Filter }))}>{FILTERS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : f === "open" ? t("f_open") : f === "review" ? t("review") : t(`s_${f}`)}</option>)}</select></label>
-        <label>{t("product")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.product} onChange={e => setDraft(d => ({ ...d, product: e.target.value as typeof PRODUCTS[number] }))}>{PRODUCTS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(f)}</option>)}</select></label>
-        <label>{t("trigger")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.trigger} onChange={e => setDraft(d => ({ ...d, trigger: e.target.value as typeof trigger }))}>{["all", "automatic", "manual"].map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(`k_${f}`)}</option>)}</select></label>
-        <label>{t("from")}<Input type="date" value={draft.dateFrom} onChange={e => setDraft(d => ({ ...d, dateFrom: e.target.value }))} /></label>
-        <label>{t("to")}<Input type="date" value={draft.dateTo} onChange={e => setDraft(d => ({ ...d, dateTo: e.target.value }))} /></label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={draft.includeTests} onChange={e => setDraft(d => ({ ...d, includeTests: e.target.checked }))} />{t("includeTests")}</label>
-        <button type="submit" disabled={loading} className="min-h-10 rounded-md border border-border bg-background px-3">{t("apply")}</button>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label htmlFor="cleanup-query" className="block">{t("search")}</label>
+          <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+            <Input id="cleanup-query" value={queryDraft} onChange={e => setQueryDraft(e.target.value)} aria-label={t("search")} />
+            <button type="submit" disabled={loading} className="min-h-10 shrink-0 rounded-md border border-border bg-background px-3">{t("apply")}</button>
+          </div>
+        </div>
+        <label>{t("filter")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={filter} onChange={e => updateFilters({ cleanupStatus: e.target.value as Filter })}>{FILTERS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : f === "open" ? t("f_open") : f === "review" ? t("review") : t(`s_${f}`)}</option>)}</select></label>
+        <label>{t("product")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={product} onChange={e => updateFilters({ cleanupProduct: e.target.value as typeof PRODUCTS[number] })}>{PRODUCTS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(f)}</option>)}</select></label>
+        <label>{t("trigger")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={trigger} onChange={e => updateFilters({ cleanupTrigger: e.target.value as typeof trigger })}>{["all", "automatic", "manual"].map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(`k_${f}`)}</option>)}</select></label>
+        <label>{t("from")}<Input type="date" value={dateDraft.dateFrom} onChange={e => changeDate("dateFrom", e.target.value)} /></label>
+        <label>{t("to")}<Input type="date" value={dateDraft.dateTo} onChange={e => changeDate("dateTo", e.target.value)} /></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={input.includeTests} onChange={e => updateFilters({ cleanupTests: e.target.checked })} />{t("includeTests")}</label>
       </form>
-      {invalid && <p className="mt-2 text-xs text-destructive">{t("invalidFilters")}</p>}
+      {queryInvalid && <p className="mt-2 text-xs text-destructive">{t("invalidQuery")}</p>}
+      {dateInvalid && <p className="mt-2 text-xs text-destructive">{t("invalidDateRange")}</p>}
       {query.isError && <p className="mt-2 text-xs text-destructive">{t("loadError")}</p>}
       {loading && <p className="mt-3 text-xs text-muted-foreground">{t("loading")}</p>}
       {rows.length === 0 && !loading && !query.isError ? (
-        <p className="mt-3 text-xs text-muted-foreground">{t("empty")}</p>
+        <p className="mt-3 text-xs text-muted-foreground">{hasActiveFilters ? t("emptyFiltered") : t("empty")}</p>
       ) : (
         <ul className="mt-3 space-y-1.5">
           {rows.map((r) => {

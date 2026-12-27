@@ -82,7 +82,8 @@ export const listCleanupOperations = createServerFn({ method: "POST" })
     // Every read uses the caller's session and existing administrator RLS.
     const apply = (q: any, real = false) => {
       if (real || !data.includeTests) q = q.eq("is_test", false);
-      if (data.status === "open") q = q.in("status", ["PENDING", "IN_PROGRESS", "RETRY_REQUIRED"]);
+      // The combined filter excludes PENDING, which has its own dedicated option.
+      if (data.status === "open") q = q.in("status", ["IN_PROGRESS", "RETRY_REQUIRED"]);
       else if (data.status === "review") q = q.like("last_error", "needs\\_admin\\_review:%");
       else if (data.status !== "all") q = q.eq("status", data.status);
       if (data.product !== "all") q = q.eq("entity_type", data.product);
