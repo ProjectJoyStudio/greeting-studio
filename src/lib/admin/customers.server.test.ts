@@ -1,25 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readCustomers } from "./customers.server";
+import { readCustomerDetails, readCustomers } from "./customers.server";
 
 const fixtures = vi.hoisted(() => ({
   users: [] as Record<string, unknown>[],
   profiles: [] as Record<string, unknown>[],
+  roles: [] as Record<string, unknown>[],
 }));
 
 // All reads are mocked: no accounts, database or external services are contacted.
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
-    auth: { admin: { listUsers: async () => ({ data: { users: fixtures.users }, error: null }) } },
-    from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }),
+    auth: { admin: {
+      listUsers: async () => ({ data: { users: fixtures.users }, error: null }),
+      getUserById: async (id: string) => ({ data: { user: fixtures.users.find(u => u["id"] === id) }, error: null }),
+    } },
+    from: () => ({ select: () => ({
+      in: async () => ({ data: [], error: null }),
+      eq: (_column: string, id: string) => ({ maybeSingle: async () => ({ data: fixtures.profiles.find(p => p["id"] === id) ?? null, error: null }) }),
+    }) }),
   },
 }));
 vi.mock("./reward-candidates.server", () => ({
-  staffIds: async () => new Set<string>(),
-  scan: async (_db: unknown, _table: string, _columns: string, _filter: unknown, visit: (r: Record<string, unknown>) => void) => {
-    fixtures.profiles.forEach(visit);
+  scan: async (_db: unknown, table: string, _columns: string, userId: string | null, visit: (r: Record<string, unknown>) => void) => {
+    const rows = table === "user_roles" ? fixtures.roles : fixtures.profiles;
+    rows.filter(r => !userId || r["user_id"] === userId).forEach(visit);
   },
   inBatches: async (items: unknown[], visit: (item: unknown) => Promise<unknown>) => Promise.all(items.map(visit)),
-  measureCustomer: async () => ({ completedOrders: 0 }),
+  measureCustomer: async () => ({ completedOrders: 0, activeDays: 0, lastActivity: null, products: null }),
 }));
 
 const now = "2026-12-27T10:00:00Z";
@@ -33,6 +40,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(now));
   fixtures.users.length = 0;
   fixtures.profiles.length = 0;
+  fixtures.roles.length = 0;
   add("active", "active");
   add("blocked-active", "active", "2026-12-28T10:00:00Z");
   add("expired-active", "active", "2026-12-26T10:00:00Z");
@@ -42,6 +50,55 @@ beforeEach(() => {
   add("blocked-deleted", "deleted", "2026-12-28T10:00:00Z");
   add("no-status", null);
   add("blocked-no-status", null, "2026-12-28T10:00:00Z");
+});
+
+describe("All registered accounts and role labels (Order 49)", () => {
+  it("includes customers and every existing staff role without requiring profile or wallet records", async () => {
+    fixtures.users.length = 0;
+    fixtures.profiles.length = 0;
+    for (const role of ["customer", "editor", "admin", "super_admin"]) {
+      add(role, null);
+      fixtures.roles.push({ user_id: role, role });
+    }
+    add("no-role", null);
+    const result = await readCustomers("", "all", 1);
+    expect(result.total).toBe(5);
+    expect(result.rows.map(r => [r.userId, r.role]).sort()).toEqual([
+      ["admin", "admin"], ["customer", "customer"], ["editor", "editor"], ["no-role", "customer"], ["super_admin", "super_admin"],
+    ]);
+    expect(result.rows.every(r => r.status === null && r.credits?.bonus === 0 && r.completedOrders === 0)).toBe(true);
+  });
+  it.each([
+    [["customer", "editor", "admin", "super_admin"], "super_admin"],
+    [["super_admin", "admin", "editor", "customer"], "super_admin"],
+    [["editor", "customer", "admin"], "admin"],
+    [["customer", "editor"], "editor"],
+  ])("uses existing role precedence independently of row order %j", async (roles, expected) => {
+    const target = fixtures.users.find(u => u["id"] === "active");
+    if (!target) throw new Error("Missing account fixture");
+    target["email"] = "role-target@example.test";
+    for (const role of roles) fixtures.roles.push({ user_id: "active", role });
+    const result = await readCustomers("role-target@example.test", "active", 1);
+    expect(result.rows).toEqual([expect.objectContaining({ userId: "active", role: expected })]);
+  });
+  it("opens staff details through the same reader without changing the order figures", async () => {
+    fixtures.roles.push({ user_id: "active", role: "customer" }, { user_id: "active", role: "super_admin" });
+    const result = await readCustomerDetails("active");
+    expect(result.unavailable).toBe(false);
+    expect(result.customer).toEqual(expect.objectContaining({ userId: "active", role: "super_admin", completedOrders: 0, activeDays: 0, hasProfile: true }));
+  });
+  it("opens staff without a profile or wallet", async () => {
+    fixtures.roles.push({ user_id: "no-status", role: "editor" });
+    const result = await readCustomerDetails("no-status");
+    expect(result.customer).toEqual(expect.objectContaining({ userId: "no-status", role: "editor", hasProfile: false, credits: { bonus: 0, purchased: 0, reserved: 0 } }));
+  });
+  it("preserves blocked staff filtering and separate recorded status", async () => {
+    fixtures.roles.push({ user_id: "blocked-active", role: "admin" });
+    expect((await readCustomers("blocked-active@example.test", "active", 1)).total).toBe(0);
+    expect((await readCustomers("blocked-active@example.test", "suspended", 1)).rows).toEqual([
+      expect.objectContaining({ role: "admin", status: "active", signInBlocked: true }),
+    ]);
+  });
 });
 afterEach(() => vi.useRealTimers());
 

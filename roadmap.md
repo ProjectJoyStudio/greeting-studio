@@ -1,3 +1,9 @@
+# Order 49 — Include administrator accounts in Customers
+
+- [x] Include every registered account and allow existing read-only staff details, preserving filters, pagination, order figures and server authorization.
+- [x] Display compact effective-role labels in all six languages; leave reward-candidate staff exclusions unchanged.
+- [x] All 16 isolated mocked checks and the automatic site check passed; no live queries or Preview checks.
+
 # Order 47.1 — Overview counting correction
 
 - [x] Correct genuine Create Card grouping and conservative completion evidence.

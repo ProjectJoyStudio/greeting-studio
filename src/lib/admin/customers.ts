@@ -3,6 +3,9 @@ export const CUSTOMER_PAGE_SIZE = 25;
 export const CUSTOMER_STATUS_FILTERS = ["all", "active", "suspended", "deleted", "none"] as const;
 /** "none" selects accounts whose status is not recorded (no My Profile record). */
 export type CustomerStatusFilter = (typeof CUSTOMER_STATUS_FILTERS)[number];
+/** Existing stored roles, in the same precedence as AdminRoleProvider. Display only. */
+export const CUSTOMER_ROLE_PRIORITY = ["super_admin", "admin", "editor", "customer"] as const;
+export type CustomerRole = (typeof CUSTOMER_ROLE_PRIORITY)[number];
 export interface ProductCount {
   /** Records the customer started in this product, finished or not. */
   started: number;
@@ -13,6 +16,7 @@ export interface CustomerProducts { cards: ProductCount; live: ProductCount; vid
 export interface CustomerCredits { bonus: number; purchased: number; reserved: number }
 export interface CustomerRow {
   userId: string;
+  role: CustomerRole;
   /** Name from My Profile; empty when none was given. */
   name: string;
   /** Registered e-mail from the sign-in record; empty when the account has none. */

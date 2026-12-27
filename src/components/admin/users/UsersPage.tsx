@@ -1,4 +1,4 @@
-// Admin → Customers (Order 44): a read-only list of real registered customer accounts with a compact
+// Admin → Customers: a read-only list of all real registered accounts, including staff, with a compact
 // detail view. Nothing on this page changes an account, a balance or an order.
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -103,6 +103,7 @@ export function UsersPage() {
                     {data.rows.map(row => <TableRow key={row.userId}>
                       <TableCell className="space-y-0.5 text-xs">
                         <div className={row.name ? "text-sm font-medium text-foreground" : "text-sm text-muted-foreground"}>{row.name || L("not_provided")}</div>
+                        <span className="inline-block rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{L(`role_${row.role}`)}</span>
                         <div className="break-all text-muted-foreground">{row.email || L("not_provided")}</div>
                         <div className="break-all font-mono text-[11px] text-muted-foreground">{row.userId}</div>
                       </TableCell>
@@ -189,6 +190,7 @@ function CustomerBody({ c, L, lang, statusLabel, number }: {
       <Block title={L("d_profile")}>
         <Line label={L("d_name")} value={c.name || L("not_provided")} />
         <Line label={L("d_email")} value={c.email || L("not_provided")} />
+        <Line label={L("d_role")} value={L(`role_${c.role}`)} />
         <Line label={L("d_email_confirmed")} value={L(c.emailConfirmed ? "yes" : "no")} />
         <Line label={L("d_id")} value={c.userId} mono />
         <Line label={L("col_registered")} value={date(c.registeredAt, lang, L, true)} />

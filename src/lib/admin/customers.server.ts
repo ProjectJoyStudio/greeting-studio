@@ -1,8 +1,8 @@
 // Read-only Customers page (Order 44). The list starts from the sign-in records, so every registered
 // account appears even without a profile, wallet or order; names and statuses come from My Profile,
 // balances from the wallet, order figures from the reader the reward page already uses. Nothing is written.
-import { CUSTOMER_PAGE_SIZE, type CustomerCredits, type CustomerDetailsData, type CustomerRow, type CustomersData, type CustomerStatusFilter } from "./customers";
-import { inBatches, measureCustomer, scan, staffIds } from "./reward-candidates.server";
+import { CUSTOMER_PAGE_SIZE, CUSTOMER_ROLE_PRIORITY, type CustomerRole, type CustomerCredits, type CustomerDetailsData, type CustomerRow, type CustomersData, type CustomerStatusFilter } from "./customers";
+import { inBatches, measureCustomer, scan } from "./reward-candidates.server";
 
 type Row = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -39,6 +39,18 @@ async function allProfiles(db: Db): Promise<Map<string, Profile>> {
   await scan(db, "profiles", PROFILE, null, r => { found.set(String(r["id"]), profile(r)); });
   return found;
 }
+/** Role labels only; authorization remains in customers.functions.ts. No role means a customer account. */
+async function accountRoles(db: Db, userId: string | null = null): Promise<Map<string, CustomerRole>> {
+  const found = new Map<string, CustomerRole>();
+  await scan(db, "user_roles", "id,user_id,role", userId, r => {
+    const role = CUSTOMER_ROLE_PRIORITY.find(value => value === r["role"]);
+    if (!role) throw new Error("unavailable");
+    const id = String(r["user_id"]);
+    const previous = found.get(id);
+    if (!previous || CUSTOMER_ROLE_PRIORITY.indexOf(role) < CUSTOMER_ROLE_PRIORITY.indexOf(previous)) found.set(id, role);
+  });
+  return found;
+}
 /** Wallets of the given accounts; an account without a wallet simply has no entry. Null when unreadable. */
 async function wallets(db: Db, ids: string[]): Promise<Map<string, CustomerCredits> | null> {
   const found = new Map<string, CustomerCredits>();
@@ -51,8 +63,8 @@ async function wallets(db: Db, ids: string[]): Promise<Map<string, CustomerCredi
   return found;
 }
 const NO_WALLET: CustomerCredits = { bonus: 0, purchased: 0, reserved: 0 };
-const row = (a: Account, p: Profile | undefined, credits: Map<string, CustomerCredits> | null, completedOrders: number | null): CustomerRow => ({
-  userId: a.id, name: p?.name ?? "", email: a.email, registeredAt: a.registeredAt, status: p?.status ?? null,
+const row = (a: Account, p: Profile | undefined, credits: Map<string, CustomerCredits> | null, completedOrders: number | null, role: CustomerRole): CustomerRow => ({
+  userId: a.id, role, name: p?.name ?? "", email: a.email, registeredAt: a.registeredAt, status: p?.status ?? null,
   signInBlocked: a.signInBlocked, credits: credits ? credits.get(a.id) ?? NO_WALLET : null, completedOrders,
 });
 
@@ -60,11 +72,10 @@ export async function readCustomers(search: string, status: CustomerStatusFilter
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db: Db = supabaseAdmin;
   try {
-    const [staff, accounts, profiles] = await Promise.all([staffIds(db), allAccounts(db), allProfiles(db)]);
+    const [roles, accounts, profiles] = await Promise.all([accountRoles(db), allAccounts(db), allProfiles(db)]);
     const needle = search.toLowerCase();
     const exactId = UUID.test(search);
     const matching = accounts.filter(a => {
-      if (staff.has(a.id)) return false;
       const p = profiles.get(a.id);
       // Keep recorded profile status separate from the current sign-in restriction.
       if (status === "active" && (p?.status !== "active" || a.signInBlocked)) return false;
@@ -77,7 +88,7 @@ export async function readCustomers(search: string, status: CustomerStatusFilter
     }).sort((a, b) => (b.registeredAt ?? "").localeCompare(a.registeredAt ?? "") || a.id.localeCompare(b.id));
     const shown = matching.slice((page - 1) * CUSTOMER_PAGE_SIZE, page * CUSTOMER_PAGE_SIZE);
     const credits = await wallets(db, shown.map(a => a.id));
-    const rows = await inBatches(shown, async a => row(a, profiles.get(a.id), credits, (await measureCustomer(db, a.id)).completedOrders));
+    const rows = await inBatches(shown, async a => row(a, profiles.get(a.id), credits, (await measureCustomer(db, a.id)).completedOrders, roles.get(a.id) ?? "customer"));
     return { allowed: true, unavailable: false, total: matching.length, page, rows };
   } catch { return { allowed: true, unavailable: true, total: 0, page: 1, rows: [] }; }
 }
@@ -88,17 +99,14 @@ export async function readCustomerDetails(userId: string): Promise<CustomerDetai
   try {
     const { data: auth, error: authError } = await db.auth.admin.getUserById(userId);
     if (authError || !auth?.user) return { allowed: true, unavailable: false, customer: null };
-    // Staff accounts are not customers and are never opened here.
-    const { data: roles, error: roleError } = await db.from("user_roles").select("id").eq("user_id", userId).neq("role", "customer").limit(1);
-    if (roleError || !Array.isArray(roles)) throw new Error("unavailable");
-    if (roles.length) return { allowed: true, unavailable: false, customer: null };
+    const roles = await accountRoles(db, userId);
     const { data: found, error: profileError } = await db.from("profiles").select(PROFILE).eq("id", userId).maybeSingle();
     if (profileError) throw new Error("unavailable");
     const p = found ? profile(found as Row) : undefined;
     const [credits, figures] = await Promise.all([wallets(db, [userId]), measureCustomer(db, userId)]);
     const a = account(auth.user as Row);
     return { allowed: true, unavailable: false, customer: {
-      ...row(a, p, credits, figures.completedOrders), hasProfile: p !== undefined, language: p?.language ?? null,
+      ...row(a, p, credits, figures.completedOrders, roles.get(a.id) ?? "customer"), hasProfile: p !== undefined, language: p?.language ?? null,
       emailConfirmed: a.emailConfirmed, activeDays: figures.activeDays, lastActivity: figures.lastActivity, products: figures.products,
     } };
   } catch { return { allowed: true, unavailable: true, customer: null }; }
