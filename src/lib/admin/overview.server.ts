@@ -2,12 +2,14 @@
 // account list, confirmed credit purchases, or Accounting's own summaries. Nothing is written or consolidated.
 
 import type { AdminMoneyMetric, AdminOverviewData } from "./overview";
+import { completedCreateCards, completedLive, completedPvg, completedBooks, mergeCompletedOrders, type CompletedOrder } from "./completed-orders.server";
 
 // The project's typed client does not expose PostgREST's aggregate select syntax.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
 type Row = Record<string, unknown>;
 type Pair = { active: number | null; completed: number | null };
+type OrderPair = Pair & { entries: CompletedOrder[] };
 
 async function service(): Promise<Loose> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -45,7 +47,7 @@ const present = (value: unknown): value is string => typeof value === "string" &
 const record = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const positive = (value: unknown) => Number(value ?? 0) > 0;
 
-/** Pure record-only classification. Unknown historical closure is neither active nor completed. */
+/** Preserved Order 47.1 classification used ONLY for Active Orders. Completed totals now use the shared policy. */
 export function countCreateCardRecords(sessions: Row[], cards: Row[], drafts: Row[], activity: Row[], films: Row[], legacy: Row[]): Pair {
   type Order = { meaningful: boolean; completed: boolean; open: boolean; closed: boolean };
   const orders = new Map<string, Order>();
@@ -145,7 +147,7 @@ export function countCreateCardRecords(sessions: Row[], cards: Row[], drafts: Ro
   return { active, completed };
 }
 
-async function createCardOrders(db: Loose): Promise<Pair> {
+async function createCardOrders(db: Loose): Promise<OrderPair> {
   const [sessions, cards, drafts, reservations, logs, films, legacy] = await Promise.all([
     pagedRows(db, "user_card_attempt_sessions", "id,user_id,session_key,attempts_used,extra_packs,paid_attempts,paid_credits,free_grant,free_order_id,card_id,closed_at,completed_at,delivered_card_id,delivery_snapshot", ["id"]),
     pagedRows(db, "user_greeting_cards", "id,user_id,attempt_session_key,source_card_id,status,deleted_at,permanently_deleted_at,delivered_at,retention_started_at,final_storage_path,delivered_final_storage_path", ["id"]),
@@ -153,9 +155,11 @@ async function createCardOrders(db: Loose): Promise<Pair> {
     pagedRows(db, "image_attempt_reservations", "id,user_id,session_key", ["id"], query => query.eq("product", "create_card")),
     pagedRows(db, "create_card_generation_log", "id,user_id,session_key", ["id"]),
     pagedRows(db, "create_card_mp4_jobs", "id,order_id,owner_user_id,status,completed_at,output_key,sha256,size_bytes", ["id"]),
-    pagedRows(db, "orders", "id,status,completed_at", ["id"]),
+    pagedRows(db, "orders", "id,user_id,status,completed_at", ["id"]),
   ]);
-  return countCreateCardRecords(sessions, cards, drafts, [...reservations, ...logs], films, legacy);
+  const original = countCreateCardRecords(sessions, cards, drafts, [...reservations, ...logs], films, legacy);
+  const entries = completedCreateCards(sessions, cards, films, legacy);
+  return { active: original.active, completed: entries.length, entries };
 }
 
 /** Page the existing stage source without signing media or changing product status rules. */
@@ -184,10 +188,12 @@ export function countLiveOverviewRows(rows: Array<{ userId: string; key: string;
   return { active, completed };
 }
 
-async function liveCardOrders(userId: string): Promise<Pair> {
+async function liveCardOrders(userId: string): Promise<OrderPair> {
   const { requireLive, searchLiveOrders } = await import("./live-orders/orders.server");
   await requireLive(userId, "live_view");
-  return countLiveOverviewRows(await stageRows(page => searchLiveOrders({ field: null, value: "", stage: null, page })));
+  const rows = await stageRows(page => searchLiveOrders({ field: null, value: "", stage: null, page }));
+  const entries = completedLive(rows);
+  return { active: countLiveOverviewRows(rows).active, completed: entries.length, entries };
 }
 
 export function countPvgOverviewRows(projects: Row[], films: Row[], unfinished: Array<{ id: string; stage: string }>): Pair {
@@ -213,7 +219,7 @@ export function countPvgOverviewRows(projects: Row[], films: Row[], unfinished: 
   return { active: active.size, completed: completed.size };
 }
 
-async function videoGreetingOrders(userId: string): Promise<Pair> {
+async function videoGreetingOrders(userId: string): Promise<OrderPair> {
   const { requirePvg, searchPvgProjects } = await import("./pvg-projects/projects.server");
   await requirePvg(userId, "pvg_view");
   const db = await service();
@@ -222,41 +228,41 @@ async function videoGreetingOrders(userId: string): Promise<Pair> {
     pagedRows(db, "pvg_videos", "id,project_id,user_id,status,completed_at,storage_path", ["id"], query => query.eq("status", "ready").not("completed_at", "is", null)),
     stageRows(page => searchPvgProjects({ field: null, value: "", stage: "unfinished", page })),
   ]);
-  return countPvgOverviewRows(projects, films, unfinished);
+  const entries = completedPvg(projects, films);
+  return { active: countPvgOverviewRows(projects, films, unfinished).active, completed: entries.length, entries };
 }
 
-async function memoryBookOrders(db: Loose): Promise<Pair> {
+async function memoryBookOrders(db: Loose): Promise<OrderPair> {
   const [active, completed] = await Promise.all([
     counted(db.from("memory_book_projects").select("id", { count: "exact", head: true })
       .eq("status", "active").gt("expires_at", new Date().toISOString())),
-    counted(db.from("memory_book_projects").select("id", { count: "exact", head: true }).eq("status", "completed")),
+    pagedRows(db, "memory_book_projects", "id,user_id,status", ["id"], query => query.eq("status", "completed")),
   ]);
-  return { active, completed };
+  const entries = completedBooks(completed);
+  return { active, completed: entries.length, entries };
 }
 
-async function orderTotals(userId: string): Promise<Pair> {
+async function orderTotals(userId: string): Promise<OrderPair> {
   const db = await service();
   const [cards, live, videos, books] = await Promise.all([
     createCardOrders(db), liveCardOrders(userId), videoGreetingOrders(userId), memoryBookOrders(db),
   ]);
   const sum = (values: Array<number | null>): number | null => values.some((value) => value === null)
     ? null : (values as number[]).reduce((total, value) => total + value, 0);
-  return {
-    active: sum([cards.active, live.active, videos.active, books.active]),
-    completed: sum([cards.completed, live.completed, videos.completed, books.completed]),
-  };
+  const entries = mergeCompletedOrders([...cards.entries, ...live.entries, ...videos.entries, ...books.entries]);
+  return { active: sum([cards.active, live.active, videos.active, books.active]), completed: entries.length, entries };
 }
 
 /** Counts actual authentication accounts, following the provider's pages until the last one. */
-async function registeredUsers(): Promise<number> {
+async function registeredUsers(): Promise<Set<string>> {
   const db = await service();
-  let total = 0;
+  const ids = new Set<string>();
   for (let page = 1; ; page += 1) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
     if (error || !data) throw new Error("unavailable");
     const users = data.users ?? [];
-    total += users.length;
-    if (users.length < 1000) return total;
+    for (const user of users) ids.add(String(user.id));
+    if (users.length < 1000) return ids;
   }
 }
 
@@ -310,7 +316,7 @@ async function financialTotals(userId: string): Promise<{ revenue: AdminMoneyMet
 
 export async function readAdminOverview(userId: string): Promise<AdminOverviewData> {
   const [orders, users, credits, financial] = await Promise.all([
-    orderTotals(userId).catch((): Pair => ({ active: null, completed: null })),
+    orderTotals(userId).catch((): OrderPair => ({ active: null, completed: null, entries: [] })),
     registeredUsers().catch(() => null),
     creditsSold().catch(() => null),
     financialTotals(userId).catch(() => ({ revenue: null, costs: null })),
@@ -318,7 +324,8 @@ export async function readAdminOverview(userId: string): Promise<AdminOverviewDa
   return {
     activeOrders: orders.active,
     completedOrders: orders.completed,
-    registeredUsers: users,
+    historicalMissingAccountOrders: users !== null && orders.completed !== null ? orders.entries.filter(entry => !users.has(entry.ownerId)).length : null,
+    registeredUsers: users?.size ?? null,
     creditsSold: credits,
     revenue: financial.revenue,
     costs: financial.costs,

@@ -78,6 +78,11 @@ function OverviewPage() {
             <div className="mt-3 break-words font-[Fraunces] text-3xl font-semibold leading-tight text-foreground">
               {value(key)}
             </div>
+            {key === "completedOrders" && data.historicalMissingAccountOrders !== null && data.historicalMissingAccountOrders > 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("admin_completed_missing_accounts")} {new Intl.NumberFormat(lang).format(data.historicalMissingAccountOrders)}
+              </p>
+            )}
           </div>
         ))}
       </div>

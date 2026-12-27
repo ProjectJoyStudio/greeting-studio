@@ -29,6 +29,11 @@ vi.mock("./reward-candidates.server", () => ({
   measureCustomer: async () => ({ completedOrders: 0, activeDays: 0, lastActivity: null, products: null }),
 }));
 
+vi.mock("./completed-orders.server", async importOriginal => {
+  const original = await importOriginal<typeof import("./completed-orders.server")>();
+  return { ...original, readCompletedOrders: async () => [] };
+});
+
 const now = "2026-12-27T10:00:00Z";
 function add(id: string, status: string | null, bannedUntil: string | null = null) {
   fixtures.users.push({ id, email: `${id}@example.test`, created_at: now, banned_until: bannedUntil });

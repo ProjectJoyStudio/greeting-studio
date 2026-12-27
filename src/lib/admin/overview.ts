@@ -15,6 +15,8 @@ export interface AdminMoneyMetric {
 export interface AdminOverviewData {
   activeOrders: number | null;
   completedOrders: number | null;
+  /** Completed historical projects whose original owner is not a registered account. */
+  historicalMissingAccountOrders: number | null;
   registeredUsers: number | null;
   creditsSold: number | null;
   revenue: AdminMoneyMetric | null;
@@ -24,6 +26,7 @@ export interface AdminOverviewData {
 export const UNAVAILABLE_ADMIN_OVERVIEW: AdminOverviewData = {
   activeOrders: null,
   completedOrders: null,
+  historicalMissingAccountOrders: null,
   registeredUsers: null,
   creditsSold: null,
   revenue: null,

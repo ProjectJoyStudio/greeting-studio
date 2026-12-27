@@ -1,3 +1,10 @@
+# Order 50.1 — Shared completed-order statistics
+
+- [x] Share evidence-based completion classification across Overview and Customers, preserving Active Orders and rewards.
+- [x] Add the six-language missing-account history note and report ambiguous evidence.
+- [x] Read the automatic compilation result; no tests, live queries, audits or Preview checks authorized.
+- Isolated regression cases were added but not run; live totals and display remain unverified pending separate owner approval.
+
 # Order 49 — Include administrator accounts in Customers
 
 - [x] Include every registered account and allow existing read-only staff details, preserving filters, pagination, order figures and server authorization.

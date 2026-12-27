@@ -1,8 +1,9 @@
 // Read-only Customers page (Order 44). The list starts from the sign-in records, so every registered
 // account appears even without a profile, wallet or order; names and statuses come from My Profile,
-// balances from the wallet, order figures from the reader the reward page already uses. Nothing is written.
+// balances from the wallet, completions from the shared Overview policy, activity from the existing reader. Nothing is written.
 import { CUSTOMER_PAGE_SIZE, CUSTOMER_ROLE_PRIORITY, type CustomerRole, type CustomerCredits, type CustomerDetailsData, type CustomerRow, type CustomersData, type CustomerStatusFilter } from "./customers";
-import { inBatches, measureCustomer, scan } from "./reward-candidates.server";
+import { measureCustomer, scan } from "./reward-candidates.server";
+import { readCompletedOrders, ownerCompletedCounts } from "./completed-orders.server";
 
 type Row = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,7 +89,8 @@ export async function readCustomers(search: string, status: CustomerStatusFilter
     }).sort((a, b) => (b.registeredAt ?? "").localeCompare(a.registeredAt ?? "") || a.id.localeCompare(b.id));
     const shown = matching.slice((page - 1) * CUSTOMER_PAGE_SIZE, page * CUSTOMER_PAGE_SIZE);
     const credits = await wallets(db, shown.map(a => a.id));
-    const rows = await inBatches(shown, async a => row(a, profiles.get(a.id), credits, (await measureCustomer(db, a.id)).completedOrders, roles.get(a.id) ?? "customer"));
+    const completed = await readCompletedOrders(db, shown.map(a => a.id)).catch(() => null);
+    const rows = shown.map(a => row(a, profiles.get(a.id), credits, completed === null ? null : Object.values(ownerCompletedCounts(completed, a.id)).reduce((sum, n) => sum + n, 0), roles.get(a.id) ?? "customer"));
     return { allowed: true, unavailable: false, total: matching.length, page, rows };
   } catch { return { allowed: true, unavailable: true, total: 0, page: 1, rows: [] }; }
 }
@@ -103,11 +105,17 @@ export async function readCustomerDetails(userId: string): Promise<CustomerDetai
     const { data: found, error: profileError } = await db.from("profiles").select(PROFILE).eq("id", userId).maybeSingle();
     if (profileError) throw new Error("unavailable");
     const p = found ? profile(found as Row) : undefined;
-    const [credits, figures] = await Promise.all([wallets(db, [userId]), measureCustomer(db, userId)]);
+    const [credits, figures, completed] = await Promise.all([wallets(db, [userId]), measureCustomer(db, userId), readCompletedOrders(db, [userId]).catch(() => null)]);
+    const counts = completed === null ? null : ownerCompletedCounts(completed, userId);
+    const products = figures.products && counts ? {
+      cards: { ...figures.products.cards, completed: counts.cards }, live: { ...figures.products.live, completed: counts.live },
+      video: { ...figures.products.video, completed: counts.video }, books: { ...figures.products.books, completed: counts.books },
+      other: { ...figures.products.other, completed: counts.other },
+    } : null;
     const a = account(auth.user as Row);
     return { allowed: true, unavailable: false, customer: {
-      ...row(a, p, credits, figures.completedOrders, roles.get(a.id) ?? "customer"), hasProfile: p !== undefined, language: p?.language ?? null,
-      emailConfirmed: a.emailConfirmed, activeDays: figures.activeDays, lastActivity: figures.lastActivity, products: figures.products,
+      ...row(a, p, credits, counts === null ? null : Object.values(counts).reduce((sum, n) => sum + n, 0), roles.get(a.id) ?? "customer"), hasProfile: p !== undefined, language: p?.language ?? null,
+      emailConfirmed: a.emailConfirmed, activeDays: figures.activeDays, lastActivity: figures.lastActivity, products,
     } };
   } catch { return { allowed: true, unavailable: true, customer: null }; }
 }
