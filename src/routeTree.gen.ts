@@ -64,7 +64,6 @@ import { Route as AdminNotificationsRouteImport } from './routes/admin.notificat
 import { Route as AdminPlatformSettingsRouteImport } from './routes/admin.platform-settings'
 import { Route as AdminPricingRouteImport } from './routes/admin.pricing'
 import { Route as AdminPromotionsRouteImport } from './routes/admin.promotions'
-import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminRewardCandidatesRouteImport } from './routes/admin.reward-candidates'
 import { Route as AdminSiteDesignRouteImport } from './routes/admin.site-design'
 import { Route as AdminStudioPromosRouteImport } from './routes/admin.studio-promos'
@@ -482,11 +481,6 @@ const AdminPricingRoute = AdminPricingRouteImport.update({
 const AdminPromotionsRoute = AdminPromotionsRouteImport.update({
   id: '/promotions',
   path: '/promotions',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminReportsRoute = AdminReportsRouteImport.update({
-  id: '/reports',
-  path: '/reports',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminRewardCandidatesRoute = AdminRewardCandidatesRouteImport.update({
@@ -1339,7 +1333,6 @@ export interface FileRoutesByFullPath {
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
-  '/admin/reports': typeof AdminReportsRoute
   '/admin/reward-candidates': typeof AdminRewardCandidatesRoute
   '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -1536,7 +1529,6 @@ export interface FileRoutesByTo {
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
-  '/admin/reports': typeof AdminReportsRoute
   '/admin/reward-candidates': typeof AdminRewardCandidatesRoute
   '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -1736,7 +1728,6 @@ export interface FileRoutesById {
   '/admin/platform-settings': typeof AdminPlatformSettingsRoute
   '/admin/pricing': typeof AdminPricingRoute
   '/admin/promotions': typeof AdminPromotionsRoute
-  '/admin/reports': typeof AdminReportsRoute
   '/admin/reward-candidates': typeof AdminRewardCandidatesRoute
   '/admin/site-design': typeof AdminSiteDesignRoute
   '/admin/studio-promos': typeof AdminStudioPromosRoute
@@ -1938,7 +1929,6 @@ export interface FileRouteTypes {
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
-    | '/admin/reports'
     | '/admin/reward-candidates'
     | '/admin/site-design'
     | '/admin/studio-promos'
@@ -2135,7 +2125,6 @@ export interface FileRouteTypes {
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
-    | '/admin/reports'
     | '/admin/reward-candidates'
     | '/admin/site-design'
     | '/admin/studio-promos'
@@ -2334,7 +2323,6 @@ export interface FileRouteTypes {
     | '/admin/platform-settings'
     | '/admin/pricing'
     | '/admin/promotions'
-    | '/admin/reports'
     | '/admin/reward-candidates'
     | '/admin/site-design'
     | '/admin/studio-promos'
@@ -2927,13 +2915,6 @@ declare module '@tanstack/react-router' {
       path: '/promotions'
       fullPath: '/admin/promotions'
       preLoaderRoute: typeof AdminPromotionsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/reports': {
-      id: '/admin/reports'
-      path: '/reports'
-      fullPath: '/admin/reports'
-      preLoaderRoute: typeof AdminReportsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/reward-candidates': {
@@ -4004,7 +3985,6 @@ interface AdminRouteChildren {
   AdminPlatformSettingsRoute: typeof AdminPlatformSettingsRoute
   AdminPricingRoute: typeof AdminPricingRoute
   AdminPromotionsRoute: typeof AdminPromotionsRoute
-  AdminReportsRoute: typeof AdminReportsRoute
   AdminRewardCandidatesRoute: typeof AdminRewardCandidatesRoute
   AdminSiteDesignRoute: typeof AdminSiteDesignRoute
   AdminStudioPromosRoute: typeof AdminStudioPromosRoute
@@ -4113,7 +4093,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPlatformSettingsRoute: AdminPlatformSettingsRoute,
   AdminPricingRoute: AdminPricingRoute,
   AdminPromotionsRoute: AdminPromotionsRoute,
-  AdminReportsRoute: AdminReportsRoute,
   AdminRewardCandidatesRoute: AdminRewardCandidatesRoute,
   AdminSiteDesignRoute: AdminSiteDesignRoute,
   AdminStudioPromosRoute: AdminStudioPromosRoute,

@@ -9,7 +9,6 @@ import {
   Megaphone,
   Bell,
   Languages,
-  BarChart3,
   Settings,
   Home,
   LogOut,
@@ -96,7 +95,6 @@ const NAV: NavItem[] = [
   { to: "/admin/promotions", key: "admin_nav_promotions", icon: Megaphone },
   { to: "/admin/notifications", key: "admin_nav_notifications", icon: Bell },
   { to: "/admin/languages", key: "admin_nav_languages", icon: Languages },
-  { to: "/admin/reports", key: "admin_nav_reports", icon: BarChart3 },
   { to: "/admin/platform-settings", key: "admin_nav_platform", icon: Settings },
 ];
 
