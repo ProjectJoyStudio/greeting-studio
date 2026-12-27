@@ -1,10 +1,19 @@
+# Order 62 — Cleanup journal pages, filters and localization
+
+- [x] Request only the selected 20-operation page, ordered by creation date and ID, with exact matching counts.
+- [x] Add server-side UUID search, status/review, product, trigger, UTC date filters and opt-in test history; exclude tests from real statistics.
+- [x] Replace the truncated summary with exact real-operation counts; localize visible controls, known errors and retention presentation in six languages.
+- [x] Automatic compilation passed; no tests, Preview checks, live database queries, cleanup execution or provider calls performed.
+- Limitation: whole-history file-counter sums need a database aggregate; no migration authorized. Per-operation counters remain; no estimated file totals shown.
+- Direct navigation to problematic files remains deferred.
+
 # Order 61 — Simplify Storage Cleanup Journal
 
 - [x] Show the existing cleanup monitor only inside Storage Management → Storage & Cleanup.
 - [x] Use compact operation rows with status, product, trigger, date and short result; expand for existing operation/file details.
 - [x] Preserve read-only cleanup statistics, retention information, records, permissions and six-language support.
 - [x] Automatic compilation passed; no database operations, cleanup execution, tests, Preview checks, generator runs or provider calls performed.
-- Later orders: server-side pagination, accurate full-history statistics, test/real filtering, advanced search and direct navigation to problematic files.
+- Pages, filters and real-operation counts: Order 62 above. Full-history file sums and direct file navigation remain deferred.
 
 # Order 51 — Remove obsolete demo Admin Orders
 

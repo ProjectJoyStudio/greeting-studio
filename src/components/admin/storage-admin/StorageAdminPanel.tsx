@@ -12,6 +12,7 @@ import { overallStatus, EMERGENCY_PHRASE, RETURN_PHRASE, PRICE_BASIS } from "@/l
 import { saT } from "./i18n";
 import { CustomerFilesSection } from "./CustomerFilesSection";
 import { cfT } from "./customer-files-i18n";
+import { JOURNAL, journalT } from "@/components/admin/platform-settings/cleanup-journal-i18n";
 import { CleanupMonitorCard } from "@/components/admin/platform-settings/CleanupMonitorCard";
 
 type Any = any; // server DTOs are plain JSON
@@ -30,6 +31,7 @@ function Tone({ ok, children }: { ok: boolean | null; children: React.ReactNode 
 
 export function StorageAdminPanel({ lang }: { lang: Lang }) {
   const t = saT(lang);
+  const jt = journalT(lang);
   const overviewFn = useServerFn(storageAdminOverview), actionFn = useServerFn(storageAdminAction), filesFn = useServerFn(storageAdminFiles);
   const [data, setData] = useState<Any>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,12 +235,12 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           <div className={card}>
             <h3 className="font-semibold">{t("cleanup_h")}</h3>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Kpi label="cleanup_pending" value={data.cleanup.pending} /><Kpi label="cleanup_running" value={data.cleanup.running} /><Kpi label="cleanup_completed" value={data.cleanup.completed} /><Kpi label="cleanup_failed" value={data.cleanup.failed} />
+              <Kpi label={jt("cleanup_pending")} value={data.cleanup.pending} /><Kpi label={jt("cleanup_running")} value={data.cleanup.running} /><Kpi label={jt("cleanup_completed")} value={data.cleanup.completed} /><Kpi label={jt("cleanup_failed")} value={data.cleanup.failed} />
               <Kpi label={t("files_deleted_r2")} value={data.cleanup.deletedPrimary} /><Kpi label={t("files_deleted_b2")} value={data.cleanup.deletedBackup} /><Kpi label={t("remaining")} value={data.cleanup.remaining} /><Kpi label={t("last_run")} value={<span className="text-sm">{fmtDT(data.cleanup.lastRunAt)}</span>} />
             </div>
           </div>
           <div className={card}><h3 className="font-semibold">{t("retention_h")}</h3><p className="mt-1 text-xs text-muted-foreground">{t("retention_note")}</p>
-            <ul className="mt-2 space-y-1 text-sm">{data.retention.length ? data.retention.map((r: Any) => <li key={r.key} className="break-all"><span className="font-mono text-xs">{r.key}</span>: {JSON.stringify(r.value)}</li>) : <li>{t("none")}</li>}</ul></div>
+            <ul className="mt-2 space-y-1 text-sm">{data.retention.length ? data.retention.map((r: Any) => <RetentionSetting key={r.key} setting={r} lang={lang} />) : <li>{t("none")}</li>}</ul></div>
           <CleanupMonitorCard />
         </TabsContent>
 
@@ -282,4 +284,21 @@ function OpsTable({ ops, t }: { ops: Any[]; t: (k: string) => string }) {
   if (!ops.length) return <p className="mt-2 text-sm text-muted-foreground">{t("none")}</p>;
   return <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[560px] text-xs"><thead className="text-left text-muted-foreground"><tr><th className="py-1">{t("when")}</th><th>{t("action")}</th><th>{t("result")}</th><th>{t("objects")}</th><th>{t("verified")}</th><th>{t("failed")}</th></tr></thead>
     <tbody>{ops.map(o => <tr key={o.id} className="border-t border-border/40"><td className="py-1.5">{fmtDT(o.started_at)}</td><td>{o.kind}</td><td>{o.status}{o.error ? ` · ${o.error}` : ""}</td><td>{o.done}/{o.total}</td><td>{o.verified}</td><td>{o.failed + o.conflicts}</td></tr>)}</tbody></table></div>;
+}
+
+// Presentation only: never invent units or an enforcement state for unknown settings.
+function RetentionSetting({ setting, lang }: { setting: { key: string; value: unknown }; lang: Lang }) {
+  const t = journalT(lang);
+  const known = !!JOURNAL[setting.key];
+  const value = setting.value;
+  const object = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  const days = object?.["days"] ?? (setting.key === "memory_book.completed_retention_days" ? value : null);
+  const hours = object?.["hours"];
+  const duration = typeof days === "number" && Number.isFinite(days) ? `${days} ${t("days")}` : typeof hours === "number" && Number.isFinite(hours) ? `${hours} ${t("hours")}` : t("notSet");
+  const enabled = object?.["enabled"];
+  return <li className="min-w-0 rounded-lg border border-border/40 p-2">
+    <span className="font-medium">{known ? t(setting.key) : t("unknownSetting")}</span>
+    {known && <span>: {duration}{typeof enabled === "boolean" ? ` · ${t(enabled ? "enabled" : "disabled")}` : ""}</span>}
+    <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">{t("codes")}</summary><code className="block break-all">{setting.key}: {JSON.stringify(value)}</code></details>
+  </li>;
 }

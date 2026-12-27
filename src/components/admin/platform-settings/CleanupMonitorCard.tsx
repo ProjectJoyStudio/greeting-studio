@@ -1,6 +1,11 @@
 // Read-only monitor of the verified automatic cleanup. Opening it never
 // starts or retries a deletion.
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Input } from "@/components/ui/input";
+import { JOURNAL } from "./cleanup-journal-i18n";
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
@@ -10,7 +15,6 @@ import {
   listCleanupOperations,
   type CleanupObjectRow,
   type CleanupOperationRow,
-  type CleanupSummary,
 } from "@/lib/admin/cleanup-monitor.functions";
 
 type Dict = Record<string, Record<Lang, string>>;
@@ -75,7 +79,7 @@ const T: Dict = {
   s_COMPLETED: { en: "Completed", ru: "Завершено", uk: "Завершено", pl: "Zakończone", de: "Abgeschlossen", fr: "Terminé" },
   s_FAILED: { en: "Failed", ru: "Ошибка", uk: "Помилка", pl: "Błąd", de: "Fehlgeschlagen", fr: "Échec" },
   s_NOT_VERIFIED: { en: "Not verified", ru: "Не подтверждено", uk: "Не підтверджено", pl: "Niepotwierdzone", de: "Nicht bestätigt", fr: "Non vérifié" },
-  s_CANCELLED: { en: "Cancelled (no longer eligible)", ru: "Отменено (больше не подлежит)", uk: "Скасовано (більше не підлягає)", pl: "Anulowano (już nie kwalifikuje się)", de: "Abgebrochen (nicht mehr fällig)", fr: "Annulé (plus éligible)" },
+  s_CANCELLED: { en: "Cancelled", ru: "Отменено", uk: "Скасовано", pl: "Anulowano", de: "Abgebrochen", fr: "Annulé" },
   s_VERIFIED_DELETED: { en: "Deleted, verified", ru: "Удалён, проверено", uk: "Видалено, перевірено", pl: "Usunięty, sprawdzony", de: "Gelöscht, geprüft", fr: "Supprimé, vérifié" },
   s_ALREADY_ABSENT_VERIFIED: { en: "Already absent, verified", ru: "Уже отсутствовал, проверено", uk: "Вже був відсутній, перевірено", pl: "Już nieobecny, sprawdzony", de: "Bereits fehlend, geprüft", fr: "Déjà absent, vérifié" },
   s_PROTECTED_RETAINED: { en: "Kept (still needed elsewhere)", ru: "Сохранён (нужен в другом месте)", uk: "Збережено (потрібен деінде)", pl: "Zachowany (potrzebny gdzie indziej)", de: "Behalten (anderswo benötigt)", fr: "Conservé (utilisé ailleurs)" },
@@ -100,13 +104,25 @@ const STATUS_TONE: Record<string, string> = {
   NEEDS_REVIEW: "border border-destructive/30 bg-destructive/10 text-destructive",
 };
 
-const FILTERS = ["all", "open", "FAILED", "NOT_VERIFIED", "COMPLETED", "CANCELLED"] as const;
+const FILTERS = ["all", "open", "PENDING", "IN_PROGRESS", "RETRY_REQUIRED", "FAILED", "NOT_VERIFIED", "review", "COMPLETED", "CANCELLED"] as const;
+const PRODUCTS = ["all", "card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project"] as const;
+const route = getRouteApi("/admin/platform-settings");
 type Filter = (typeof FILTERS)[number];
 
-function dt(iso: string | null) {
+function errorKey(code: string) {
+  if (code === "needs_admin_review: ambiguous file ownership") return "err_review";
+  if (code === "one or more files failed") return "err_failed";
+  if (code === "deletion could not be verified") return "err_unverified";
+  if (code === "eligibility_lost") return "err_eligibility";
+  if (code.startsWith("active_rights: ")) return "err_rights";
+  if (code.startsWith("finalize: ")) return "err_finalize";
+  return "unknown";
+}
+
+function formatDate(iso: string | null, lang: Lang) {
   if (!iso) return "—";
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(lang === "uk" ? "uk-UA" : lang);
   } catch {
     return iso;
   }
@@ -115,37 +131,50 @@ function dt(iso: string | null) {
 function operationResult(r: CleanupOperationRow, t: (key: string) => string) {
   if (r.status === "COMPLETED") return `${r.verified + r.absent}/${r.total} ${t("confirmedFiles")}`;
   if (r.lastError?.startsWith("needs_admin_review")) return t("reviewResult");
-  if (r.lastError) return r.lastError;
+  if (r.lastError) return t(errorKey(r.lastError));
   return `${r.unresolved} ${t("unresolvedL")}`;
 }
 
 export function CleanupMonitorCard() {
   const { lang } = useI18n();
-  const t = (k: string) => T[k]?.[lang as Lang] ?? T[k]?.en ?? k;
-  const verif = (v: string | null) => (!v ? "—" : v.startsWith("referenced_by_") ? t("v_referenced") : T[`v_${v}`] ? t(`v_${v}`) : v);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [rows, setRows] = useState<CleanupOperationRow[]>([]);
-  const [summary, setSummary] = useState<CleanupSummary | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [problem, setProblem] = useState(false);
+  const t = (k: string) => T[k]?.[lang as Lang] ?? JOURNAL[k]?.[lang as Lang] ?? T[k]?.en ?? JOURNAL[k]?.en ?? k;
+  const verif = (v: string | null) => (!v ? "—" : v.startsWith("referenced_by_") ? t("v_referenced") : T[`v_${v}`] || JOURNAL[`v_${v}`] ? t(`v_${v}`) : t("unknown"));
+  const dt = (iso: string | null) => formatDate(iso, lang as Lang);
+  const search = route.useSearch();
+  const navigate = route.useNavigate();
+  const filter = FILTERS.includes(search.cleanupStatus as Filter) ? search.cleanupStatus as Filter : "all";
+  const product = PRODUCTS.includes(search.cleanupProduct as typeof PRODUCTS[number]) ? search.cleanupProduct as typeof PRODUCTS[number] : "all";
+  const trigger = search.cleanupTrigger === "manual" || search.cleanupTrigger === "automatic" ? search.cleanupTrigger : "all";
+  const requestedPage = Math.max(1, Math.min(1000000, Math.trunc(search.cleanupPage ?? 1) || 1));
+  const input = { status: filter, product, trigger, page: requestedPage, query: search.cleanupQuery ?? "", dateFrom: search.cleanupFrom ?? "", dateTo: search.cleanupTo ?? "", includeTests: search.cleanupTests === true } as const;
+  const listFn = useServerFn(listCleanupOperations);
+  const objectsFn = useServerFn(listCleanupObjects);
+  const query = useQuery({ queryKey: ["cleanup-journal", input], queryFn: () => listFn({ data: input }), retry: false, gcTime: 0 });
+  const loading = query.isFetching;
+  const rows = loading ? [] : query.data?.rows ?? [];
+  const summary = loading ? null : query.data?.summary;
+  const page = query.data?.page ?? requestedPage;
+  const total = query.data?.total ?? 0;
+  const [draft, setDraft] = useState(input);
+  useEffect(() => {
+    setDraft({ status: filter, product, trigger, page: requestedPage, query: search.cleanupQuery ?? "", dateFrom: search.cleanupFrom ?? "", dateTo: search.cleanupTo ?? "", includeTests: search.cleanupTests === true });
+  }, [filter, product, trigger, requestedPage, search.cleanupQuery, search.cleanupFrom, search.cleanupTo, search.cleanupTests]);
+  const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [objects, setObjects] = useState<Record<string, CleanupObjectRow[]>>({});
   const [objectLoading, setObjectLoading] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setProblem(false);
-    try {
-      const r = await listCleanupOperations({ data: { status: filter } });
-      setRows(r.rows);
-      setSummary(r.summary);
-    } catch {
-      setProblem(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [filter]);
-  useEffect(() => void reload(), [reload]);
+  const [objectProblem, setObjectProblem] = useState<string | null>(null);
+  const reload = () => query.refetch();
+  const apply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if ((draft.query && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(draft.query.trim())) || (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo)) { setInvalid(true); return; }
+    setInvalid(false); setOpen(null); setObjects({});
+    void navigate({ search: prev => ({ ...prev, cleanupPage: 1, cleanupStatus: draft.status, cleanupProduct: draft.product, cleanupTrigger: draft.trigger, cleanupQuery: draft.query.trim(), cleanupFrom: draft.dateFrom, cleanupTo: draft.dateTo, cleanupTests: draft.includeTests }), replace: true });
+  };
+  const changePage = (next: number) => {
+    setOpen(null); setObjects({});
+    void navigate({ search: prev => ({ ...prev, cleanupPage: next }) });
+  };
 
   const toggle = async (id: string) => {
     if (open === id) return setOpen(null);
@@ -153,10 +182,11 @@ export function CleanupMonitorCard() {
     if (!objects[id]) {
       setObjectLoading(id);
       try {
-        const list = await listCleanupObjects({ data: { operationId: id } });
+        setObjectProblem(null);
+        const list = await objectsFn({ data: { operationId: id } });
         setObjects((m) => ({ ...m, [id]: list }));
       } catch {
-        setProblem(true);
+        setObjectProblem(id);
       } finally {
         setObjectLoading((current) => (current === id ? null : current));
       }
@@ -164,7 +194,7 @@ export function CleanupMonitorCard() {
   };
 
   const chip = (s: string, review = false) => (
-    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${review && s === "NOT_VERIFIED" ? "border border-border bg-secondary text-secondary-foreground" : STATUS_TONE[s] ?? "border border-border/50 bg-muted text-foreground"}`}>{t(`s_${s}`)}</span>
+    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${review && s === "NOT_VERIFIED" ? "border border-border bg-secondary text-secondary-foreground" : STATUS_TONE[s] ?? "border border-border/50 bg-muted text-foreground"}`}>{T[`s_${s}`] ? t(`s_${s}`) : t("unknown")}</span>
   );
 
   return (
@@ -188,8 +218,9 @@ export function CleanupMonitorCard() {
         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
           {(
             [
-              ["verified", summary.verified],
-              ["absent", summary.absent],
+              ["realTotal", summary.total],
+              ["completed", summary.completed],
+              ["review", summary.review],
               ["pending", summary.pending],
               ["failed", summary.failed],
               ["notVerified", summary.notVerified],
@@ -205,23 +236,23 @@ export function CleanupMonitorCard() {
         </dl>
       )}
 
-      <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {t("filter")}
-        <select
-          className="min-h-10 max-w-full rounded-md border border-border/60 bg-background px-2 py-1 text-xs text-foreground"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as Filter)}
-        >
-          {FILTERS.map((f) => (
-            <option key={f} value={f}>
-              {f === "all" ? t("f_all") : f === "open" ? t("f_open") : t(`s_${f}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {problem && <p className="mt-2 text-xs text-destructive">{t("loadError")}</p>}
-      {rows.length === 0 && !loading ? (
+      <p className="mt-2 text-xs text-muted-foreground">{t("statsReal")}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{t("fileStatsLimit")}</p>
+      {!loading && query.data && !summary && <p className="mt-2 text-xs text-destructive">{t("statsUnavailable")}</p>}
+      <form className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3" onSubmit={apply}>
+        <label className="space-y-1 sm:col-span-2 lg:col-span-3">{t("search")}<Input value={draft.query} onChange={e => setDraft(d => ({ ...d, query: e.target.value }))} aria-label={t("search")} /></label>
+        <label>{t("filter")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.status} onChange={e => setDraft(d => ({ ...d, status: e.target.value as Filter }))}>{FILTERS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : f === "open" ? t("f_open") : f === "review" ? t("review") : t(`s_${f}`)}</option>)}</select></label>
+        <label>{t("product")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.product} onChange={e => setDraft(d => ({ ...d, product: e.target.value as typeof PRODUCTS[number] }))}>{PRODUCTS.map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(f)}</option>)}</select></label>
+        <label>{t("trigger")}<select className="mt-1 block min-h-10 w-full rounded-md border border-border bg-background px-2" value={draft.trigger} onChange={e => setDraft(d => ({ ...d, trigger: e.target.value as typeof trigger }))}>{["all", "automatic", "manual"].map(f => <option key={f} value={f}>{f === "all" ? t("f_all") : t(`k_${f}`)}</option>)}</select></label>
+        <label>{t("from")}<Input type="date" value={draft.dateFrom} onChange={e => setDraft(d => ({ ...d, dateFrom: e.target.value }))} /></label>
+        <label>{t("to")}<Input type="date" value={draft.dateTo} onChange={e => setDraft(d => ({ ...d, dateTo: e.target.value }))} /></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={draft.includeTests} onChange={e => setDraft(d => ({ ...d, includeTests: e.target.checked }))} />{t("includeTests")}</label>
+        <button type="submit" disabled={loading} className="min-h-10 rounded-md border border-border bg-background px-3">{t("apply")}</button>
+      </form>
+      {invalid && <p className="mt-2 text-xs text-destructive">{t("invalidFilters")}</p>}
+      {query.isError && <p className="mt-2 text-xs text-destructive">{t("loadError")}</p>}
+      {loading && <p className="mt-3 text-xs text-muted-foreground">{t("loading")}</p>}
+      {rows.length === 0 && !loading && !query.isError ? (
         <p className="mt-3 text-xs text-muted-foreground">{t("empty")}</p>
       ) : (
         <ul className="mt-3 space-y-1.5">
@@ -246,7 +277,7 @@ export function CleanupMonitorCard() {
                   <span className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[minmax(140px,1fr)_auto_auto_minmax(150px,0.9fr)_minmax(180px,1.2fr)] lg:items-center">
                     <span className="min-w-0">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-foreground">{t(r.entityType)}</span>
+                        <span className="font-medium text-foreground">{T[r.entityType] || JOURNAL[r.entityType] ? t(r.entityType) : t("unknown")}</span>
                         {r.isTest && <span className="rounded bg-muted px-1.5 py-0.5">{t("test")}</span>}
                       </span>
                     </span>
@@ -274,7 +305,10 @@ export function CleanupMonitorCard() {
                 {expanded && (
                   <div id={`cleanup-operation-${r.id}`} className="border-t border-border/50 p-3">
                     <div className="space-y-1 break-words text-muted-foreground">
-                      <p className="break-all font-mono text-[11px]">{r.entityId}</p>
+                      <p className="break-all">{t("operationId")}: <code>{r.id}</code></p>
+                      <p className="break-all">{t("entityId")}: <code>{r.entityId}</code></p>
+                      <p className="break-all">{t("owner")}: <code>{r.ownerUserId ?? "—"}</code></p>
+                      <p className="break-all">{t("codes")}: <code>{r.status} · {r.entityType} · {r.triggerKind} · {r.reason}</code></p>
                       <p>
                         {r.total} {t("files")} · {t("verified")} {r.verified} · {t("absent")} {r.absent} · {r.attempts} {t("tries")}
                       </p>
@@ -286,15 +320,17 @@ export function CleanupMonitorCard() {
                         {r.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(r.nextAttemptAt)}` : ""}
                       </p>
                       <p>
-                        {t("by")}: {r.triggerKind === "manual" ? (r.initiatedByName ?? r.initiatedBy ?? "—") : t("system")} · {t("reasonL")}: {T[`r_${r.reason}`] ? t(`r_${r.reason}`) : r.reason}
+                        {t("by")}: {r.triggerKind === "manual" ? (r.initiatedByName ?? r.initiatedBy ?? "—") : t("system")} · {t("reasonL")}: {T[`r_${r.reason}`] || JOURNAL[`r_${r.reason}`] ? t(`r_${r.reason}`) : t("unknown")}
                       </p>
                       {r.lastError && (
                         <p className="text-destructive">
-                          {t("error")}: {r.lastError}
+                          {t("error")}: {t(errorKey(r.lastError))}<br /><code>{r.lastError}</code>
                         </p>
                       )}
                     </div>
                     <p className="mb-2 mt-3 font-medium text-foreground">{t("details")}</p>
+                    {objectProblem === r.id && <p className="text-destructive">{t("loadError")}</p>}
+                    {objects[r.id]?.length === 0 && <p>{t("noFiles")}</p>}
                     {objectLoading === r.id ? (
                       <p className="text-muted-foreground">{t("loadingDetails")}</p>
                     ) : (
@@ -309,12 +345,13 @@ export function CleanupMonitorCard() {
                               {verif(o.verification)} · {o.attempt} {t("tries")} · {dt(o.lastAttemptAt)}
                               {o.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(o.nextAttemptAt)}` : ""}
                             </p>
-                            {o.error && <p className="mt-1 break-words text-destructive">{t("error")}: {o.error}</p>}
+                            {o.error && <p className="mt-1 break-words text-destructive">{t("error")}: {t(errorKey(o.error))}<br /><code>{o.error}</code></p>}
+                            <p className="mt-1 break-all font-mono">{t("codes")}: {o.status} · {o.role} · {o.apiResult ?? "—"} · {o.verification ?? "—"}</p>
                             {o.history.length > 1 && (
                               <ol className="mt-1 list-decimal pl-5 text-muted-foreground">
                                 {o.history.map((h) => (
                                   <li key={`${h.attempt}-${h.at}`} className="break-words">
-                                    {dt(h.at)} · {t(`s_${h.status}`)} · {verif(h.verification)}
+                                    {dt(h.at)} · {T[`s_${h.status}`] ? t(`s_${h.status}`) : t("unknown")} · {verif(h.verification)}<br /><code>{h.status} · {h.apiResult ?? "—"} · {h.verification ?? "—"} · {h.error ?? "—"}</code>
                                   </li>
                                 ))}
                               </ol>
@@ -330,6 +367,11 @@ export function CleanupMonitorCard() {
           })}
         </ul>
       )}
+      {!loading && query.data && !query.isError && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <button className="min-h-10 rounded border border-border px-3" disabled={page <= 1} onClick={() => changePage(page - 1)}>{t("previous")}</button>
+        <span>{t("page")} {page} {t("of")} {Math.max(1, Math.ceil(total / 20))} · {total === 0 ? 0 : (page - 1) * 20 + 1}–{Math.min(page * 20, total)} / {total} {t("operations")}</span>
+        <button className="min-h-10 rounded border border-border px-3" disabled={page * 20 >= total} onClick={() => changePage(page + 1)}>{t("next")}</button>
+      </div>}
     </div>
   );
 }
