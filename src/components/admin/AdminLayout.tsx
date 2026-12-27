@@ -10,7 +10,6 @@ import {
   Bell,
   Languages,
   BarChart3,
-  ScrollText,
   Settings,
   Home,
   LogOut,
@@ -98,7 +97,6 @@ const NAV: NavItem[] = [
   { to: "/admin/notifications", key: "admin_nav_notifications", icon: Bell },
   { to: "/admin/languages", key: "admin_nav_languages", icon: Languages },
   { to: "/admin/reports", key: "admin_nav_reports", icon: BarChart3 },
-  { to: "/admin/audit-log", key: "admin_nav_audit_log", icon: ScrollText },
   { to: "/admin/platform-settings", key: "admin_nav_platform", icon: Settings },
 ];
 

@@ -116,7 +116,6 @@ const K: Record<string, Row> = {
   admin_nav_notifications: { en: "Notifications", ru: "Уведомления", de: "Benachrichtigungen", uk: "Сповіщення", fr: "Notifications", pl: "Powiadomienia" },
   admin_nav_languages: { en: "Languages", ru: "Языки", de: "Sprachen", uk: "Мови", fr: "Langues", pl: "Języki" },
   admin_nav_reports: { en: "Reports", ru: "Отчёты", de: "Berichte", uk: "Звіти", fr: "Rapports", pl: "Raporty" },
-  admin_nav_audit_log: { en: "Audit Log", ru: "Журнал аудита", de: "Audit-Log", uk: "Журнал аудиту", fr: "Journal d'audit", pl: "Dziennik audytu" },
   admin_nav_platform: { en: "Platform Settings", ru: "Настройки платформы", de: "Plattformeinstellungen", uk: "Налаштування платформи", fr: "Paramètres plateforme", pl: "Ustawienia platformy" },
 
   // Overview
