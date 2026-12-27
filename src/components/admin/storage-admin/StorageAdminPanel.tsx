@@ -12,6 +12,7 @@ import { overallStatus, EMERGENCY_PHRASE, RETURN_PHRASE, PRICE_BASIS } from "@/l
 import { saT } from "./i18n";
 import { CustomerFilesSection } from "./CustomerFilesSection";
 import { cfT } from "./customer-files-i18n";
+import { CleanupMonitorCard } from "@/components/admin/platform-settings/CleanupMonitorCard";
 
 type Any = any; // server DTOs are plain JSON
 const card = "rounded-2xl border border-border/60 bg-card/80 p-4 sm:p-5 shadow-sm";
@@ -238,6 +239,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           </div>
           <div className={card}><h3 className="font-semibold">{t("retention_h")}</h3><p className="mt-1 text-xs text-muted-foreground">{t("retention_note")}</p>
             <ul className="mt-2 space-y-1 text-sm">{data.retention.length ? data.retention.map((r: Any) => <li key={r.key} className="break-all"><span className="font-mono text-xs">{r.key}</span>: {JSON.stringify(r.value)}</li>) : <li>{t("none")}</li>}</ul></div>
+          <CleanupMonitorCard />
         </TabsContent>
 
         <TabsContent value="history" className="space-y-4">

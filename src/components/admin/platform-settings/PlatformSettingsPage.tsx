@@ -6,7 +6,6 @@ import { StorageAdminPanel } from "@/components/admin/storage-admin/StorageAdmin
 import { useLocalPlatform } from "./i18n";
 import { GeneratorsPanel } from "./GeneratorsPanel";
 import { PvgOperationsCard } from "./PvgOperationsCard";
-import { CleanupMonitorCard } from "./CleanupMonitorCard";
 
 type TabKey = "generators" | "storage_mgmt" | "monitoring";
 
@@ -48,12 +47,7 @@ export function PlatformSettingsPage() {
 
       {tab === "generators" && <GeneratorsPanel />}
 
-      {tab === "storage_mgmt" && (
-        <div className="space-y-4">
-          <StorageAdminPanel lang={lang} />
-          <CleanupMonitorCard />
-        </div>
-      )}
+      {tab === "storage_mgmt" && <StorageAdminPanel lang={lang} />}
 
       {tab === "monitoring" && <PvgOperationsCard />}
     </div>

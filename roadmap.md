@@ -1,3 +1,11 @@
+# Order 61 — Simplify Storage Cleanup Journal
+
+- [x] Show the existing cleanup monitor only inside Storage Management → Storage & Cleanup.
+- [x] Use compact operation rows with status, product, trigger, date and short result; expand for existing operation/file details.
+- [x] Preserve read-only cleanup statistics, retention information, records, permissions and six-language support.
+- [x] Automatic compilation passed; no database operations, cleanup execution, tests, Preview checks, generator runs or provider calls performed.
+- Later orders: server-side pagination, accurate full-history statistics, test/real filtering, advanced search and direct navigation to problematic files.
+
 # Order 51 — Remove obsolete demo Admin Orders
 
 - [x] Remove only the demo menu entry, route, page and exclusively used support modules/translations.

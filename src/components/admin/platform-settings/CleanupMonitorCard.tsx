@@ -1,7 +1,7 @@
 // Read-only monitor of the verified automatic cleanup. Opening it never
 // starts or retries a deletion.
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
@@ -53,6 +53,10 @@ const T: Dict = {
   tries: { en: "attempts", ru: "попыток", uk: "спроб", pl: "prób", de: "Versuche", fr: "tentatives" },
   details: { en: "File history", ru: "История файлов", uk: "Історія файлів", pl: "Historia plików", de: "Dateiverlauf", fr: "Historique des fichiers" },
   test: { en: "test", ru: "тест", uk: "тест", pl: "test", de: "Test", fr: "test" },
+  review: { en: "Administrator review", ru: "Проверка администратором", uk: "Перевірка адміністратором", pl: "Przegląd administratora", de: "Administratorprüfung", fr: "Examen par l’administrateur" },
+  reviewResult: { en: "Kept for administrator review", ru: "Сохранено для проверки администратором", uk: "Збережено для перевірки адміністратором", pl: "Zachowano do sprawdzenia przez administratora", de: "Zur Prüfung durch Administrator behalten", fr: "Conservé pour examen par l’administrateur" },
+  confirmedFiles: { en: "files confirmed", ru: "файлов подтверждено", uk: "файлів підтверджено", pl: "plików potwierdzonych", de: "Dateien bestätigt", fr: "fichiers confirmés" },
+  loadingDetails: { en: "Loading file details…", ru: "Загрузка сведений о файлах…", uk: "Завантаження відомостей про файли…", pl: "Wczytywanie szczegółów plików…", de: "Dateidetails werden geladen…", fr: "Chargement des détails des fichiers…" },
   error: { en: "Error", ru: "Ошибка", uk: "Помилка", pl: "Błąd", de: "Fehler", fr: "Erreur" },
   loadError: { en: "Could not load cleanup history.", ru: "Не удалось загрузить историю очистки.", uk: "Не вдалося завантажити історію очищення.", pl: "Nie udało się wczytać historii czyszczenia.", de: "Bereinigungsverlauf konnte nicht geladen werden.", fr: "Impossible de charger l'historique." },
   reload: { en: "Refresh", ru: "Обновить", uk: "Оновити", pl: "Odśwież", de: "Aktualisieren", fr: "Actualiser" },
@@ -88,12 +92,12 @@ const T: Dict = {
 };
 
 const STATUS_TONE: Record<string, string> = {
-  COMPLETED: "bg-primary/10 text-primary",
-  VERIFIED_DELETED: "bg-primary/10 text-primary",
-  ALREADY_ABSENT_VERIFIED: "bg-primary/10 text-primary",
-  FAILED: "bg-destructive/10 text-destructive",
-  NOT_VERIFIED: "bg-destructive/10 text-destructive",
-  NEEDS_REVIEW: "bg-destructive/10 text-destructive",
+  COMPLETED: "border border-primary/30 bg-primary/10 text-primary",
+  VERIFIED_DELETED: "border border-primary/30 bg-primary/10 text-primary",
+  ALREADY_ABSENT_VERIFIED: "border border-primary/30 bg-primary/10 text-primary",
+  FAILED: "border border-destructive/30 bg-destructive/10 text-destructive",
+  NOT_VERIFIED: "border border-destructive/30 bg-destructive/10 text-destructive",
+  NEEDS_REVIEW: "border border-destructive/30 bg-destructive/10 text-destructive",
 };
 
 const FILTERS = ["all", "open", "FAILED", "NOT_VERIFIED", "COMPLETED", "CANCELLED"] as const;
@@ -108,6 +112,13 @@ function dt(iso: string | null) {
   }
 }
 
+function operationResult(r: CleanupOperationRow, t: (key: string) => string) {
+  if (r.status === "COMPLETED") return `${r.verified + r.absent}/${r.total} ${t("confirmedFiles")}`;
+  if (r.lastError?.startsWith("needs_admin_review")) return t("reviewResult");
+  if (r.lastError) return r.lastError;
+  return `${r.unresolved} ${t("unresolvedL")}`;
+}
+
 export function CleanupMonitorCard() {
   const { lang } = useI18n();
   const t = (k: string) => T[k]?.[lang as Lang] ?? T[k]?.en ?? k;
@@ -119,6 +130,7 @@ export function CleanupMonitorCard() {
   const [problem, setProblem] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [objects, setObjects] = useState<Record<string, CleanupObjectRow[]>>({});
+  const [objectLoading, setObjectLoading] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -139,17 +151,20 @@ export function CleanupMonitorCard() {
     if (open === id) return setOpen(null);
     setOpen(id);
     if (!objects[id]) {
+      setObjectLoading(id);
       try {
         const list = await listCleanupObjects({ data: { operationId: id } });
         setObjects((m) => ({ ...m, [id]: list }));
       } catch {
         setProblem(true);
+      } finally {
+        setObjectLoading((current) => (current === id ? null : current));
       }
     }
   };
 
-  const chip = (s: string) => (
-    <span className={`rounded px-1.5 py-0.5 ${STATUS_TONE[s] ?? "bg-muted text-foreground"}`}>{t(`s_${s}`)}</span>
+  const chip = (s: string, review = false) => (
+    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium ${review && s === "NOT_VERIFIED" ? "border border-border bg-secondary text-secondary-foreground" : STATUS_TONE[s] ?? "border border-border/50 bg-muted text-foreground"}`}>{t(`s_${s}`)}</span>
   );
 
   return (
@@ -209,70 +224,110 @@ export function CleanupMonitorCard() {
       {rows.length === 0 && !loading ? (
         <p className="mt-3 text-xs text-muted-foreground">{t("empty")}</p>
       ) : (
-        <ul className="mt-3 space-y-2">
-          {rows.map((r) => (
-            <li key={r.id} className="min-w-0 rounded-lg border border-border/50 bg-background text-xs">
-              <button
-                className="flex w-full min-w-0 items-start gap-2 p-3 text-left"
-                onClick={() => void toggle(r.id)}
-                aria-expanded={open === r.id}
+        <ul className="mt-3 space-y-1.5">
+          {rows.map((r) => {
+            const expanded = open === r.id;
+            const review = r.lastError?.startsWith("needs_admin_review") ?? false;
+            const result = operationResult(r, t);
+            return (
+              <li
+                key={r.id}
+                className={`min-w-0 rounded-lg border bg-background text-xs ${
+                  (r.status === "FAILED" || (r.status === "NOT_VERIFIED" && !review)) ? "border-destructive/40" : review ? "border-border" : "border-border/50"
+                }`}
               >
-                {open === r.id ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-foreground">{t(r.entityType)}</span>
-                    {chip(r.status)}
-                    <span className="rounded bg-secondary px-1.5 py-0.5 text-foreground">{t(`k_${r.triggerKind}`)}</span>
-                    {r.isTest && <span className="rounded bg-muted px-1.5 py-0.5">{t("test")}</span>}
-                  </span>
-                  <span className="mt-1 block break-all font-mono text-muted-foreground">{r.entityId}</span>
-                  <span className="mt-1 block break-words text-muted-foreground">
-                    {r.total} {t("files")} · {t("verified")} {r.verified} · {t("absent")} {r.absent} · {r.attempts} {t("tries")} ·{" "}
-                    {t("protectedL")} {r.protected} · {t("unresolvedL")} {r.unresolved} · {t("lastRun")}: {dt(r.lastRunAt)}
-                    {r.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(r.nextAttemptAt)}` : ""}
-                  </span>
-                  <span className="mt-1 block break-words text-muted-foreground">
-                    {t("by")}: {r.triggerKind === "manual" ? (r.initiatedByName ?? r.initiatedBy ?? "—") : t("system")} · {t("reasonL")}:{" "}
-                    {T[`r_${r.reason}`] ? t(`r_${r.reason}`) : r.reason} · {t("createdL")}: {dt(r.createdAt)}
-                  </span>
-                  {r.lastError && (
-                    <span className="mt-1 block break-words text-destructive">
-                      {t("error")}: {r.lastError}
+                <button
+                  className="flex w-full min-w-0 items-start gap-2 p-3 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => void toggle(r.id)}
+                  aria-expanded={expanded}
+                  aria-controls={`cleanup-operation-${r.id}`}
+                >
+                  {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                  <span className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[minmax(140px,1fr)_auto_auto_minmax(150px,0.9fr)_minmax(180px,1.2fr)] lg:items-center">
+                    <span className="min-w-0">
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="font-medium text-foreground">{t(r.entityType)}</span>
+                        {r.isTest && <span className="rounded bg-muted px-1.5 py-0.5">{t("test")}</span>}
+                      </span>
                     </span>
-                  )}
-                </span>
-              </button>
-              {open === r.id && (
-                <div className="border-t border-border/50 p-3">
-                  <p className="mb-2 font-medium text-foreground">{t("details")}</p>
-                  <ul className="space-y-2">
-                    {(objects[r.id] ?? []).map((o) => (
-                      <li key={o.id} className="min-w-0 rounded border border-border/40 p-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {chip(o.status)}
-                          <span className="break-all font-mono">{o.bucket}/…/{o.keyTail}</span>
-                        </div>
-                        <p className="mt-1 break-words text-muted-foreground">
-                          {verif(o.verification)} · {o.attempt} {t("tries")} · {dt(o.lastAttemptAt)}
-                          {o.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(o.nextAttemptAt)}` : ""}
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {chip(r.status, review)}
+                      {review && (
+                        <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 font-medium text-secondary-foreground">
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                          {t("review")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-muted-foreground">{t(`k_${r.triggerKind}`)}</span>
+                    <span className="text-muted-foreground">{dt(r.createdAt)}</span>
+                    <span
+                      className={`col-span-2 min-w-0 break-words lg:col-span-1 ${
+                        (r.status === "FAILED" || (r.status === "NOT_VERIFIED" && !review)) ? "text-destructive" : review ? "text-foreground" : "text-muted-foreground"
+                      }`}
+                      title={result}
+                    >
+                      {result}
+                    </span>
+                  </span>
+                </button>
+                {expanded && (
+                  <div id={`cleanup-operation-${r.id}`} className="border-t border-border/50 p-3">
+                    <div className="space-y-1 break-words text-muted-foreground">
+                      <p className="break-all font-mono text-[11px]">{r.entityId}</p>
+                      <p>
+                        {r.total} {t("files")} · {t("verified")} {r.verified} · {t("absent")} {r.absent} · {r.attempts} {t("tries")}
+                      </p>
+                      <p>
+                        {t("protectedL")} {r.protected} · {t("unresolvedL")} {r.unresolved}
+                      </p>
+                      <p>
+                        {t("createdL")}: {dt(r.createdAt)} · {t("lastRun")}: {dt(r.lastRunAt)}
+                        {r.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(r.nextAttemptAt)}` : ""}
+                      </p>
+                      <p>
+                        {t("by")}: {r.triggerKind === "manual" ? (r.initiatedByName ?? r.initiatedBy ?? "—") : t("system")} · {t("reasonL")}: {T[`r_${r.reason}`] ? t(`r_${r.reason}`) : r.reason}
+                      </p>
+                      {r.lastError && (
+                        <p className="text-destructive">
+                          {t("error")}: {r.lastError}
                         </p>
-                        {o.error && <p className="mt-1 break-words text-destructive">{t("error")}: {o.error}</p>}
-                        {o.history.length > 1 && (
-                          <ol className="mt-1 list-decimal pl-5 text-muted-foreground">
-                            {o.history.map((h) => (
-                              <li key={`${h.attempt}-${h.at}`} className="break-words">
-                                {dt(h.at)} · {t(`s_${h.status}`)} · {verif(h.verification)}
-                              </li>
-                            ))}
-                          </ol>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </li>
-          ))}
+                      )}
+                    </div>
+                    <p className="mb-2 mt-3 font-medium text-foreground">{t("details")}</p>
+                    {objectLoading === r.id ? (
+                      <p className="text-muted-foreground">{t("loadingDetails")}</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(objects[r.id] ?? []).map((o) => (
+                          <li key={o.id} className="min-w-0 rounded border border-border/40 p-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {chip(o.status)}
+                              <span className="break-all font-mono">{o.bucket}/…/{o.keyTail}</span>
+                            </div>
+                            <p className="mt-1 break-words text-muted-foreground">
+                              {verif(o.verification)} · {o.attempt} {t("tries")} · {dt(o.lastAttemptAt)}
+                              {o.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(o.nextAttemptAt)}` : ""}
+                            </p>
+                            {o.error && <p className="mt-1 break-words text-destructive">{t("error")}: {o.error}</p>}
+                            {o.history.length > 1 && (
+                              <ol className="mt-1 list-decimal pl-5 text-muted-foreground">
+                                {o.history.map((h) => (
+                                  <li key={`${h.attempt}-${h.at}`} className="break-words">
+                                    {dt(h.at)} · {t(`s_${h.status}`)} · {verif(h.verification)}
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
