@@ -8,7 +8,6 @@ import {
   Package,
   Megaphone,
   Bell,
-  Languages,
   Settings,
   Home,
   LogOut,
@@ -94,7 +93,6 @@ const NAV: NavItem[] = [
   { to: "/admin/music", key: "mus_admin_title", icon: Music2 },
   { to: "/admin/promotions", key: "admin_nav_promotions", icon: Megaphone },
   { to: "/admin/notifications", key: "admin_nav_notifications", icon: Bell },
-  { to: "/admin/languages", key: "admin_nav_languages", icon: Languages },
   { to: "/admin/platform-settings", key: "admin_nav_platform", icon: Settings },
 ];
 

@@ -114,7 +114,6 @@ const K: Record<string, Row> = {
   admin_nav_voice_settings: { en: "Voice Settings", ru: "Настройки голоса", de: "Spracheinstellungen", uk: "Налаштування голосу", fr: "Paramètres de voix", pl: "Ustawienia głosu" },
   admin_nav_promotions: { en: "Promotions", ru: "Акции", de: "Aktionen", uk: "Акції", fr: "Promotions", pl: "Promocje" },
   admin_nav_notifications: { en: "Notifications", ru: "Уведомления", de: "Benachrichtigungen", uk: "Сповіщення", fr: "Notifications", pl: "Powiadomienia" },
-  admin_nav_languages: { en: "Languages", ru: "Языки", de: "Sprachen", uk: "Мови", fr: "Langues", pl: "Języki" },
   admin_nav_platform: { en: "Platform Settings", ru: "Настройки платформы", de: "Plattformeinstellungen", uk: "Налаштування платформи", fr: "Paramètres plateforme", pl: "Ustawienia platformy" },
 
   // Overview

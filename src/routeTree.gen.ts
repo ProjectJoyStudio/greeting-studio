@@ -56,7 +56,6 @@ import { Route as AdminGeneratorIncidentsRouteImport } from './routes/admin.gene
 import { Route as AdminGeneratorsRouteImport } from './routes/admin.generators'
 import { Route as AdminGiftCardsRouteImport } from './routes/admin.gift-cards'
 import { Route as AdminHomepageHeroRouteImport } from './routes/admin.homepage-hero'
-import { Route as AdminLanguagesRouteImport } from './routes/admin.languages'
 import { Route as AdminMemoryBookRouteImport } from './routes/admin.memory-book'
 import { Route as AdminMemoryBookDecorationsRouteImport } from './routes/admin.memory-book-decorations'
 import { Route as AdminMusicRouteImport } from './routes/admin.music'
@@ -440,11 +439,6 @@ const AdminGiftCardsRoute = AdminGiftCardsRouteImport.update({
 const AdminHomepageHeroRoute = AdminHomepageHeroRouteImport.update({
   id: '/homepage-hero',
   path: '/homepage-hero',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminLanguagesRoute = AdminLanguagesRouteImport.update({
-  id: '/languages',
-  path: '/languages',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminMemoryBookRoute = AdminMemoryBookRouteImport.update({
@@ -1325,7 +1319,6 @@ export interface FileRoutesByFullPath {
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
-  '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
@@ -1521,7 +1514,6 @@ export interface FileRoutesByTo {
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
-  '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
@@ -1720,7 +1712,6 @@ export interface FileRoutesById {
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/homepage-hero': typeof AdminHomepageHeroRoute
-  '/admin/languages': typeof AdminLanguagesRoute
   '/admin/memory-book': typeof AdminMemoryBookRoute
   '/admin/memory-book-decorations': typeof AdminMemoryBookDecorationsRoute
   '/admin/music': typeof AdminMusicRoute
@@ -1921,7 +1912,6 @@ export interface FileRouteTypes {
     | '/admin/generators'
     | '/admin/gift-cards'
     | '/admin/homepage-hero'
-    | '/admin/languages'
     | '/admin/memory-book'
     | '/admin/memory-book-decorations'
     | '/admin/music'
@@ -2117,7 +2107,6 @@ export interface FileRouteTypes {
     | '/admin/generators'
     | '/admin/gift-cards'
     | '/admin/homepage-hero'
-    | '/admin/languages'
     | '/admin/memory-book'
     | '/admin/memory-book-decorations'
     | '/admin/music'
@@ -2315,7 +2304,6 @@ export interface FileRouteTypes {
     | '/admin/generators'
     | '/admin/gift-cards'
     | '/admin/homepage-hero'
-    | '/admin/languages'
     | '/admin/memory-book'
     | '/admin/memory-book-decorations'
     | '/admin/music'
@@ -2859,13 +2847,6 @@ declare module '@tanstack/react-router' {
       path: '/homepage-hero'
       fullPath: '/admin/homepage-hero'
       preLoaderRoute: typeof AdminHomepageHeroRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/languages': {
-      id: '/admin/languages'
-      path: '/languages'
-      fullPath: '/admin/languages'
-      preLoaderRoute: typeof AdminLanguagesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/memory-book': {
@@ -3977,7 +3958,6 @@ interface AdminRouteChildren {
   AdminGeneratorsRoute: typeof AdminGeneratorsRoute
   AdminGiftCardsRoute: typeof AdminGiftCardsRoute
   AdminHomepageHeroRoute: typeof AdminHomepageHeroRoute
-  AdminLanguagesRoute: typeof AdminLanguagesRoute
   AdminMemoryBookRoute: typeof AdminMemoryBookRoute
   AdminMemoryBookDecorationsRoute: typeof AdminMemoryBookDecorationsRoute
   AdminMusicRoute: typeof AdminMusicRoute
@@ -4085,7 +4065,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminGeneratorsRoute: AdminGeneratorsRoute,
   AdminGiftCardsRoute: AdminGiftCardsRoute,
   AdminHomepageHeroRoute: AdminHomepageHeroRoute,
-  AdminLanguagesRoute: AdminLanguagesRoute,
   AdminMemoryBookRoute: AdminMemoryBookRoute,
   AdminMemoryBookDecorationsRoute: AdminMemoryBookDecorationsRoute,
   AdminMusicRoute: AdminMusicRoute,
