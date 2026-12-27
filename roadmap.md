@@ -1,3 +1,11 @@
+# Order 63 — Cleanup journal direct problem navigation
+
+- [x] Make failed, unverified and administrator-review statuses open details and focus the first problematic file.
+- [x] Explain file problems in six languages and show the existing IDs, file name, provider/bucket, verification, error, last attempt and history.
+- [x] Reuse User Files with owner/entity and product prefilled only for non-ambiguous records; explain when no reliable link is available.
+- [x] Preserve read-only behavior, filters, 20-operation server pages, test handling, statistics and cleanup records.
+- [x] Automatic compilation passed; no tests, Preview checks, database operations, cleanup execution, generator runs or provider calls performed.
+
 # Order 62 — Cleanup journal pages, filters and localization
 
 - [x] Request only the selected 20-operation page, ordered by creation date and ID, with exact matching counts.
@@ -5,7 +13,6 @@
 - [x] Replace the truncated summary with exact real-operation counts; localize visible controls, known errors and retention presentation in six languages.
 - [x] Automatic compilation passed; no tests, Preview checks, live database queries, cleanup execution or provider calls performed.
 - Limitation: whole-history file-counter sums need a database aggregate; no migration authorized. Per-operation counters remain; no estimated file totals shown.
-- Direct navigation to problematic files remains deferred.
 
 # Order 61 — Simplify Storage Cleanup Journal
 

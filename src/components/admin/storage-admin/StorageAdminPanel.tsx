@@ -41,6 +41,8 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
   const [reason, setReason] = useState(""); const [phrase, setPhrase] = useState("");
   const [files, setFiles] = useState<Any>(null); const [query, setQuery] = useState(""); const [area, setArea] = useState(""); const [page, setPage] = useState(0);
   const [verifyResult, setVerifyResult] = useState<Any>(null);
+  const [tab, setTab] = useState("overview");
+  const [customerSearch, setCustomerSearch] = useState<{ query: string; product: string } | null>(null);
 
   const load = useCallback(async () => {
     try { setData(await overviewFn()); setError(null); }
@@ -113,7 +115,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
       </div>
       {mode !== "normal" ? <div role="alert" className="rounded-2xl border-2 border-destructive bg-destructive/10 p-4"><div className="flex items-center gap-2 font-bold text-destructive"><AlertTriangle className="h-5 w-5 shrink-0" />{mode === "emergency" ? t("emergency_banner") : t("recovery_banner")}</div><p className="mt-1 text-sm">{t("emergency_banner_text")}</p><p className="mt-1 text-xs text-muted-foreground">{t("changed_by")}: {fmtDT(state.changedAt)} · {state.reason}</p></div> : null}
 
-      <Tabs defaultValue="overview">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           {["overview", "providers", "emergency", "backup", "files", "cleanup", "history", "config"].map(k => <TabsTrigger key={k} value={k} className="min-h-10">{t(`tab_${k}`)}</TabsTrigger>)}
           <TabsTrigger value="customers" className="min-h-10">{cfT(lang)("tab")}</TabsTrigger>
@@ -207,7 +209,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           <div className={card}><h3 className="font-semibold">{t("ops_h")}</h3><OpsTable ops={data.history.operations} t={t} /></div>
         </TabsContent>
 
-        <TabsContent value="customers"><CustomerFilesSection lang={lang} /></TabsContent>
+        <TabsContent value="customers"><CustomerFilesSection lang={lang} searchRequest={customerSearch} /></TabsContent>
         <TabsContent value="files" className="space-y-4">
           <div className={card}>
             <h3 className="font-semibold">{t("files_h")}</h3>
@@ -241,7 +243,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           </div>
           <div className={card}><h3 className="font-semibold">{t("retention_h")}</h3><p className="mt-1 text-xs text-muted-foreground">{t("retention_note")}</p>
             <ul className="mt-2 space-y-1 text-sm">{data.retention.length ? data.retention.map((r: Any) => <RetentionSetting key={r.key} setting={r} lang={lang} />) : <li>{t("none")}</li>}</ul></div>
-          <CleanupMonitorCard />
+          <CleanupMonitorCard onOpenCustomerFiles={(target) => { setCustomerSearch(target); setTab("customers"); }} />
         </TabsContent>
 
         <TabsContent value="history" className="space-y-4">

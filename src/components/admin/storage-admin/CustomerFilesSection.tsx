@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ const fmtBytes = (n: number | null | undefined) => n == null ? null : n < 1024 *
 const fmtDT = (s: string | null | undefined) => s ? new Date(s).toLocaleString() : null;
 const selCls = "min-h-11 rounded-md border border-input bg-background px-3 text-sm";
 
-export function CustomerFilesSection({ lang }: { lang: Lang }) {
+export function CustomerFilesSection({ lang, searchRequest = null }: { lang: Lang; searchRequest?: { query: string; product: string } | null }) {
   const t = cfT(lang);
   const fn = useServerFn(storageAdminCustomerFiles);
   const [query, setQuery] = useState(""); const [product, setProduct] = useState(""); const [status, setStatus] = useState("");
@@ -26,15 +26,23 @@ export function CustomerFilesSection({ lang }: { lang: Lang }) {
   const copy = async (v: string) => { try { await navigator.clipboard.writeText(v); toast.success(t("copied")); } catch { /* clipboard unavailable */ } };
   const Id = ({ v }: { v: string | null | undefined }) => v ? <span className="inline-flex min-w-0 max-w-full items-center gap-1"><code className="min-w-0 break-all text-xs">{v}</code><button type="button" aria-label={t("copy")} title={t("copy")} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted" onClick={() => void copy(v)}><Copy className="h-3.5 w-3.5" /></button></span> : unk;
 
-  const run = async (p = 0, overrides: { product?: string; q?: string } = {}) => {
+  const run = async (p = 0, overrides: { product?: string; q?: string; status?: string } = {}) => {
     const q = overrides.q ?? query;
     if (!q.trim()) return;
     setBusy(true);
     try {
-      const r = await fn({ data: { query: q, product: overrides.product ?? product, status, page: p } });
+      const r = await fn({ data: { query: q, product: overrides.product ?? product, status: overrides.status ?? status, page: p } });
       if (r.ok) { setRes(r.data); setPage(p); } else toast.error(r.error === "query_too_short" ? t("err_query_too_short") : t("err"));
     } catch { toast.error(t("err")); } finally { setBusy(false); }
   };
+  useEffect(() => {
+    if (!searchRequest) return;
+    setQuery(searchRequest.query);
+    setProduct(searchRequest.product);
+    setStatus("");
+    void run(0, { q: searchRequest.query, product: searchRequest.product, status: "" });
+  }, [searchRequest]);
+
   const total = res?.total ?? 0, pages = Math.max(1, Math.ceil(total / 25));
 
   return (

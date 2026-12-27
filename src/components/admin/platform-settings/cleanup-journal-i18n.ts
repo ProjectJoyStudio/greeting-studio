@@ -417,6 +417,94 @@ export const JOURNAL: Record<string, Record<Lang, string>> = {
     "de": "Alter Entwurf behalten",
     "fr": "Ancien brouillon conservé"
   },
+  "inspectProblem": {
+    "en": "Open problem details and focus the file",
+    "ru": "Открыть сведения о проблеме и перейти к файлу",
+    "uk": "Відкрити відомості про проблему й перейти до файлу",
+    "pl": "Otwórz szczegóły problemu i przejdź do pliku",
+    "de": "Problemdetails öffnen und Datei fokussieren",
+    "fr": "Ouvrir les détails du problème et cibler le fichier"
+  },
+  "problemOwnership": {
+    "en": "The file is outside the expected owner or project folder. Its ownership is ambiguous, so the recorded owner and order must not be treated as a reliable match.",
+    "ru": "Файл находится вне ожидаемой папки владельца или проекта. Владелец неоднозначен, поэтому записанные владелец и заказ нельзя считать надёжным совпадением.",
+    "uk": "Файл перебуває поза очікуваною текою власника або проєкту. Власник неоднозначний, тому записані власник і замовлення не можна вважати надійним збігом.",
+    "pl": "Plik znajduje się poza oczekiwanym folderem właściciela lub projektu. Własność jest niejednoznaczna, więc zapisanych właściciela i zamówienia nie można uznać za wiarygodne dopasowanie.",
+    "de": "Die Datei liegt außerhalb des erwarteten Eigentümer- oder Projektordners. Die Zuordnung ist unklar; gespeicherter Eigentümer und Auftrag sind daher keine verlässliche Übereinstimmung.",
+    "fr": "Le fichier se trouve hors du dossier attendu du propriétaire ou du projet. Sa propriété est ambiguë : le propriétaire et la commande enregistrés ne constituent pas une correspondance fiable."
+  },
+  "problemFile": {
+    "en": "This file did not reach a verified completed result. Review its recorded verification, error and attempt history. No cleanup action is available here.",
+    "ru": "Для этого файла не получен подтверждённый завершённый результат. Проверьте записанные результат проверки, ошибку и историю попыток. Здесь нет действий очистки.",
+    "uk": "Для цього файлу не отримано підтвердженого завершеного результату. Перегляньте записані результат перевірки, помилку й історію спроб. Дії очищення тут недоступні.",
+    "pl": "Ten plik nie uzyskał zweryfikowanego wyniku końcowego. Sprawdź zapisany wynik weryfikacji, błąd i historię prób. Nie ma tu żadnych działań czyszczenia.",
+    "de": "Für diese Datei liegt kein bestätigtes Endergebnis vor. Prüfen Sie gespeicherte Verifizierung, Fehler und Verlauf. Hier sind keine Bereinigungsaktionen verfügbar.",
+    "fr": "Ce fichier n’a pas obtenu de résultat final vérifié. Examinez la vérification, l’erreur et l’historique des tentatives enregistrés. Aucune action de nettoyage n’est disponible ici."
+  },
+  "fileName": {
+    "en": "File name",
+    "ru": "Имя файла",
+    "uk": "Ім’я файлу",
+    "pl": "Nazwa pliku",
+    "de": "Dateiname",
+    "fr": "Nom du fichier"
+  },
+  "storageBucket": {
+    "en": "Storage provider / bucket",
+    "ru": "Хранилище / контейнер",
+    "uk": "Сховище / контейнер",
+    "pl": "Magazyn / kontener",
+    "de": "Speicheranbieter / Bucket",
+    "fr": "Stockage / conteneur"
+  },
+  "verification": {
+    "en": "Verification",
+    "ru": "Проверка",
+    "uk": "Перевірка",
+    "pl": "Weryfikacja",
+    "de": "Prüfung",
+    "fr": "Vérification"
+  },
+  "lastAttempt": {
+    "en": "Last attempt",
+    "ru": "Последняя попытка",
+    "uk": "Остання спроба",
+    "pl": "Ostatnia próba",
+    "de": "Letzter Versuch",
+    "fr": "Dernière tentative"
+  },
+  "openRelatedFiles": {
+    "en": "Search related customer files",
+    "ru": "Найти связанные файлы клиента",
+    "uk": "Знайти пов’язані файли клієнта",
+    "pl": "Szukaj powiązanych plików klienta",
+    "de": "Zugehörige Kundendateien suchen",
+    "fr": "Rechercher les fichiers client associés"
+  },
+  "searchRelatedNote": {
+    "en": "Opens User Files with the recorded owner ID (or order/entity ID) and product filled in. Results can include other files; nothing is changed.",
+    "ru": "Открывает поиск файлов клиентов с записанным ID владельца (или заказа/элемента) и продуктом. В результатах могут быть другие файлы; ничего не изменяется.",
+    "uk": "Відкриває пошук файлів клієнтів із записаним ID власника (або замовлення/елемента) й продуктом. Результати можуть містити інші файли; нічого не змінюється.",
+    "pl": "Otwiera wyszukiwanie plików klientów z zapisanym ID właściciela (lub zamówienia/elementu) i produktem. Wyniki mogą zawierać inne pliki; nic nie jest zmieniane.",
+    "de": "Öffnet Kundendateien mit gespeicherter Eigentümer-ID (oder Auftrags-/Element-ID) und Produkt. Ergebnisse können weitere Dateien enthalten; nichts wird geändert.",
+    "fr": "Ouvre Fichiers clients avec l’ID propriétaire (ou commande/élément) et le produit enregistrés. Les résultats peuvent inclure d’autres fichiers ; rien n’est modifié."
+  },
+  "noSearchReview": {
+    "en": "Customer-file search is not offered for this administrator-review record because the owner, order or file association cannot be confirmed reliably.",
+    "ru": "Поиск файлов клиента для этой записи проверки не предлагается: связь владельца, заказа или файла нельзя надёжно подтвердить.",
+    "uk": "Пошук файлів клієнта для цього запису перевірки не пропонується: зв’язок власника, замовлення або файлу не можна надійно підтвердити.",
+    "pl": "Wyszukiwanie plików klienta nie jest dostępne dla tego rekordu przeglądu, ponieważ nie można wiarygodnie potwierdzić powiązania właściciela, zamówienia lub pliku.",
+    "de": "Für diesen Prüfdatensatz wird keine Kundendateisuche angeboten, da Eigentümer-, Auftrags- oder Dateizuordnung nicht verlässlich bestätigt werden kann.",
+    "fr": "La recherche de fichiers client n’est pas proposée pour cet examen, car le lien avec le propriétaire, la commande ou le fichier ne peut pas être confirmé de façon fiable."
+  },
+  "noReliableFileTarget": {
+    "en": "No reliable owner or order/entity ID is recorded for a customer-file search.",
+    "ru": "Для поиска файлов клиента не записан надёжный ID владельца или заказа/элемента.",
+    "uk": "Для пошуку файлів клієнта не записано надійний ID власника або замовлення/елемента.",
+    "pl": "Nie zapisano wiarygodnego ID właściciela ani zamówienia/elementu do wyszukiwania plików klienta.",
+    "de": "Keine verlässliche Eigentümer- oder Auftrags-/Element-ID für die Kundendateisuche gespeichert.",
+    "fr": "Aucun ID fiable de propriétaire ou de commande/élément n’est enregistré pour la recherche de fichiers client."
+  },
   "r_test_only": {
     "en": "Test history only",
     "ru": "Только тестовая история",

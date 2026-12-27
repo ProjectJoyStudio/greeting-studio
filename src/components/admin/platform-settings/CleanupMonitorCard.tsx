@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Input } from "@/components/ui/input";
 import { JOURNAL } from "./cleanup-journal-i18n";
-import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
@@ -135,7 +135,31 @@ function operationResult(r: CleanupOperationRow, t: (key: string) => string) {
   return `${r.unresolved} ${t("unresolvedL")}`;
 }
 
-export function CleanupMonitorCard() {
+export interface CleanupFileSearchTarget {
+  query: string;
+  product: string;
+}
+
+const SEARCH_PRODUCTS: Record<string, string> = {
+  card: "create_card",
+  card_draft: "create_card",
+  card_order_media: "create_card",
+  live_order_music: "live_card",
+  live_order: "live_card",
+  live_card: "live_card",
+  live_animation: "live_card",
+  pvg_project: "pvg",
+};
+
+function isProblemObject(o: CleanupObjectRow) {
+  return o.status === "FAILED" || o.status === "NOT_VERIFIED" || o.status === "NEEDS_REVIEW" || !!o.error;
+}
+
+function firstProblemObject(rows: CleanupObjectRow[]) {
+  return rows.find(o => o.verification === "owner_folder_mismatch") ?? rows.find(o => o.status === "NEEDS_REVIEW") ?? rows.find(isProblemObject);
+}
+
+export function CleanupMonitorCard({ onOpenCustomerFiles }: { onOpenCustomerFiles: (target: CleanupFileSearchTarget) => void }) {
   const { lang } = useI18n();
   const t = (k: string) => T[k]?.[lang as Lang] ?? JOURNAL[k]?.[lang as Lang] ?? T[k]?.en ?? JOURNAL[k]?.en ?? k;
   const verif = (v: string | null) => (!v ? "—" : v.startsWith("referenced_by_") ? t("v_referenced") : T[`v_${v}`] || JOURNAL[`v_${v}`] ? t(`v_${v}`) : t("unknown"));
@@ -164,33 +188,55 @@ export function CleanupMonitorCard() {
   const [objects, setObjects] = useState<Record<string, CleanupObjectRow[]>>({});
   const [objectLoading, setObjectLoading] = useState<string | null>(null);
   const [objectProblem, setObjectProblem] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusRequest || open !== focusRequest) return;
+    const list = objects[focusRequest];
+    if (!list && objectProblem !== focusRequest) return;
+    const target = list ? firstProblemObject(list) : undefined;
+    const element = document.getElementById(target ? `cleanup-object-${target.id}` : `cleanup-operation-${focusRequest}`);
+    if (!element) return;
+    element.focus();
+    element.scrollIntoView({ block: "center" });
+    setFocusRequest(null);
+  }, [focusRequest, objects, open, objectProblem]);
   const reload = () => query.refetch();
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
     if ((draft.query && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(draft.query.trim())) || (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo)) { setInvalid(true); return; }
-    setInvalid(false); setOpen(null); setObjects({});
+    setInvalid(false); setOpen(null); setObjects({}); setFocusRequest(null);
     void navigate({ search: prev => ({ ...prev, cleanupPage: 1, cleanupStatus: draft.status, cleanupProduct: draft.product, cleanupTrigger: draft.trigger, cleanupQuery: draft.query.trim(), cleanupFrom: draft.dateFrom, cleanupTo: draft.dateTo, cleanupTests: draft.includeTests }), replace: true });
   };
   const changePage = (next: number) => {
-    setOpen(null); setObjects({});
+    setOpen(null); setObjects({}); setFocusRequest(null);
     void navigate({ search: prev => ({ ...prev, cleanupPage: next }) });
   };
 
-  const toggle = async (id: string) => {
-    if (open === id) return setOpen(null);
-    setOpen(id);
-    if (!objects[id]) {
-      setObjectLoading(id);
-      try {
-        setObjectProblem(null);
-        const list = await objectsFn({ data: { operationId: id } });
-        setObjects((m) => ({ ...m, [id]: list }));
-      } catch {
-        setObjectProblem(id);
-      } finally {
-        setObjectLoading((current) => (current === id ? null : current));
-      }
+  const ensureObjects = async (id: string) => {
+    if (objects[id]) return;
+    setObjectLoading(id);
+    try {
+      setObjectProblem(null);
+      const list = await objectsFn({ data: { operationId: id } });
+      setObjects((m) => ({ ...m, [id]: list }));
+    } catch {
+      setObjectProblem(id);
+    } finally {
+      setObjectLoading((current) => (current === id ? null : current));
     }
+  };
+
+  const toggle = async (id: string) => {
+    if (open === id) { setOpen(null); setFocusRequest(null); return; }
+    setOpen(id);
+    setFocusRequest(null);
+    await ensureObjects(id);
+  };
+
+  const openProblem = async (id: string) => {
+    setOpen(id);
+    setFocusRequest(id);
+    await ensureObjects(id);
   };
 
   const chip = (s: string, review = false) => (
@@ -260,6 +306,7 @@ export function CleanupMonitorCard() {
             const expanded = open === r.id;
             const review = r.lastError?.startsWith("needs_admin_review") ?? false;
             const result = operationResult(r, t);
+            const problem = r.status === "FAILED" || r.status === "NOT_VERIFIED";
             return (
               <li
                 key={r.id}
@@ -267,43 +314,60 @@ export function CleanupMonitorCard() {
                   (r.status === "FAILED" || (r.status === "NOT_VERIFIED" && !review)) ? "border-destructive/40" : review ? "border-border" : "border-border/50"
                 }`}
               >
-                <button
-                  className="flex w-full min-w-0 items-start gap-2 p-3 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => void toggle(r.id)}
-                  aria-expanded={expanded}
-                  aria-controls={`cleanup-operation-${r.id}`}
-                >
-                  {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
-                  <span className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[minmax(140px,1fr)_auto_auto_minmax(150px,0.9fr)_minmax(180px,1.2fr)] lg:items-center">
-                    <span className="min-w-0">
-                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-foreground">{T[r.entityType] || JOURNAL[r.entityType] ? t(r.entityType) : t("unknown")}</span>
-                        {r.isTest && <span className="rounded bg-muted px-1.5 py-0.5">{t("test")}</span>}
+                <div className="flex w-full min-w-0 items-start gap-2 p-3">
+                  <button
+                    className="flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => void toggle(r.id)}
+                    aria-expanded={expanded}
+                    aria-controls={`cleanup-operation-${r.id}`}
+                  >
+                    {expanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                    <span className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[minmax(140px,1fr)_auto_minmax(150px,0.9fr)_minmax(180px,1.2fr)] lg:items-center">
+                      <span className="min-w-0">
+                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-foreground">{T[r.entityType] || JOURNAL[r.entityType] ? t(r.entityType) : t("unknown")}</span>
+                          {r.isTest && <span className="rounded bg-muted px-1.5 py-0.5">{t("test")}</span>}
+                        </span>
+                      </span>
+                      <span className="text-muted-foreground">{t(`k_${r.triggerKind}`)}</span>
+                      <span className="text-muted-foreground">{dt(r.createdAt)}</span>
+                      <span
+                        className={`col-span-2 min-w-0 break-words lg:col-span-1 ${
+                          (r.status === "FAILED" || (r.status === "NOT_VERIFIED" && !review)) ? "text-destructive" : review ? "text-foreground" : "text-muted-foreground"
+                        }`}
+                        title={result}
+                      >
+                        {result}
                       </span>
                     </span>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      {chip(r.status, review)}
-                      {review && (
-                        <span className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 font-medium text-secondary-foreground">
-                          <AlertTriangle className="h-3 w-3 shrink-0" />
-                          {t("review")}
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-muted-foreground">{t(`k_${r.triggerKind}`)}</span>
-                    <span className="text-muted-foreground">{dt(r.createdAt)}</span>
-                    <span
-                      className={`col-span-2 min-w-0 break-words lg:col-span-1 ${
-                        (r.status === "FAILED" || (r.status === "NOT_VERIFIED" && !review)) ? "text-destructive" : review ? "text-foreground" : "text-muted-foreground"
-                      }`}
-                      title={result}
-                    >
-                      {result}
-                    </span>
+                  </button>
+                  <span className="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    {problem ? (
+                      <button
+                        type="button"
+                        className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        title={t("inspectProblem")}
+                        aria-label={`${t("inspectProblem")}: ${T[`s_${r.status}`] ? t(`s_${r.status}`) : t("unknown")}`}
+                        onClick={() => void openProblem(r.id)}
+                      >
+                        {chip(r.status, review)}
+                      </button>
+                    ) : chip(r.status, review)}
+                    {review && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 font-medium text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        title={t("inspectProblem")}
+                        onClick={() => void openProblem(r.id)}
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                        {t("review")}
+                      </button>
+                    )}
                   </span>
-                </button>
+                </div>
                 {expanded && (
-                  <div id={`cleanup-operation-${r.id}`} className="border-t border-border/50 p-3">
+                  <div id={`cleanup-operation-${r.id}`} tabIndex={-1} className="border-t border-border/50 p-3 focus:outline-none focus:ring-2 focus:ring-ring">
                     <div className="space-y-1 break-words text-muted-foreground">
                       <p className="break-all">{t("operationId")}: <code>{r.id}</code></p>
                       <p className="break-all">{t("entityId")}: <code>{r.entityId}</code></p>
@@ -335,16 +399,27 @@ export function CleanupMonitorCard() {
                       <p className="text-muted-foreground">{t("loadingDetails")}</p>
                     ) : (
                       <ul className="space-y-2">
-                        {(objects[r.id] ?? []).map((o) => (
-                          <li key={o.id} className="min-w-0 rounded border border-border/40 p-2">
+                        {(objects[r.id] ?? []).map((o) => {
+                          const fileProblem = isProblemObject(o);
+                          const ownershipAmbiguous = o.verification === "owner_folder_mismatch" || (o.status === "NEEDS_REVIEW" && !o.verification);
+                          const searchProduct = SEARCH_PRODUCTS[r.entityType] ?? "";
+                          const searchQuery = r.ownerUserId || r.entityId;
+                          const searchTarget = !review && !ownershipAmbiguous && searchProduct && searchQuery ? { query: searchQuery, product: searchProduct } : null;
+                          const provider = o.bucket === "r2" ? "R2" : o.bucket === "b2" ? "B2" : o.bucket;
+                          return (
+                          <li id={`cleanup-object-${o.id}`} key={o.id} tabIndex={-1} className={`min-w-0 rounded border p-2 focus:outline-none focus:ring-2 focus:ring-ring ${fileProblem ? "border-destructive/40" : "border-border/40"}`}>
                             <div className="flex flex-wrap items-center gap-2">
                               {chip(o.status)}
-                              <span className="break-all font-mono">{o.bucket}/…/{o.keyTail}</span>
+                              <span className="break-all font-mono"><span className="font-sans text-muted-foreground">{t("fileName")}: </span>{o.keyTail}</span>
                             </div>
                             <p className="mt-1 break-words text-muted-foreground">
-                              {verif(o.verification)} · {o.attempt} {t("tries")} · {dt(o.lastAttemptAt)}
+                              {t("storageBucket")}: {provider} · {t("verification")}: {verif(o.verification)}
+                            </p>
+                            <p className="mt-1 break-words text-muted-foreground">
+                              {t("lastAttempt")}: {dt(o.lastAttemptAt)} · {o.attempt} {t("tries")}
                               {o.nextAttemptAt ? ` · ${t("nextRetry")}: ${dt(o.nextAttemptAt)}` : ""}
                             </p>
+                            {fileProblem && <p className="mt-2 rounded-md bg-muted/50 p-2 text-foreground">{ownershipAmbiguous ? t("problemOwnership") : t("problemFile")}</p>}
                             {o.error && <p className="mt-1 break-words text-destructive">{t("error")}: {t(errorKey(o.error))}<br /><code>{o.error}</code></p>}
                             <p className="mt-1 break-all font-mono">{t("codes")}: {o.status} · {o.role} · {o.apiResult ?? "—"} · {o.verification ?? "—"}</p>
                             {o.history.length > 1 && (
@@ -356,8 +431,19 @@ export function CleanupMonitorCard() {
                                 ))}
                               </ol>
                             )}
+                            {fileProblem && (searchTarget ? (
+                              <div className="mt-2">
+                                <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted/50" onClick={() => onOpenCustomerFiles(searchTarget)}>
+                                  <Search className="h-3.5 w-3.5" />{t("openRelatedFiles")}
+                                </button>
+                                <p className="mt-1 text-muted-foreground">{t("searchRelatedNote")}</p>
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-muted-foreground">{review ? t("noSearchReview") : t("noReliableFileTarget")}</p>
+                            ))}
                           </li>
-                        ))}
+                          );
+                        })}
                       </ul>
                     )}
                   </div>
