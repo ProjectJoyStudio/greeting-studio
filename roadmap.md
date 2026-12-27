@@ -1,3 +1,10 @@
+# Order 47.1 — Overview counting correction
+
+- [x] Correct genuine Create Card grouping and conservative completion evidence.
+- [x] Count finished PVG projects independently of delivery; keep finalized Live Cards completed during later generation.
+- [x] Preserve all other metrics and product records; report historical uncertainty without claiming verified live totals.
+- No live queries, reconciliation, provider calls or Preview verification. Required isolated counting checks used invented records only; live corrected totals remain unverified.
+
 # Order 41 — Customer reward candidates
 
 - [x] Add a recommendation-only Super Admin page, real activity and completed-order evidence, separate credit activity, six languages.

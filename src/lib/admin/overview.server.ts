@@ -41,98 +41,188 @@ const key = (row: Row, session = "session_key"): string | null => {
   return typeof user === "string" && typeof attempt === "string" ? `${user}|${attempt}` : null;
 };
 
-/** Create Card orders are attempt sessions; a card without one, or a wholly standalone draft, is its own order. */
-async function createCardOrders(db: Loose): Promise<Pair> {
-  const completedFilter = (query: Loose) => query.or("closed_at.not.is.null,completed_at.not.is.null,delivered_card_id.not.is.null");
-  const [sessions, marked, byCards, standaloneCompleted, standaloneActive, standaloneDrafts, linkedRows, legacyRows] = await Promise.all([
-    counted(db.from("user_card_attempt_sessions").select("id", { count: "exact", head: true })),
-    pagedRows(db, "user_card_attempt_sessions", "id,user_id,session_key", ["id"], completedFilter),
-    pagedRows(db, "user_greeting_cards", "id,user_id,attempt_session_key", ["id"], (query) => query
-      .not("attempt_session_key", "is", null).or("delivered_at.not.is.null,retention_started_at.not.is.null")),
-    counted(db.from("user_greeting_cards").select("id", { count: "exact", head: true })
-      .is("attempt_session_key", null).or("delivered_at.not.is.null,retention_started_at.not.is.null")),
-    counted(db.from("user_greeting_cards").select("id", { count: "exact", head: true })
-      .is("attempt_session_key", null).is("delivered_at", null).is("retention_started_at", null)
-      .is("deleted_at", null).is("permanently_deleted_at", null)),
-    counted(db.from("user_card_drafts").select("id", { count: "exact", head: true })
-      .is("source_session_key", null).is("source_card_id", null).is("deleted_at", null).is("permanently_deleted_at", null)),
-    pagedRows(db, "user_card_attempt_sessions", "id,free_order_id", ["id"], (query) => query.not("free_order_id", "is", null)),
-    pagedRows(db, "orders", "id,status", ["id"]),
-  ]);
+const present = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const record = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
+const positive = (value: unknown) => Number(value ?? 0) > 0;
 
-  const completedSessions = new Set<string>();
-  for (const row of [...marked, ...byCards]) {
-    const value = key(row, row["attempt_session_key"] === undefined ? "session_key" : "attempt_session_key");
-    if (value) completedSessions.add(value);
-  }
-
-  // The earlier orders register is linked to an attempt session where one exists; never count that order twice.
-  const linkedIds = new Set(linkedRows.map((row) => row["free_order_id"]).filter((id): id is string => typeof id === "string"));
-  const activeLegacyStatuses = new Set(["draft", "awaiting_payment", "paid", "queued", "processing", "review"]);
-  let activeLegacy = 0;
-  let completedLegacy = 0;
-  for (const row of legacyRows) {
-    const id = row["id"];
-    if (typeof id === "string" && linkedIds.has(id)) continue;
-    const status = String(row["status"]);
-    if (activeLegacyStatuses.has(status)) activeLegacy += 1;
-    if (status === "completed") completedLegacy += 1;
-  }
-
-  return {
-    active: sessions - completedSessions.size + standaloneActive + standaloneDrafts + activeLegacy,
-    completed: completedSessions.size + standaloneCompleted + completedLegacy,
+/** Pure record-only classification. Unknown historical closure is neither active nor completed. */
+export function countCreateCardRecords(sessions: Row[], cards: Row[], drafts: Row[], activity: Row[], films: Row[], legacy: Row[]): Pair {
+  type Order = { meaningful: boolean; completed: boolean; open: boolean; closed: boolean };
+  const orders = new Map<string, Order>();
+  const ensure = (id: string): Order => {
+    const existing = orders.get(id);
+    if (existing) return existing;
+    const order = { meaningful: false, completed: false, open: false, closed: false };
+    orders.set(id, order);
+    return order;
   };
+  const cardById = new Map(cards.filter(c => present(c["id"])).map(c => [String(c["id"]), c]));
+  // Legacy derived cards belong to their source project, even without a session key.
+  const cardKey = (card: Row, seen = new Set<string>()): string | null => {
+    const session = key(card, "attempt_session_key");
+    if (session) return session;
+    if (!present(card["id"]) || !present(card["user_id"])) return null;
+    const id = String(card["id"]);
+    if (seen.has(id)) return `card|${card["user_id"]}|${id}`;
+    seen.add(id);
+    const source = cardById.get(String(card["source_card_id"] ?? ""));
+    if (source && source["user_id"] === card["user_id"]) return cardKey(source, seen);
+    return `card|${card["user_id"]}|${id}`;
+  };
+  const sessionById = new Map<string, Row>();
+  const linkedLegacy = new Set<string>();
+  for (const session of sessions) {
+    if (present(session["free_order_id"])) linkedLegacy.add(session["free_order_id"]);
+    if (present(session["id"])) sessionById.set(session["id"], session);
+    const id = key(session);
+    if (!id) continue;
+    const order = ensure(id);
+    order.closed ||= present(session["closed_at"]);
+    order.meaningful ||= ["attempts_used", "extra_packs", "paid_attempts", "paid_credits"].some(field => positive(session[field]))
+      || session["free_grant"] === true || present(session["free_order_id"]) || present(session["card_id"])
+      || present(session["completed_at"]) || present(session["delivered_card_id"]);
+    order.open ||= !present(session["closed_at"]);
+    // This server-owned snapshot pins an already composed, stored PNG, before delivery.
+    // A bare current final_storage_path (even on a saved card) is NOT such a receipt.
+    const receipt = record(session["delivery_snapshot"]);
+    const card = cardById.get(String(receipt["cardId"] ?? ""));
+    const owned = card && card["user_id"] === session["user_id"] && key(card, "attempt_session_key") === id;
+    const historical = present(session["completed_at"]) && session["delivered_card_id"] === receipt["cardId"];
+    if (receipt["format"] === "image/png" && present(receipt["bucket"]) && present(receipt["path"]) && present(receipt["cardId"]) && (owned || historical)) {
+      order.completed = true;
+      order.meaningful = true;
+    }
+  }
+  for (const row of activity) {
+    const id = key(row);
+    if (id) ensure(id).meaningful = true; // Real reservation or generation log, including failure/uncertainty.
+  }
+  for (const card of cards) {
+    const id = cardKey(card);
+    if (!id) continue;
+    const order = ensure(id);
+    order.meaningful = true;
+    order.open ||= !present(card["deleted_at"]) && !present(card["permanently_deleted_at"]);
+    const finalFile = present(card["delivered_final_storage_path"]) || present(card["final_storage_path"]);
+    const retention = present(card["retention_started_at"]) && (!present(card["deleted_at"])
+      || Date.parse(card["retention_started_at"]) < Date.parse(card["deleted_at"]));
+    // Preserve legacy recorded completion anchors only alongside an actual composed result.
+    // Do not infer completion from generated/saved status or a file pointer alone.
+    order.completed ||= finalFile && (present(card["delivered_at"])
+      || (retention && (card["status"] === "saved" || card["status"] === "delivered")));
+  }
+  for (const draft of drafts) {
+    if (present(draft["deleted_at"]) || present(draft["permanently_deleted_at"])) continue;
+    const source = cardById.get(String(draft["restored_to_card_id"] ?? draft["source_card_id"] ?? ""));
+    const id = source && source["user_id"] === draft["user_id"] ? cardKey(source)
+      : key(draft, "source_session_key") ?? (present(draft["id"]) ? `draft|${draft["id"]}` : null);
+    if (!id) continue;
+    const order = ensure(id);
+    order.meaningful = true;
+    order.open = true;
+  }
+  for (const film of films) {
+    const session = sessionById.get(String(film["order_id"] ?? ""));
+    const id = session ? key(session) : null;
+    if (!id || film["owner_user_id"] !== session?.["user_id"]) continue;
+    const order = ensure(id);
+    order.meaningful = true;
+    // MP4 jobs store immutable output keys and a server-verified checksum/size.
+    if (["ready", "delivered"].includes(String(film["status"])) && present(film["completed_at"])
+      && present(film["output_key"]) && present(film["sha256"]) && positive(film["size_bytes"])) order.completed = true;
+  }
+  let active = 0;
+  let completed = 0;
+  for (const order of orders.values()) {
+    if (order.completed) completed += 1;
+    else if (order.meaningful && order.open && !order.closed) active += 1;
+  }
+  for (const row of legacy) {
+    if (linkedLegacy.has(String(row["id"]))) continue;
+    if (["draft", "awaiting_payment", "paid", "queued", "processing", "review"].includes(String(row["status"]))) active += 1;
+    if (row["status"] === "completed" && present(row["completed_at"])) completed += 1;
+  }
+  return { active, completed };
+}
+
+async function createCardOrders(db: Loose): Promise<Pair> {
+  const [sessions, cards, drafts, reservations, logs, films, legacy] = await Promise.all([
+    pagedRows(db, "user_card_attempt_sessions", "id,user_id,session_key,attempts_used,extra_packs,paid_attempts,paid_credits,free_grant,free_order_id,card_id,closed_at,completed_at,delivered_card_id,delivery_snapshot", ["id"]),
+    pagedRows(db, "user_greeting_cards", "id,user_id,attempt_session_key,source_card_id,status,deleted_at,permanently_deleted_at,delivered_at,retention_started_at,final_storage_path,delivered_final_storage_path", ["id"]),
+    pagedRows(db, "user_card_drafts", "id,user_id,source_session_key,source_card_id,restored_to_card_id,deleted_at,permanently_deleted_at", ["id"]),
+    pagedRows(db, "image_attempt_reservations", "id,user_id,session_key", ["id"], query => query.eq("product", "create_card")),
+    pagedRows(db, "create_card_generation_log", "id,user_id,session_key", ["id"]),
+    pagedRows(db, "create_card_mp4_jobs", "id,order_id,owner_user_id,status,completed_at,output_key,sha256,size_bytes", ["id"]),
+    pagedRows(db, "orders", "id,status,completed_at", ["id"]),
+  ]);
+  return countCreateCardRecords(sessions, cards, drafts, [...reservations, ...logs], films, legacy);
+}
+
+/** Page the existing stage source without signing media or changing product status rules. */
+async function stageRows<T>(read: (page: number) => Promise<{ rows: T[]; total: number }>): Promise<T[]> {
+  const rows: T[] = [];
+  let expected: number | null = null;
+  for (let page = 0; ; page += 1) {
+    const result = await read(page);
+    if (expected === null) expected = result.total;
+    if (result.total !== expected) throw new Error("unavailable");
+    rows.push(...result.rows);
+    if (rows.length >= expected) return rows;
+    if (result.rows.length === 0) throw new Error("unavailable");
+  }
+}
+
+export function countLiveOverviewRows(rows: Array<{ userId: string; key: string; stage: string; finalized: number; firstDeliveredAt: string | null }>): Pair {
+  const unique = new Map(rows.map(row => [`${row.userId}|${row.key}`, row]));
+  let active = 0;
+  let completed = 0;
+  for (const row of unique.values()) {
+    // Completion precedes urgency: a later generating variant cannot unfinish a project.
+    if (row.finalized > 0 || row.firstDeliveredAt !== null) completed += 1;
+    else if (["draft", "generating", "generated"].includes(row.stage)) active += 1;
+  }
+  return { active, completed };
 }
 
 async function liveCardOrders(userId: string): Promise<Pair> {
   const { requireLive, searchLiveOrders } = await import("./live-orders/orders.server");
   await requireLive(userId, "live_view");
-  const activeStages = ["draft", "generating", "generated"] as const;
-  const completedStages = ["completed", "delivered"] as const;
-  const closedStages = ["deleted", "purging", "removed"] as const;
-  const read = (stage: (typeof activeStages)[number] | (typeof completedStages)[number]) =>
-    searchLiveOrders({ field: null, value: "", stage, page: 0 });
-  const closedCompleted = async (stage: (typeof closedStages)[number]): Promise<number> => {
-    let expected: number | null = null;
-    let seen = 0;
-    let total = 0;
-    for (let page = 0; ; page += 1) {
-      const result = await searchLiveOrders({ field: null, value: "", stage, page });
-      if (expected === null) expected = result.total;
-      if (result.total !== expected) throw new Error("unavailable");
-      total += result.rows.filter((row) => row.firstDeliveredAt !== null || row.finalized > 0).length;
-      seen += result.rows.length;
-      if (seen >= (expected ?? 0)) return total;
-      if (result.rows.length === 0) throw new Error("unavailable");
-    }
-  };
-  const [active, completed, closed] = await Promise.all([
-    Promise.all(activeStages.map(read)), Promise.all(completedStages.map(read)), Promise.all(closedStages.map(closedCompleted)),
-  ]);
-  return {
-    active: active.reduce((sum, result) => sum + result.total, 0),
-    // Deletion does not erase a recorded first delivery or finalized film; without either, do not guess.
-    completed: completed.reduce((sum, result) => sum + result.total, 0) + closed.reduce((sum, count) => sum + count, 0),
-  };
+  return countLiveOverviewRows(await stageRows(page => searchLiveOrders({ field: null, value: "", stage: null, page })));
+}
+
+export function countPvgOverviewRows(projects: Row[], films: Row[], unfinished: Array<{ id: string; stage: string }>): Pair {
+  const byId = new Map(projects.filter(p => present(p["id"])).map(p => [String(p["id"]), p]));
+  const completed = new Set<string>();
+  for (const project of projects) {
+    // Existing project-level completion/delivery history remains valid after media retirement.
+    if (project["status"] === "completed" || present(project["delivered_at"]) || project["status_before_delete"] === "completed") completed.add(String(project["id"]));
+  }
+  for (const film of films) {
+    const project = byId.get(String(film["project_id"]));
+    if (!project || film["user_id"] !== project["user_id"]) continue;
+    const historical = present(project["deleted_at"]) || project["permanently_deleted"] === true;
+    // ready + completed_at are written only after final storage. Historical cleanup clears
+    // pointers, not this success record; no physical-existence claim or delivery is inferred.
+    if (film["status"] === "ready" && present(film["completed_at"]) && (present(film["storage_path"]) || historical)) completed.add(String(project["id"]));
+  }
+  const active = new Set(unfinished.filter(row => {
+    const project = byId.get(row.id);
+    return project && !present(project["deleted_at"]) && project["permanently_deleted"] !== true
+      && row.stage !== "failed" && !completed.has(row.id);
+  }).map(row => row.id));
+  return { active: active.size, completed: completed.size };
 }
 
 async function videoGreetingOrders(userId: string): Promise<Pair> {
   const { requirePvg, searchPvgProjects } = await import("./pvg-projects/projects.server");
   await requirePvg(userId, "pvg_view");
   const db = await service();
-  const [unfinished, failed, completed, deletedCompleted] = await Promise.all([
-    searchPvgProjects({ field: null, value: "", stage: "unfinished", page: 0 }),
-    searchPvgProjects({ field: null, value: "", stage: "failed", page: 0 }),
-    searchPvgProjects({ field: null, value: "", stage: "completed", page: 0 }),
-    counted(db.from("pvg_projects").select("id", { count: "exact", head: true })
-      .eq("status_before_delete", "completed").or("deleted_at.not.is.null,permanently_deleted.is.true")),
+  const [projects, films, unfinished] = await Promise.all([
+    pagedRows(db, "pvg_projects", "id,user_id,status,status_before_delete,delivered_at,deleted_at,permanently_deleted", ["id"]),
+    pagedRows(db, "pvg_videos", "id,project_id,user_id,status,completed_at,storage_path", ["id"], query => query.eq("status", "ready").not("completed_at", "is", null)),
+    stageRows(page => searchPvgProjects({ field: null, value: "", stage: "unfinished", page })),
   ]);
-  return {
-    active: unfinished.total - failed.total,
-    // A deleted or removed project counts only when its own preserved pre-deletion status says completed.
-    completed: completed.total + deletedCompleted,
-  };
+  return countPvgOverviewRows(projects, films, unfinished);
 }
 
 async function memoryBookOrders(db: Loose): Promise<Pair> {
