@@ -1,3 +1,11 @@
+# Order 65 — Remove obsolete Admin Credit Packages
+
+- [x] Remove the admin navigation entry and its six-language navigation label.
+- [x] Delete the `/admin/credit-packages` route, dedicated page component and page translations; regenerate the route tree automatically.
+- [x] Preserve `src/lib/admin/credit-packages.ts` because Promotions still uses `DEFAULT_PACKAGES`, `COUNTRY_OPTIONS` and `LANGUAGE_CODES`.
+- [x] Leave customer credit purchases, Gift Cards, wallets, balances, transactions, purchase records, accounting, Promotions, Economy, manual rewards, tariffs and database behavior unchanged.
+- [x] Automatic compilation passed; no tests, audits, Preview checks, database changes, payment-provider connections or provider calls performed.
+
 # Order 64 — Cleanup journal filter behavior
 
 - [x] Apply status, product, trigger, test and valid UTC-date selections immediately; keep Apply for UUID searches and reset to page 1.

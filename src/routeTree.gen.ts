@@ -46,7 +46,6 @@ import { Route as AdminActivityLogRouteImport } from './routes/admin.activity-lo
 import { Route as AdminAnnouncementTickerRouteImport } from './routes/admin.announcement-ticker'
 import { Route as AdminAuditLogRouteImport } from './routes/admin.audit-log'
 import { Route as AdminCatalogRouteImport } from './routes/admin.catalog'
-import { Route as AdminCreditPackagesRouteImport } from './routes/admin.credit-packages'
 import { Route as AdminDeletedCardsRouteImport } from './routes/admin.deleted-cards'
 import { Route as AdminDeletedLiveCardsRouteImport } from './routes/admin.deleted-live-cards'
 import { Route as AdminDeletedVideoDraftsRouteImport } from './routes/admin.deleted-video-drafts'
@@ -389,11 +388,6 @@ const AdminAuditLogRoute = AdminAuditLogRouteImport.update({
 const AdminCatalogRoute = AdminCatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminCreditPackagesRoute = AdminCreditPackagesRouteImport.update({
-  id: '/credit-packages',
-  path: '/credit-packages',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminDeletedCardsRoute = AdminDeletedCardsRouteImport.update({
@@ -1309,7 +1303,6 @@ export interface FileRoutesByFullPath {
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
-  '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
@@ -1504,7 +1497,6 @@ export interface FileRoutesByTo {
   '/admin/activity-log': typeof AdminActivityLogRoute
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
-  '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
@@ -1702,7 +1694,6 @@ export interface FileRoutesById {
   '/admin/announcement-ticker': typeof AdminAnnouncementTickerRoute
   '/admin/audit-log': typeof AdminAuditLogRoute
   '/admin/catalog': typeof AdminCatalogRouteWithChildren
-  '/admin/credit-packages': typeof AdminCreditPackagesRoute
   '/admin/deleted-cards': typeof AdminDeletedCardsRoute
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
@@ -1902,7 +1893,6 @@ export interface FileRouteTypes {
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
     | '/admin/catalog'
-    | '/admin/credit-packages'
     | '/admin/deleted-cards'
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
@@ -2097,7 +2087,6 @@ export interface FileRouteTypes {
     | '/admin/activity-log'
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
-    | '/admin/credit-packages'
     | '/admin/deleted-cards'
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
@@ -2294,7 +2283,6 @@ export interface FileRouteTypes {
     | '/admin/announcement-ticker'
     | '/admin/audit-log'
     | '/admin/catalog'
-    | '/admin/credit-packages'
     | '/admin/deleted-cards'
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
@@ -2777,13 +2765,6 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/admin/catalog'
       preLoaderRoute: typeof AdminCatalogRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/credit-packages': {
-      id: '/admin/credit-packages'
-      path: '/credit-packages'
-      fullPath: '/admin/credit-packages'
-      preLoaderRoute: typeof AdminCreditPackagesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/deleted-cards': {
@@ -3948,7 +3929,6 @@ interface AdminRouteChildren {
   AdminAnnouncementTickerRoute: typeof AdminAnnouncementTickerRoute
   AdminAuditLogRoute: typeof AdminAuditLogRoute
   AdminCatalogRoute: typeof AdminCatalogRouteWithChildren
-  AdminCreditPackagesRoute: typeof AdminCreditPackagesRoute
   AdminDeletedCardsRoute: typeof AdminDeletedCardsRoute
   AdminDeletedLiveCardsRoute: typeof AdminDeletedLiveCardsRoute
   AdminDeletedVideoDraftsRoute: typeof AdminDeletedVideoDraftsRoute
@@ -4055,7 +4035,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAnnouncementTickerRoute: AdminAnnouncementTickerRoute,
   AdminAuditLogRoute: AdminAuditLogRoute,
   AdminCatalogRoute: AdminCatalogRouteWithChildren,
-  AdminCreditPackagesRoute: AdminCreditPackagesRoute,
   AdminDeletedCardsRoute: AdminDeletedCardsRoute,
   AdminDeletedLiveCardsRoute: AdminDeletedLiveCardsRoute,
   AdminDeletedVideoDraftsRoute: AdminDeletedVideoDraftsRoute,
