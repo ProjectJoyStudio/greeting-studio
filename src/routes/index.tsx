@@ -96,14 +96,15 @@ function Hero() {
             </Link>
           </div>
 
-          <GiftBanner />
         </div>
 
         <div className="min-w-0">
           <HeroCardStack />
-          <div className="mx-auto mt-4 w-full max-w-lg">
-            <CharityBox returnTo="/" />
-          </div>
+        </div>
+
+        <div className="grid min-w-0 items-stretch gap-4 lg:col-span-2 lg:grid-cols-2">
+          <GiftBanner />
+          <CharityBox returnTo="/" />
         </div>
       </div>
     </section>
@@ -167,16 +168,16 @@ function HeroCardStack() {
 function GiftBanner() {
   const { t } = useI18n();
   return (
-    <div className="mt-6 flex max-w-xl items-start gap-4 rounded-3xl border border-border/70 bg-card/80 p-5 shadow-warm backdrop-blur">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold-gradient shadow-warm">
+    <div className="homepage-promo grid grid-cols-[auto_minmax(0,1fr)] content-start items-start gap-4">
+      <span className="homepage-promo-icon grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold-gradient shadow-warm">
         <Gift className="h-5 w-5 text-primary-foreground" />
       </span>
-      <div>
-        <h2 className="font-display text-lg font-semibold">{t("gift_title")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("gift_sub")}</p>
+      <div className="min-w-0">
+        <h2 className="homepage-promo-title">{t("gift_title")}</h2>
+        <p className="homepage-promo-description">{t("gift_sub")}</p>
         <Link
           to="/create-card"
-          className="mt-3 inline-flex items-center gap-2 rounded-full bg-gold-gradient px-4 py-2 text-sm font-medium text-primary-foreground shadow-warm transition hover:opacity-95"
+          className="homepage-promo-button mt-3"
         >
           <Gift className="h-3.5 w-3.5" />
           {t("ff_claim_cta")}

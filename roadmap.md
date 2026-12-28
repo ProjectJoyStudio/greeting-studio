@@ -1,3 +1,10 @@
+# Order 66.2.1 — Equal compact homepage promotional blocks
+
+- [x] Place First Free Greeting and JOY Charity Box in an equal-column, stretched desktop row with aligned edges; stack on mobile.
+- [x] Share compact cream/champagne background, gold border, radius, spacing, typography and buttons; charity icon left, text right and donation button below text.
+- [x] Retain all six-language content, real collection counter/progress, reports link, existing greeting destination, donation flow and administrative settings; leave dashboard charity presentation unchanged.
+- Not performed by request: tests, audits, browser/device checks, additional verification, data changes or paid generations. Visual proportions remain unverified.
+
 # Order 66.2 — Homepage refinement and official branding
 
 - [x] Reuse the unchanged official PJ logo in shared header/footer; retain its existing matching favicon.
