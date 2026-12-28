@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Coins } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 
 import { GiftCardProduct } from "@/components/store/GiftCardProduct";
 import { Slider } from "@/components/ui/slider";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
+import joyLogo from "@/assets/project-joy-logo.png.asset.json";
 
 const CREDIT_PRICE_EUR = 0.5;
 const FIXED_CREDIT_OPTIONS = [10, 20, 50, 100, 500] as const;
@@ -40,34 +41,33 @@ function BuyCreditsButton({ selection }: { selection: CreditPurchaseSelection })
       data-price-eur={selection.priceEUR.toFixed(2)}
       aria-label={`${t("credits_buy")}: ${selection.credits} ${t("studio_credits_word")}`}
       title={t("credits_payment_unavailable")}
-      className="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center rounded-full border border-gold/60 bg-gold/15 px-5 py-2.5 text-sm font-semibold text-foreground opacity-65 shadow-sm"
+      className="credit-buy-button inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold sm:text-base"
     >
+      <ShoppingCart className="size-5 shrink-0" aria-hidden />
       {t("credits_buy")}
     </button>
   );
 }
 
-function FixedCreditCard({ credits }: { credits: number }) {
+function FixedCreditCard({ credits, featured = false }: { credits: number; featured?: boolean }) {
   const { t, lang } = useI18n();
   const selection = { credits, priceEUR: priceFor(credits) };
 
   return (
-    <article className="relative flex h-full min-w-0 flex-col overflow-hidden rounded-3xl border border-gold/45 bg-card/80 p-6 shadow-warm">
-      <div aria-hidden className="absolute inset-x-6 top-0 h-px bg-gold-gradient" />
-      <div className="flex items-start justify-between gap-4">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-gold/50 bg-gold/10">
-          <Coins className="h-5 w-5 text-primary" aria-hidden />
-        </span>
-        <span className="shrink-0 font-display text-3xl font-semibold tracking-tight text-primary">
-          {formatPrice(selection.priceEUR, lang)}
-        </span>
+    <article className={`credit-option relative flex min-w-0 flex-col rounded-[22px] p-4 ${featured ? "credit-option-featured" : ""}`}>
+      <div className={`grid min-w-0 items-center ${featured ? "grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-3" : "grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-2"}`}>
+        <img src={joyLogo.url} alt="" width={691} height={690} loading="lazy" className="credit-option-logo w-full object-contain" />
+        <div className="min-w-0 text-center">
+          <h2 className={`font-display font-semibold leading-none tracking-tight ${featured ? "text-5xl sm:text-6xl" : "text-3xl sm:text-4xl"}`}>
+            {new Intl.NumberFormat(lang).format(credits)}
+            <span className={`mt-1 block font-display font-semibold ${featured ? "text-xl sm:text-2xl" : "text-base"}`}>{t("studio_credits_word")}</span>
+          </h2>
+          <p className={`credit-price mx-auto mt-2 w-fit min-w-24 rounded-full px-5 font-display font-semibold leading-tight ${featured ? "text-4xl sm:text-5xl" : "text-2xl"}`}>
+            {formatPrice(selection.priceEUR, lang)}
+          </p>
+        </div>
       </div>
-      <h2 className="mt-8 font-display text-3xl font-semibold tracking-tight">
-        {new Intl.NumberFormat(lang).format(credits)}{" "}
-        <span className="text-lg font-normal text-muted-foreground">{t("studio_credits_word")}</span>
-      </h2>
-      <p className="mt-2 text-sm text-muted-foreground">{t("credits_rate")}</p>
-      <div className="mt-auto pt-8">
+      <div className="relative mt-3">
         <BuyCreditsButton selection={selection} />
       </div>
     </article>
@@ -81,53 +81,39 @@ function CustomCreditPurchase() {
   const number = new Intl.NumberFormat(lang);
 
   return (
-    <section className="relative mt-6 overflow-hidden rounded-3xl border border-gold/45 bg-card/80 p-6 shadow-warm sm:p-8" aria-labelledby="custom-credit-title">
-      <div aria-hidden className="absolute inset-x-8 top-0 h-px bg-gold-gradient" />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 id="custom-credit-title" className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            {t("credits_custom_title")}
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t("credits_custom_sub")}</p>
-        </div>
-        <span className="inline-flex shrink-0 items-center self-start rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-medium text-primary">
-          {t("credits_rate")}
-        </span>
-      </div>
-
-      <div className="mt-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <span className="text-sm font-medium text-foreground">{t("credits_custom_quantity")}</span>
-          <output className="font-display text-2xl font-semibold text-primary">
-            {number.format(credits)} <span className="text-base font-normal text-muted-foreground">{t("studio_credits_word")}</span>
-          </output>
-        </div>
-        <Slider
-          className="mt-4 py-2"
-          value={[credits]}
-          min={CUSTOM_CREDIT_MIN}
-          max={CUSTOM_CREDIT_MAX}
-          step={CUSTOM_CREDIT_STEP}
-          onValueChange={(values) => {
-            const next = Math.round(values[0] ?? CUSTOM_CREDIT_MIN);
-            setCredits(Math.min(CUSTOM_CREDIT_MAX, Math.max(CUSTOM_CREDIT_MIN, next)));
-          }}
-          aria-label={t("credits_custom_quantity")}
-        />
-        <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-          <span>{number.format(CUSTOM_CREDIT_MIN)}</span>
-          <span>{number.format(CUSTOM_CREDIT_MAX)}</span>
+    <section className="credit-option mt-4 grid min-w-0 gap-6 rounded-[24px] p-5 sm:p-6 lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]" aria-labelledby="custom-credit-title">
+      <div className="min-w-0">
+        <h2 id="custom-credit-title" className="text-center font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+          {t("credits_custom_title")}
+        </h2>
+        <p className="mt-2 text-center text-xs text-credit-muted">{t("credits_custom_sub")}</p>
+        <div className="mt-7 px-2">
+          <Slider
+            className="credit-quantity-slider py-3"
+            value={[credits]}
+            min={CUSTOM_CREDIT_MIN}
+            max={CUSTOM_CREDIT_MAX}
+            step={CUSTOM_CREDIT_STEP}
+            onValueChange={(values) => {
+              const next = Math.round(values[0] ?? CUSTOM_CREDIT_MIN);
+              setCredits(Math.min(CUSTOM_CREDIT_MAX, Math.max(CUSTOM_CREDIT_MIN, next)));
+            }}
+            aria-label={t("credits_custom_quantity")}
+          />
+          <div className="mt-1 flex justify-between text-sm text-credit-muted">
+            <span>{number.format(CUSTOM_CREDIT_MIN)}</span>
+            <span>{number.format(CUSTOM_CREDIT_MAX)}</span>
+          </div>
         </div>
       </div>
-
-      <div className="mt-8 flex flex-col gap-5 border-t border-gold/25 pt-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <span className="text-sm text-muted-foreground">{t("credits_total")}</span>
-          <p className="mt-1 font-display text-3xl font-semibold tracking-tight text-primary">
-            {formatPrice(selection.priceEUR, lang)}
-          </p>
-        </div>
-        <div className="sm:w-56">
+      <div className="flex min-w-0 flex-col items-center justify-center border-t border-credit-border pt-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+        <output aria-label={t("credits_custom_quantity")} className="text-center font-display text-3xl font-semibold leading-tight">
+          {number.format(credits)} <span className="text-xl">{t("studio_credits_word")}</span>
+        </output>
+        <p className="credit-price mt-2 rounded-full px-6 font-display text-3xl font-semibold" aria-label={t("credits_total")}>
+          {formatPrice(selection.priceEUR, lang)}
+        </p>
+        <div className="mt-3 w-full">
           <BuyCreditsButton selection={selection} />
         </div>
       </div>
@@ -138,13 +124,13 @@ function CustomCreditPurchase() {
 export function CreditPurchaseShowcase() {
   return (
     <>
-      <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
         <div className="min-w-0">
           <GiftCardProduct />
         </div>
-        <FixedCreditCard credits={FIXED_CREDIT_OPTIONS[0]} />
+        <FixedCreditCard credits={FIXED_CREDIT_OPTIONS[0]} featured />
       </div>
-      <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {FIXED_CREDIT_OPTIONS.slice(1).map((credits) => (
           <FixedCreditCard key={credits} credits={credits} />
         ))}

@@ -5,7 +5,9 @@
 - [x] Reuse the shared Slider for whole-credit custom quantities from 10 to 1,000 in steps of 1, with live quantity and EUR total.
 - [x] Use one disabled purchase-button interface for fixed and custom selections; no payment, credit grant, discounts, bonuses, badges or Coming Soon labels.
 - [x] Add six-language labels and payment-unavailable explanations; preserve balances, transactions, accounting, tariffs and Gift Card administration.
-- [ ] Waiting for the owner: the approved mockup and original Project Joy logo were referenced but not uploaded. Final mockup matching and official-logo placement remain pending; no substitute logo was created.
+- [x] Apply the supplied approved cream-and-gold mockup: official unchanged logo, gold-bordered purchase cards, metallic prices and buttons, decorative ribbons and compact custom-selection layout; preserve the actual independently managed Gift Card instead of the mockup placeholder.
+- [x] Add the matching padded-square favicon; retain the 10–1,000 range required by the order rather than the mockup’s 500 endpoint.
+- Limitation: the actual Gift Card controls and tile height are preserved, so the upper row differs from the placeholder artwork. No browser or device checks are authorized.
 - [x] Automatic compilation passed; no tests, audits, Preview checks, database changes, payment-provider connections, provider calls or paid generations performed.
 
 # Order 65 — Remove obsolete Admin Credit Packages

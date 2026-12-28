@@ -64,6 +64,8 @@
   --color-gold: var(--gold);
   --color-rose: var(--rose);
   --color-plum: var(--plum);
+  --color-credit-muted: var(--credit-muted);
+  --color-credit-border: var(--credit-border);
   --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --color-chart-1: var(--chart-1);
@@ -82,6 +84,17 @@
 }
 
 :root {
+  --credit-paper: oklch(0.97 0.028 75);
+  --credit-ink: oklch(0.23 0.045 45);
+  --credit-muted: oklch(0.45 0.055 55);
+  --credit-border: oklch(0.66 0.135 75);
+  --credit-highlight: oklch(0.99 0.015 87);
+  --credit-gold-light: oklch(0.91 0.11 88);
+  --credit-gold: oklch(0.77 0.16 82);
+  --credit-gold-deep: oklch(0.53 0.12 65);
+  --credit-gold-ink: oklch(0.23 0.045 45);
+  --credit-button-deep: oklch(0.34 0.09 58);
+  --credit-button-ink: oklch(0.99 0.008 80);
   --mb-page-shadow: oklch(0 0 0 / 25%);
   --radius: 0.875rem;
   --background: oklch(0.98 0.012 78);
@@ -122,6 +135,11 @@
 }
 
 .dark {
+  --credit-paper: oklch(0.22 0.025 65);
+  --credit-ink: oklch(0.95 0.025 80);
+  --credit-muted: oklch(0.8 0.04 75);
+  --credit-border: oklch(0.72 0.13 75);
+  --credit-highlight: oklch(0.31 0.04 75);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);
@@ -305,6 +323,97 @@
 .pj-sd-float { animation: pj-sd-float 7s ease-in-out infinite; }
 .pj-sd-sway { animation: pj-sd-sway 6s ease-in-out infinite; transform-origin: 50% 0; }
 .pj-sd-twinkle { animation: pj-sd-twinkle 3.5s ease-in-out infinite; }
+
+/* Credit purchase styling is scoped to its own elements, never the Gift Card. */
+.credit-purchase-page {
+  color: var(--credit-ink);
+  background:
+    radial-gradient(circle at 8% 5%, var(--credit-highlight) 0 1.2%, transparent 3%),
+    radial-gradient(circle at 80% 3%, var(--credit-highlight) 0 1.8%, transparent 4%),
+    radial-gradient(ellipse at 50% 20%, var(--credit-highlight), transparent 65%),
+    var(--credit-paper);
+}
+.credit-brand, .credit-option-logo { border-radius: 50%; }
+.credit-page-title::before, .credit-page-title::after {
+  content: "";
+  display: inline-block;
+  width: clamp(20px, 5vw, 70px);
+  height: 2px;
+  margin: 0 18px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, transparent, var(--credit-border), transparent);
+}
+.credit-option {
+  border: 1px solid var(--credit-border);
+  outline: 2px solid var(--credit-highlight);
+  outline-offset: -5px;
+  color: var(--credit-ink);
+  background:
+    radial-gradient(ellipse at 100% 10%, color-mix(in oklab, var(--credit-gold-light) 30%, transparent), transparent 65%),
+    linear-gradient(115deg, var(--credit-highlight), var(--credit-paper));
+  box-shadow: 0 3px 5px color-mix(in oklab, var(--credit-gold-deep) 24%, transparent), inset 0 0 16px color-mix(in oklab, var(--credit-gold-light) 20%, transparent);
+}
+.credit-option-featured { padding: 22px; }
+.credit-option-featured::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 28%;
+  height: 24%;
+  border-radius: 0 100% 0 20px;
+  background: linear-gradient(155deg, transparent 42%, var(--credit-gold-light) 43%, var(--credit-gold) 65%, var(--credit-gold-deep) 80%, transparent 82%);
+  pointer-events: none;
+}
+.credit-option-logo { border-right: 1px solid color-mix(in oklab, var(--credit-border) 45%, transparent); }
+.credit-rate, .credit-price {
+  color: var(--credit-gold-ink);
+  border: 1px solid var(--credit-border);
+  background: linear-gradient(115deg, var(--credit-gold-light), var(--credit-gold) 55%, var(--credit-gold-deep));
+  box-shadow: inset 0 1px 2px var(--credit-highlight), 0 2px 3px color-mix(in oklab, var(--credit-gold-deep) 20%, transparent);
+}
+.credit-rate { background: linear-gradient(110deg, var(--credit-paper), var(--credit-gold-light), var(--credit-paper)); }
+.credit-buy-button {
+  position: relative;
+  z-index: 1;
+  color: var(--credit-button-ink);
+  border: 2px solid var(--credit-gold-light);
+  background: linear-gradient(180deg, var(--credit-gold) 0%, var(--credit-gold-deep) 47%, var(--credit-button-deep) 100%);
+  box-shadow: inset 0 1px 2px var(--credit-highlight), 0 2px 3px color-mix(in oklab, var(--credit-gold-deep) 35%, transparent);
+  text-shadow: 0 1px 1px var(--credit-gold-deep);
+}
+.credit-quantity-slider > span:first-child {
+  height: 12px;
+  border: 1px solid var(--credit-border);
+  background: color-mix(in oklab, var(--credit-gold-deep) 12%, var(--credit-paper));
+}
+.credit-quantity-slider > span:first-child > span {
+  background: linear-gradient(180deg, var(--credit-gold-light), var(--credit-gold-deep));
+}
+.credit-quantity-slider [role="slider"] {
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--credit-gold-light);
+  background: linear-gradient(135deg, var(--credit-highlight), var(--credit-gold), var(--credit-gold-deep));
+  box-shadow: 0 2px 4px color-mix(in oklab, var(--credit-gold-deep) 45%, transparent);
+}
+.credit-ribbon {
+  position: absolute;
+  top: 45px;
+  width: 38%;
+  height: 130px;
+  border-top: 22px solid var(--credit-gold);
+  border-radius: 50%;
+  filter: drop-shadow(0 4px 4px color-mix(in oklab, var(--credit-gold-deep) 25%, transparent));
+  box-shadow: inset 0 2px 1px var(--credit-gold-light), 0 -2px 1px var(--credit-gold-light);
+  pointer-events: none;
+}
+.credit-ribbon-left { left: -5%; transform: rotate(-12deg); }
+.credit-ribbon-right { right: -5%; transform: rotate(12deg); }
+@media (width < 40rem) {
+  .credit-page-title::before, .credit-page-title::after { display: none; }
+  .credit-ribbon { width: 30%; height: 70px; border-top-width: 12px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pj-sd-float,
