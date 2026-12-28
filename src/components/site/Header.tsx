@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Menu, X, Sparkles, UserRound, ChevronDown } from "lucide-react";
+import { Menu, X, UserRound, ChevronDown } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { LanguageSelector } from "./LanguageSelector";
 import { useAuth } from "@/lib/auth/AuthContext";
+import projectJoyLogo from "@/assets/project-joy-logo.png.asset.json";
 
 // -----------------------------------------------------------------------------
 // Compact desktop header with dropdowns. Fits at laptop widths (>=1024px) by
@@ -47,27 +48,25 @@ export function Header({ compactNavigation = false }: { compactNavigation?: bool
       <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3 lg:gap-4 lg:px-6 lg:py-4">
         <Link
           to="/"
-          className="flex shrink-0 items-center gap-2"
+          className="flex min-w-0 items-center gap-2"
           onClick={() => setMobileOpen(false)}
         >
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gold-gradient shadow-warm">
-            <Sparkles className="h-4 w-4 text-primary-foreground" />
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight lg:text-xl">
+          <img src={projectJoyLogo.url} alt="" width={44} height={44} className="h-11 w-11 object-contain" />
+          <span className="truncate font-display text-lg font-semibold tracking-tight lg:text-xl">
             {t("brand")}
           </span>
         </Link>
 
         <nav
           ref={wrapperRef}
-          className={`ml-2 hidden flex-1 items-center gap-0.5 xl:gap-1 ${compactNavigation ? "2xl:flex" : "lg:flex"}`}
+          className={`ml-2 hidden min-w-0 flex-1 flex-wrap items-center gap-0.5 xl:gap-1 ${compactNavigation ? "2xl:flex" : "xl:flex"}`}
         >
           <TopLink to="/" exact>
             {t("nav_home")}
           </TopLink>
           <TopLink to="/catalog">{t("nav_catalog")}</TopLink>
           <Dropdown
-            label={t("nav_occasions")}
+            label={t("home_nav_events")}
             id="occasions"
             open={open === "occasions"}
             onToggle={(v) => setOpen(v ? "occasions" : null)}
@@ -76,41 +75,27 @@ export function Header({ compactNavigation = false }: { compactNavigation?: bool
             onNavigate={() => setOpen(null)}
           />
           <TopLink to="/studio">{t("nav_studio")}</TopLink>
-          <TopLink to="/live-cards">{t("lc_nav")}</TopLink>
           <TopLink to="/memory-book">{t("nav_memory_book")}</TopLink>
 
-          <TopLink to="/about">{t("nav_about")}</TopLink>
-          <TopLink to="/contact">{t("nav_contact")}</TopLink>
+          <TopLink to="/about">{t("home_nav_about")}</TopLink>
+          <TopLink to="/contact">{t("home_nav_contacts")}</TopLink>
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <LanguageSelector />
-          {isAuthenticated ? (
+          <div className={`hidden items-center gap-2 ${compactNavigation ? "2xl:flex" : "xl:flex"}`}>
+            <LanguageSelector />
             <Link
-              to="/dashboard"
-              className="hidden items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1.5 text-sm text-foreground/80 transition hover:text-foreground md:inline-flex"
+              to={isAuthenticated ? "/dashboard" : "/login"}
+              className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1.5 text-sm text-foreground/80 transition hover:text-foreground"
             >
-              <UserRound className="h-4 w-4 text-primary/70" />
-              <span className="hidden xl:inline">{t("nav_dashboard")}</span>
+              <UserRound className="h-4 w-4 shrink-0 text-primary/70" />
+              {t("home_nav_cabinet")}
             </Link>
-          ) : (
-            <Link
-              to="/login"
-              className="hidden rounded-full border border-border/70 bg-card/70 px-3 py-1.5 text-sm text-foreground/80 transition hover:text-foreground md:inline-flex"
-            >
-              {t("auth_signin")}
-            </Link>
-          )}
-          <Link
-            to="/studio"
-            className="hidden shrink-0 rounded-full bg-gold-gradient px-4 py-2 text-sm font-medium text-primary-foreground shadow-warm transition hover:opacity-95 md:inline-flex"
-          >
-            {t("cta_create_gift")}
-          </Link>
+          </div>
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className={`grid h-9 w-9 place-items-center rounded-full border border-border/70 ${compactNavigation ? "2xl:hidden" : "lg:hidden"}`}
+            className={`grid h-9 w-9 place-items-center rounded-full border border-border/70 ${compactNavigation ? "2xl:hidden" : "xl:hidden"}`}
             aria-label={t("menu_open")}
           >
             {mobileOpen ? (
@@ -123,7 +108,7 @@ export function Header({ compactNavigation = false }: { compactNavigation?: bool
       </div>
 
       {mobileOpen && (
-        <div className={`border-t border-border/60 bg-background/95 ${compactNavigation ? "2xl:hidden" : "lg:hidden"}`}>
+        <div className={`border-t border-border/60 bg-background/95 ${compactNavigation ? "2xl:hidden" : "xl:hidden"}`}>
           <nav className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4">
             <MobileLink to="/" onNav={() => setMobileOpen(false)} exact>
               {t("nav_home")}
@@ -131,7 +116,7 @@ export function Header({ compactNavigation = false }: { compactNavigation?: bool
             <MobileLink to="/catalog" onNav={() => setMobileOpen(false)}>
               {t("nav_catalog")}
             </MobileLink>
-            <MobileGroup label={t("nav_occasions")}>
+            <MobileGroup label={t("home_nav_events")}>
               {OCCASIONS_MENU.map((n) => (
                 <MobileLink
                   key={`o-${n.key}`}
@@ -146,32 +131,25 @@ export function Header({ compactNavigation = false }: { compactNavigation?: bool
             <MobileLink to="/studio" onNav={() => setMobileOpen(false)}>
               {t("nav_studio")}
             </MobileLink>
-            <MobileLink to="/live-cards" onNav={() => setMobileOpen(false)}>
-              {t("lc_nav")}
-            </MobileLink>
             <MobileLink to="/memory-book" onNav={() => setMobileOpen(false)}>
               {t("nav_memory_book")}
             </MobileLink>
 
             <MobileLink to="/about" onNav={() => setMobileOpen(false)}>
-              {t("nav_about")}
+              {t("home_nav_about")}
             </MobileLink>
             <MobileLink to="/contact" onNav={() => setMobileOpen(false)}>
-              {t("nav_contact")}
+              {t("home_nav_contacts")}
             </MobileLink>
-            <Link
-              to="/studio"
-              onClick={() => setMobileOpen(false)}
-              className="mt-2 inline-flex justify-center rounded-full bg-gold-gradient px-4 py-2 text-sm font-medium text-primary-foreground shadow-warm"
-            >
-              {t("cta_create_gift")}
-            </Link>
+            <div className="flex justify-end px-3 py-2">
+              <LanguageSelector />
+            </div>
             <Link
               to={isAuthenticated ? "/dashboard" : "/login"}
               onClick={() => setMobileOpen(false)}
               className="inline-flex justify-center rounded-full border border-border/70 bg-background px-4 py-2 text-sm font-medium text-foreground"
             >
-              {isAuthenticated ? t("nav_dashboard") : t("auth_signin")}
+              {t("home_nav_cabinet")}
             </Link>
           </nav>
         </div>
@@ -193,7 +171,7 @@ function TopLink({
     <Link
       to={to}
       activeOptions={{ exact }}
-      className="rounded-full px-3 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition hover:bg-secondary hover:text-foreground data-[status=active]:bg-secondary data-[status=active]:text-foreground"
+      className="rounded-full px-2 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition hover:bg-secondary hover:text-foreground data-[status=active]:bg-secondary data-[status=active]:text-foreground"
     >
       {children}
     </Link>
@@ -225,7 +203,7 @@ function Dropdown({
         aria-expanded={open}
         aria-controls={`menu-${id}`}
         onClick={() => onToggle(!open)}
-        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm whitespace-nowrap transition ${
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-sm whitespace-nowrap transition ${
           open
             ? "bg-secondary text-foreground"
             : "text-muted-foreground hover:bg-secondary hover:text-foreground"

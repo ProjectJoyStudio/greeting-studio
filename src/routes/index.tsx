@@ -9,15 +9,10 @@ import {
   ArrowRight,
   Sparkles,
   Gift,
-  HandHeart,
   Wand2,
   Send,
-  Bell,
-  CalendarClock,
   CalendarDays,
-  Clock,
   Eye,
-  MessageSquareHeart,
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { SectionHeading } from "@/components/site/PageHeader";
@@ -50,23 +45,12 @@ function Index() {
   return (
     <SiteLayout>
       <Hero />
-      <div className="mx-auto max-w-3xl px-5 py-8 lg:px-8">
-        <CharityBox returnTo="/" />
+      <div className="bg-background">
+        <Showcase />
+        <HowItWorks />
+        <ImportantDates />
       </div>
-      <Showcase />
-      <HowItWorks />
-      <CustomOrderCTA />
-      <ImportantDates />
     </SiteLayout>
-  );
-}
-
-function SoonBadge() {
-  const { t } = useI18n();
-  return (
-    <span className="rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-[10px] font-medium uppercase tracking-widest text-muted-foreground backdrop-blur">
-      {t("soon")}
-    </span>
   );
 }
 
@@ -103,26 +87,24 @@ function Hero() {
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              to="/create-card"
+              to="/studio"
               className="group inline-flex items-center gap-2 rounded-full bg-gold-gradient px-6 py-3.5 text-base font-medium text-primary-foreground shadow-warm transition hover:opacity-95"
             >
               <Wand2 className="h-4 w-4" />
-              {t("cta_create")}
+              {t("cta_create_gift")}
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-            </Link>
-            <Link
-              to="/catalog"
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-6 py-3.5 text-base font-medium text-foreground backdrop-blur transition hover:border-primary/40"
-            >
-              <Gift className="h-4 w-4 text-primary" />
-              {t("cta_browse")}
             </Link>
           </div>
 
           <GiftBanner />
         </div>
 
-        <HeroCardStack />
+        <div className="min-w-0">
+          <HeroCardStack />
+          <div className="mx-auto mt-4 w-full max-w-lg">
+            <CharityBox returnTo="/" />
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -207,13 +189,13 @@ function GiftBanner() {
 function Showcase() {
   const { t } = useI18n();
   return (
-    <section className="border-y border-border/60 bg-secondary/40">
-      <div className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
+    <section className="border-t border-border/60 bg-background">
+      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
         <SectionHeading
           title={t("showcase_title")}
           subtitle={t("showcase_home_sub")}
         />
-        <div className="mt-10 flex justify-center">
+        <div className="mt-6 flex justify-center">
           <Link
             to="/showcase"
             className="inline-flex items-center gap-2 rounded-full bg-gold-gradient px-7 py-3.5 text-base font-medium text-primary-foreground shadow-warm"
@@ -231,40 +213,25 @@ function Showcase() {
 
 function ImportantDates() {
   const { t } = useI18n();
-  const items = [
-    { icon: Bell, titleKey: "dates_1_title", bodyKey: "dates_1_body" },
-    { icon: CalendarClock, titleKey: "dates_2_title", bodyKey: "dates_2_body" },
-    { icon: Clock, titleKey: "dates_3_title", bodyKey: "dates_3_body" },
-    { icon: CalendarDays, titleKey: "dates_4_title", bodyKey: "dates_4_body" },
-  ] as const;
   return (
-    <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
-      <SectionHeading title={t("section_dates")} subtitle={t("section_dates_sub")} />
-      <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-        {items.map((it, i) => {
-          const Icon = it.icon;
-          return (
-            <div key={i} className="rounded-3xl border border-border/70 bg-card p-6">
-              <div className="flex items-center justify-between">
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gold-gradient shadow-warm">
-                  <Icon className="h-5 w-5 text-primary-foreground" />
-                </span>
-                <SoonBadge />
-              </div>
-              <h3 className="mt-5 font-display text-lg font-semibold">{t(it.titleKey)}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">{t(it.bodyKey)}</p>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-10 flex justify-center">
-        <Link
-          to="/calendar"
-          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium transition hover:border-primary/40"
-        >
-          {t("nav_calendar")}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+    <section className="border-t border-border/60 bg-background">
+      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
+        <div className="grid items-center gap-5 rounded-3xl border border-border/70 bg-card/70 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:p-8">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-3 font-display text-2xl font-semibold md:text-3xl">
+              <CalendarDays className="h-6 w-6 shrink-0 text-primary" />
+              {t("section_dates")}
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm text-muted-foreground md:text-base">{t("section_dates_sub")}</p>
+          </div>
+          <Link
+            to="/calendar"
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium transition hover:border-primary/40"
+          >
+            {t("nav_calendar")}
+            <ArrowRight className="h-4 w-4 shrink-0" />
+          </Link>
+        </div>
       </div>
     </section>
   );
@@ -275,15 +242,13 @@ function HowItWorks() {
   const steps = [
     { icon: Gift, titleKey: "step1_title", bodyKey: "step1_body" },
     { icon: Wand2, titleKey: "step2_title", bodyKey: "step2_body" },
-    { icon: MessageSquareHeart, titleKey: "step3_title", bodyKey: "step3_body" },
-    { icon: Eye, titleKey: "step4_title", bodyKey: "step4_body" },
-    { icon: Send, titleKey: "step5_title", bodyKey: "step5_body" },
+    { icon: Send, titleKey: "step3_title", bodyKey: "step3_body" },
   ] as const;
   return (
-    <section className="border-y border-border/60 bg-secondary/40">
-      <div className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
+    <section className="border-t border-border/60 bg-background">
+      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
         <SectionHeading title={t("section_how")} subtitle={t("section_how_sub")} />
-        <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
           {steps.map((s, i) => {
             const Icon = s.icon;
             return (
@@ -304,36 +269,6 @@ function HowItWorks() {
               </div>
             );
           })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function CustomOrderCTA() {
-  const { t } = useI18n();
-  return (
-    <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-warm-gradient p-10 md:p-14">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground backdrop-blur">
-            <HandHeart className="h-3.5 w-3.5 text-primary" />
-            {t("nav_personal")}
-            <SoonBadge />
-          </span>
-          <h3 className="mt-6 font-display text-3xl font-semibold md:text-4xl">
-            {t("section_custom")}
-          </h3>
-          <p className="mt-4 text-muted-foreground md:text-lg">{t("section_custom_sub")}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              to="/studio"
-              className="inline-flex items-center gap-2 rounded-full bg-gold-gradient px-6 py-3 text-sm font-medium text-primary-foreground shadow-warm"
-            >
-              {t("cta_create_gift")}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
         </div>
       </div>
     </section>

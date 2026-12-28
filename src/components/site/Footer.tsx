@@ -1,18 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles, Instagram, Twitter, Send } from "lucide-react";
+import { Instagram, Twitter, Send } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import projectJoyLogo from "@/assets/project-joy-logo.png.asset.json";
 
-export function Footer() {
+export function Footer({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
   return (
-    <footer className="mt-24 border-t border-border/60 bg-secondary/40">
-      <div className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
+    <footer className={compact ? "border-t border-border/60 bg-background" : "mt-24 border-t border-border/60 bg-secondary/40"}>
+      <div className={`mx-auto max-w-7xl px-5 lg:px-8 ${compact ? "py-10" : "py-16"}`}>
         <div className="grid gap-12 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <div className="flex items-center gap-2">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-gold-gradient shadow-warm">
-                <Sparkles className="h-4 w-4 text-primary-foreground" />
-              </span>
+              <img src={projectJoyLogo.url} alt="" width={44} height={44} loading="lazy" className="h-11 w-11 object-contain" />
               <span className="font-display text-xl font-semibold">{t("brand")}</span>
             </div>
             <p className="mt-4 max-w-sm text-sm text-muted-foreground">
@@ -50,7 +49,7 @@ export function Footer() {
           ]} />
         </div>
 
-        <div className="mt-16 flex flex-col items-start justify-between gap-3 border-t border-border/60 pt-6 text-xs text-muted-foreground md:flex-row md:items-center">
+        <div className={`${compact ? "mt-8" : "mt-16"} flex flex-col items-start justify-between gap-3 border-t border-border/60 pt-6 text-xs text-muted-foreground md:flex-row md:items-center`}>
           <span>{t("footer_rights")}</span>
           <span className="font-display italic">{t("tagline")}</span>
         </div>

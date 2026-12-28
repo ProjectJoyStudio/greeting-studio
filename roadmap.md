@@ -1,3 +1,12 @@
+# Order 66.2 — Homepage refinement and official branding
+
+- [x] Reuse the unchanged official PJ logo in shared header/footer; retain its existing matching favicon.
+- [x] Update desktop/mobile navigation order; remove only main-navigation Live Cards/Create Gift, retaining pages and account access.
+- [x] Preserve hero design/slogan and managed overlapping images; Create Gift to /studio, first-free-card copy/Get to /create-card; move one unchanged CharityBox below images.
+- [x] Compact light-beige sections: existing showcase, Choose/Create/Give, reminder-only calendar with existing link, footer; remove individual-order promotion.
+- [x] Localize modified copy in six languages; preserve Gift Cards, credits, calendar, charity, finances, data and all administrative management.
+- Not performed by request: tests, audits, browser/device checks, database changes, provider calls or paid generations.
+
 # Order 66.1 — Unified customer credit balance and quantity controls
 
 - [x] Show the existing combined wallet total without customer-visible purchased/bonus classification across customer balance displays; preserve internal wallets, spending checks, transaction history and administrator reporting.

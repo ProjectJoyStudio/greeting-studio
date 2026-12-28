@@ -14,7 +14,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <AnnouncementTicker />
       <SiteDesignLayer />
       <main className="flex-1">{children}</main>
-      <Footer />
+      <Footer compact={pathname === "/"} />
     </div>
   );
 }
