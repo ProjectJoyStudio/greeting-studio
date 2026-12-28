@@ -1,3 +1,13 @@
+# Order 66 — Redesign the customer credit purchase page
+
+- [x] Add the five fixed options at the permanent €0.50-per-credit rate: 10/€5, 20/€10, 50/€25, 100/€50 and 500/€250.
+- [x] Keep `GiftCardProduct` unchanged in the upper-left position, with the 10-credit option beside it and four options below.
+- [x] Reuse the shared Slider for whole-credit custom quantities from 10 to 1,000 in steps of 1, with live quantity and EUR total.
+- [x] Use one disabled purchase-button interface for fixed and custom selections; no payment, credit grant, discounts, bonuses, badges or Coming Soon labels.
+- [x] Add six-language labels and payment-unavailable explanations; preserve balances, transactions, accounting, tariffs and Gift Card administration.
+- [ ] Waiting for the owner: the approved mockup and original Project Joy logo were referenced but not uploaded. Final mockup matching and official-logo placement remain pending; no substitute logo was created.
+- [x] Automatic compilation passed; no tests, audits, Preview checks, database changes, payment-provider connections, provider calls or paid generations performed.
+
 # Order 65 — Remove obsolete Admin Credit Packages
 
 - [x] Remove the admin navigation entry and its six-language navigation label.
