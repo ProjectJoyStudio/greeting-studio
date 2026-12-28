@@ -162,7 +162,7 @@ function LiveCardsPage() {
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const LIVE_CARD_PACK_CREDITS = pricesQuery.data?.live_card.attempt_pack_credits ?? 4;
   const LIVE_CARD_ATTEMPTS_PER_PACK = pricesQuery.data?.live_card.attempts_per_pack ?? 3;
-  const { balance } = useCreditBalance();
+  const { balance, total } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
 
   const [prompt, setPrompt] = useState("");
@@ -556,7 +556,7 @@ function LiveCardsPage() {
                 : t("lc_attempts_done")}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {t("lc_balance")}: {balance} · {t("lc_pack_price")}
+              {t("credits_unified_balance").replace("{n}", new Intl.NumberFormat(lang).format(total))} · {t("lc_pack_price")}
             </p>
             <p className="mt-1 text-xs font-medium text-foreground">
               {t("lc_spent")}: {projectSpend.spent}
@@ -584,9 +584,9 @@ function LiveCardsPage() {
             />
             <InfoPanel
               icon={<Wallet className="h-4 w-4" />}
-              title={t("lc_balance_title")}
-              note={t("lc_balance")}
-              value={`${balance}`}
+              title={t("credits_balance")}
+              note={t("studio_credits_word")}
+              value={new Intl.NumberFormat(lang).format(total)}
             />
           </div>
 

@@ -39,7 +39,7 @@ function DashboardHome() {
               {key === "dash_stat_credits" ? total : 0}
             </div>
             <div className="text-xs uppercase tracking-wider text-muted-foreground">
-              {t(key)}
+              {key === "dash_stat_credits" ? t("credits_balance") : t(key)}
             </div>
           </div>
         ))}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
+import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 
 /**
  * Shown before every paid film. The price comes from the server's current
@@ -24,7 +25,8 @@ export function PriceConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { total, loading } = useCreditBalance();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const enough = balance >= price;
 
@@ -61,9 +63,9 @@ export function PriceConfirmDialog({
         <dl className="mt-4 divide-y divide-border/60">
           {row(t("pvd_confirm_duration"), t("pvd_seconds").replace("{n}", String(durationSeconds)))}
           {row(t("pvd_confirm_price"), `${price} ${word}`)}
-          {row(t("pvd_confirm_balance"), `${balance} ${word}`)}
+          {row(t("credits_balance"), loading ? "…" : `${new Intl.NumberFormat(lang).format(total)} ${t("studio_credits_word")}`)}
           {row(t("pvd_confirm_deduct"), `${price} ${word}`, true)}
-          {enough && row(t("pvd_confirm_after"), `${balance - price} ${word}`)}
+          {enough && row(t("pvd_confirm_after"), loading ? "…" : `${new Intl.NumberFormat(lang).format(total - price)} ${word}`)}
         </dl>
         {!enough && <p className="mt-3 text-sm text-destructive">{t("pvr_err_credits")}</p>}
         <div className="mt-5 grid gap-2 sm:grid-cols-2">

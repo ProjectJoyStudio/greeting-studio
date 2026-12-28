@@ -58,7 +58,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const { isTest: isTestWallet } = useCreditBalance();
+  const { isTest: isTestWallet, total } = useCreditBalance();
   const pushBalance = useRefreshCreditBalance();
   const open = useServerFn(openPvgProject);
   const save = useServerFn(savePvgProject);
@@ -730,7 +730,7 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
               </span>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              {t("pvg_balance")}: {balance} {creditWord(lang, isTestWallet, t("pvg_credits_word"))}
+              {t("credits_unified_balance").replace("{n}", new Intl.NumberFormat(lang).format(total))}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {t("pvg_scene_spent")}: {sceneSpent}{" "}

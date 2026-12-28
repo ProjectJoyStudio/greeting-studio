@@ -47,8 +47,8 @@ function CreditsPurchasePage() {
             <p className="mx-auto mt-3 max-w-2xl text-sm text-credit-muted">{t("credits_page_sub")}</p>
           </header>
 
-          <CreditPurchaseShowcase />
           <CreditBalanceBreakdown className="mx-auto mt-6 max-w-3xl" />
+          <CreditPurchaseShowcase />
 
           <p className="mx-auto mt-4 max-w-3xl text-center text-sm text-credit-muted">
             {t("credits_payment_unavailable")}

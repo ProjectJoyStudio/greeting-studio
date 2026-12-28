@@ -1,3 +1,11 @@
+# Order 66.1 — Unified customer credit balance and quantity controls
+
+- [x] Show the existing combined wallet total without customer-visible purchased/bonus classification across customer balance displays; preserve internal wallets, spending checks, transaction history and administrator reporting.
+- [x] Place the unified /credits balance below the heading and above the purchase options.
+- [x] Add localized minus/plus buttons for one-credit changes, disabled at 10/1,000, using the existing selected quantity and live €0.50 calculation.
+- [x] Preserve cream-and-gold styling, fixed packages, Gift Card, Memory Book slider and disabled payments.
+- Not performed by request: tests, audits, browser/device checks, database changes, provider connections or paid generation.
+
 # Order 66 — Redesign the customer credit purchase page
 
 - [x] Add the five fixed options at the permanent €0.50-per-credit rate: 10/€5, 20/€10, 50/€25, 100/€50 and 500/€250.

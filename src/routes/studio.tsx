@@ -4,7 +4,6 @@ import { Mail, Sparkles, Video, Coins, Gift, BookHeart, type LucideIcon } from "
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { useI18n } from "@/lib/i18n";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
-import { creditLabel } from "@/lib/credits/i18n";
 import { StudioPromoShowcase } from "@/components/studio/StudioPromoShowcase";
 import { STUDIO_PRICING, type StudioGiftId } from "@/lib/studio/pricing";
 
@@ -68,7 +67,7 @@ const GIFTS: GiftOption[] = [
 
 function StudioPage() {
   const { t, lang } = useI18n();
-  const { balance, purchased, total } = useCreditBalance();
+  const { total } = useCreditBalance();
 
   return (
     <SiteLayout>
@@ -95,12 +94,8 @@ function StudioPage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/70 px-4 py-2 text-sm backdrop-blur">
               <Coins className="h-4 w-4 text-primary" />
-              <span className="text-muted-foreground">{t("credits_balance")}:</span>
               <span className="font-semibold text-foreground">
-                {total} {t("studio_credits_word")}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                ({creditLabel(lang, "yours")}: {purchased} · {creditLabel(lang, "bonus")}: {balance})
+                {t("credits_unified_balance").replace("{n}", new Intl.NumberFormat(lang).format(total))}
               </span>
             </span>
             <Link

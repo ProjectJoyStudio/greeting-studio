@@ -45,7 +45,7 @@ export function MemoryBookCreditStatus({
       <div className="flex flex-col gap-1 text-sm">
         <span className="inline-flex items-center gap-2 font-medium">
           <Coins className="h-4 w-4 text-primary" aria-hidden />
-          {fill(t("mbc_your_credits"), { n: loading ? "…" : total })}
+          {fill(t("credits_unified_balance"), { n: loading ? "…" : total })}
         </span>
         <span className="text-muted-foreground">
           {fill(t("mbc_spent_on_book"), { n: spent })}

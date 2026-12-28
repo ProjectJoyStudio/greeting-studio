@@ -189,7 +189,7 @@ function CreateCardPage() {
   const runReleaseFree = useServerFn(releaseFreeFirstCard);
   const fetchFirstFree = useServerFn(getFirstFreeStatus);
   const refreshCredits = useRefreshCreditBalance();
-  const { balance } = useCreditBalance();
+  const { total } = useCreditBalance();
 
   // The account-level first-free entitlement is the single source of truth.
   const {
@@ -993,7 +993,7 @@ function CreateCardPage() {
                 <div className="space-y-3">
                   <div className="space-y-1 rounded-2xl border border-border/60 bg-background/60 px-4 py-3">
                     <p className="text-sm font-medium text-foreground">
-                      {t("gc_wallet_balance").replace("{n}", String(balance))}
+                      {t("credits_unified_balance").replace("{n}", new Intl.NumberFormat(lang).format(total))}
                     </p>
                     <p className="text-sm text-foreground">
                       {t("gc_spent_card").replace("{n}", String(spentCredits(attempts)))}

@@ -140,7 +140,7 @@ export function DonateDialog({
             }}
           >
             <div className="flex items-baseline justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/40 px-4 py-3">
-              <span className="text-sm text-muted-foreground">{t("charity_balance")}</span>
+              <span className="text-sm text-muted-foreground">{t("credits_balance")}</span>
               <span className="font-display text-xl font-semibold text-foreground">{loading ? "—" : number(total)}</span>
             </div>
 

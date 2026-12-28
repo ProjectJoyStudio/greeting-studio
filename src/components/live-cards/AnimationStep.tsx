@@ -59,7 +59,7 @@ export function AnimationStep({
   const regenerate = useServerFn(regenerateLiveCardAnimation);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const readProject = useServerFn(getLiveCardAnimationProject);
-  const { balance } = useCreditBalance();
+  const { balance, total } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
   const projectSpend = useLiveCardProjectSpend(sessionId ?? null);
 
@@ -135,7 +135,6 @@ export function AnimationStep({
   const livePrices = pricesQuery.data?.live_card ?? { ...PRODUCT_TARIFF_DEFAULTS.live_card };
   const priceCredits = liveAnimationPrice(livePrices, chosenDuration, false);
   const ANIMATION_REGENERATE_CREDITS = project.data?.price ?? livePrices.animation_regeneration;
-  const balanceAfter = balance - priceCredits;
   const canAfford = balance >= priceCredits;
 
   // Generation runs in the background: whatever is unfinished for this session
@@ -319,13 +318,13 @@ export function AnimationStep({
 
   const creditSummary = (
     <dl className="rounded-2xl border border-border/60 bg-background/60 px-3 py-2 text-xs">
-      <SummaryRow label={t("la_balance_now")} value={`${balance} ${t("la_price_credits")}`} />
+      <SummaryRow label={t("credits_balance")} value={`${total} ${t("la_price_credits")}`} />
       <SummaryRow label={t("lc_spent")} value={`${projectSpend.spent} ${t("la_price_credits")}`} />
       <SummaryRow label={t("la_summary_duration")} value={`${chosenDuration}${t("la_seconds")}`} />
       <SummaryRow label={t("la_cost")} value={`${priceCredits} ${t("la_price_credits")}`} />
       <SummaryRow
         label={t("la_balance_after")}
-        value={`${Math.max(0, balanceAfter)} ${t("la_price_credits")}`}
+        value={`${Math.max(0, total - priceCredits)} ${t("la_price_credits")}`}
       />
       <SummaryRow label={t("la_summary_format")} value={card.aspectRatio ?? "1:1"} />
     </dl>

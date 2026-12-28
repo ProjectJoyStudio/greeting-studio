@@ -212,7 +212,7 @@ function MemoryBookPackagesPage() {
         <div className="mb-6 flex items-center gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 text-sm font-medium">
           <Coins className="h-4 w-4 text-primary" aria-hidden />
           {isAuthenticated
-            ? fill(t("mbp_balance"), { n: loading ? "…" : total })
+            ? fill(t("credits_unified_balance"), { n: loading ? "…" : total })
             : t("mbp_balance_sign_in")}
         </div>
 

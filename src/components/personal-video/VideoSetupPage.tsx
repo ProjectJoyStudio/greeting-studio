@@ -58,7 +58,7 @@ const LANG_NAMES: Record<string, string> = {
 export function VideoSetupPage({ projectId }: { projectId?: string | undefined }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const { balance, isTest } = useCreditBalance();
+  const { balance, isTest, total } = useCreditBalance();
   const open = useServerFn(openPvgProject);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const saveSetup = useServerFn(savePvgVideoSetup);
@@ -539,7 +539,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
                   <Row label={t("pvs_cost_video")} value={`${cost.video} ${word}`} />
                   <div className="my-2 h-px bg-border/60" />
                   <Row label={t("pvs_cost_total")} value={`${cost.total} ${word}`} strong />
-                  <Row label={t("pvs_cost_remaining")} value={`${cost.remaining} ${word}`} />
+                  <Row label={t("credits_balance")} value={`${new Intl.NumberFormat(lang).format(total)} ${word}`} />
                 </dl>
                 <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
                   {t("pvs_no_charge_note")}

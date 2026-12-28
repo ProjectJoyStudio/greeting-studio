@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { Minus, Plus, ShoppingCart } from "lucide-react";
 
 import { GiftCardProduct } from "@/components/store/GiftCardProduct";
 import { Slider } from "@/components/ui/slider";
@@ -88,8 +88,18 @@ function CustomCreditPurchase() {
         </h2>
         <p className="mt-2 text-center text-xs text-credit-muted">{t("credits_custom_sub")}</p>
         <div className="mt-7 px-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={t("credits_decrease_quantity")}
+              disabled={credits <= CUSTOM_CREDIT_MIN}
+              onClick={() => setCredits((current) => Math.max(CUSTOM_CREDIT_MIN, current - CUSTOM_CREDIT_STEP))}
+              className="credit-buy-button flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Minus className="size-5" aria-hidden />
+            </button>
           <Slider
-            className="credit-quantity-slider py-3"
+            className="credit-quantity-slider min-w-0 flex-1 py-3"
             value={[credits]}
             min={CUSTOM_CREDIT_MIN}
             max={CUSTOM_CREDIT_MAX}
@@ -100,7 +110,17 @@ function CustomCreditPurchase() {
             }}
             aria-label={t("credits_custom_quantity")}
           />
-          <div className="mt-1 flex justify-between text-sm text-credit-muted">
+            <button
+              type="button"
+              aria-label={t("credits_increase_quantity")}
+              disabled={credits >= CUSTOM_CREDIT_MAX}
+              onClick={() => setCredits((current) => Math.min(CUSTOM_CREDIT_MAX, current + CUSTOM_CREDIT_STEP))}
+              className="credit-buy-button flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Plus className="size-5" aria-hidden />
+            </button>
+          </div>
+          <div className="mx-14 mt-1 flex justify-between text-sm text-credit-muted">
             <span>{number.format(CUSTOM_CREDIT_MIN)}</span>
             <span>{number.format(CUSTOM_CREDIT_MAX)}</span>
           </div>
