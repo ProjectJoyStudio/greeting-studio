@@ -104,6 +104,7 @@ import { Route as AdminCatalogDraftsRouteImport } from './routes/admin.catalog.d
 import { Route as AdminCatalogHiddenRouteImport } from './routes/admin.catalog.hidden'
 import { Route as AdminCatalogPublishedRouteImport } from './routes/admin.catalog.published'
 import { Route as AdminCatalogTaxonomyRouteImport } from './routes/admin.catalog.taxonomy'
+import { Route as AdminCatalogTemplatesRouteImport } from './routes/admin.catalog.templates'
 import { Route as AdminCatalogTranslationsRouteImport } from './routes/admin.catalog.translations'
 import { Route as AdminCatalogUploadRouteImport } from './routes/admin.catalog.upload'
 import { Route as AdminCharityIndexRouteImport } from './routes/admin.charity.index'
@@ -170,6 +171,8 @@ import { Route as ApiPublicSupportMaintenanceRouteImport } from './routes/api/pu
 import { Route as ApiPublicVoicePreviewsMaintainRouteImport } from './routes/api/public/voice-previews-maintain'
 import { Route as ApiSupportAssistMediaRouteImport } from './routes/api/support/assist-media'
 import { Route as CalendarAcknowledgeTokenRouteImport } from './routes/calendar.acknowledge.$token'
+import { Route as CatalogCreateYourOwnIndexRouteImport } from './routes/catalog.create-your-own.index'
+import { Route as CatalogCreateYourOwnTemplateIdRouteImport } from './routes/catalog.create-your-own.$templateId'
 import { Route as DashboardMemoryBooksIndexRouteImport } from './routes/dashboard.memory-books.index'
 import { Route as DashboardMemoryBooksCompletedRouteImport } from './routes/dashboard.memory-books.completed'
 import { Route as DashboardMemoryBooksStorageRouteImport } from './routes/dashboard.memory-books.storage'
@@ -682,6 +685,11 @@ const AdminCatalogTaxonomyRoute = AdminCatalogTaxonomyRouteImport.update({
   path: '/taxonomy',
   getParentRoute: () => AdminCatalogRoute,
 } as any)
+const AdminCatalogTemplatesRoute = AdminCatalogTemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
+  getParentRoute: () => AdminCatalogRoute,
+} as any)
 const AdminCatalogTranslationsRoute =
   AdminCatalogTranslationsRouteImport.update({
     id: '/translations',
@@ -1065,6 +1073,18 @@ const CalendarAcknowledgeTokenRoute =
     path: '/acknowledge/$token',
     getParentRoute: () => CalendarRoute,
   } as any)
+const CatalogCreateYourOwnIndexRoute =
+  CatalogCreateYourOwnIndexRouteImport.update({
+    id: '/catalog/create-your-own/',
+    path: '/catalog/create-your-own/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CatalogCreateYourOwnTemplateIdRoute =
+  CatalogCreateYourOwnTemplateIdRouteImport.update({
+    id: '/catalog/create-your-own/$templateId',
+    path: '/catalog/create-your-own/$templateId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const DashboardMemoryBooksIndexRoute =
   DashboardMemoryBooksIndexRouteImport.update({
     id: '/',
@@ -1361,6 +1381,7 @@ export interface FileRoutesByFullPath {
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
   '/admin/catalog/published': typeof AdminCatalogPublishedRoute
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
+  '/admin/catalog/templates': typeof AdminCatalogTemplatesRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/charity/collections': typeof AdminCharityCollectionsRoute
@@ -1421,6 +1442,7 @@ export interface FileRoutesByFullPath {
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
   '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
+  '/catalog/create-your-own/$templateId': typeof CatalogCreateYourOwnTemplateIdRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -1433,6 +1455,7 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
   '/admin/provider-finance/': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
+  '/catalog/create-your-own/': typeof CatalogCreateYourOwnIndexRoute
   '/dashboard/memory-books/': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
@@ -1553,6 +1576,7 @@ export interface FileRoutesByTo {
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
   '/admin/catalog/published': typeof AdminCatalogPublishedRoute
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
+  '/admin/catalog/templates': typeof AdminCatalogTemplatesRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/charity/collections': typeof AdminCharityCollectionsRoute
@@ -1613,6 +1637,7 @@ export interface FileRoutesByTo {
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
   '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
+  '/catalog/create-your-own/$templateId': typeof CatalogCreateYourOwnTemplateIdRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -1625,6 +1650,7 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar': typeof AdminGreetingCalendarIndexRoute
   '/admin/provider-finance': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings': typeof AdminVoiceSettingsIndexRoute
+  '/catalog/create-your-own': typeof CatalogCreateYourOwnIndexRoute
   '/dashboard/memory-books': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
@@ -1751,6 +1777,7 @@ export interface FileRoutesById {
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
   '/admin/catalog/published': typeof AdminCatalogPublishedRoute
   '/admin/catalog/taxonomy': typeof AdminCatalogTaxonomyRoute
+  '/admin/catalog/templates': typeof AdminCatalogTemplatesRoute
   '/admin/catalog/translations': typeof AdminCatalogTranslationsRoute
   '/admin/catalog/upload': typeof AdminCatalogUploadRoute
   '/admin/charity/collections': typeof AdminCharityCollectionsRoute
@@ -1811,6 +1838,7 @@ export interface FileRoutesById {
   '/api/public/voice-previews-maintain': typeof ApiPublicVoicePreviewsMaintainRoute
   '/api/support/assist-media': typeof ApiSupportAssistMediaRoute
   '/calendar/acknowledge/$token': typeof CalendarAcknowledgeTokenRoute
+  '/catalog/create-your-own/$templateId': typeof CatalogCreateYourOwnTemplateIdRoute
   '/dashboard/memory-books/completed': typeof DashboardMemoryBooksCompletedRoute
   '/dashboard/memory-books/storage': typeof DashboardMemoryBooksStorageRoute
   '/dashboard/memory-books/working': typeof DashboardMemoryBooksWorkingRoute
@@ -1823,6 +1851,7 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/': typeof AdminGreetingCalendarIndexRoute
   '/admin/provider-finance/': typeof AdminProviderFinanceIndexRoute
   '/admin/voice-settings/': typeof AdminVoiceSettingsIndexRoute
+  '/catalog/create-your-own/': typeof CatalogCreateYourOwnIndexRoute
   '/dashboard/memory-books/': typeof DashboardMemoryBooksIndexRoute
   '/admin/catalog/backgrounds/$id': typeof AdminCatalogBackgroundsIdRoute
   '/admin/catalog/backgrounds/new': typeof AdminCatalogBackgroundsNewRoute
@@ -1950,6 +1979,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/hidden'
     | '/admin/catalog/published'
     | '/admin/catalog/taxonomy'
+    | '/admin/catalog/templates'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/charity/collections'
@@ -2010,6 +2040,7 @@ export interface FileRouteTypes {
     | '/api/public/voice-previews-maintain'
     | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
+    | '/catalog/create-your-own/$templateId'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -2022,6 +2053,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/'
     | '/admin/provider-finance/'
     | '/admin/voice-settings/'
+    | '/catalog/create-your-own/'
     | '/dashboard/memory-books/'
     | '/admin/catalog/backgrounds/$id'
     | '/admin/catalog/backgrounds/new'
@@ -2142,6 +2174,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/hidden'
     | '/admin/catalog/published'
     | '/admin/catalog/taxonomy'
+    | '/admin/catalog/templates'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/charity/collections'
@@ -2202,6 +2235,7 @@ export interface FileRouteTypes {
     | '/api/public/voice-previews-maintain'
     | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
+    | '/catalog/create-your-own/$templateId'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -2214,6 +2248,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar'
     | '/admin/provider-finance'
     | '/admin/voice-settings'
+    | '/catalog/create-your-own'
     | '/dashboard/memory-books'
     | '/admin/catalog/backgrounds/$id'
     | '/admin/catalog/backgrounds/new'
@@ -2339,6 +2374,7 @@ export interface FileRouteTypes {
     | '/admin/catalog/hidden'
     | '/admin/catalog/published'
     | '/admin/catalog/taxonomy'
+    | '/admin/catalog/templates'
     | '/admin/catalog/translations'
     | '/admin/catalog/upload'
     | '/admin/charity/collections'
@@ -2399,6 +2435,7 @@ export interface FileRouteTypes {
     | '/api/public/voice-previews-maintain'
     | '/api/support/assist-media'
     | '/calendar/acknowledge/$token'
+    | '/catalog/create-your-own/$templateId'
     | '/dashboard/memory-books/completed'
     | '/dashboard/memory-books/storage'
     | '/dashboard/memory-books/working'
@@ -2411,6 +2448,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/'
     | '/admin/provider-finance/'
     | '/admin/voice-settings/'
+    | '/catalog/create-your-own/'
     | '/dashboard/memory-books/'
     | '/admin/catalog/backgrounds/$id'
     | '/admin/catalog/backgrounds/new'
@@ -2501,7 +2539,9 @@ export interface RootRouteChildren {
   ApiPublicSupportMaintenanceRoute: typeof ApiPublicSupportMaintenanceRoute
   ApiPublicVoicePreviewsMaintainRoute: typeof ApiPublicVoicePreviewsMaintainRoute
   ApiSupportAssistMediaRoute: typeof ApiSupportAssistMediaRoute
+  CatalogCreateYourOwnTemplateIdRoute: typeof CatalogCreateYourOwnTemplateIdRoute
   MemoryBookShareTokenRoute: typeof MemoryBookShareTokenRoute
+  CatalogCreateYourOwnIndexRoute: typeof CatalogCreateYourOwnIndexRoute
   ApiPublicGiftCardImageTokenRoute: typeof ApiPublicGiftCardImageTokenRoute
 }
 
@@ -3172,6 +3212,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCatalogTaxonomyRouteImport
       parentRoute: typeof AdminCatalogRoute
     }
+    '/admin/catalog/templates': {
+      id: '/admin/catalog/templates'
+      path: '/templates'
+      fullPath: '/admin/catalog/templates'
+      preLoaderRoute: typeof AdminCatalogTemplatesRouteImport
+      parentRoute: typeof AdminCatalogRoute
+    }
     '/admin/catalog/translations': {
       id: '/admin/catalog/translations'
       path: '/translations'
@@ -3634,6 +3681,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarAcknowledgeTokenRouteImport
       parentRoute: typeof CalendarRoute
     }
+    '/catalog/create-your-own/': {
+      id: '/catalog/create-your-own/'
+      path: '/catalog/create-your-own'
+      fullPath: '/catalog/create-your-own/'
+      preLoaderRoute: typeof CatalogCreateYourOwnIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalog/create-your-own/$templateId': {
+      id: '/catalog/create-your-own/$templateId'
+      path: '/catalog/create-your-own/$templateId'
+      fullPath: '/catalog/create-your-own/$templateId'
+      preLoaderRoute: typeof CatalogCreateYourOwnTemplateIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard/memory-books/': {
       id: '/dashboard/memory-books/'
       path: '/'
@@ -3899,6 +3960,7 @@ interface AdminCatalogRouteChildren {
   AdminCatalogHiddenRoute: typeof AdminCatalogHiddenRoute
   AdminCatalogPublishedRoute: typeof AdminCatalogPublishedRoute
   AdminCatalogTaxonomyRoute: typeof AdminCatalogTaxonomyRoute
+  AdminCatalogTemplatesRoute: typeof AdminCatalogTemplatesRoute
   AdminCatalogTranslationsRoute: typeof AdminCatalogTranslationsRoute
   AdminCatalogUploadRoute: typeof AdminCatalogUploadRoute
   AdminCatalogIndexRoute: typeof AdminCatalogIndexRoute
@@ -3913,6 +3975,7 @@ const AdminCatalogRouteChildren: AdminCatalogRouteChildren = {
   AdminCatalogHiddenRoute: AdminCatalogHiddenRoute,
   AdminCatalogPublishedRoute: AdminCatalogPublishedRoute,
   AdminCatalogTaxonomyRoute: AdminCatalogTaxonomyRoute,
+  AdminCatalogTemplatesRoute: AdminCatalogTemplatesRoute,
   AdminCatalogTranslationsRoute: AdminCatalogTranslationsRoute,
   AdminCatalogUploadRoute: AdminCatalogUploadRoute,
   AdminCatalogIndexRoute: AdminCatalogIndexRoute,
@@ -4285,7 +4348,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicSupportMaintenanceRoute: ApiPublicSupportMaintenanceRoute,
   ApiPublicVoicePreviewsMaintainRoute: ApiPublicVoicePreviewsMaintainRoute,
   ApiSupportAssistMediaRoute: ApiSupportAssistMediaRoute,
+  CatalogCreateYourOwnTemplateIdRoute: CatalogCreateYourOwnTemplateIdRoute,
   MemoryBookShareTokenRoute: MemoryBookShareTokenRoute,
+  CatalogCreateYourOwnIndexRoute: CatalogCreateYourOwnIndexRoute,
   ApiPublicGiftCardImageTokenRoute: ApiPublicGiftCardImageTokenRoute,
 }
 export const routeTree = rootRouteImport

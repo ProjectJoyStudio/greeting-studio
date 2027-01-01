@@ -965,3 +965,15 @@ Built, switched off, nothing exercised (no tests, Preview checks, AI requests or
 
 # Order 44 — Real Customers page
 - [x] Admin → Customers reads the sign-in records, profiles, wallets and the existing order reader; search, status filter, pages, read-only details; demo records and fake actions removed; First Free Greeting kept (no migration).
+
+## Order 71.4 — Free personalized greeting card editor (2027-01-01)
+- [x] Public catalog: gold "Create Your Own Card" category right after All, opening a separate collection of editable templates (server pages, loading on scroll, optional category filter); existing categories, cards, search and paging unchanged.
+- [x] Catalog → Editable Templates: upload, preview, replace, publish, hide, delete; names with source language and translation through the existing engine; category, display order, download/share permissions; pages of 20 with lightweight thumbnails; shared R2 upload, B2 backup queue and thumbnail resizing reused; actions written to the Activity Log.
+- [x] Editor: 0–4 photos (circle, oval, square, rectangle; move, resize, crop, rotate, border, opacity, order, replace, remove), multiple text blocks (approved fonts only, size, colour, alignment, opacity, shadow, outline, move, resize, rotate, order, remove), undo/redo, leave confirmation.
+- [x] Layout for desktop, tablet and phone in both orientations; the whole card fits the free space; settings scroll inside their panel.
+- [x] Browser-only composition; PNG at the template's own pixel size from the same drawing routine as the preview.
+- [x] Download and sharing authorized by the server on every delivery with the Order 71.3 modes and the template's permissions; download fallback where file sharing is unsupported.
+- [x] Database: migration 0187 (templates, unused-file records, service-only functions).
+- [ ] Unused template files are only recorded; connecting them to the verified cleanup run and any deletion wait for the owner's authorization.
+- [ ] Templates whose picture requires an AI marking are held under enforcement until a verified final-composition mechanism exists (same rule as ready-made catalog cards).
+- [ ] Not run by request: tests (written, not run), audits, browser and device checks, uploads, translations, downloads and sharing.

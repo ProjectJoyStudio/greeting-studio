@@ -5,6 +5,7 @@ import {
   isSiteMediaUploadKey,
   siteMediaCategory,
   siteMediaExtension,
+  siteMediaFolder,
   validSiteMediaContentType,
   type SiteMediaCategory,
   type SiteMediaUploadResult,
@@ -43,7 +44,7 @@ async function canManageSiteMedia(
   }
   const db = context.supabase as any;
   // Admins always; an Editor only with the grant of the section the file belongs to.
-  const section = category === "catalog" ? "catalog" : category === "hero" ? "homepage_hero" : "studio_promos";
+  const section = category === "catalog" || category === "template" || category === "template_thumb" ? "catalog" : category === "hero" ? "homepage_hero" : "studio_promos";
   const { data: allowed } = await db.rpc("staff_section", { _user_id: context.userId, _section: section });
   return allowed === true;
 }
@@ -74,7 +75,7 @@ export const createSiteMediaUpload = createServerFn({ method: "POST" })
     const objectId = crypto.randomUUID();
     const key = category === "catalog"
       ? `system/catalog/backgrounds/${objectId}.${extension}`
-      : `system/other/site/${category === "hero" ? "hero" : category === "showcase" || category === "showcase_cover" ? "showcase" : "promos"}/${data.targetId}/${objectId}.${extension}`;
+      : `system/other/site/${siteMediaFolder(category)}/${data.targetId}/${objectId}.${extension}`;
     try {
       const { storageFor } = await import("@/lib/storage/registry.server");
       const primary = storageFor("primary");
@@ -162,6 +163,9 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
       } else if (category === "showcase_cover") {
         const { attachShowcaseCover } = await import("@/lib/showcase/showcase.server");
         await attachShowcaseCover(data);
+      } else if (category === "template" || category === "template_thumb") {
+        const { attachTemplateFile } = await import("@/lib/catalog/editable-templates.server");
+        await attachTemplateFile(category === "template" ? "image" : "thumbnail", { ...data, fileSize: info.sizeBytes }, context.userId);
       } else if (category === "catalog") {
         const catalogAssetId = data.key.split("/").pop()!.split(".")[0];
         const { data: inserted, error } = await db.from("media_assets").insert({

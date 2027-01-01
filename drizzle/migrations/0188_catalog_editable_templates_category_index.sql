@@ -1,0 +1,1 @@
+CREATE INDEX catalog_editable_templates_category_idx ON public.catalog_editable_templates(category_id) WHERE category_id IS NOT NULL;

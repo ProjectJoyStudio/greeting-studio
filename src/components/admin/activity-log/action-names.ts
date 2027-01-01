@@ -6,6 +6,12 @@ import type { Lang } from "@/lib/i18n/types";
 const ORDER: readonly Lang[] = ["en", "ru", "de", "uk", "fr", "pl"];
 
 const NAMES: Record<string, string> = {
+  "catalog_template_created": "Editable template created|Создан редактируемый шаблон|Bearbeitbare Vorlage erstellt|Створено редагований шаблон|Modèle modifiable créé|Utworzono edytowalny szablon",
+  "catalog_template_saved": "Editable template changed|Изменён редактируемый шаблон|Bearbeitbare Vorlage geändert|Змінено редагований шаблон|Modèle modifiable modifié|Zmieniono edytowalny szablon",
+  "catalog_template_published": "Editable template published|Редактируемый шаблон опубликован|Bearbeitbare Vorlage veröffentlicht|Редагований шаблон опубліковано|Modèle modifiable publié|Opublikowano edytowalny szablon",
+  "catalog_template_hidden": "Editable template hidden|Редактируемый шаблон скрыт|Bearbeitbare Vorlage ausgeblendet|Редагований шаблон приховано|Modèle modifiable masqué|Ukryto edytowalny szablon",
+  "catalog_template_file_replaced": "Editable template picture uploaded|Загружено изображение редактируемого шаблона|Bild der bearbeitbaren Vorlage hochgeladen|Завантажено зображення редагованого шаблону|Image du modèle modifiable importée|Przesłano obraz edytowalnego szablonu",
+  "catalog_template_deleted": "Editable template deleted|Редактируемый шаблон удалён|Bearbeitbare Vorlage gelöscht|Редагований шаблон видалено|Modèle modifiable supprimé|Usunięto edytowalny szablon",
   "catalog_delivery_mode_changed": "Free catalog delivery mode changed|Изменён режим выдачи бесплатных открыток|Ausgabemodus kostenloser Katalogkarten geändert|Змінено режим видачі безкоштовних листівок|Mode de livraison des cartes gratuites modifié|Zmieniono tryb wydawania bezpłatnych kartek",
   // Greeting Cards
   "user_card.viewed": "Card viewed|Открытка просмотрена|Karte angesehen|Листівку переглянуто|Carte consultée|Wyświetlono kartkę",

@@ -2860,6 +2860,90 @@ export type Database = {
         }
         Relationships: []
       }
+      catalog_editable_templates: {
+        Row: {
+          allow_downloading: boolean
+          allow_sharing: boolean
+          category_id: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          display_order: number
+          id: string
+          image_content_type: string | null
+          image_file_name: string | null
+          image_file_size: number | null
+          image_height: number | null
+          image_path: string | null
+          image_width: number | null
+          names: NonNullable<Json>
+          source_language: string
+          status: string
+          thumb_file_size: number | null
+          thumb_height: number | null
+          thumb_path: string | null
+          thumb_width: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allow_downloading?: boolean
+          allow_sharing?: boolean
+          category_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          display_order?: number
+          id?: string
+          image_content_type?: string | null
+          image_file_name?: string | null
+          image_file_size?: number | null
+          image_height?: number | null
+          image_path?: string | null
+          image_width?: number | null
+          names?: NonNullable<Json>
+          source_language?: string
+          status?: string
+          thumb_file_size?: number | null
+          thumb_height?: number | null
+          thumb_path?: string | null
+          thumb_width?: number | null
+          updated_at?: string
+        }
+        Update: {
+          allow_downloading?: boolean
+          allow_sharing?: boolean
+          category_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          display_order?: number
+          id?: string
+          image_content_type?: string | null
+          image_file_name?: string | null
+          image_file_size?: number | null
+          image_height?: number | null
+          image_path?: string | null
+          image_width?: number | null
+          names?: NonNullable<Json>
+          source_language?: string
+          status?: string
+          thumb_file_size?: number | null
+          thumb_height?: number | null
+          thumb_path?: string | null
+          thumb_width?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_editable_templates_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catalog_mood_translations: {
         Row: {
           created_at: string
@@ -3331,6 +3415,51 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      catalog_template_retired_files: {
+        Row: {
+          content_type: string | null
+          id: string
+          permanently_deleted_at: string | null
+          purge_after: string | null
+          reason: string
+          retired_at: string
+          role: string
+          storage_path: string
+          template_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string | null
+          id?: string
+          permanently_deleted_at?: string | null
+          purge_after?: string | null
+          reason: string
+          retired_at?: string
+          role: string
+          storage_path: string
+          template_id: string
+        }
+        Update: {
+          content_type?: string | null
+          id?: string
+          permanently_deleted_at?: string | null
+          purge_after?: string | null
+          reason?: string
+          retired_at?: string
+          role?: string
+          storage_path?: string
+          template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_template_retired_files_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_editable_templates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       catalog_text_designs: {
         Row: {
@@ -16874,6 +17003,40 @@ export type Database = {
       catalog_reuse_thumbnail: {
         Args: { _asset: string; _source: string }
         Returns: undefined
+      }
+      catalog_template_attach: {
+        Args: {
+          _actor: string
+          _h: number
+          _id: string
+          _name: string
+          _path: string
+          _role: string
+          _size: number
+          _type: string
+          _w: number
+        }
+        Returns: undefined
+      }
+      catalog_template_delete: {
+        Args: { _actor: string; _id: string }
+        Returns: undefined
+      }
+      catalog_template_delivery_permission: {
+        Args: { _action: string; _template: string }
+        Returns: Json
+      }
+      catalog_template_page: {
+        Args: { _page: number; _search: string; _status: string }
+        Returns: Json
+      }
+      catalog_template_public_categories: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      catalog_template_save: {
+        Args: { _actor: string; _id: string; _payload: Json }
+        Returns: string
       }
       change_live_order_trash: {
         Args: {

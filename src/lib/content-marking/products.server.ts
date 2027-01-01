@@ -575,6 +575,8 @@ export const contentKeys = {
   giftFinal: (giftId: string): ContentKey => ({ product: "gift_card", contentRef: `final:${giftId}` }),
   // A ready-made catalog picture.
   catalogAsset: (assetId: string): ContentKey => ({ product: "create_card", contentRef: `catalog_asset:${assetId}` }),
+  // The picture of an editable template of the free "Create Your Own Card" editor, named by its own stored file.
+  catalogTemplate: (imagePath: string): ContentKey => ({ product: "create_card", contentRef: `catalog_template:${imagePath}`.slice(0, 500) }),
   // Memory Book files are named by the reference the book itself stores for them.
   bookFile: (path: string): ContentKey => ({ product: "memory_book", contentRef: `file:${path}`.slice(0, 500) }),
 } as const;

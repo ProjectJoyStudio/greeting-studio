@@ -6,6 +6,7 @@ import {
   Tags,
   Languages as LanguagesIcon,
   Upload,
+  Wand2,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ const SUB: SubNavItem[] = [
   { to: "/admin/catalog", key: "cm_nav_overview", icon: LayoutDashboard, exact: true },
   { to: "/admin/catalog/upload", key: "cm_nav_upload", icon: Upload },
   { to: "/admin/catalog/variants", key: "cm_nav_variants", icon: Layers },
+  { to: "/admin/catalog/templates", key: "cm_nav_templates", icon: Wand2 },
   { to: "/admin/catalog/taxonomy", key: "cm_nav_taxonomy", icon: Tags },
   { to: "/admin/catalog/translations", key: "cm_nav_missing", icon: LanguagesIcon },
 ];

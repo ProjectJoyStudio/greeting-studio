@@ -59,12 +59,9 @@ export const getCatalogPictureExport = createServerFn({ method: "POST" })
     if (assetError) throw assetError;
     if (!asset || asset.deleted_at) return { mode: "held", hold: null, reason: "unavailable" };
     const marking = await import("./products.server");
-    const gate = await marking.openReleaseGate();
-    const release = await gate.release({ key: marking.contentKeys.catalogAsset(asset.id), file: { bucket: asset.storage_bucket, path: asset.storage_path }, createdAt: asset.created_at }, { process: false });
-    if (!release.allowed) return { mode: "held", hold: release.hold ?? "delayed" };
-    // Re-composition cannot claim that a source watermark or credential survived.
-    // Hold marked sources until a verified final-composition mechanism is available.
-    if (release.marked || (gate.active && !["none","legacy","unknown"].includes(release.provenance) && release.reason !== "not_required")) return { mode: "held", hold: "delayed" };
+    const { catalogSourceHold } = await import("./catalog-release.server");
+    const hold = await catalogSourceHold(marking.contentKeys.catalogAsset(asset.id), { bucket: asset.storage_bucket, path: asset.storage_path }, asset.created_at);
+    if (hold) return { mode: "held", hold };
     const [translations, designs] = await Promise.all([
       db.from("catalog_card_translations").select("language_code,greeting_text").eq("card_variant_id", data.cardId).order("language_code"),
       db.from("catalog_text_designs").select("card_variant_id,language_code,text_x,text_y,text_width,alignment,font_family,font_size,font_weight,line_height,text_color,text_shadow,background_opacity,rotation,max_lines").eq("card_variant_id",data.cardId),
