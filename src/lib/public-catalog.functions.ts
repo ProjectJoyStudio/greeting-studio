@@ -1,5 +1,9 @@
 import { isSiteMediaR2 } from "@/lib/site-media/site-media";
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { genuineThumbnail } from "@/lib/admin/catalog-mgmt/thumbnail-rules";
+import { normalizeCategorySlug } from "@/lib/catalog/categories";
 
 import type { Database } from "@/integrations/supabase/types";
 
@@ -57,6 +61,7 @@ export type PublicCatalogBackground = Pick<
   "id" | "status" | "is_hidden" | "is_archived" | "deleted_at"
 > & {
   primary_media_asset_id?: string | null;
+  thumbnail_media_asset_id?: string | null;
   /** Small, lazily-loaded asset used by the catalog grid. */
   thumb_url?: string | null;
   /** Full-resolution asset, loaded only by the enlarged preview. */
@@ -76,30 +81,61 @@ export type PublicCatalogCard = {
   background: PublicCatalogBackground | null;
   primary_occasion: { slug: string; is_active: boolean | null } | null;
   additional: { occasion: { slug: string; is_active: boolean | null } | null }[];
-  /** Stable DB-driven facet keys (ids + slugs) used for public filtering. */
-  facets: string[];
   translations: { language_code: string; title: string | null; greeting_text: string | null }[];
   text_designs: PublicTextDesignRow[];
 };
 
-export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(async () => {
+/** Position after the last card of a page, in the catalog's display order. */
+export type PublicCatalogCursor = { o: number; c: string; id: string };
+export type PublicCatalogPage = { cards: PublicCatalogCard[]; next: PublicCatalogCursor | null };
+
+/** Cards per request; the database caps it too. */
+export const PUBLIC_CATALOG_PAGE_SIZE = 48;
+
+const cursorSchema = z.object({
+  o: z.number().int(),
+  c: z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v))),
+  id: z.string().uuid(),
+});
+const pageInput = z.object({
+  category: z.string().max(80).optional(),
+  query: z.string().max(80).optional(),
+  lang: z.string().max(5).optional(),
+  after: cursorSchema.nullable().optional(),
+});
+
+/**
+ * One page of published catalog cards. Category and search are applied in the
+ * database to the whole published catalog before the page is cut, and only
+ * the page's own cards, texts and images are read.
+ */
+export const getPublicCatalogPage = createServerFn({ method: "GET" })
+  .inputValidator((d) => pageInput.parse(d))
+  .handler(async ({ data }): Promise<PublicCatalogPage> => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const { data: pageData, error: pageError } = await supabaseAdmin.rpc("public_catalog_page", {
+    _category: data.category ? normalizeCategorySlug(data.category) : "",
+    _query: data.query ?? "",
+    _lang: data.lang ?? "en",
+    _after: data.after ?? null,
+    _limit: PUBLIC_CATALOG_PAGE_SIZE,
+  });
+  if (pageError) throw pageError;
+  const page = pageData as unknown as { ids: string[]; next: PublicCatalogCursor | null } | null;
+  const variantIds = page?.ids ?? [];
+  if (variantIds.length === 0) return { cards: [], next: null };
 
   const { data: variantData, error: variantError } = await supabaseAdmin
     .from("catalog_card_variants")
     .select("id, internal_name, background_id, primary_occasion_id, status, is_hidden, is_archived, deleted_at, display_order, created_at")
-    .eq("status", "published")
-    .or("is_hidden.eq.false,is_hidden.is.null")
-    .or("is_archived.eq.false,is_archived.is.null")
-    .is("deleted_at", null)
-    .order("display_order", { ascending: true })
-    .order("created_at", { ascending: false });
-
+    .in("id", variantIds);
   if (variantError) throw variantError;
 
-  const variants = (variantData ?? []) as VariantRow[];
-  const variantIds = variants.map((variant) => variant.id);
-  if (variantIds.length === 0) return [] as PublicCatalogCard[];
+  // Keep the database's page order.
+  const position = new Map(variantIds.map((id, i) => [id, i]));
+  const variants = ((variantData ?? []) as VariantRow[])
+    .sort((x, y) => (position.get(x.id) ?? 0) - (position.get(y.id) ?? 0));
 
   const primaryOccasionIds = variants
     .map((variant) => variant.primary_occasion_id)
@@ -113,10 +149,6 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
     translationsResult,
     backgroundsResult,
     textDesignsResult,
-    categoryLinks,
-    themeLinks,
-    seasonLinks,
-    recipientLinks,
   ] = await Promise.all([
     supabaseAdmin
       .from("card_variant_additional_occasions")
@@ -129,28 +161,12 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
     backgroundIds.length > 0
       ? supabaseAdmin
           .from("catalog_backgrounds")
-          .select("id, status, is_hidden, is_archived, deleted_at, primary_media_asset_id, width, height, orientation")
+          .select("id, status, is_hidden, is_archived, deleted_at, primary_media_asset_id, thumbnail_media_asset_id, width, height, orientation")
           .in("id", backgroundIds)
       : Promise.resolve({ data: [] as PublicCatalogBackground[], error: null }),
     supabaseAdmin
       .from("catalog_text_designs")
       .select(TEXT_DESIGN_COLUMNS)
-      .in("card_variant_id", variantIds),
-    supabaseAdmin
-      .from("card_variant_categories")
-      .select("card_variant_id, category_id")
-      .in("card_variant_id", variantIds),
-    supabaseAdmin
-      .from("card_variant_themes")
-      .select("card_variant_id, theme_id")
-      .in("card_variant_id", variantIds),
-    supabaseAdmin
-      .from("card_variant_seasons")
-      .select("card_variant_id, season_id")
-      .in("card_variant_id", variantIds),
-    supabaseAdmin
-      .from("card_variant_recipients")
-      .select("card_variant_id, recipient_id")
       .in("card_variant_id", variantIds),
   ]);
 
@@ -159,87 +175,47 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
   if (backgroundsResult.error) throw backgroundsResult.error;
   if (textDesignsResult.error) throw textDesignsResult.error;
 
-  // Taxonomy slugs make filtering language-independent (ids are kept too).
-  const [categoryRows, themeRows, seasonRows, recipientRows] = await Promise.all([
-    supabaseAdmin.from("catalog_categories").select("id, slug"),
-    supabaseAdmin.from("catalog_themes").select("id, slug"),
-    supabaseAdmin.from("catalog_seasons").select("id, slug"),
-    supabaseAdmin.from("catalog_recipients").select("id, slug"),
-  ]);
-  const slugById = new Map<string, string>();
-  for (const res of [categoryRows, themeRows, seasonRows, recipientRows]) {
-    for (const row of (res.data ?? []) as { id: string; slug: string }[]) slugById.set(row.id, row.slug);
-  }
-  const facetsByVariant = new Map<string, Set<string>>();
-  const addFacet = (variantId: string, id: string | null | undefined) => {
-    if (!id) return;
-    const set = facetsByVariant.get(variantId) ?? new Set<string>();
-    set.add(id);
-    const slug = slugById.get(id);
-    if (slug) set.add(slug);
-    facetsByVariant.set(variantId, set);
-  };
-  for (const row of (categoryLinks.data ?? []) as { card_variant_id: string; category_id: string }[])
-    addFacet(row.card_variant_id, row.category_id);
-  for (const row of (themeLinks.data ?? []) as { card_variant_id: string; theme_id: string }[])
-    addFacet(row.card_variant_id, row.theme_id);
-  for (const row of (seasonLinks.data ?? []) as { card_variant_id: string; season_id: string }[])
-    addFacet(row.card_variant_id, row.season_id);
-  for (const row of (recipientLinks.data ?? []) as { card_variant_id: string; recipient_id: string }[])
-    addFacet(row.card_variant_id, row.recipient_id);
-
   const additionalRows = (additionalResult.data ?? []) as AdditionalOccasionRow[];
   const translationRows = (translationsResult.data ?? []) as TranslationRow[];
   const backgroundRows = (backgroundsResult.data ?? []) as PublicCatalogBackground[];
 
-  // Background images live in a private bucket — resolve short-lived signed URLs
-  // so published cards render their real artwork on the public catalog.
-  const assetIds = backgroundRows
-    .map((row) => row.primary_media_asset_id)
-    .filter((id): id is string => Boolean(id));
+  // Background images are private: sign short-lived addresses for this page only.
+  // The grid gets the recorded lightweight thumbnail when a genuine one exists;
+  // nothing is resized or created while visitors browse.
+  const assetIds = Array.from(new Set(backgroundRows
+    .flatMap((row) => [row.primary_media_asset_id, row.thumbnail_media_asset_id])
+    .filter((id): id is string => Boolean(id))));
 
   if (assetIds.length > 0) {
-    const { data: assets } = await supabaseAdmin
+    const { data: assets, error: assetError } = await supabaseAdmin
       .from("media_assets")
-      .select("id, storage_bucket, storage_path, width, height")
+      .select("id, storage_bucket, storage_path, width, height, file_size")
       .in("id", assetIds);
-
-    const signed = await Promise.all(
-      (assets ?? []).map(async (asset) => {
-        if (isSiteMediaR2(asset.storage_bucket, asset.storage_path)) {
-          // Working-area copy: no image transformation there, the grid uses the full image.
-          const { signSiteMedia } = await import("@/lib/site-media/site-media.server");
-          const url = await signSiteMedia(asset.storage_path, 60 * 60);
-          return [asset.id, { full: url, thumb: url }] as const;
-        }
-        const { data } = await supabaseAdmin.storage
-          .from(asset.storage_bucket)
-          .createSignedUrl(asset.storage_path, 60 * 60);
-        // Ask for a downscaled render for the grid; fall back to the full asset
-        // when image transformation is unavailable on the bucket.
-        const { data: thumb } = await supabaseAdmin.storage
-          .from(asset.storage_bucket)
-          .createSignedUrl(asset.storage_path, 60 * 60, {
-            transform: { width: 480, quality: 70, resize: "contain" },
-          });
-        return [asset.id, { full: data?.signedUrl ?? null, thumb: thumb?.signedUrl ?? data?.signedUrl ?? null }] as const;
-      }),
-    );
-    const urlByAsset = new Map(signed);
-    const dimsByAsset = new Map(
-      (assets ?? []).map((a) => [a.id, { width: a.width, height: a.height }] as const),
-    );
-    for (const row of backgroundRows) {
-      const urls = row.primary_media_asset_id ? urlByAsset.get(row.primary_media_asset_id) : undefined;
-      row.image_url = urls?.full ?? null;
-      row.thumb_url = urls?.thumb ?? urls?.full ?? null;
-      // Prefer the true asset dimensions so tiles keep the original aspect ratio.
-      const dims = row.primary_media_asset_id ? dimsByAsset.get(row.primary_media_asset_id) : undefined;
-      if (dims?.width && dims?.height) {
-        row.width = dims.width;
-        row.height = dims.height;
+    if (assetError) throw assetError;
+    const assetById = new Map((assets ?? []).map((a) => [a.id, a]));
+    const sign = async (asset: { storage_bucket: string; storage_path: string }) => {
+      if (isSiteMediaR2(asset.storage_bucket, asset.storage_path)) {
+        const { signSiteMedia } = await import("@/lib/site-media/site-media.server");
+        return signSiteMedia(asset.storage_path, 60 * 60);
       }
-    }
+      const { data: signedUrl } = await supabaseAdmin.storage
+        .from(asset.storage_bucket)
+        .createSignedUrl(asset.storage_path, 60 * 60);
+      return signedUrl?.signedUrl ?? null;
+    };
+    await Promise.all(backgroundRows.map(async (row) => {
+      const original = row.primary_media_asset_id ? assetById.get(row.primary_media_asset_id) ?? null : null;
+      const thumbnail = row.thumbnail_media_asset_id ? assetById.get(row.thumbnail_media_asset_id) : undefined;
+      row.image_url = original ? await sign(original) : null;
+      // Without a prepared thumbnail the tile keeps showing the original, as before.
+      row.thumb_url = (genuineThumbnail(original, thumbnail) && thumbnail ? await sign(thumbnail) : null) ?? row.image_url;
+      // Prefer the true asset dimensions so tiles keep the original aspect ratio.
+      if (original?.width && original.height) {
+        row.width = original.width;
+        row.height = original.height;
+      }
+      delete row.thumbnail_media_asset_id;
+    }));
   }
 
   const textDesignRows = (textDesignsResult.data ?? []) as PublicTextDesignRow[];
@@ -262,7 +238,7 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
   const occasionsById = new Map(((occasionsResult.data ?? []) as OccasionRow[]).filter((o) => o.is_active && o.public_visible).map((row) => [row.id, row]));
   const backgroundsById = new Map(backgroundRows.map((row) => [row.id, row]));
 
-  return variants.filter((variant) => {
+  const cards = variants.filter((variant) => {
     const linkedIds = [variant.primary_occasion_id, ...additionalRows.filter((r) => r.card_variant_id === variant.id).map((r) => r.occasion_id)].filter(Boolean);
     return linkedIds.length === 0 || linkedIds.some((id) => occasionsById.has(id!));
   }).map((variant) => {
@@ -289,7 +265,6 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
             occasion: occasion ? { slug: occasion.slug, is_active: occasion.is_active } : null,
           };
         }),
-      facets: Array.from(facetsByVariant.get(variant.id) ?? []),
       translations: translationRows
         .filter((row) => row.card_variant_id === variant.id)
         .map((row) => ({
@@ -300,4 +275,5 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
       text_designs: textDesignRows.filter((row) => row.card_variant_id === variant.id),
     } satisfies PublicCatalogCard;
   });
+  return { cards, next: page?.next ?? null };
 });

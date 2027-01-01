@@ -1,3 +1,15 @@
+# Order 71.2 — Optimize Public Catalog Loading
+
+- [x] The public catalog no longer downloads every published card. The server returns pages of 48 in the existing display order (display order, newest first, ID as tie-breaker); the next page is requested as the visitor scrolls near the end.
+- [x] Category and search are applied in the database to the whole published catalog before the page is cut. The twelve public categories, individual occasion/classification links, hidden-occasion rules and search by card name, title, greeting text and localized occasion name (EN/RU/UK/PL/DE/FR) are kept.
+- [x] The grid uses a background's recorded genuine lightweight thumbnail when one exists; the full image address is used only by the enlarged preview. Nothing is resized or generated during browsing (the former on-the-fly resize request for legacy storage was removed).
+- [x] One request at a time: no observer while a page is loading or after a failure, a running request is never restarted, search text settles for 0.3 s, superseded requests are cancelled, every category/search keeps its own pages so late answers cannot replace current results, and cards are de-duplicated by ID. Continuation uses the last card's position, so catalog edits during browsing do not repeat or skip earlier cards.
+- [x] Appearance, responsive grid, category buttons, previews and languages unchanged. Added localized "could not load / try again" and "loading" lines for pages.
+- [x] Database: 0184 adds two read-only, server-only functions (public_catalog_page, catalog_public_slug). No table, index, row or file changed; existing list-order indexes reused.
+- [x] Changed files: src/lib/public-catalog.functions.ts, src/lib/catalog/usePublicCards.ts, src/lib/catalog/group-i18n.ts, src/components/catalog/CatalogGrid.tsx, src/routes/catalog.index.tsx, src/routes/catalog.$category.tsx; new src/lib/catalog/card-pages.ts (+ unrun test). Removed the browser-side filter src/lib/catalog/filter-cards.ts and its test, replaced by the database rules.
+- Limitations: no catalog background has a prepared thumbnail yet (0 of 8), so tiles still show the original image until thumbnails are prepared in Background Library; image addresses stay valid for one hour as before; text search scans the published catalog without a dedicated search index (3 published cards today); localized-occasion search now uses only a card's own occasions, not similarly named themes; a card with no translation in the visitor's language is searched in any of its languages.
+- Not performed by request: tests, audits, browser checks, provider calls or paid generations. Automatic compilation only; runtime behavior is unverified.
+
 # Order 71.1.1 — Reliable Catalog Saving and Lightweight Thumbnails
 
 - [x] Card saves commit classifications, translations and text designs atomically. Taxonomy edits/reorder and shallow bulk updates are transactional. Errors propagate; success waits for confirmation; failed forms and selections remain available. Stable new-record IDs support retry and pending action guards block repeat submissions.

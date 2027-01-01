@@ -10,6 +10,8 @@ const labels = {
  saved: ['Saved','Сохранено','Збережено','Zapisano','Gespeichert','Enregistré'],
  error: ['Could not save. Your edits are retained.','Не удалось сохранить. Ваши изменения сохранены в форме.','Не вдалося зберегти. Ваші зміни залишено у формі.','Nie udało się zapisać. Zmiany pozostały w formularzu.','Speichern fehlgeschlagen. Ihre Änderungen bleiben im Formular.',"Échec de l’enregistrement. Vos modifications restent dans le formulaire."],
  loadError: ['Could not load catalog categories.','Не удалось загрузить категории каталога.','Не вдалося завантажити категорії каталогу.','Nie udało się wczytać kategorii katalogu.','Katalogkategorien konnten nicht geladen werden.','Impossible de charger les catégories du catalogue.'],
+ cardsError: ['Could not load the cards.','Не удалось загрузить открытки.','Не вдалося завантажити листівки.','Nie udało się wczytać kartek.','Die Karten konnten nicht geladen werden.','Impossible de charger les cartes.'],
+ retry: ['Try again','Повторить','Спробувати ще раз','Spróbuj ponownie','Erneut versuchen','Réessayer'],
  loading: ['Loading…','Загрузка…','Завантаження…','Ładowanie…','Wird geladen…','Chargement…'],
 } as const;
 const langs: Lang[] = ['en','ru','uk','pl','de','fr'];

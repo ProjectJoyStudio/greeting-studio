@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import { PublicCardText } from "@/components/card/PublicCardText";
 import { CardLightbox, type LightboxCard } from "@/components/card/CardLightbox";
 import { useI18n } from "@/lib/i18n";
+import { groupText } from "@/lib/catalog/group-i18n";
 import type { CardRow } from "@/lib/catalog/usePublicCards";
 
 const gradients = [
@@ -30,38 +31,52 @@ const aspectOf = (card: CardRow) => {
   return "4:5";
 };
 
-const PAGE_SIZE = 48;
-
 export function CatalogGrid({
   cards,
   dense,
   loading,
   emptyText,
+  error,
+  onRetry,
+  hasMore,
+  loadingMore,
+  moreError,
+  onLoadMore,
 }: {
   cards: CardRow[];
   /** Dense layout is used by the complete "All" catalog only. */
   dense: boolean;
   loading?: boolean;
   emptyText?: string;
+  /** The first page could not be loaded. */
+  error?: boolean;
+  onRetry?: () => void;
+  /** The server has further cards for the current category and search. */
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  /** A further page failed; the cards already shown stay. */
+  moreError?: boolean;
+  onLoadMore?: () => void;
 }) {
   const { t, lang } = useI18n();
-  const [limit, setLimit] = useState(PAGE_SIZE);
   const [preview, setPreview] = useState<LightboxCard | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    setLimit(PAGE_SIZE);
-  }, [cards]);
-
+  // The next page is requested as the visitor nears the end of the list. No
+  // observer exists while a request runs or after a failure, so scrolling
+  // cannot start a second request or retry in a loop.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting) setLimit((n) => n + PAGE_SIZE);
-    });
+    if (!el || !hasMore || loadingMore || moreError || !onLoadMore) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) onLoadMore();
+      },
+      { rootMargin: "600px 0px" },
+    );
     io.observe(el);
     return () => io.disconnect();
-  }, [cards.length, limit]);
+  }, [cards.length, hasMore, loadingMore, moreError, onLoadMore]);
 
   const openPreview = useCallback(
     (card: CardRow, gradient: string, text: string) =>
@@ -79,6 +94,19 @@ export function CatalogGrid({
 
   if (loading) return <p className="py-16 text-center text-sm text-muted-foreground">…</p>;
 
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-col items-center gap-4 py-16 text-center">
+        <p className="text-sm text-muted-foreground">{groupText("cardsError", lang)}</p>
+        {onRetry && (
+          <button type="button" onClick={onRetry} className="rounded-full border border-border bg-card/70 px-4 py-1.5 text-xs font-medium text-foreground/80 transition hover:border-primary/40">
+            {groupText("retry", lang)}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (cards.length === 0) {
     return (
       <div className="flex flex-col items-center gap-5 py-16 text-center">
@@ -94,8 +122,6 @@ export function CatalogGrid({
     );
   }
 
-  const shown = cards.slice(0, limit);
-
   return (
     <>
       <div
@@ -105,7 +131,7 @@ export function CatalogGrid({
             : "grid grid-cols-2 gap-4 md:grid-cols-3"
         }
       >
-        {shown.map((c, i) => {
+        {cards.map((c, i) => {
           const tr = c.translations.find((x) => x.language_code === lang) ?? c.translations[0];
           const wish = tr?.greeting_text || t("catalog_card_wish");
           const gradient = gradients[i % gradients.length];
@@ -134,7 +160,19 @@ export function CatalogGrid({
           );
         })}
       </div>
-      <div ref={sentinelRef} className="h-12" />
+      <div ref={sentinelRef} className="flex h-12 items-center justify-center gap-3" aria-live="polite">
+        {loadingMore && <p className="text-sm text-muted-foreground">{groupText("loading", lang)}</p>}
+        {moreError && !loadingMore && (
+          <>
+            <p role="alert" className="text-sm text-muted-foreground">{groupText("cardsError", lang)}</p>
+            {onLoadMore && (
+              <button type="button" onClick={onLoadMore} className="rounded-full border border-border bg-card/70 px-4 py-1.5 text-xs font-medium text-foreground/80 transition hover:border-primary/40">
+                {groupText("retry", lang)}
+              </button>
+            )}
+          </>
+        )}
+      </div>
 
       {preview && (
         <CardLightbox

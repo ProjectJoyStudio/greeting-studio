@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { CatalogGrid } from "@/components/catalog/CatalogGrid";
 import { useI18n } from "@/lib/i18n";
 import { PublicCategoryButtons } from "@/components/catalog/PublicCategoryButtons";
-import { filterCards, usePublicCards, usePublicTaxonomy } from "@/lib/catalog/usePublicCards";
+import { usePublicCardPages } from "@/lib/catalog/usePublicCards";
 
 export const Route = createFileRoute("/catalog/")({
   head: () => ({
@@ -28,13 +28,7 @@ export const Route = createFileRoute("/catalog/")({
 function CatalogIndexPage() {
   const { t, lang } = useI18n();
   const [query, setQuery] = useState("");
-  const cardsQuery = usePublicCards();
-  const taxonomyQuery = usePublicTaxonomy();
-
-  const cards = useMemo(
-    () => filterCards(cardsQuery.data ?? [], { query, lang, taxonomy: taxonomyQuery.data }),
-    [cardsQuery.data, query, lang, taxonomyQuery.data],
-  );
+  const catalog = usePublicCardPages({ query, lang });
 
   return (
     <SiteLayout>
@@ -55,7 +49,17 @@ function CatalogIndexPage() {
       </PageHeader>
 
       <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
-        <CatalogGrid cards={cards} dense loading={cardsQuery.isLoading || taxonomyQuery.isLoading} />
+        <CatalogGrid
+          cards={catalog.cards}
+          dense
+          loading={catalog.loading}
+          error={catalog.error}
+          onRetry={catalog.retry}
+          hasMore={catalog.hasMore}
+          loadingMore={catalog.loadingMore}
+          moreError={catalog.moreError}
+          onLoadMore={catalog.loadMore}
+        />
       </section>
     </SiteLayout>
   );

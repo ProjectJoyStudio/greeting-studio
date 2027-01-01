@@ -16842,6 +16842,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      catalog_public_slug: { Args: { _v: string }; Returns: string }
       catalog_public_taxonomy: { Args: { _admin?: boolean }; Returns: Json }
       catalog_reuse_thumbnail: {
         Args: { _asset: string; _source: string }
@@ -18200,6 +18201,16 @@ export type Database = {
       }
       provider_finance_warnings_evaluate: {
         Args: { p_engines: Json }
+        Returns: Json
+      }
+      public_catalog_page: {
+        Args: {
+          _after: Json
+          _category: string
+          _lang: string
+          _limit: number
+          _query: string
+        }
         Returns: Json
       }
       publish_music_operation_draft: {

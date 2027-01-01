@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
@@ -10,7 +10,7 @@ import { publicName } from "@/lib/catalog/public-groups";
 import { CatalogGrid } from "@/components/catalog/CatalogGrid";
 import { useI18n } from "@/lib/i18n";
 import { EVERYDAY_SLUGS, categoryLabel, paramToSlug } from "@/lib/catalog/categories";
-import { filterCards, usePublicCards, usePublicTaxonomy } from "@/lib/catalog/usePublicCards";
+import { usePublicCardPages, usePublicTaxonomy } from "@/lib/catalog/usePublicCards";
 
 // One reusable template serves every category, including ones created later in
 // the admin panel: the URL segment is resolved to a stable database slug at
@@ -44,13 +44,8 @@ function CategoryPage() {
   const [query, setQuery] = useState("");
   const slug = paramToSlug(category);
   const isAll = slug === "all";
-  const cardsQuery = usePublicCards();
   const taxonomyQuery = usePublicTaxonomy();
-
-  const cards = useMemo(
-    () => filterCards(cardsQuery.data ?? [], { category: isAll ? undefined : slug, query, lang, taxonomy: taxonomyQuery.data }),
-    [cardsQuery.data, isAll, slug, query, lang, taxonomyQuery.data],
-  );
+  const catalog = usePublicCardPages({ category: isAll ? undefined : slug, query, lang });
 
   const group = taxonomyQuery.data?.groups.find((g) => g.slug === slug);
   const occasion = taxonomyQuery.data?.occasions.find((o) => o.slug === slug);
@@ -85,9 +80,15 @@ function CategoryPage() {
 
       <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
         <CatalogGrid
-          cards={cards}
+          cards={catalog.cards}
           dense={isAll}
-          loading={cardsQuery.isLoading || taxonomyQuery.isLoading}
+          loading={catalog.loading}
+          error={catalog.error}
+          onRetry={catalog.retry}
+          hasMore={catalog.hasMore}
+          loadingMore={catalog.loadingMore}
+          moreError={catalog.moreError}
+          onLoadMore={catalog.loadMore}
           emptyText={t("catalog_empty_category")}
         />
       </section>
