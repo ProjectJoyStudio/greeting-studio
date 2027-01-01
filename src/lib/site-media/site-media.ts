@@ -9,13 +9,13 @@ export function isSiteMediaR2(bucket: string | null | undefined, path: string | 
     && SITE_MEDIA_PREFIXES.some((p) => path.startsWith(p));
 }
 
-export type SiteMediaCategory = "catalog" | "hero" | "promo" | "showcase";
+export type SiteMediaCategory = "catalog" | "hero" | "promo" | "showcase" | "showcase_cover";
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function siteMediaCategory(value: unknown): SiteMediaCategory | null {
-  return value === "catalog" || value === "hero" || value === "promo" || value === "showcase" ? value : null;
+  return value === "catalog" || value === "hero" || value === "promo" || value === "showcase" || value === "showcase_cover" ? value : null;
 }
 
 export function validSiteMediaContentType(category: SiteMediaCategory, contentType: string): boolean {
@@ -35,7 +35,7 @@ export function isSiteMediaUploadKey(category: SiteMediaCategory, key: string, t
   const object = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(jpg|png|webp|gif|avif|mp4|webm)";
   if (category === "catalog") return (targetId === "" || UUID.test(targetId)) && new RegExp(`^system/catalog/backgrounds/${object}$`, "i").test(key);
   if (!UUID.test(targetId)) return false;
-  const folder = category === "hero" ? "hero" : category === "showcase" ? "showcase" : "promos";
+  const folder = category === "hero" ? "hero" : category === "showcase" || category === "showcase_cover" ? "showcase" : "promos";
   return new RegExp(`^system/other/site/${folder}/${targetId}/${object}$`, "i").test(key);
 }
 

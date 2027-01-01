@@ -11,9 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { WorkPreview } from "@/components/showcase/WorkPreview";
-import { listAdminShowcase, saveShowcaseWork, setShowcasePublication, deleteShowcaseWork, translateShowcaseTitle } from "@/lib/showcase/showcase.functions";
+import { listAdminShowcase, saveShowcaseWork, setShowcasePublication, deleteShowcaseWork, removeShowcaseWorkCover, translateShowcaseTitle } from "@/lib/showcase/showcase.functions";
 import { uploadSiteMediaFile } from "@/lib/site-media/site-media-upload";
-import { SHOWCASE_CATEGORIES, CATEGORY_LABELS, acceptsWorkMedia, workTitle, type WorkCategory, type ShowcaseWork } from "@/lib/showcase/model";
+import { SHOWCASE_CATEGORIES, CATEGORY_LABELS, acceptsCoverMedia, acceptsWorkMedia, workTitle, type WorkCategory, type ShowcaseWork } from "@/lib/showcase/model";
 import { sw, swe } from "@/lib/showcase/i18n";
 
 const emptyTitles = () => ({ en: "", ru: "", uk: "", pl: "", de: "", fr: "" });
@@ -71,6 +71,11 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
   const publicationMutation = useMutation({ mutationFn: () => publication({ data: { id: work.id, published: !work.published } }), onSuccess: refresh });
   const deleteMutation = useMutation({ mutationFn: () => remove({ data: { id: work.id, confirmation: "DELETE" } }), onSuccess: refresh });
   const upload = useMutation({ mutationFn: (file: File) => uploadSiteMediaFile({ category: "showcase", targetId: work.id, file }), onSuccess: refresh });
+  const coverUpload = useMutation({ mutationFn: (file: File) => uploadSiteMediaFile({ category: "showcase_cover", targetId: work.id, file }), onSuccess: refresh });
+  const removeCover = useServerFn(removeShowcaseWorkCover);
+  const coverRemoval = useMutation({ mutationFn: () => removeCover({ data: { id: work.id } }), onSuccess: refresh });
+  const [coverPreview, setCoverPreview] = useState(false);
+  const isVideo = !!work.content_type?.startsWith("video/");
   const translate = useServerFn(translateShowcaseTitle);
   const translationMutation = useMutation({
     mutationFn: (input: { source: Lang; text: string; targets: Lang[] }) => translate({ data: input }),
@@ -97,7 +102,7 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
     },
     onSettled: () => { translationLock.current = false; },
   });
-  const busy = translationMutation.isPending || saveMutation.isPending || publicationMutation.isPending || deleteMutation.isPending || upload.isPending;
+  const busy = translationMutation.isPending || saveMutation.isPending || publicationMutation.isPending || deleteMutation.isPending || upload.isPending || coverUpload.isPending || coverRemoval.isPending;
   const dirty = JSON.stringify(titles) !== JSON.stringify({ ...emptyTitles(), ...work.title_translations }) || order !== work.sort_order || source !== work.source_kind || permission !== (work.permission_note ?? "");
   const title = workTitle(work, lang, t(CATEGORY_LABELS[work.category]));
   const missingLanguages = LANGS.map(({ code }) => code).filter((language) => language !== sourceLanguage && !titles[language].trim() && translationStatus[language] !== "failed");
@@ -120,7 +125,7 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
   };
   return <article className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
     <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 xl:grid-cols-[4rem_minmax(0,1fr)_auto]">
-      <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-md bg-secondary/40">{work.imageUrl ? <img src={work.imageUrl} alt={title} loading="lazy" width={64} height={48} className="h-full w-full object-contain" /> : <span className="max-w-full truncate px-1 text-xs" title={work.file_name ?? sw(lang, "noMedia")}>{work.file_name ?? sw(lang, "noMedia")}</span>}</div>
+      <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-md bg-secondary/40">{work.imageUrl ?? work.coverUrl ? <img src={work.imageUrl ?? work.coverUrl ?? ""} alt={title} loading="lazy" width={64} height={48} className="h-full w-full object-contain" /> : <span className="max-w-full truncate px-1 text-xs" title={work.file_name ?? sw(lang, "noMedia")}>{work.file_name ?? sw(lang, "noMedia")}</span>}</div>
       <div className="min-w-0"><h2 className="truncate text-sm font-medium" title={title}>{title}</h2><span className="text-xs text-muted-foreground">{sw(lang, work.published ? "published" : "draft")}</span></div>
       <div className="col-span-2 flex min-w-0 flex-wrap gap-2 xl:col-span-1">
         <Button size="sm" variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((value) => !value)}>{editing ? sw(lang, "close") : swe(lang, "edit")}</Button>
@@ -148,12 +153,28 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
     <Select value={source} disabled={busy} onValueChange={(value) => setSource(value as "official" | "customer")}><SelectTrigger aria-label={sw(lang, "source")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="official">{sw(lang, "official")}</SelectItem><SelectItem value="customer">{sw(lang, "customer")}</SelectItem></SelectContent></Select>
     {source === "customer" && <label className="block text-sm">{sw(lang, "permission")}<Textarea value={permission} maxLength={4000} disabled={busy} onChange={(event) => setPermission(event.target.value)} />{work.permission_recorded_at && <span className="text-xs text-muted-foreground">{sw(lang, "permissionDate")}: {new Date(work.permission_recorded_at).toLocaleString(lang)}</span>}</label>}
     <label className="block text-sm">{sw(lang, "upload")}<Input type="file" disabled={busy || dirty} accept={work.category === "video" ? "video/mp4,video/webm" : work.category === "animated" ? "image/gif,image/webp,video/mp4,video/webm" : "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm"} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; setLocalError(false); if (!file) return; if (!acceptsWorkMedia(work.category as WorkCategory, file.type)) { setLocalError(true); return; } upload.mutate(file); }} /></label>
+    {isVideo && <div className="space-y-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">{swe(lang, "cover")}</p>
+      <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3">
+        <div className="showcase-media-surface grid h-16 w-24 place-items-center overflow-hidden rounded-md">{work.coverUrl ? <img src={work.coverUrl} alt={swe(lang, "cover")} loading="lazy" width={96} height={64} className="h-full w-full object-contain" /> : <span className="px-1 text-center text-xs text-muted-foreground">{swe(lang, "coverNone")}</span>}</div>
+        <div className="min-w-0 space-y-2">
+          {work.cover_file_name && <p className="truncate text-xs text-muted-foreground" title={work.cover_file_name}>{work.cover_file_name}</p>}
+          <label className="block text-sm">{swe(lang, "coverUpload")}<Input type="file" disabled={busy || dirty} accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; setLocalError(false); if (!file) return; if (!acceptsCoverMedia(work.content_type, file.type) || file.size > 25 * 1024 * 1024) { setLocalError(true); return; } coverUpload.mutate(file); }} /></label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy || !work.coverUrl} onClick={() => setCoverPreview(true)}>{swe(lang, "coverPreview")}</Button>
+            <Button size="sm" variant="outline" disabled={busy || dirty || !work.coverUrl} onClick={() => coverRemoval.mutate()}>{swe(lang, "coverRemove")}</Button>
+          </div>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{swe(lang, "coverNote")}</p>
+    </div>}
       <Button disabled={busy || !Number.isInteger(order)} onClick={() => saveMutation.mutate()}>{sw(lang, "save")}</Button>
     </div>}
     {saved && !dirty && <p className="text-sm" role="status">{sw(lang, "saved")}</p>}
     {publicationMutation.isError && <p className="text-sm text-destructive" role="alert">{sw(lang, "permissionError")}</p>}
-    {(localError || saveMutation.isError || upload.isError || deleteMutation.isError) && <p className="text-sm text-destructive" role="alert">{sw(lang, "error")}</p>}
-    {preview && <WorkPreview id={work.id} title={title} admin onClose={() => setPreview(false)} />}
+    {(localError || saveMutation.isError || upload.isError || coverUpload.isError || coverRemoval.isError || deleteMutation.isError) && <p className="text-sm text-destructive" role="alert">{sw(lang, "error")}</p>}
+    {preview && <WorkPreview id={work.id} title={title} admin {...(work.coverUrl ? { poster: work.coverUrl } : {})} onClose={() => setPreview(false)} />}
+    {coverPreview && work.coverUrl && <Dialog open onOpenChange={setCoverPreview}><DialogContent className="max-w-[min(92vw,860px)]"><DialogTitle className="break-words">{swe(lang, "cover")}</DialogTitle><DialogDescription className="sr-only">{swe(lang, "coverPreview")}</DialogDescription><div className="showcase-media-surface grid aspect-video max-h-[65vh] w-full place-items-center overflow-hidden rounded-xl"><img src={work.coverUrl} alt={title} className="h-full min-h-0 w-full object-contain" /></div></DialogContent></Dialog>}
     {deleting && <Dialog open onOpenChange={setDeleting}><DialogContent><DialogTitle>{sw(lang, "remove")}</DialogTitle><DialogDescription>{sw(lang, "deleteNote")}</DialogDescription><Input aria-label={sw(lang, "deleteConfirm")} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /><div className="flex gap-3"><Button variant="outline" onClick={() => setDeleting(false)}>{sw(lang, "cancel")}</Button><Button disabled={busy || confirmation !== "DELETE"} onClick={() => deleteMutation.mutate()}>{sw(lang, "remove")}</Button></div></DialogContent></Dialog>}
   </article>;
 }

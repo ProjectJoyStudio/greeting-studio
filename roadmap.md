@@ -1,3 +1,11 @@
+# Order 66.3.4 — Showcase video covers and safe file cleanup
+
+- [x] Optional cover image for video demonstrations: Super Admin upload, preview, replace, remove through the existing R2/B2 upload path; public Showcase shows it whole with a centered play icon; full video loads only in the opened preview; placeholder kept without a cover.
+- [x] Unused Showcase media and covers recorded on replacement, removal and work deletion; joined to the existing verified cleanup and Cleanup Journal as "Showcase file"; protected while used by active works, drafts or other sections, and until the replacement has verified copies.
+- [ ] Waits for the owner: authorization to remove unused Showcase files (switch off, no removal date recorded); nothing is deleted until then.
+- [ ] Not covered: files replaced before this order were never recorded and stay untouched.
+- Not performed by request: tests, audits, browser checks, provider calls, paid generations, file deletions.
+
 # Order 66.3.3 — Showcase media display and playback
 
 - [x] Fit complete media without cropping or distortion on neutral light-beige surfaces; keep work actions outside media space and preserve product destinations and hidden empty categories.

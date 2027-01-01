@@ -16,13 +16,13 @@ function releaseMedia(player: HTMLVideoElement | null) {
   player.load();
 }
 
-function PreviewVideo({ url, playerRef }: { url: string; playerRef: React.RefObject<HTMLVideoElement | null> }) {
+function PreviewVideo({ url, poster, playerRef }: { url: string; poster?: string; playerRef: React.RefObject<HTMLVideoElement | null> }) {
   useEffect(() => {
     const player = playerRef.current;
     player?.setAttribute("src", url);
     return () => releaseMedia(player);
   }, [url, playerRef]);
-  return <video ref={playerRef} src={url} data-showcase-player controls playsInline preload="none"
+  return <video ref={playerRef} src={url} data-showcase-player controls playsInline preload="none" {...(poster ? { poster } : {})}
     className="h-full w-full object-contain" onPlay={(event) => {
       for (const player of document.querySelectorAll<HTMLVideoElement>("video[data-showcase-player]")) {
         if (player !== event.currentTarget) player.pause();
@@ -30,8 +30,8 @@ function PreviewVideo({ url, playerRef }: { url: string; playerRef: React.RefObj
     }} />;
 }
 
-export function WorkPreview({ id, title, admin = false, onClose, children }: {
-  id: string; title: string; admin?: boolean; onClose: () => void; children?: React.ReactNode;
+export function WorkPreview({ id, title, admin = false, poster, onClose, children }: {
+  id: string; title: string; admin?: boolean; poster?: string; onClose: () => void; children?: React.ReactNode;
 }) {
   const { lang } = useI18n();
   const playerRef = useRef<HTMLVideoElement | null>(null);
@@ -68,7 +68,7 @@ export function WorkPreview({ id, title, admin = false, onClose, children }: {
       <DialogTitle className="break-words">{title}</DialogTitle><DialogDescription className="sr-only">{sw(lang, "preview")}</DialogDescription>
       {!closed && (result.isPending ? <p>{sw(lang, "load")}</p> : result.isError ? <p role="alert">{sw(lang, "unavailable")}</p> : <div className="showcase-media-surface grid aspect-video max-h-[65vh] min-w-0 w-full place-items-center overflow-hidden rounded-xl">
         {result.data.contentType.startsWith("video/")
-          ? <PreviewVideo key={result.data.url} url={result.data.url} playerRef={playerRef} />
+          ? <PreviewVideo key={result.data.url} url={result.data.url} {...(poster ? { poster } : {})} playerRef={playerRef} />
           : <img src={result.data.url} alt={title} className="h-full min-h-0 w-full object-contain" />}
       </div>)}
       <div className="flex min-w-0 flex-wrap justify-end gap-3">{children}<Button variant="outline" onClick={close}>{sw(lang, "close")}</Button></div>

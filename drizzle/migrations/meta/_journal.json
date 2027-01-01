@@ -1191,6 +1191,13 @@
       "when": 1798801980077,
       "tag": "0169_showcase_works",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1798808436606,
+      "tag": "0170_showcase_covers_and_retired_files",
+      "breakpoints": true
     }
   ]
 }

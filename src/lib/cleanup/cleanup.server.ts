@@ -17,7 +17,7 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_order: 100, live_card: 500, live_animation: 500, pvg_project: 200 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_order: 100, live_card: 500, live_animation: 500, pvg_project: 200, showcase_file: 100 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
   card_draft: "user_card_drafts",
@@ -27,7 +27,18 @@ const TABLE: Record<EntityType, string> = {
   live_card: "live_greeting_cards",
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
+  showcase_file: "showcase_retired_files",
 };
+
+/** The owner's switch for removing unused Showcase files; unreadable or missing = off. */
+async function showcaseCleanupEnabled(db: Loose): Promise<boolean> {
+  try {
+    const { data, error } = await db.from("showcase_cleanup_config").select("cleanup_enabled").eq("id", true).maybeSingle();
+    return !error && data?.cleanup_enabled === true;
+  } catch {
+    return false;
+  }
+}
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -113,6 +124,16 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     legacyExcluded: (type) => manualR2 && type === "pvg_project",
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
+      if (type === "showcase_file") {
+        // Unused Showcase files are listed only while the owner's switch is on
+        // and only with a recorded removal date; neither is set by default.
+        if (!(await showcaseCleanupEnabled(db))) return [];
+        let q = db.from(TABLE.showcase_file).select("id").is("permanently_deleted_at", null).lte("purge_after", new Date().toISOString());
+        if (opts.onlyIds) q = q.in("id", opts.onlyIds);
+        const r = await q.order("purge_after", { ascending: true }).limit(LIMITS.showcase_file);
+        if (r.error) throw new Error(`candidates ${type}: ${r.error.message}`);
+        return ((r.data ?? []) as { id: string }[]).map((row) => row.id);
+      }
       if (type === "live_order") {
         const r = await db.from(TABLE.live_order).select("id").eq("lifecycle_version",1).is("permanently_deleted_at",null).or(`retention_deadline.lte.${new Date().toISOString()},recovery_deadline.lte.${new Date().toISOString()},purge_started_at.not.is.null`).limit(100);
         if(r.error) throw new Error(r.error.message);
@@ -158,6 +179,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return ids;
     },
     async loadEntity(type, id): Promise<EntityState | null> {
+      if (type === "showcase_file") {
+        const { data, error } = await db.from(TABLE.showcase_file).select("id,work_id,retired_at,purge_after,permanently_deleted_at").eq("id", id).maybeSingle();
+        if (error) throw new Error(`load ${type}: ${error.message}`);
+        return data ? { id: data.id, ownerUserId: null, deletedAt: data.retired_at, purgeAfter: data.purge_after ?? null, permanentlyDeleted: data.permanently_deleted_at !== null, storageProjectId: data.work_id } : null;
+      }
       if (type === "live_order") {
         const { liveOrderInventory } = await import("@/lib/live-cards/cleanup-inventory.server");
         const {order,projects} = await liveOrderInventory(id);
@@ -202,6 +228,12 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       const add = (bucket: unknown, key: unknown, role: string) => {
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
+      if (type === "showcase_file") {
+        // Exactly the one recorded file; a Showcase folder is never enumerated.
+        const { data, error } = await db.from(TABLE.showcase_file).select("role,storage_path").eq("id", id).single();
+        if (error) throw new Error(error.message);
+        return [{ bucket: "r2", key: data.storage_path, role: data.role === "cover" ? "showcase_cover" : "showcase_media" }];
+      }
       if (type === "live_order") return withMarkedCopies((await (await import("@/lib/live-cards/cleanup-inventory.server")).liveOrderInventory(id,true)).objects);
       if (type === "card_order_media") {
         const { data: order, error } = await db.from(TABLE.card_order_media).select("id,user_id").eq("id", id).single();
@@ -307,6 +339,12 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     async activeRightsBlock(type, id) {
       const { rightsBlockFromFacts } = await import("./rights");
       const blocked = rightsBlockFromFacts(type, await loadRightsFacts(db, type, id, manualR2), new Date());
+      if (!blocked && type === "showcase_file") {
+        for (const o of await deps.planObjects(type, id)) {
+          if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return "showcase_file_still_referenced";
+        }
+        return null;
+      }
       if (blocked || type !== "card_draft") return blocked;
       for (const o of await deps.planObjects(type, id)) {
         if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return "draft_still_referenced";
@@ -361,6 +399,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         await must(db.from(TABLE.live_card).delete().eq("id", id));
       } else if (type === "live_animation") {
         await must(db.from(TABLE.live_animation).delete().eq("id", id));
+      } else if (type === "showcase_file") {
+        // The record is closed only when nothing uses the file and both
+        // providers confirm it is gone.
+        for (const f of await deps.planObjects(type, id)) {
+          if (await deps.referenceCount(f.bucket, f.key, type, id) !== 0) throw new Error("showcase_file_still_referenced");
+          if (await present(f.bucket, f.key) !== "absent") throw new Error("showcase_file_still_present");
+        }
+        await must(db.from(TABLE.showcase_file).update({ permanently_deleted_at: new Date().toISOString() }).eq("id", id).is("permanently_deleted_at", null));
       } else {
         if (await pvgR2()) {
           // Never call a project removed while a file of its own folder is
@@ -413,6 +459,21 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         if (other.error) throw new Error(other.error.message);
         // A marked copy's own ledger row is not another owner of the file.
         refs += (other.data ?? []).filter((r: { source_table: string; file_id: string }) => r.source_table !== "content_marked_copies" && (r.source_table !== TABLE.card_draft || r.file_id !== id)).length;
+      }
+      if (type === "showcase_file") {
+        // Active works and drafts (published or hidden), the other website
+        // sections and every product record that names this exact file.
+        const uses = await Promise.all([
+          db.from("showcase_works").select("id").is("deleted_at", null).eq("storage_path", key),
+          db.from("showcase_works").select("id").is("deleted_at", null).eq("cover_storage_path", key),
+          db.from("hero_showcase_cards").select("id").eq("storage_bucket", bucket).eq("storage_path", key),
+          db.from("studio_promo_windows").select("id").eq("storage_bucket", bucket).eq("storage_path", key),
+          db.from("storage_file_refs").select("file_id").eq("bucket", bucket).eq("object_path", key),
+        ]);
+        for (const use of uses) {
+          if (use.error) throw new Error(use.error.message);
+          refs += (use.data ?? []).length;
+        }
       }
       if (!Number.isFinite(refs) || refs < 0) throw new Error("reference_count_unknown");
       return refs;
@@ -511,6 +572,21 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
     return r.data;
   };
   try {
+    if (type === "showcase_file") {
+      const file = await q(db.from(TABLE.showcase_file).select("work_id,role,permanently_deleted_at").eq("id", id).maybeSingle());
+      if (!file || file.permanently_deleted_at) return null;
+      const work = await q(db.from("showcase_works").select("storage_path,cover_storage_path,deleted_at").eq("id", file.work_id).maybeSingle());
+      // A work that cannot be found leaves the file's ownership uncertain.
+      if (!work) return { incomplete: true };
+      let replacementProtected = true;
+      const current = work.deleted_at ? null : file.role === "cover" ? work.cover_storage_path : work.storage_path;
+      if (current) {
+        const copies = await q(db.from("storage_placements").select("provider,status,checksum,verified_at").eq("object_key", current));
+        const verified = (provider: string) => copies.some((c: { provider: string; status: string; checksum: string | null; verified_at: string | null }) => c.provider === provider && c.status === "present" && !!c.checksum && !!c.verified_at);
+        replacementProtected = verified("r2") && verified("b2");
+      }
+      return { showcaseCleanup: await showcaseCleanupEnabled(db), showcaseReplacementProtected: replacementProtected };
+    }
     if (type === "live_order") {
       const blocked=await q(db.rpc("live_order_blocked",{_id:id}));
       return blocked ? {incomplete:true} : {jobStatuses:["completed"]};

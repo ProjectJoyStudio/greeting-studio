@@ -40,12 +40,25 @@ export interface RightsFacts {
    * never sets it.
    */
   pvgStaffForce?: boolean;
+  /** Showcase only: the owner's switch for removing unused Showcase files is exactly on. */
+  showcaseCleanup?: boolean;
+  /**
+   * Showcase only: the material that replaced this file is saved and has a
+   * verified reserve copy (or the work has no current material of that kind).
+   */
+  showcaseReplacementProtected?: boolean;
 }
 
 const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selected", "saved", "preview", "delivered", "cancelled", "canceled", "completed", "succeeded", "error"]);
 
 export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
   if (!f || f.incomplete) return "rights_unknown";
+  if (type === "showcase_file") {
+    // Off until the owner authorizes it; a previous file outlives its replacement's protection.
+    if (f.showcaseCleanup !== true) return "showcase_cleanup_not_authorized";
+    if (f.showcaseReplacementProtected !== true) return "showcase_replacement_not_protected";
+    return (f.activeDependents ?? 0) > 0 ? "showcase_file_still_referenced" : null;
+  }
   // Staff never cause a removal from the earlier storage (Lovable Cloud): a
   // manual removal, or a project a staff member put in the recycle bin, stops
   // here when any of its files is kept there. A project its own customer

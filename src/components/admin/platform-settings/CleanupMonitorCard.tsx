@@ -73,6 +73,7 @@ const T: Dict = {
   live_card: { en: "Live card image", ru: "Изображение живой открытки", uk: "Зображення живої листівки", pl: "Obraz żywej kartki", de: "Bild der Live-Karte", fr: "Image de carte animée" },
   live_animation: { en: "Live greeting", ru: "Живое поздравление", uk: "Живе привітання", pl: "Żywe życzenia", de: "Live-Gruß", fr: "Vœu animé" },
   pvg_project: { en: "Video greeting", ru: "Видеопоздравление", uk: "Відеопривітання", pl: "Wideo-życzenia", de: "Videogruß", fr: "Vidéo de vœux" },
+  showcase_file: { en: "Showcase file", ru: "Файл витрины", uk: "Файл вітрини", pl: "Plik galerii", de: "Schaufenster-Datei", fr: "Fichier de la vitrine" },
   // Statuses
   s_PENDING: { en: "Pending", ru: "В ожидании", uk: "Очікує", pl: "Oczekuje", de: "Ausstehend", fr: "En attente" },
   s_IN_PROGRESS: { en: "In progress", ru: "Выполняется", uk: "Виконується", pl: "W toku", de: "In Arbeit", fr: "En cours" },
@@ -106,7 +107,7 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 const FILTERS = ["all", "open", "PENDING", "IN_PROGRESS", "RETRY_REQUIRED", "FAILED", "NOT_VERIFIED", "review", "COMPLETED", "CANCELLED"] as const;
-const PRODUCTS = ["all", "card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project"] as const;
+const PRODUCTS = ["all", "card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project", "showcase_file"] as const;
 const route = getRouteApi("/admin/platform-settings");
 type Filter = (typeof FILTERS)[number];
 

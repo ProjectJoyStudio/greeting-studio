@@ -10,6 +10,9 @@ export interface ShowcaseWork {
   published: boolean;
   sort_order: number;
   imageUrl: string | null;
+  /** Optional cover picture of a video demonstration. */
+  coverUrl: string | null;
+  cover_file_name?: string | null;
   file_name?: string | null;
   source_kind?: "official" | "customer";
   permission_note?: string | null;
@@ -31,4 +34,8 @@ export function acceptsWorkMedia(category: WorkCategory, mime: string) {
   const image = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(mime);
   const video = ["video/mp4", "video/webm"].includes(mime);
   return category === "cards" ? image || video : category === "video" ? video : category === "animated" ? video || mime === "image/gif" || mime === "image/webp" : image || video;
+}
+/** A cover is a still picture shown in place of a video until the visitor opens it. */
+export function acceptsCoverMedia(contentType: string | null | undefined, mime: string) {
+  return !!contentType?.startsWith("video/") && ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(mime);
 }

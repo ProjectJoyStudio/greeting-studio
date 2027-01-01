@@ -12076,10 +12076,78 @@ export type Database = {
           },
         ]
       }
+      showcase_cleanup_config: {
+        Row: {
+          cleanup_enabled: boolean
+          id: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cleanup_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+        }
+        Update: {
+          cleanup_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      showcase_retired_files: {
+        Row: {
+          content_type: string | null
+          id: string
+          permanently_deleted_at: string | null
+          purge_after: string | null
+          reason: string
+          retired_at: string
+          role: string
+          storage_path: string
+          work_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string | null
+          id?: string
+          permanently_deleted_at?: string | null
+          purge_after?: string | null
+          reason: string
+          retired_at?: string
+          role: string
+          storage_path: string
+          work_id: string
+        }
+        Update: {
+          content_type?: string | null
+          id?: string
+          permanently_deleted_at?: string | null
+          purge_after?: string | null
+          reason?: string
+          retired_at?: string
+          role?: string
+          storage_path?: string
+          work_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "showcase_retired_files_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "showcase_works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       showcase_works: {
         Row: {
           category: string
           content_type: string | null
+          cover_content_type: string | null
+          cover_file_name: string | null
+          cover_file_size: number | null
+          cover_storage_path: string | null
           created_at: string
           deleted_at: string | null
           file_name: string | null
@@ -12099,6 +12167,10 @@ export type Database = {
         Insert: {
           category: string
           content_type?: string | null
+          cover_content_type?: string | null
+          cover_file_name?: string | null
+          cover_file_size?: number | null
+          cover_storage_path?: string | null
           created_at?: string
           deleted_at?: string | null
           file_name?: string | null
@@ -12117,6 +12189,10 @@ export type Database = {
         Update: {
           category?: string
           content_type?: string | null
+          cover_content_type?: string | null
+          cover_file_name?: string | null
+          cover_file_size?: number | null
+          cover_storage_path?: string | null
           created_at?: string
           deleted_at?: string | null
           file_name?: string | null

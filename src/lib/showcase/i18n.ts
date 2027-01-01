@@ -7,7 +7,7 @@ const en = {
   permissionError: "Upload suitable media and record explicit customer permission before publishing.", denied: "Only the Super Admin can manage Showcase Works.",
   category: "Category", order: "Display order", official: "Official Project Joy demonstration", customer: "Customer work with explicit permission", source: "Source",
   permission: "Written permission evidence / reference", permissionDate: "Permission recorded", name: "Title / alternative text", draft: "Hidden draft", published: "Published", noMedia: "No uploaded media",
-  previous: "Previous", next: "Next", more: "Show more", close: "Close", count: "Total works", deleteNote: "Type DELETE to remove this demonstration from the showcase. Stored originals and backup copies are retained; no automatic file cleanup is started.",
+  previous: "Previous", next: "Next", more: "Show more", close: "Close", count: "Total works", deleteNote: "Type DELETE to remove this demonstration from the showcase. Its files are kept and only recorded for the verified cleanup; nothing is deleted until the owner authorizes it.",
   deleteConfirm: "Confirmation", cancel: "Cancel", mediaNote: "Greeting Cards: images. Live Cards: GIF, animated WebP or video. Video Greetings: MP4/WebM. Memory Books: images or video. Images up to 25 MB; videos up to 2 GB.",
   saved: "Draft saved. Publish explicitly when ready.", unavailable: "This preview is unavailable. Please reopen it or try again.",
 };
@@ -21,7 +21,7 @@ const translations: Record<Lang, Record<Key, string>> = {
     permissionError: "Перед публикацией загрузите подходящий материал и зафиксируйте явное разрешение клиента.", denied: "Управлять витриной может только Суперадминистратор.",
     category: "Категория", order: "Порядок показа", official: "Официальный пример Project Joy", customer: "Работа клиента с явным разрешением", source: "Источник",
     permission: "Письменное разрешение / ссылка на подтверждение", permissionDate: "Разрешение зафиксировано", name: "Название / описание изображения", draft: "Скрытый черновик", published: "Опубликовано", noMedia: "Материал не загружен",
-    previous: "Назад", next: "Далее", more: "Показать ещё", close: "Закрыть", count: "Всего работ", deleteNote: "Введите DELETE, чтобы удалить пример из витрины. Оригиналы и резервные копии сохраняются; автоматическая очистка не запускается.",
+    previous: "Назад", next: "Далее", more: "Показать ещё", close: "Закрыть", count: "Всего работ", deleteNote: "Введите DELETE, чтобы удалить пример из витрины. Файлы сохраняются и только записываются для проверяемой очистки; ничего не удаляется без разрешения владельца.",
     deleteConfirm: "Подтверждение", cancel: "Отмена", mediaNote: "Открытки: изображения. Живые открытки: GIF, анимированный WebP или видео. Видеопоздравления: MP4/WebM. Книги: изображения или видео. Изображения до 25 МБ; видео до 2 ГБ.",
     saved: "Черновик сохранён. Опубликуйте его отдельно, когда он будет готов.", unavailable: "Предпросмотр недоступен. Откройте его заново или повторите попытку.",
   },
@@ -32,7 +32,7 @@ const translations: Record<Lang, Record<Key, string>> = {
     permissionError: "Перед публікацією завантажте відповідний матеріал і зафіксуйте явний дозвіл клієнта.", denied: "Керувати вітриною може лише Суперадміністратор.",
     category: "Категорія", order: "Порядок показу", official: "Офіційний приклад Project Joy", customer: "Робота клієнта з явним дозволом", source: "Джерело",
     permission: "Письмовий дозвіл / посилання на підтвердження", permissionDate: "Дозвіл зафіксовано", name: "Назва / опис зображення", draft: "Прихована чернетка", published: "Опубліковано", noMedia: "Матеріал не завантажено",
-    previous: "Назад", next: "Далі", more: "Показати ще", close: "Закрити", count: "Усього робіт", deleteNote: "Введіть DELETE, щоб видалити приклад із вітрини. Оригінали та резервні копії зберігаються; автоматичне очищення не запускається.",
+    previous: "Назад", next: "Далі", more: "Показати ще", close: "Закрити", count: "Усього робіт", deleteNote: "Введіть DELETE, щоб видалити приклад із вітрини. Файли зберігаються й лише записуються для перевірюваного очищення; нічого не видаляється без дозволу власника.",
     deleteConfirm: "Підтвердження", cancel: "Скасувати", mediaNote: "Листівки: зображення. Живі листівки: GIF, анімований WebP або відео. Відеопривітання: MP4/WebM. Книги: зображення або відео. Зображення до 25 МБ; відео до 2 ГБ.",
     saved: "Чернетку збережено. Опублікуйте її окремо, коли вона буде готова.", unavailable: "Перегляд недоступний. Відкрийте його знову або повторіть спробу.",
   },
@@ -43,7 +43,7 @@ const translations: Record<Lang, Record<Key, string>> = {
     permissionError: "Przed publikacją prześlij odpowiedni materiał i zapisz wyraźną zgodę klienta.", denied: "Tylko Super Admin może zarządzać galerią.",
     category: "Kategoria", order: "Kolejność", official: "Oficjalny przykład Project Joy", customer: "Praca klienta z wyraźną zgodą", source: "Źródło",
     permission: "Pisemna zgoda / odniesienie do potwierdzenia", permissionDate: "Zgoda zapisana", name: "Tytuł / opis obrazu", draft: "Ukryty szkic", published: "Opublikowano", noMedia: "Brak materiału",
-    previous: "Wstecz", next: "Dalej", more: "Pokaż więcej", close: "Zamknij", count: "Łącznie prac", deleteNote: "Wpisz DELETE, aby usunąć przykład z galerii. Oryginały i kopie zapasowe zostają; automatyczne czyszczenie nie jest uruchamiane.",
+    previous: "Wstecz", next: "Dalej", more: "Pokaż więcej", close: "Zamknij", count: "Łącznie prac", deleteNote: "Wpisz DELETE, aby usunąć przykład z galerii. Pliki zostają i są tylko zapisywane do weryfikowanego czyszczenia; nic nie jest usuwane bez zgody właściciela.",
     deleteConfirm: "Potwierdzenie", cancel: "Anuluj", mediaNote: "Kartki: obrazy. Żywe kartki: GIF, animowany WebP lub wideo. Życzenia wideo: MP4/WebM. Księgi: obrazy lub wideo. Obrazy do 25 MB; wideo do 2 GB.",
     saved: "Szkic zapisany. Opublikuj go osobno, gdy będzie gotowy.", unavailable: "Podgląd jest niedostępny. Otwórz go ponownie lub spróbuj jeszcze raz.",
   },
@@ -54,7 +54,7 @@ const translations: Record<Lang, Record<Key, string>> = {
     permissionError: "Laden Sie vor der Veröffentlichung geeignetes Material hoch und dokumentieren Sie die ausdrückliche Kundenerlaubnis.", denied: "Nur der Super Admin kann die Werke verwalten.",
     category: "Kategorie", order: "Anzeigereihenfolge", official: "Offizielles Project-Joy-Beispiel", customer: "Kundenwerk mit ausdrücklicher Erlaubnis", source: "Herkunft",
     permission: "Schriftliche Erlaubnis / Nachweisreferenz", permissionDate: "Erlaubnis dokumentiert", name: "Titel / Bildbeschreibung", draft: "Verborgener Entwurf", published: "Veröffentlicht", noMedia: "Kein Medium hochgeladen",
-    previous: "Zurück", next: "Weiter", more: "Mehr anzeigen", close: "Schließen", count: "Werke insgesamt", deleteNote: "Geben Sie DELETE ein, um das Beispiel aus dem Schaufenster zu entfernen. Originale und Sicherungskopien bleiben erhalten; keine automatische Bereinigung wird gestartet.",
+    previous: "Zurück", next: "Weiter", more: "Mehr anzeigen", close: "Schließen", count: "Werke insgesamt", deleteNote: "Geben Sie DELETE ein, um das Beispiel aus dem Schaufenster zu entfernen. Die Dateien bleiben erhalten und werden nur für die geprüfte Bereinigung vermerkt; ohne Freigabe des Inhabers wird nichts gelöscht.",
     deleteConfirm: "Bestätigung", cancel: "Abbrechen", mediaNote: "Grußkarten: Bilder. Live Cards: GIF, animiertes WebP oder Video. Videogrüße: MP4/WebM. Erinnerungsbücher: Bilder oder Video. Bilder bis 25 MB; Videos bis 2 GB.",
     saved: "Entwurf gespeichert. Veröffentlichen Sie ihn ausdrücklich, wenn er bereit ist.", unavailable: "Die Vorschau ist nicht verfügbar. Öffnen Sie sie erneut oder versuchen Sie es noch einmal.",
   },
@@ -65,7 +65,7 @@ const translations: Record<Lang, Record<Key, string>> = {
     permissionError: "Importez un média adapté et enregistrez l’autorisation explicite du client avant publication.", denied: "Seul le Super Admin peut gérer la vitrine.",
     category: "Catégorie", order: "Ordre d’affichage", official: "Exemple officiel Project Joy", customer: "Œuvre de client avec autorisation explicite", source: "Origine",
     permission: "Autorisation écrite / référence du justificatif", permissionDate: "Autorisation enregistrée", name: "Titre / description de l’image", draft: "Brouillon masqué", published: "Publié", noMedia: "Aucun média importé",
-    previous: "Précédent", next: "Suivant", more: "Afficher plus", close: "Fermer", count: "Total des réalisations", deleteNote: "Saisissez DELETE pour retirer cet exemple de la vitrine. Les originaux et sauvegardes sont conservés ; aucun nettoyage automatique n’est lancé.",
+    previous: "Précédent", next: "Suivant", more: "Afficher plus", close: "Fermer", count: "Total des réalisations", deleteNote: "Saisissez DELETE pour retirer cet exemple de la vitrine. Les fichiers sont conservés et seulement enregistrés pour le nettoyage vérifié ; rien n’est supprimé sans l’autorisation du propriétaire.",
     deleteConfirm: "Confirmation", cancel: "Annuler", mediaNote: "Cartes : images. Cartes animées : GIF, WebP animé ou vidéo. Vidéos de vœux : MP4/WebM. Livres : images ou vidéo. Images jusqu’à 25 Mo ; vidéos jusqu’à 2 Go.",
     saved: "Brouillon enregistré. Publiez-le explicitement lorsqu’il est prêt.", unavailable: "Cet aperçu est indisponible. Rouvrez-le ou réessayez.",
   },
@@ -78,6 +78,8 @@ const editorEn = {
   translationNote: "Only empty titles are translated. Existing titles and manual corrections are kept. Save the draft to store your changes. Clear a title to request a new translation.",
   retry: "Retry this language", translationFailed: "Translation failed. Retry this language when ready.",
   translationReady: "Translation prepared. Review it and save the draft.",
+  cover: "Video cover", coverUpload: "Upload / replace cover", coverPreview: "Preview cover", coverRemove: "Remove cover", coverNone: "No cover",
+  coverNote: "Optional picture shown with a play icon until a visitor opens the video. JPEG, PNG, WebP or AVIF up to 25 MB, shown whole without cropping. Changing the cover hides the work until you publish it again; the previous cover is kept and recorded for the verified cleanup.",
 };
 const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = {
   en: editorEn,
@@ -87,6 +89,8 @@ const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = 
     translationNote: "Переводятся только пустые названия. Существующие названия и ручные правки сохраняются. Сохраните черновик, чтобы записать изменения. Очистите название, чтобы запросить новый перевод.",
     retry: "Повторить для этого языка", translationFailed: "Перевод не удался. Повторите для этого языка, когда будете готовы.",
     translationReady: "Перевод подготовлен. Проверьте его и сохраните черновик.",
+    cover: "Обложка видео", coverUpload: "Загрузить / заменить обложку", coverPreview: "Просмотр обложки", coverRemove: "Убрать обложку", coverNone: "Нет обложки",
+    coverNote: "Необязательное изображение со значком воспроизведения, которое видно до открытия видео. JPEG, PNG, WebP или AVIF до 25 МБ, показывается целиком без обрезки. После смены обложки работа скрывается до повторной публикации; прежняя обложка сохраняется и записывается для проверяемой очистки.",
   },
   uk: {
     edit: "Редагувати", sourceLanguage: "Мова оригіналу", translate: "Перекласти відсутні назви",
@@ -94,6 +98,8 @@ const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = 
     translationNote: "Перекладаються лише порожні назви. Наявні назви й ручні правки зберігаються. Збережіть чернетку, щоб записати зміни. Очистьте назву, щоб запросити новий переклад.",
     retry: "Повторити для цієї мови", translationFailed: "Переклад не вдався. Повторіть для цієї мови, коли будете готові.",
     translationReady: "Переклад підготовлено. Перевірте його й збережіть чернетку.",
+    cover: "Обкладинка відео", coverUpload: "Завантажити / замінити обкладинку", coverPreview: "Перегляд обкладинки", coverRemove: "Прибрати обкладинку", coverNone: "Немає обкладинки",
+    coverNote: "Необов’язкове зображення зі значком відтворення, яке видно до відкриття відео. JPEG, PNG, WebP або AVIF до 25 МБ, показується повністю без обрізання. Після зміни обкладинки робота приховується до повторної публікації; попередня обкладинка зберігається й записується для перевірюваного очищення.",
   },
   pl: {
     edit: "Edytuj", sourceLanguage: "Język źródłowy", translate: "Przetłumacz brakujące tytuły",
@@ -101,6 +107,8 @@ const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = 
     translationNote: "Tłumaczone są tylko puste tytuły. Istniejące tytuły i ręczne poprawki zostają. Zapisz szkic, aby zachować zmiany. Wyczyść tytuł, aby zamówić nowe tłumaczenie.",
     retry: "Ponów dla tego języka", translationFailed: "Tłumaczenie nie powiodło się. Ponów dla tego języka, gdy będziesz gotowy.",
     translationReady: "Tłumaczenie przygotowane. Sprawdź je i zapisz szkic.",
+    cover: "Okładka wideo", coverUpload: "Prześlij / zastąp okładkę", coverPreview: "Podgląd okładki", coverRemove: "Usuń okładkę", coverNone: "Brak okładki",
+    coverNote: "Opcjonalny obraz z ikoną odtwarzania, widoczny do otwarcia wideo. JPEG, PNG, WebP lub AVIF do 25 MB, pokazywany w całości bez przycinania. Zmiana okładki ukrywa pracę do ponownej publikacji; poprzednia okładka zostaje i jest zapisywana do weryfikowanego czyszczenia.",
   },
   de: {
     edit: "Bearbeiten", sourceLanguage: "Ausgangssprache", translate: "Fehlende Titel übersetzen",
@@ -108,6 +116,8 @@ const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = 
     translationNote: "Nur leere Titel werden übersetzt. Vorhandene Titel und manuelle Korrekturen bleiben erhalten. Speichern Sie den Entwurf, um Änderungen zu sichern. Leeren Sie einen Titel, um eine neue Übersetzung anzufordern.",
     retry: "Diese Sprache erneut versuchen", translationFailed: "Übersetzung fehlgeschlagen. Versuchen Sie diese Sprache erneut, wenn Sie bereit sind.",
     translationReady: "Übersetzung vorbereitet. Prüfen Sie sie und speichern Sie den Entwurf.",
+    cover: "Video-Titelbild", coverUpload: "Titelbild hochladen / ersetzen", coverPreview: "Titelbild ansehen", coverRemove: "Titelbild entfernen", coverNone: "Kein Titelbild",
+    coverNote: "Optionales Bild mit Wiedergabesymbol, das bis zum Öffnen des Videos gezeigt wird. JPEG, PNG, WebP oder AVIF bis 25 MB, vollständig und ohne Beschnitt. Eine Änderung blendet das Werk bis zur erneuten Veröffentlichung aus; das bisherige Titelbild bleibt erhalten und wird für die geprüfte Bereinigung vermerkt.",
   },
   fr: {
     edit: "Modifier", sourceLanguage: "Langue source", translate: "Traduire les titres manquants",
@@ -115,6 +125,8 @@ const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = 
     translationNote: "Seuls les titres vides sont traduits. Les titres existants et corrections manuelles sont conservés. Enregistrez le brouillon pour conserver les changements. Effacez un titre pour demander une nouvelle traduction.",
     retry: "Réessayer cette langue", translationFailed: "La traduction a échoué. Réessayez cette langue lorsque vous êtes prêt.",
     translationReady: "Traduction préparée. Vérifiez-la et enregistrez le brouillon.",
+    cover: "Couverture de la vidéo", coverUpload: "Importer / remplacer la couverture", coverPreview: "Aperçu de la couverture", coverRemove: "Retirer la couverture", coverNone: "Aucune couverture",
+    coverNote: "Image facultative affichée avec une icône de lecture jusqu’à l’ouverture de la vidéo. JPEG, PNG, WebP ou AVIF jusqu’à 25 Mo, affichée en entier sans recadrage. Modifier la couverture masque la réalisation jusqu’à sa republication ; l’ancienne couverture est conservée et enregistrée pour le nettoyage vérifié.",
   },
 };
 export const swe = (lang: Lang, key: keyof typeof editorEn) => editorTranslations[lang][key];

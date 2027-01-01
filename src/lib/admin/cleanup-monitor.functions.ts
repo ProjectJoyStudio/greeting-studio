@@ -66,7 +66,7 @@ const filtersSchema = z.object({
   status: STATUS.default("all"),
   page: z.number().int().min(1).max(1000000).default(1),
   query: z.string().trim().max(100).default("").refine(q => q === "" || z.string().uuid().safeParse(q).success, { message: "invalid_search_id" }),
-  product: z.enum(["all", "card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project"]).default("all"),
+  product: z.enum(["all", "card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project", "showcase_file"]).default("all"),
   trigger: z.enum(["all", "automatic", "manual"]).default("all"),
   dateFrom: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/).default(""),
   dateTo: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/).default(""),

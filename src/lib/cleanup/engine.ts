@@ -6,11 +6,11 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2026-12-06-live-order-lifecycle";
+export const CLEANUP_ENGINE_VERSION = "verified-2027-01-01-showcase-files";
 import { draftRetentionReached } from "./draft-retention";
 
-export type EntityType = "card" | "card_draft" | "card_order_media" | "live_order_music" | "live_order" | "live_card" | "live_animation" | "pvg_project";
-export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project"];
+export type EntityType = "card" | "card_draft" | "card_order_media" | "live_order_music" | "live_order" | "live_card" | "live_animation" | "pvg_project" | "showcase_file";
+export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project", "showcase_file"];
 
 export type ObjectStatus =
   | "PENDING"
@@ -46,6 +46,7 @@ export const ALLOWED_BUCKETS: Record<EntityType, string[]> = {
   live_card: ["live-greeting-cards", "live-greeting-card-videos"],
   live_animation: ["live-greeting-card-videos"],
   pvg_project: ["pvg-photos", "pvg-scenes", "generated-videos", "generated-audio", "voice-samples"],
+  showcase_file: ["r2"],
 };
 
 export interface EntityState {
@@ -147,6 +148,9 @@ export function isEligible(e: EntityState | null, now: Date): boolean {
 /** Only the item's own owner folder inside its product's buckets may be cleaned. */
 export function inScope(type: EntityType, owner: string | null, bucket: string, key: string, entityId?: string, projectIds?: string[]): boolean {
   if (key.includes("..") || key.startsWith("/")) return false;
+  // Showcase: a platform file without a customer owner; only the folder of the
+  // work that stopped using it (R2 with its B2 copy), never another section.
+  if (type === "showcase_file") return bucket === "r2" && !!entityId && key.startsWith(`system/other/site/showcase/${entityId}/`);
   // PVG on R2 (with its B2 copy): only this project's own folder. Reached only
   // while the owner's new-cleanup switch is on (see processObject).
   if (bucket === "r2" && type === "pvg_project") return !!owner && !!entityId && key.startsWith(`users/${owner}/personal-video-greeting/${entityId}/`);
@@ -226,7 +230,7 @@ export async function processObject(
   if (type === "card_draft" && obj.bucket !== "r2" && entity.retentionKind !== "order_completed") {
     return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "legacy_explicit_draft_retained", error: null, nextAttemptAt: null };
   }
-  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, type === "card_draft" ? entity.storageProjectId ?? undefined : entity.id, entity.storageProjectIds)) {
+  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, type === "card_draft" || type === "showcase_file" ? entity.storageProjectId ?? undefined : entity.id, entity.storageProjectIds)) {
     // A product bucket, but not this owner's folder: ambiguous, ask an administrator.
     return { status: "NEEDS_REVIEW", attempt, apiResult: "not_called", verification: "owner_folder_mismatch", error: null, nextAttemptAt: null };
   }
@@ -254,6 +258,20 @@ export async function processObject(
       const fresh = await deps.loadEntity(type, entity.id);
       const still = !!fresh && !fresh.permanentlyDeleted && !!fresh.deletedAt && sameInstant(fresh.deletedAt, entity.deletedAt)
         && (await deps.pvgR2CleanupEnabled?.()) === true
+        && !(await rightsBlock(deps, type, entity.id))
+        && (await deps.referenceCount(obj.bucket, obj.key, type, entity.id)) === 0;
+      if (!still) return retry("RETRY_REQUIRED", "not_called", "eligibility_lost_before_delete", null);
+    } catch (e) {
+      return retry("RETRY_REQUIRED", "not_called", "eligibility_check_failed", sanitize((e as Error).message));
+    }
+  }
+
+  if (type === "showcase_file") {
+    // Last look before an irreversible R2/B2 removal: the file is still the
+    // same retired, due one, removal is still authorized and nothing uses it.
+    try {
+      const fresh = await deps.loadEntity(type, entity.id);
+      const still = isEligible(fresh, deps.now()) && sameInstant(fresh?.deletedAt ?? null, entity.deletedAt)
         && !(await rightsBlock(deps, type, entity.id))
         && (await deps.referenceCount(obj.bucket, obj.key, type, entity.id)) === 0;
       if (!still) return retry("RETRY_REQUIRED", "not_called", "eligibility_lost_before_delete", null);
@@ -473,7 +491,7 @@ function count(rows: ObjectRow[]) {
 
 export async function runCleanup(deps: CleanupDeps, types: EntityType[] = ENTITY_TYPES): Promise<RunSummary> {
   const summary: RunSummary = {
-    completed: { card: 0, card_draft: 0, card_order_media: 0, live_order_music: 0, live_order: 0, live_card: 0, live_animation: 0, pvg_project: 0 },
+    completed: { card: 0, card_draft: 0, card_order_media: 0, live_order_music: 0, live_order: 0, live_card: 0, live_animation: 0, pvg_project: 0, showcase_file: 0 },
     retrying: 0,
     failed: 0,
     notVerified: 0,

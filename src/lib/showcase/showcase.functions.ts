@@ -11,7 +11,7 @@ export const listPublicShowcase = createServerFn({ method: "GET" })
     const { showcaseDb, workDto } = await import("./showcase.server");
     const db = await showcaseDb();
     const { data: rows, count, error } = await db.from("showcase_works")
-      .select("id,category,title_translations,content_type,published,sort_order,storage_path", { count: "exact" })
+      .select("id,category,title_translations,content_type,published,sort_order,storage_path,cover_storage_path,cover_content_type", { count: "exact" })
       .eq("category", data.category).eq("published", true).is("deleted_at", null)
       .order("sort_order").order("id").range((data.page - 1) * 12, data.page * 12 - 1);
     if (error && error.code !== "PGRST103") throw new Error("load_failed");
@@ -107,6 +107,16 @@ export const setShowcasePublication = createServerFn({ method: "POST" })
     const db = await showcaseDb();
     const { data: changed, error } = await db.from("showcase_works").update({ published: data.published }).eq("id", data.id).is("deleted_at", null).select("id");
     if (error || !changed?.length) throw new Error("not_publishable");
+    return { ok: true };
+  });
+export const removeShowcaseWorkCover = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => idInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { requireShowcase, removeShowcaseCover } = await import("./showcase.server");
+    await requireShowcase(context);
+    // Only the reference is cleared; the file itself is recorded for verified cleanup.
+    await removeShowcaseCover(data.id);
     return { ok: true };
   });
 export const deleteShowcaseWork = createServerFn({ method: "POST" })
