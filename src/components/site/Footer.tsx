@@ -35,7 +35,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
             { to: "/catalog", label: t("nav_catalog") },
             { to: "/daily", label: t("nav_daily") },
             { to: "/create-card", label: t("nav_create") },
-            { to: "/pricing", label: t("nav_pricing") },
+            { to: "/credits", label: t("credits_buy") },
           ]} />
           <FooterCol title={t("footer_company")} links={[
             { to: "/about", label: t("nav_about") },

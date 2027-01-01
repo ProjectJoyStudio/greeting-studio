@@ -1,3 +1,11 @@
+# Order 67.1 — Remove obsolete subscription pricing page
+
+- [x] Replace the old Free, Premium and Business `/pricing` page with a permanent redirect to `/credits`.
+- [x] Point the footer directly to `/credits` with the existing six-language “Buy credits” labels; list `/credits` instead of `/pricing` in the sitemap.
+- [x] Remove only translations exclusive to the subscription page; preserve shared modules and the existing hero destination option.
+- [x] Leave the approved credit purchase design, €0.50 rate, five fixed options, 10–1,000 slider, Gift Cards, balances, transactions, tariffs and administration unchanged; no payments or subscriptions introduced.
+- Not performed by request: tests, audits, browser checks, database changes, provider calls or paid generations.
+
 # Order 67 — Remove obsolete Admin Economy
 
 - [x] Remove the Economy navigation entry and its six-language label.
