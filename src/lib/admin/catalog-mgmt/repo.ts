@@ -183,47 +183,12 @@ export async function fetchAllTaxonomyItems(): Promise<Partial<Record<TaxonomyKi
   return result;
 }
 
-// Ensure every locally-known slug exists in DB (with an English fallback name).
-// Safe to call repeatedly — uses ON CONFLICT (slug) DO NOTHING semantics.
+// Read existing taxonomy only; staff manage entries explicitly.
 export async function ensureTaxonomyForLocal(local: Taxonomy): Promise<SlugIdMap> {
-  const map = await fetchAllTaxonomyIds();
-  const langs: Lang[] = ["ru", "en", "de", "uk", "fr", "pl"];
-  for (const kind of Object.keys(local) as TaxonomyKind[]) {
-    const dbKind = LOCAL_TAX_KIND[kind];
-    if (!dbKind) continue;
-    const { table, trans, fk } = TAX_TABLES[dbKind];
-    const existing = map[dbKind];
-    const missing = local[kind].filter((i) => !existing.has(i.key));
-    if (missing.length === 0) continue;
-    // Insert missing taxonomy rows
-    const inserts = missing.map((i) => ({
-      slug: i.key,
-      sort_order: i.displayOrder,
-      is_active: i.active,
-      ...(hasIconCol(dbKind) ? { icon: i.icon ?? null } : {}),
-    }));
-    const { data: inserted, error } = await supabase
-      .from(table as never)
-      .insert(inserts as never)
-      .select("id, slug");
-    if (error || !inserted) continue;
-    const rows = inserted as unknown as Array<{ id: string; slug: string }>;
-    for (const r of rows) existing.set(r.slug, r.id);
-    // Insert translations
-    const transRows: Array<Record<string, unknown>> = [];
-    for (const r of rows) {
-      const item = missing.find((m) => m.key === r.slug);
-      if (!item) continue;
-      for (const l of langs) {
-        const name = item.names[l] || item.names.en || item.key;
-        transRows.push({ [fk]: r.id, language_code: l, name });
-      }
-    }
-    if (transRows.length) {
-      await supabase.from(trans as never).insert(transRows as never);
-    }
-  }
-  return map;
+  // Initialization is read-only: defaults cannot recreate deleted entries or
+  // overwrite visibility, translations or ordering managed by staff.
+  void local;
+  return fetchAllTaxonomyIds();
 }
 
 function hasIconCol(kind: TaxKind): boolean {

@@ -5,10 +5,12 @@ import { useMemo, useState } from "react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { PublicCategoryButtons } from "@/components/catalog/PublicCategoryButtons";
+import { publicName } from "@/lib/catalog/public-groups";
 import { CatalogGrid } from "@/components/catalog/CatalogGrid";
 import { useI18n } from "@/lib/i18n";
 import { EVERYDAY_SLUGS, categoryLabel, paramToSlug } from "@/lib/catalog/categories";
-import { filterCards, usePublicCards } from "@/lib/catalog/usePublicCards";
+import { filterCards, usePublicCards, usePublicTaxonomy } from "@/lib/catalog/usePublicCards";
 
 // One reusable template serves every category, including ones created later in
 // the admin panel: the URL segment is resolved to a stable database slug at
@@ -43,13 +45,16 @@ function CategoryPage() {
   const slug = paramToSlug(category);
   const isAll = slug === "all";
   const cardsQuery = usePublicCards();
+  const taxonomyQuery = usePublicTaxonomy();
 
   const cards = useMemo(
-    () => filterCards(cardsQuery.data ?? [], { category: isAll ? undefined : slug, query, lang }),
-    [cardsQuery.data, isAll, slug, query, lang],
+    () => filterCards(cardsQuery.data ?? [], { category: isAll ? undefined : slug, query, lang, taxonomy: taxonomyQuery.data }),
+    [cardsQuery.data, isAll, slug, query, lang, taxonomyQuery.data],
   );
 
-  const title = isAll ? t("catalog_all") : categoryLabel(slug, lang, t);
+  const group = taxonomyQuery.data?.groups.find((g) => g.slug === slug);
+  const occasion = taxonomyQuery.data?.occasions.find((o) => o.slug === slug);
+  const title = isAll ? t("catalog_all") : group ? publicName(group, lang) : occasion ? publicName(occasion, lang) : categoryLabel(slug, lang, t);
   const isEveryday = EVERYDAY_SLUGS.includes(slug);
 
   return (
@@ -74,6 +79,7 @@ function CategoryPage() {
               className="w-full rounded-full border border-border bg-card/70 py-2 pl-9 pr-4 text-sm text-foreground shadow-sm outline-none backdrop-blur transition placeholder:text-muted-foreground focus:border-primary/50"
             />
           </div>
+          <PublicCategoryButtons selected={slug} />
         </div>
       </PageHeader>
 
@@ -81,7 +87,7 @@ function CategoryPage() {
         <CatalogGrid
           cards={cards}
           dense={isAll}
-          loading={cardsQuery.isLoading}
+          loading={cardsQuery.isLoading || taxonomyQuery.isLoading}
           emptyText={t("catalog_empty_category")}
         />
       </section>

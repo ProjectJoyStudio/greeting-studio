@@ -26,7 +26,7 @@ type TranslationRow = Pick<
 
 type OccasionRow = Pick<
   Database["public"]["Tables"]["catalog_occasions"]["Row"],
-  "id" | "slug" | "is_active"
+  "id" | "slug" | "is_active" | "public_visible"
 >;
 
 /** Text-design rows drive the shared renderer so public cards match the admin preview. */
@@ -253,16 +253,19 @@ export const getPublicCatalogCards = createServerFn({ method: "GET" }).handler(a
   const occasionsResult = occasionIds.length > 0
     ? await supabaseAdmin
         .from("catalog_occasions")
-        .select("id, slug, is_active")
+        .select("id, slug, is_active, public_visible")
         .in("id", occasionIds)
     : { data: [] as OccasionRow[], error: null };
 
   if (occasionsResult.error) throw occasionsResult.error;
 
-  const occasionsById = new Map(((occasionsResult.data ?? []) as OccasionRow[]).map((row) => [row.id, row]));
+  const occasionsById = new Map(((occasionsResult.data ?? []) as OccasionRow[]).filter((o) => o.is_active && o.public_visible).map((row) => [row.id, row]));
   const backgroundsById = new Map(backgroundRows.map((row) => [row.id, row]));
 
-  return variants.map((variant) => {
+  return variants.filter((variant) => {
+    const linkedIds = [variant.primary_occasion_id, ...additionalRows.filter((r) => r.card_variant_id === variant.id).map((r) => r.occasion_id)].filter(Boolean);
+    return linkedIds.length === 0 || linkedIds.some((id) => occasionsById.has(id!));
+  }).map((variant) => {
     const primaryOccasion = variant.primary_occasion_id
       ? occasionsById.get(variant.primary_occasion_id)
       : undefined;

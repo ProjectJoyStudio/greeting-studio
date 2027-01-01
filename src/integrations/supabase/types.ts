@@ -2756,6 +2756,7 @@ export type Database = {
           icon: string | null
           id: string
           is_active: boolean
+          is_public_group: boolean
           parent_id: string | null
           slug: string
           sort_order: number
@@ -2767,6 +2768,7 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          is_public_group?: boolean
           parent_id?: string | null
           slug: string
           sort_order?: number
@@ -2777,6 +2779,7 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          is_public_group?: boolean
           parent_id?: string | null
           slug?: string
           sort_order?: number
@@ -2961,6 +2964,7 @@ export type Database = {
           icon: string | null
           id: string
           is_active: boolean
+          public_visible: boolean
           slug: string
           sort_order: number
           updated_at: string
@@ -2971,6 +2975,7 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          public_visible?: boolean
           slug: string
           sort_order?: number
           updated_at?: string
@@ -2980,11 +2985,43 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          public_visible?: boolean
           slug?: string
           sort_order?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      catalog_public_group_occasions: {
+        Row: {
+          category_id: string
+          occasion_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          category_id: string
+          occasion_id: string
+        }
+        Update: {
+          category_id?: string
+          occasion_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_public_group_occasions_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_public_group_occasions_occasion_id_fkey"
+            columns: ["occasion_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_occasions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       catalog_recipient_translations: {
         Row: {
@@ -16449,6 +16486,16 @@ export type Database = {
         Args: { _provider: string }
         Returns: undefined
       }
+      admin_save_catalog_public_group: {
+        Args: {
+          _active: boolean
+          _id: string
+          _members: string[]
+          _names: Json
+          _order: number
+        }
+        Returns: undefined
+      }
       admin_save_live_retention: {
         Args: {
           _actor: string
@@ -16530,6 +16577,10 @@ export type Database = {
       }
       admin_set_card_mp4_submissions: {
         Args: { _enabled: boolean }
+        Returns: undefined
+      }
+      admin_set_catalog_occasion_visibility: {
+        Args: { _id: string; _visible: boolean }
         Returns: undefined
       }
       admin_set_dev_test_account: {
@@ -16677,6 +16728,7 @@ export type Database = {
         Args: { p_id: string; p_owner: string }
         Returns: boolean
       }
+      catalog_public_taxonomy: { Args: { _admin?: boolean }; Returns: Json }
       change_live_order_trash: {
         Args: {
           _actor: string

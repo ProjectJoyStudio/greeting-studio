@@ -5,6 +5,7 @@ import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { useCatalogMgmt } from "@/lib/admin/catalog-mgmt/store";
 import { LANGS, useI18n } from "@/lib/i18n";
 import type { TaxonomyItem, TaxonomyKind } from "@/lib/admin/catalog-mgmt/types";
+import { PublicGroupsPanel } from "./PublicGroupsPanel";
 import { Section, useConfirm } from "./shared";
 
 const KINDS: TaxonomyKind[] = ["occasion", "recipient", "style", "mood", "visualObject", "season", "theme"];
@@ -47,6 +48,7 @@ export function TaxonomyPage() {
   return (
     <div className="space-y-4">
       {dialog}
+      <PublicGroupsPanel />
       <Section title={t("cm_tx_title")} description={t("cm_tx_subtitle")}>
         <div className="flex flex-wrap gap-1">
           {KINDS.map((k) => (

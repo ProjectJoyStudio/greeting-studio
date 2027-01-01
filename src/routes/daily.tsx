@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { useI18n } from "@/lib/i18n";
+import { usePublicTaxonomy } from "@/lib/catalog/usePublicCards";
 import { slugToParam } from "@/lib/catalog/categories";
 import { Sparkles } from "lucide-react";
 
@@ -40,12 +41,13 @@ const EVERYDAY_ITEMS: { key: string; slug: string; grad: string }[] = [
 
 function DailyPage() {
   const { t } = useI18n();
+  const taxonomy = usePublicTaxonomy();
   return (
     <SiteLayout>
       <PageHeader eyebrow={t("nav_daily")} title={t("page_daily_title")} subtitle={t("page_daily_sub")} />
       <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {EVERYDAY_ITEMS.map((it) => (
+          {EVERYDAY_ITEMS.filter((it) => it.key !== "ev_welcome" || taxonomy.data?.occasions.some((o) => o.slug === "welcome" && o.visible)).map((it) => (
             <Link
               key={it.key}
               to="/catalog/$category"

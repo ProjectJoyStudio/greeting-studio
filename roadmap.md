@@ -1,3 +1,14 @@
+# Order 71 — Simplify Catalog Structure
+
+- [x] Public catalog: All plus twelve main groups in the requested order, localized in EN/RU/UK/PL/DE/FR; one click shows included published occasions with no submenus. Existing card grid, previews and pagination kept.
+- [x] Localized individual occasion search and existing individual occasion URLs preserved. Group membership uses occasions, not similarly named visual themes.
+- [x] Catalog → Taxonomy: Super Admin edits public group names, included occasions, visibility and order with explicit saves; catalog-only occasion visibility and recovery; permission checks and action history in the database.
+- [x] Existing category/occasion records, translations, card associations, publication and storage untouched. New public group records reuse catalog_categories and catalog_category_translations; membership junction, catalog-only flags and guarded functions added (0176–0177). Twelve groups and 48 links saved.
+- [x] Everyday Greetings keeps its fourteen existing entries; Welcome is hidden and recoverable. Its former generic Congratulations destination is retained upon restoration; a separate hidden Welcome taxonomy entry allows future specific classification. No existing card was reassigned.
+- [x] Default taxonomy initialization is now read-only and cannot recreate or reactivate hidden entries. The global Events menu is unchanged.
+- [x] Confirmed unused demonstration files deleted: src/components/admin/catalog/CatalogPage.tsx, src/components/admin/catalog/i18n.ts, src/lib/admin/catalog.ts (exclusive data and translations included).
+- Not performed by request: tests (focused filter tests written, not run), audits, browser checks, provider calls or generations. Runtime behavior remains unverified. Existing catalog loading/pagination limits are unchanged; no external service or customer file operation.
+
 # Order 70 — Improve Administrator Activity Log
 
 - [x] Server-side pages of 20 records, newest first with stable order, total of matching records and page navigation; the 300-record limit is gone and the history is never loaded whole into the browser.
