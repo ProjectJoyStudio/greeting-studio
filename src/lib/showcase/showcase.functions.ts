@@ -53,6 +53,31 @@ const saveInput = z.object({
   titles: z.object({ en: z.string().max(200), ru: z.string().max(200), uk: z.string().max(200), pl: z.string().max(200), de: z.string().max(200), fr: z.string().max(200) }),
   sortOrder: z.number().int().min(-1000000).max(1000000), sourceKind: z.enum(["official", "customer"]), permissionNote: z.string().max(4000),
 });
+const titleLanguage = z.enum(["en", "ru", "uk", "pl", "de", "fr"]);
+export const translateShowcaseTitle = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({
+    source: titleLanguage, text: z.string().trim().min(1).max(200),
+    targets: z.array(titleLanguage).min(1).max(5),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { requireShowcase } = await import("./showcase.server");
+    await requireShowcase(context);
+    const { translateCatalogTexts } = await import("@/lib/translation/catalog-engine.server");
+    const results = [];
+    for (const language of new Set(data.targets.filter((target) => target !== data.source))) {
+      try {
+        const [answer] = await translateCatalogTexts([data.text], data.source, language);
+        const text = (answer ?? "").trim();
+        if (!text || text.length > 200) throw new Error("invalid_translation");
+        results.push({ language, text, ok: true });
+      } catch {
+        results.push({ language, text: "", ok: false });
+      }
+    }
+    // Translation prepares a draft only; the existing save action owns persistence.
+    return { results };
+  });
 export const saveShowcaseWork = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => saveInput.parse(input))

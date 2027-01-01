@@ -71,3 +71,50 @@ const translations: Record<Lang, Record<Key, string>> = {
   },
 };
 export const sw = (lang: Lang, key: Key) => translations[lang][key];
+
+const editorEn = {
+  edit: "Edit", sourceLanguage: "Source language", translate: "Translate missing titles",
+  translating: "Translating…", translations: "Translations / manual corrections",
+  translationNote: "Only empty titles are translated. Existing titles and manual corrections are kept. Save the draft to store your changes. Clear a title to request a new translation.",
+  retry: "Retry this language", translationFailed: "Translation failed. Retry this language when ready.",
+  translationReady: "Translation prepared. Review it and save the draft.",
+};
+const editorTranslations: Record<Lang, Record<keyof typeof editorEn, string>> = {
+  en: editorEn,
+  ru: {
+    edit: "Редактировать", sourceLanguage: "Язык оригинала", translate: "Перевести недостающие названия",
+    translating: "Перевод…", translations: "Переводы / ручные правки",
+    translationNote: "Переводятся только пустые названия. Существующие названия и ручные правки сохраняются. Сохраните черновик, чтобы записать изменения. Очистите название, чтобы запросить новый перевод.",
+    retry: "Повторить для этого языка", translationFailed: "Перевод не удался. Повторите для этого языка, когда будете готовы.",
+    translationReady: "Перевод подготовлен. Проверьте его и сохраните черновик.",
+  },
+  uk: {
+    edit: "Редагувати", sourceLanguage: "Мова оригіналу", translate: "Перекласти відсутні назви",
+    translating: "Переклад…", translations: "Переклади / ручні правки",
+    translationNote: "Перекладаються лише порожні назви. Наявні назви й ручні правки зберігаються. Збережіть чернетку, щоб записати зміни. Очистьте назву, щоб запросити новий переклад.",
+    retry: "Повторити для цієї мови", translationFailed: "Переклад не вдався. Повторіть для цієї мови, коли будете готові.",
+    translationReady: "Переклад підготовлено. Перевірте його й збережіть чернетку.",
+  },
+  pl: {
+    edit: "Edytuj", sourceLanguage: "Język źródłowy", translate: "Przetłumacz brakujące tytuły",
+    translating: "Tłumaczenie…", translations: "Tłumaczenia / ręczne poprawki",
+    translationNote: "Tłumaczone są tylko puste tytuły. Istniejące tytuły i ręczne poprawki zostają. Zapisz szkic, aby zachować zmiany. Wyczyść tytuł, aby zamówić nowe tłumaczenie.",
+    retry: "Ponów dla tego języka", translationFailed: "Tłumaczenie nie powiodło się. Ponów dla tego języka, gdy będziesz gotowy.",
+    translationReady: "Tłumaczenie przygotowane. Sprawdź je i zapisz szkic.",
+  },
+  de: {
+    edit: "Bearbeiten", sourceLanguage: "Ausgangssprache", translate: "Fehlende Titel übersetzen",
+    translating: "Übersetzung läuft…", translations: "Übersetzungen / manuelle Korrekturen",
+    translationNote: "Nur leere Titel werden übersetzt. Vorhandene Titel und manuelle Korrekturen bleiben erhalten. Speichern Sie den Entwurf, um Änderungen zu sichern. Leeren Sie einen Titel, um eine neue Übersetzung anzufordern.",
+    retry: "Diese Sprache erneut versuchen", translationFailed: "Übersetzung fehlgeschlagen. Versuchen Sie diese Sprache erneut, wenn Sie bereit sind.",
+    translationReady: "Übersetzung vorbereitet. Prüfen Sie sie und speichern Sie den Entwurf.",
+  },
+  fr: {
+    edit: "Modifier", sourceLanguage: "Langue source", translate: "Traduire les titres manquants",
+    translating: "Traduction…", translations: "Traductions / corrections manuelles",
+    translationNote: "Seuls les titres vides sont traduits. Les titres existants et corrections manuelles sont conservés. Enregistrez le brouillon pour conserver les changements. Effacez un titre pour demander une nouvelle traduction.",
+    retry: "Réessayer cette langue", translationFailed: "La traduction a échoué. Réessayez cette langue lorsque vous êtes prêt.",
+    translationReady: "Traduction préparée. Vérifiez-la et enregistrez le brouillon.",
+  },
+};
+export const swe = (lang: Lang, key: keyof typeof editorEn) => editorTranslations[lang][key];

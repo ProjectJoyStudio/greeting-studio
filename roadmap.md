@@ -1,3 +1,11 @@
+# Order 66.3.2 — Compact Showcase administration and explicit translation
+
+- [x] Compact existing works into rows with thumbnails, title and publication status; open detailed fields only on Edit and retain preview/publication/removal actions.
+- [x] Replace six visible title fields with one source title and six-language selector defaulting to the administration language; collapse manual translations.
+- [x] Reuse catalog translation routing behind Super Admin authorization, explicit clicks, in-flight request protection and individual failed-language retries; never overwrite nonempty translations or automatically retry provider requests.
+- [x] Reuse existing draft save, preview, media handling and 20-work pagination; preserve public Showcase, storage and publication rules.
+- Not performed by request: tests, audits, browser checks, additional verification, provider calls or paid generations. Translation runtime remains unverified.
+
 # Order 66.3 — Showcase content management
 
 - [x] Dedicated Super Admin Showcase Works section: four categories, media uploads/replacements, six-language titles, previews, publication/hiding, display order and confirmed removal.

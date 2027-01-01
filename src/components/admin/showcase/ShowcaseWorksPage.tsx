@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n";
-import { LANGS } from "@/lib/i18n/types";
+import { LANGS, type Lang } from "@/lib/i18n/types";
 import { useAdminRole } from "@/lib/admin/role";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { WorkPreview } from "@/components/showcase/WorkPreview";
-import { listAdminShowcase, saveShowcaseWork, setShowcasePublication, deleteShowcaseWork } from "@/lib/showcase/showcase.functions";
+import { listAdminShowcase, saveShowcaseWork, setShowcasePublication, deleteShowcaseWork, translateShowcaseTitle } from "@/lib/showcase/showcase.functions";
 import { uploadSiteMediaFile } from "@/lib/site-media/site-media-upload";
 import { SHOWCASE_CATEGORIES, CATEGORY_LABELS, acceptsWorkMedia, workTitle, type WorkCategory, type ShowcaseWork } from "@/lib/showcase/model";
-import { sw } from "@/lib/showcase/i18n";
+import { sw, swe } from "@/lib/showcase/i18n";
 
 const emptyTitles = () => ({ en: "", ru: "", uk: "", pl: "", de: "", fr: "" });
 const route = getRouteApi("/admin/showcase-works");
@@ -42,13 +42,19 @@ export function ShowcaseWorksPage() {
     </div>
     <p className="text-sm text-muted-foreground">{sw(lang, "mediaNote")}</p>
     {(query.isError || add.isError) && <p role="alert" className="text-destructive">{sw(lang, "error")}</p>}
-    {query.isPending ? <p>{sw(lang, "load")}</p> : !query.data?.works.length ? <p>{sw(lang, "empty")}</p> : <div className="grid gap-5 xl:grid-cols-2">{query.data.works.map((work) => <WorkEditor key={work.id} work={work} refresh={refresh} />)}</div>}
+    {query.isPending ? <p>{sw(lang, "load")}</p> : !query.data?.works.length ? <p>{sw(lang, "empty")}</p> : <div className="space-y-3">{query.data.works.map((work) => <WorkEditor key={work.id} work={work} refresh={refresh} />)}</div>}
     <div className="flex items-center gap-3"><Button variant="outline" disabled={page <= 1 || query.isFetching} onClick={() => void navigate({ search: { category, page: page - 1 } })}>{sw(lang, "previous")}</Button><span>{page}</span><Button variant="outline" disabled={page * 20 >= (query.data?.count ?? 0) || query.isFetching} onClick={() => void navigate({ search: { category, page: page + 1 } })}>{sw(lang, "next")}</Button></div>
   </div>;
 }
 
 function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Promise<void> }) {
   const { lang, t } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const [selectedSourceLanguage, setSourceLanguage] = useState<Lang | null>(null);
+  const sourceLanguage = selectedSourceLanguage ?? lang;
+  const [translationStatus, setTranslationStatus] = useState<Partial<Record<Lang, "ready" | "failed">>>({});
+  const [translationsOpen, setTranslationsOpen] = useState(false);
+  const translationLock = useRef(false);
   const [titles, setTitles] = useState({ ...emptyTitles(), ...work.title_translations });
   const [order, setOrder] = useState(work.sort_order);
   const [source, setSource] = useState<"official" | "customer">(work.source_kind ?? "official");
@@ -58,10 +64,6 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
   const [confirmation, setConfirmation] = useState("");
   const [localError, setLocalError] = useState(false);
   const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    setTitles({ ...emptyTitles(), ...work.title_translations }); setOrder(work.sort_order);
-    setSource(work.source_kind ?? "official"); setPermission(work.permission_note ?? "");
-  }, [work]);
   const save = useServerFn(saveShowcaseWork);
   const publication = useServerFn(setShowcasePublication);
   const remove = useServerFn(deleteShowcaseWork);
@@ -69,23 +71,85 @@ function WorkEditor({ work, refresh }: { work: ShowcaseWork; refresh: () => Prom
   const publicationMutation = useMutation({ mutationFn: () => publication({ data: { id: work.id, published: !work.published } }), onSuccess: refresh });
   const deleteMutation = useMutation({ mutationFn: () => remove({ data: { id: work.id, confirmation: "DELETE" } }), onSuccess: refresh });
   const upload = useMutation({ mutationFn: (file: File) => uploadSiteMediaFile({ category: "showcase", targetId: work.id, file }), onSuccess: refresh });
-  const busy = saveMutation.isPending || publicationMutation.isPending || deleteMutation.isPending || upload.isPending;
+  const translate = useServerFn(translateShowcaseTitle);
+  const translationMutation = useMutation({
+    mutationFn: (input: { source: Lang; text: string; targets: Lang[] }) => translate({ data: input }),
+    retry: false,
+    onSuccess: ({ results }) => {
+      setSaved(false);
+      setTitles((previous) => {
+        const next = { ...previous };
+        for (const result of results) {
+          if (result.ok && !next[result.language].trim()) next[result.language] = result.text;
+        }
+        return next;
+      });
+      setTranslationStatus((previous) => {
+        const next = { ...previous };
+        for (const result of results) next[result.language] = result.ok ? "ready" : "failed";
+        return next;
+      });
+      setTranslationsOpen(true);
+    },
+    onError: (_error, input) => {
+      setTranslationStatus((previous) => ({ ...previous, ...Object.fromEntries(input.targets.map((language) => [language, "failed"])) }));
+      setTranslationsOpen(true);
+    },
+    onSettled: () => { translationLock.current = false; },
+  });
+  const busy = translationMutation.isPending || saveMutation.isPending || publicationMutation.isPending || deleteMutation.isPending || upload.isPending;
   const dirty = JSON.stringify(titles) !== JSON.stringify({ ...emptyTitles(), ...work.title_translations }) || order !== work.sort_order || source !== work.source_kind || permission !== (work.permission_note ?? "");
   const title = workTitle(work, lang, t(CATEGORY_LABELS[work.category]));
-  return <article className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="min-w-0 break-words font-medium">{title}</h2><span className="text-xs text-muted-foreground">{sw(lang, work.published ? "published" : "draft")}</span></div>
-    <div className="grid aspect-video place-items-center overflow-hidden rounded-xl bg-secondary/40">{work.imageUrl ? <img src={work.imageUrl} alt={title} loading="lazy" width={640} height={360} className="h-full w-full object-contain" /> : <span className="text-sm">{work.file_name ?? sw(lang, "noMedia")}</span>}</div>
-    <div className="grid gap-3 sm:grid-cols-2">{LANGS.map(({ code: language }) => <label key={language} className="text-xs">{sw(lang, "name")} · {language.toUpperCase()}<Input value={titles[language]} maxLength={200} disabled={busy} onChange={(event) => { setSaved(false); setTitles((prev) => ({ ...prev, [language]: event.target.value })); }} /></label>)}</div>
+  const missingLanguages = LANGS.map(({ code }) => code).filter((language) => language !== sourceLanguage && !titles[language].trim() && translationStatus[language] !== "failed");
+  const requestTranslation = (targets: Lang[]) => {
+    if (translationLock.current || busy || !titles[sourceLanguage].trim()) return;
+    const emptyTargets = targets.filter((language) => language !== sourceLanguage && !titles[language].trim());
+    if (!emptyTargets.length) return;
+    translationLock.current = true;
+    translationMutation.mutate({ source: sourceLanguage, text: titles[sourceLanguage], targets: emptyTargets });
+  };
+  const changeTitle = (language: Lang, value: string) => {
+    setSaved(false);
+    setTitles((previous) => ({ ...previous, [language]: value }));
+    setTranslationStatus((previous) => {
+      const next = { ...previous };
+      delete next[language];
+      if (language === sourceLanguage) return {};
+      return next;
+    });
+  };
+  return <article className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
+    <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 xl:grid-cols-[4rem_minmax(0,1fr)_auto]">
+      <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-md bg-secondary/40">{work.imageUrl ? <img src={work.imageUrl} alt={title} loading="lazy" width={64} height={48} className="h-full w-full object-contain" /> : <span className="max-w-full truncate px-1 text-xs" title={work.file_name ?? sw(lang, "noMedia")}>{work.file_name ?? sw(lang, "noMedia")}</span>}</div>
+      <div className="min-w-0"><h2 className="truncate text-sm font-medium" title={title}>{title}</h2><span className="text-xs text-muted-foreground">{sw(lang, work.published ? "published" : "draft")}</span></div>
+      <div className="col-span-2 flex min-w-0 flex-wrap gap-2 xl:col-span-1">
+        <Button size="sm" variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((value) => !value)}>{editing ? sw(lang, "close") : swe(lang, "edit")}</Button>
+        <Button size="sm" variant="outline" disabled={busy || !work.content_type} onClick={() => setPreview(true)}>{sw(lang, "preview")}</Button>
+        <Button size="sm" variant="outline" disabled={busy || dirty || (!work.published && (!work.content_type || (source === "customer" && !permission.trim())))} onClick={() => publicationMutation.mutate()}>{sw(lang, work.published ? "hide" : "publish")}</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => { setConfirmation(""); setDeleting(true); }}>{sw(lang, "remove")}</Button>
+      </div>
+    </div>
+    {editing && <div className="space-y-3 border-t border-border pt-3">
+      <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_14rem]">
+        <label className="block text-sm">{sw(lang, "name")} · {sourceLanguage.toUpperCase()}<Input value={titles[sourceLanguage]} maxLength={200} disabled={busy} onChange={(event) => changeTitle(sourceLanguage, event.target.value)} /></label>
+        <div><label className="mb-1 block text-sm">{swe(lang, "sourceLanguage")}</label><Select value={sourceLanguage} disabled={busy} onValueChange={(value) => { const language = LANGS.find(({ code }) => code === value)?.code; if (language) { setSourceLanguage(language); setTranslationStatus({}); } }}><SelectTrigger aria-label={swe(lang, "sourceLanguage")}><SelectValue /></SelectTrigger><SelectContent>{LANGS.map(({ code, label }) => <SelectItem key={code} value={code}>{label}</SelectItem>)}</SelectContent></Select></div>
+      </div>
+      <Button variant="outline" disabled={busy || !titles[sourceLanguage].trim() || !missingLanguages.length} onClick={() => requestTranslation(missingLanguages)}>{swe(lang, translationMutation.isPending ? "translating" : "translate")}</Button>
+      <p className="text-xs text-muted-foreground">{swe(lang, "translationNote")}</p>
+      <details open={translationsOpen} onToggle={(event) => setTranslationsOpen(event.currentTarget.open)} className="rounded-lg border border-border p-3">
+        <summary className="cursor-pointer text-sm font-medium">{swe(lang, "translations")}</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">{LANGS.filter(({ code }) => code !== sourceLanguage).map(({ code: language, label }) => <div key={language}>
+          <label className="block text-xs">{sw(lang, "name")} · {label}<Input value={titles[language]} maxLength={200} disabled={busy} onChange={(event) => changeTitle(language, event.target.value)} /></label>
+          {translationStatus[language] === "ready" && <p className="mt-1 text-xs text-muted-foreground" role="status">{swe(lang, "translationReady")}</p>}
+          {translationStatus[language] === "failed" && !titles[language].trim() && <div className="mt-1 space-y-1"><p className="text-xs text-destructive" role="alert">{swe(lang, "translationFailed")}</p><Button size="sm" variant="outline" disabled={busy || !titles[sourceLanguage].trim()} onClick={() => requestTranslation([language])}>{swe(lang, "retry")} · {language.toUpperCase()}</Button></div>}
+        </div>)}</div>
+      </details>
     <label className="block text-sm">{sw(lang, "order")}<Input type="number" min={-1000000} max={1000000} step={1} value={order} disabled={busy} onChange={(event) => setOrder(Number(event.target.value))} /></label>
     <Select value={source} disabled={busy} onValueChange={(value) => setSource(value as "official" | "customer")}><SelectTrigger aria-label={sw(lang, "source")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="official">{sw(lang, "official")}</SelectItem><SelectItem value="customer">{sw(lang, "customer")}</SelectItem></SelectContent></Select>
     {source === "customer" && <label className="block text-sm">{sw(lang, "permission")}<Textarea value={permission} maxLength={4000} disabled={busy} onChange={(event) => setPermission(event.target.value)} />{work.permission_recorded_at && <span className="text-xs text-muted-foreground">{sw(lang, "permissionDate")}: {new Date(work.permission_recorded_at).toLocaleString(lang)}</span>}</label>}
     <label className="block text-sm">{sw(lang, "upload")}<Input type="file" disabled={busy || dirty} accept={work.category === "cards" ? "image/jpeg,image/png,image/webp,image/gif,image/avif" : work.category === "video" ? "video/mp4,video/webm" : work.category === "animated" ? "image/gif,image/webp,video/mp4,video/webm" : "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm"} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; setLocalError(false); if (!file) return; if (!acceptsWorkMedia(work.category as WorkCategory, file.type)) { setLocalError(true); return; } upload.mutate(file); }} /></label>
-    <div className="flex flex-wrap gap-2">
       <Button disabled={busy || !Number.isInteger(order)} onClick={() => saveMutation.mutate()}>{sw(lang, "save")}</Button>
-      <Button variant="outline" disabled={busy || !work.content_type} onClick={() => setPreview(true)}>{sw(lang, "preview")}</Button>
-      <Button variant="outline" disabled={busy || dirty || (!work.published && (!work.content_type || (source === "customer" && !permission.trim())))} onClick={() => publicationMutation.mutate()}>{sw(lang, work.published ? "hide" : "publish")}</Button>
-      <Button variant="outline" disabled={busy} onClick={() => { setConfirmation(""); setDeleting(true); }}>{sw(lang, "remove")}</Button>
-    </div>
+    </div>}
     {saved && !dirty && <p className="text-sm" role="status">{sw(lang, "saved")}</p>}
     {publicationMutation.isError && <p className="text-sm text-destructive" role="alert">{sw(lang, "permissionError")}</p>}
     {(localError || saveMutation.isError || upload.isError || deleteMutation.isError) && <p className="text-sm text-destructive" role="alert">{sw(lang, "error")}</p>}
