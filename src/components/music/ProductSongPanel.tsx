@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { musicCopy } from "@/lib/music/ui-copy";
 import { getProductMusic, requestProductMusic, saveProductMusicBrief, prepareProductMusicLyrics, selectProductMusic } from "@/lib/music/product-music.functions";
 import type { MusicHistoryItem } from "@/lib/music/operations";
 import { nextMusicPrice } from "@/lib/music/operations";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { MusicBriefForm } from "./MusicBriefForm";
 import { MusicHistory } from "./MusicHistory";
 
@@ -22,7 +23,11 @@ export function ProductSongPanel({ product, contextId, onSelected }: { product: 
   const [kind, setKind] = useState<"instrumental" | "vocal">("vocal");
   const [busy, setBusy] = useState(false);
   const input = { product, contextId };
+  const refreshCredits = useRefreshCreditBalance();
   const query = useQuery({ queryKey: ["product-music", product, contextId], queryFn: () => load({ data: input }), retry: false, refetchInterval: q => q.state.data?.history.some(item => ["queued", "submitting", "processing", "saving"].includes(item.status)) ? 15_000 : false });
+  // A charge or a refund shows in the history first; the shared balance follows it.
+  const movement = (query.data?.history ?? []).map(item => `${item.id}:${item.status}`).join("|");
+  useEffect(() => { refreshCredits(); }, [movement, refreshCredits]);
   const tariff = query.data?.tariffs[kind];
   const next = tariff && query.data ? nextMusicPrice(tariff, query.data.history, kind) : { repeat: false, price: null, available: false };
   return <section className="space-y-4 border-t border-border pt-4">

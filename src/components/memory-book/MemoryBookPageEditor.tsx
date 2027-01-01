@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { hexToRgba } from "@/components/greeting-card/CardPreview";
 import { TextStylePanel } from "@/components/greeting-card/TextStylePanel";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 import { useAssistEditor } from "@/lib/support/assist";
 import { bookAssistState, nextBookPage } from "@/lib/support/assist-book";
@@ -225,6 +226,7 @@ export function MemoryBookPageEditor({
   const [videoPlaying, setVideoPlaying] = useState(false);
   /** Improve Page: how many different pages this book may still improve free. */
   const improve = useServerFn(improveMemoryBookPage);
+  const refreshCredits = useRefreshCreditBalance();
   const settleQueuedGeneration = useQueuedGeneration();
   const buyImprovePack = useServerFn(buyMemoryBookImprovePack);
   const readPrices = useServerFn(getMemoryBookPrices);
@@ -484,6 +486,7 @@ export function MemoryBookPageEditor({
       // When every generator is busy the improvement waits in the queue; the
       // same claim key then returns its stored outcome, never a second charge.
       const res = await settleQueuedGeneration(await improve(request), () => improve(request));
+      refreshCredits();
       if (res.improve) {
         setImproveAllowance(res.improve.allowance);
         setImproveDistinctUsed(res.improve.distinctUsed);
@@ -534,6 +537,7 @@ export function MemoryBookPageEditor({
       const res = await buyImprovePack({
         data: { bookId, purchaseKey: crypto.randomUUID() },
       });
+      refreshCredits();
       if (res.ok) {
         setImprovePackRemaining(res.packRemaining ?? 0);
         setImproveMessage(t("mbi_pack_done"));

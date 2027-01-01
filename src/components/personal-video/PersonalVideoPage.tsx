@@ -79,12 +79,8 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
   const [project, setProject] = useState<PvgProject | null>(null);
   // Which scene previews carry the visible AI icon (nothing while AI content marking is off).
   const aiMarked = useAiPreviewMarks((project?.scenes ?? []).map((s) => ({ product: "pvg" as const, ref: `scene:${s.id}` })));
-  const [balance, setBalanceState] = useState(0);
   // One shared balance: every page updates the moment credits move.
-  const setBalance = (next: number) => {
-    setBalanceState(next);
-    pushBalance(next);
-  };
+  const setBalance = pushBalance;
   const [busy, setBusy] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [readOnly, setReadOnly] = useState(false);
@@ -225,9 +221,9 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
         sceneDescription: description,
         generationsUsed: used,
       },
-      balance,
+      total,
     );
-  }, [project, recipientName, occasion, description, balance]);
+  }, [project, recipientName, occasion, description, total]);
 
   const issueFor = useCallback(
     (field: PvgIssueField) => issues.find((i) => i.field === field) ?? null,
@@ -375,7 +371,6 @@ export function PersonalVideoPage({ projectId }: { projectId?: string | undefine
         if (bought.project) setProject(bought.project);
         if (typeof bought.balance === "number") {
           setBalance(bought.balance);
-          pushBalance(bought.balance);
         }
         if (!bought.ok) {
           if ("price" in bought && typeof bought.price === "number") {

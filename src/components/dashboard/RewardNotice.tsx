@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n/types";
 import { acknowledgeRewardNoticeFn, listRewardNoticesFn, translateRewardReasonFn } from "@/lib/rewards/reward-notice.functions";
@@ -58,6 +59,10 @@ export function RewardNotice() {
     },
   });
   const notice = data?.notices.find(n => !closed.includes(n.id));
+  // A reward has already been added on the server: the shared balance shows it with the notice.
+  const refreshCredits = useRefreshCreditBalance();
+  const noticeId = notice?.id;
+  useEffect(() => { if (noticeId) refreshCredits(); }, [noticeId, refreshCredits]);
   // The reason in the reader's language: asked once, saved on the server; the original shows meanwhile and on failure.
   const wording = useQuery({
     queryKey: ["reward-reason", user?.id ?? "", notice?.id ?? "", reader],

@@ -11,7 +11,6 @@ import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 export function PriceConfirmDialog({
   durationSeconds,
   price,
-  balance,
   word,
   busy,
   onCancel,
@@ -19,16 +18,16 @@ export function PriceConfirmDialog({
 }: {
   durationSeconds: number;
   price: number;
-  balance: number;
   word: string;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const { t, lang } = useI18n();
-  const { total, loading } = useCreditBalance();
+  // One balance for the figure shown, the check and the button.
+  const { total, ready } = useCreditBalance();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
-  const enough = balance >= price;
+  const enough = ready && total >= price;
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -63,11 +62,11 @@ export function PriceConfirmDialog({
         <dl className="mt-4 divide-y divide-border/60">
           {row(t("pvd_confirm_duration"), t("pvd_seconds").replace("{n}", String(durationSeconds)))}
           {row(t("pvd_confirm_price"), `${price} ${word}`)}
-          {row(t("credits_balance"), loading ? "…" : `${new Intl.NumberFormat(lang).format(total)} ${t("studio_credits_word")}`)}
+          {row(t("credits_balance"), !ready ? "…" : `${new Intl.NumberFormat(lang).format(total)} ${t("studio_credits_word")}`)}
           {row(t("pvd_confirm_deduct"), `${price} ${word}`, true)}
-          {enough && row(t("pvd_confirm_after"), loading ? "…" : `${new Intl.NumberFormat(lang).format(total - price)} ${word}`)}
+          {enough && row(t("pvd_confirm_after"), `${new Intl.NumberFormat(lang).format(total - price)} ${word}`)}
         </dl>
-        {!enough && <p className="mt-3 text-sm text-destructive">{t("pvr_err_credits")}</p>}
+        {ready && !enough && <p className="mt-3 text-sm text-destructive">{t("pvr_err_credits")}</p>}
         <div className="mt-5 grid gap-2 sm:grid-cols-2">
           <button
             ref={cancelRef}

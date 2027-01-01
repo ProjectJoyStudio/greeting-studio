@@ -64,7 +64,7 @@ export function FinalVideoPanel({
   const beginDownload = useServerFn(beginPvgDownload);
   const prepareMix = useServerFn(preparePvgVideoMix);
   const attachMix = useServerFn(attachPvgVideoMix);
-  const { isTest } = useCreditBalance();
+  const { isTest, total, ready } = useCreditBalance();
   const refreshCredits = useRefreshCreditBalance();
   const word = creditWord(lang, isTest, t("pvg_credits_word"));
 
@@ -113,7 +113,6 @@ export function FinalVideoPanel({
   );
   // Whether the preview carries the visible AI icon (nothing while AI content marking is off).
   const aiMarked = useAiPreviewMarks(selected ? [{ product: "pvg", ref: `film:${selected.id}` }] : []);
-  const balance = state?.balance ?? 0;
   const confirmedBalance = state?.balance;
   useEffect(() => {
     // Background failure reconciliation can refund while this page is open.
@@ -220,8 +219,9 @@ export function FinalVideoPanel({
   }
 
   async function create(again = false) {
-    if (paymentClick.current || starting || running || disabled || !state) return;
-    if (again && balance < PVR_REGENERATION_CREDITS) {
+    // No payment starts while the current balance is unknown; the server still decides.
+    if (paymentClick.current || starting || running || disabled || !state || !ready) return;
+    if (total < state.nextPrice) {
       toast.error(t("pvr_err_credits"));
       return;
     }
@@ -411,7 +411,7 @@ export function FinalVideoPanel({
               <Button
                 variant="ghost"
                 type="button"
-                disabled={disabled || starting || balance < PVR_REGENERATION_CREDITS}
+                disabled={disabled || starting || !ready || total < PVR_REGENERATION_CREDITS}
                 onClick={requestAgain}
                 className="h-auto whitespace-normal inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary/50 px-5 py-3 text-sm font-semibold text-primary transition hover:bg-primary/10 disabled:opacity-60"
               >
@@ -423,7 +423,7 @@ export function FinalVideoPanel({
                 {t("pvr_again")} — {PVR_REGENERATION_CREDITS} {word}
               </Button>
               <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
-                {balance < PVR_REGENERATION_CREDITS ? t("pvr_err_credits") : t("pvr_again_note")}
+                {ready && total < PVR_REGENERATION_CREDITS ? t("pvr_err_credits") : t("pvr_again_note")}
               </p>
 
               {askAgain && (
@@ -541,7 +541,6 @@ export function FinalVideoPanel({
         <PriceConfirmDialog
           durationSeconds={state.durationSeconds}
           price={state.nextPrice}
-          balance={balance}
           word={word}
           busy={starting}
           onCancel={() => setConfirm(null)}

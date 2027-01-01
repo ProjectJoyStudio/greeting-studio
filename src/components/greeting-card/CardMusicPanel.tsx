@@ -19,7 +19,7 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   const { lang } = useI18n();
   const c = musicCopy(lang);
   const qc = useQueryClient();
-  const { total: credits, loading: creditsLoading } = useCreditBalance();
+  const { total: credits, loading: creditsLoading, refresh: refreshCredits } = useCreditBalance();
   const r = musicReasonCopy(lang);
   const load = useServerFn(getCardMusic);
   const choose = useServerFn(selectCardMusic);
@@ -29,6 +29,9 @@ export function CardMusicPanel({ sessionKey }: { sessionKey: string }) {
   const [busy, setBusy] = useState(false);
   const requestKey = useRef<string | null>(null);
   const data = useQuery({ queryKey: ["card-music", sessionKey], queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(sessionKey), retry: false, refetchInterval: query => query.state.data?.history.some(item => ["queued", "submitting", "processing", "saving"].includes(item.status)) ? 5000 : false });
+  // A charge or a refund shows in the history first; the shared balance follows it.
+  const movement = (data.data?.history ?? []).map(item => `${item.id}:${item.status}`).join("|");
+  useEffect(() => { void refreshCredits(); }, [movement, refreshCredits]);
   const initialized = useRef(false);
   useEffect(() => {
     if (!data.data || initialized.current) return;

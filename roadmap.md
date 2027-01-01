@@ -1,3 +1,10 @@
+# Order 69.2 — Synchronize customer credit balance
+
+- [x] Video greeting payment step: the figure shown, the "enough credits" check, the balance after payment and the Pay button all read the one shared combined balance; the separate local balance copies were removed; no payment can be confirmed while the current balance is unknown. Server checks and duplicate-charge protection untouched.
+- [x] The shared balance is kept per signed-in account and cleared on sign-out or account switch; a late answer from an earlier session is discarded. The credit history list on the Credits page is kept per account too.
+- [x] The shared balance now refreshes after Memory Book charges (storage, page improvement and its package, design, music), Create Card and product music charges and refunds, and when a reward notice appears; Gift Card redemption and the other products already refreshed it.
+- Not performed by request: tests, audits, browser checks, provider calls, paid generations. No database change.
+
 # Order 69.1 — Unify credit spending and refund logic
 
 - [x] Combined purchased + bonus balance (purchased first) now accepted by: Greeting Card attempt packages, Create Card music, product music (Create Card, Live Cards, Memory Book), Live Card attempt packages, Live Card animations and their retry, PVG scene packages and PVG films. Memory Books, Gift Cards, donations, Greeting Calendar and storage already did and were not changed.

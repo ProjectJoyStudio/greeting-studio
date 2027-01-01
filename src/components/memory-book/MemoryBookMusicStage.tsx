@@ -5,6 +5,7 @@ import { Loader2, Music, Pause, Play } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 import {
   chooseMemoryBookLibraryTrack,
@@ -38,6 +39,7 @@ interface LibraryTrack {
  */
 export function MemoryBookMusicStage({ bookId }: { bookId: string }) {
   const { t } = useI18n();
+  const refreshCredits = useRefreshCreditBalance();
   const load = useServerFn(loadMemoryBookMusic);
   const listLibrary = useServerFn(listMemoryBookMusicLibrary);
   const chooseTrack = useServerFn(chooseMemoryBookLibraryTrack);
@@ -133,6 +135,7 @@ export function MemoryBookMusicStage({ bookId }: { bookId: string }) {
       data: { bookId, prompt, claimKey: crypto.randomUUID() },
     }).catch(() => null);
     setBusy(false);
+    refreshCredits();
     if (!res || !res.ok) {
       setMessage(
         res?.error === "insufficient_credits"

@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 import { purchaseMemoryBookStorage } from "@/lib/memory-book/storage-offers.functions";
 import {
@@ -50,6 +51,7 @@ export function StorageExtensionPanel({
 }) {
   const { t, lang } = useI18n();
   const purchase = useServerFn(purchaseMemoryBookStorage);
+  const refreshCredits = useRefreshCreditBalance();
   const [pending, setPending] = useState<StorageOffer | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -80,6 +82,7 @@ export function StorageExtensionPanel({
       const res = await purchase({
         data: { bookId: book.id, offerCode: offer.code, expectedPrice: offer.credits ?? -1, purchaseKey: key },
       });
+      refreshCredits();
       if (res.ok && res.expiresAt) {
         delete keys.current[slot];
         setMessage({ ok: true, text: fill(t(completed ? "mbx_ok_keep" : "mbx_ok_work"), { d: date(res.expiresAt) }) });

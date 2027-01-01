@@ -7,6 +7,7 @@ import { Check, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshCreditBalance } from "@/lib/credits/useCreditBalance";
 import { useI18n } from "@/lib/i18n";
 import {
   chooseMemoryBookLibraryDesign,
@@ -57,6 +58,7 @@ export function MemoryBookDesignStudio({
 }) {
 
   const { t } = useI18n();
+  const refreshCredits = useRefreshCreditBalance();
   const load = useServerFn(loadMemoryBookDesigns);
   const readPrices = useServerFn(getMemoryBookPrices);
   const [packPrice, setPackPrice] = useState<number | null>(null);
@@ -144,6 +146,7 @@ export function MemoryBookDesignStudio({
       // When every generator is busy the creation waits in the queue; the same
       // attempt id then returns its stored outcome, never a second picture.
       const res = await settleQueuedGeneration(await generate(request), () => generate(request));
+      refreshCredits();
       apply(res.state);
       if (!res.ok) {
         setMessage(res.error === "empty_prompt" ? t("mbd_empty_prompt") : t("mbd_failed"));
@@ -165,6 +168,7 @@ export function MemoryBookDesignStudio({
       const res = await purchase({
         data: { bookId, stage, purchaseKey: `${bookId}:${stage}:${crypto.randomUUID()}` },
       });
+      refreshCredits();
       if (res.ok) apply(res.state);
       else setMessage(res.error === "insufficient_credits" ? t("mbd_no_credits") : t("mbd_failed"));
     } catch {

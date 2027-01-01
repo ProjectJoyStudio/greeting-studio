@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { DashboardPageHeader } from "@/components/dashboard/DashboardLayout";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { CreditBalanceBreakdown } from "@/components/credits/CreditBalanceBreakdown";
 
@@ -19,13 +20,11 @@ interface Txn {
   created_at: string;
 }
 
-async function fetchTransactions(): Promise<Txn[]> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
+async function fetchTransactions(userId: string): Promise<Txn[]> {
   const { data } = await supabase
     .from("credit_transactions")
     .select("id, txn_type, amount, balance_after, description, created_at")
-    .eq("user_id", auth.user.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(100);
   return (data ?? []) as Txn[];
@@ -33,7 +32,10 @@ async function fetchTransactions(): Promise<Txn[]> {
 
 function CreditsPage() {
   const { t } = useI18n();
-  const txns = useQuery({ queryKey: ["credit-transactions"], queryFn: fetchTransactions });
+  // Kept per account, so an earlier account's history never shows after switching.
+  const { user } = useAuth();
+  const userId = (user?.id as string | undefined) ?? "";
+  const txns = useQuery({ queryKey: ["credit-transactions", userId], queryFn: () => fetchTransactions(userId), enabled: userId !== "" });
 
   return (
     <div>
