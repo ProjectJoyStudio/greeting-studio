@@ -34,8 +34,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function canManageSiteMedia(
   context: { supabase: unknown; userId: string },
-  category: "catalog" | "hero" | "promo",
+  category: "catalog" | "hero" | "promo" | "showcase",
 ): Promise<boolean> {
+  if (category === "showcase") {
+    const { authorizeShowcase } = await import("@/lib/showcase/showcase.server");
+    return authorizeShowcase(context);
+  }
   const db = context.supabase as any;
   const { data: isAdmin } = await db.rpc("is_admin", { _user_id: context.userId });
   if (isAdmin === true) return true;
@@ -44,9 +48,9 @@ async function canManageSiteMedia(
   return editor?.role === "editor";
 }
 
-function validUpload(category: "catalog" | "hero" | "promo", targetId: string, contentType: string, fileSize: number): boolean {
+function validUpload(category: "catalog" | "hero" | "promo" | "showcase", targetId: string, contentType: string, fileSize: number): boolean {
   if (!validSiteMediaContentType(category, contentType) || !Number.isSafeInteger(fileSize) || fileSize <= 0) return false;
-  const max = category === "promo" ? 2 * 1024 * 1024 * 1024 : category === "hero" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+  const max = (category === "promo" || (category === "showcase" && contentType.startsWith("video/"))) ? 2 * 1024 * 1024 * 1024 : (category === "hero" || category === "showcase") ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
   if (fileSize > max) return false;
   return category === "catalog" ? targetId === "" || UUID.test(targetId) : UUID.test(targetId);
 }
@@ -70,7 +74,7 @@ export const createSiteMediaUpload = createServerFn({ method: "POST" })
     const objectId = crypto.randomUUID();
     const key = category === "catalog"
       ? `system/catalog/backgrounds/${objectId}.${extension}`
-      : `system/other/site/${category === "hero" ? "hero" : "promos"}/${data.targetId}/${objectId}.${extension}`;
+      : `system/other/site/${category === "hero" ? "hero" : category === "showcase" ? "showcase" : "promos"}/${data.targetId}/${objectId}.${extension}`;
     try {
       const { storageFor } = await import("@/lib/storage/registry.server");
       const primary = storageFor("primary");
@@ -152,7 +156,10 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const db = supabaseAdmin as any;
       let mediaAssetId: string | undefined;
-      if (category === "catalog") {
+      if (category === "showcase") {
+        const { attachShowcaseMedia } = await import("@/lib/showcase/showcase.server");
+        await attachShowcaseMedia(data);
+      } else if (category === "catalog") {
         const { data: asset, error } = await db.from("media_assets").insert({
           owner_user_id: context.userId,
           asset_type: "image",

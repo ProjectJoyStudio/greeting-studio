@@ -1,3 +1,13 @@
+# Order 66.3 — Showcase content management
+
+- [x] Dedicated Super Admin Showcase Works section: four categories, media uploads/replacements, six-language titles, previews, publication/hiding, display order and confirmed removal.
+- [x] Replace public static examples with published records; omit empty categories; retain View/Create actions with direct existing product destinations and fetch full videos only in previews.
+- [x] Record customer permission evidence, timestamp and administrator; server authorization and publication guard keep incomplete works hidden.
+- [x] Reuse site-media R2 signed uploads, integrity registration and durable B2 backup/retry queue; immutable replacement keys retain previous files on failure.
+- [x] Preserve homepage/three hero images, charity, Gift Cards, credits and creation logic.
+- Limitation: deletion removes the demonstration from active/public lists but retains stored originals and B2 copies; no physical cleanup introduced. Animated WebP must actually contain animation supplied by the administrator; no transcoding or generated video posters.
+- Not performed by request: tests, audits, browser/device checks, extra verification, provider execution or paid generation. No demonstration materials supplied or seeded.
+
 # Order 66.2.1 — Equal compact homepage promotional blocks
 
 - [x] Place First Free Greeting and JOY Charity Box in an equal-column, stretched desktop row with aligned edges; stack on mobile.

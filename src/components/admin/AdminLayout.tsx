@@ -60,6 +60,7 @@ import { deskAttention } from "@/lib/support/operators-model";
 import type { Lang } from "@/lib/i18n/types";
 
 import { useI18n } from "@/lib/i18n";
+import { sw } from "@/lib/showcase/i18n";
 import { useAdminRole } from "@/lib/admin/role";
 import { LanguageSelector } from "@/components/site/LanguageSelector";
 
@@ -276,6 +277,11 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           {role === "super_admin" && (
             <Link to="/admin/reward-candidates" className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${pathname.startsWith("/admin/reward-candidates") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"}`}>
               <Gift className="h-4 w-4" /><span>{t("admin_rewards_title")}</span>
+            </Link>
+          )}
+          {role === "super_admin" && (
+            <Link to="/admin/showcase-works" className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${pathname.startsWith("/admin/showcase-works") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"}`}>
+              <Film className="h-4 w-4" /><span>{sw(lang, "title")}</span>
             </Link>
           )}
           {NAV.map(({ to, key, icon: Icon }) => {

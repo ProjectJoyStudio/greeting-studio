@@ -12076,6 +12076,64 @@ export type Database = {
           },
         ]
       }
+      showcase_works: {
+        Row: {
+          category: string
+          content_type: string | null
+          created_at: string
+          deleted_at: string | null
+          file_name: string | null
+          file_size: number | null
+          id: string
+          permission_note: string | null
+          permission_recorded_at: string | null
+          permission_recorded_by: string | null
+          published: boolean
+          sort_order: number
+          source_kind: string
+          storage_path: string | null
+          title_translations: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          content_type?: string | null
+          created_at?: string
+          deleted_at?: string | null
+          file_name?: string | null
+          file_size?: number | null
+          id?: string
+          permission_note?: string | null
+          permission_recorded_at?: string | null
+          permission_recorded_by?: string | null
+          published?: boolean
+          sort_order?: number
+          source_kind?: string
+          storage_path?: string | null
+          title_translations?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          content_type?: string | null
+          created_at?: string
+          deleted_at?: string | null
+          file_name?: string | null
+          file_size?: number | null
+          id?: string
+          permission_note?: string | null
+          permission_recorded_at?: string | null
+          permission_recorded_by?: string | null
+          published?: boolean
+          sort_order?: number
+          source_kind?: string
+          storage_path?: string | null
+          title_translations?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
       site_design_asset_removals: {
         Row: {
           asset_id: string

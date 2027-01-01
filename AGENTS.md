@@ -48,3 +48,5 @@
 - Money, prices and platform settings: authorize with is_full_admin, never is_admin (it also accepts Editor).
 - Charity donation box: see the AGENTS.md in src/lib/charity (credits move only in the database function charity_donate, which also assigns the donation to its collection; donations stay off until rate, target, admin switch and owner authorization are all set; transfers and reports are manual records, never payments).
 - Accounting: see the AGENTS.md in src/lib/accounting (Super Admin always passes `accounting_can`; everyone else needs an individual grant; records are a protected history with unknown amounts never zero).
+
+- Showcase management uses service-only `showcase_works` writes after caller-scoped Super Admin authorization; public DTOs select published records without permission evidence, and showcase media reuse site-media uploads under immutable system/other/site/showcase keys plus existing durable backups — prevents customer-data exposure and separate storage pipelines.
