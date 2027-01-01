@@ -74,7 +74,6 @@ const NAV: NavItem[] = [
   { to: "/admin", key: "admin_nav_overview", icon: LayoutDashboard },
   { to: "/admin/homepage-hero", key: "admin_nav_hero_showcase", icon: Home },
   { to: "/admin/studio-promos", key: "spw_admin_title", icon: Clapperboard },
-  { to: "/admin/economy", key: "admin_nav_economy", icon: Coins },
   { to: "/admin/pricing", key: "pp_title", icon: Coins },
   { to: "/admin/users", key: "admin_nav_users", icon: Users },
   { to: "/admin/catalog", key: "admin_nav_catalog", icon: BookOpen },

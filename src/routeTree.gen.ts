@@ -50,7 +50,6 @@ import { Route as AdminDeletedCardsRouteImport } from './routes/admin.deleted-ca
 import { Route as AdminDeletedLiveCardsRouteImport } from './routes/admin.deleted-live-cards'
 import { Route as AdminDeletedVideoDraftsRouteImport } from './routes/admin.deleted-video-drafts'
 import { Route as AdminDevCreditsRouteImport } from './routes/admin.dev-credits'
-import { Route as AdminEconomyRouteImport } from './routes/admin.economy'
 import { Route as AdminGeneratorIncidentsRouteImport } from './routes/admin.generator-incidents'
 import { Route as AdminGeneratorsRouteImport } from './routes/admin.generators'
 import { Route as AdminGiftCardsRouteImport } from './routes/admin.gift-cards'
@@ -409,11 +408,6 @@ const AdminDeletedVideoDraftsRoute = AdminDeletedVideoDraftsRouteImport.update({
 const AdminDevCreditsRoute = AdminDevCreditsRouteImport.update({
   id: '/dev-credits',
   path: '/dev-credits',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminEconomyRoute = AdminEconomyRouteImport.update({
-  id: '/economy',
-  path: '/economy',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminGeneratorIncidentsRoute = AdminGeneratorIncidentsRouteImport.update({
@@ -1313,7 +1307,6 @@ export interface FileRoutesByFullPath {
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
-  '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
@@ -1508,7 +1501,6 @@ export interface FileRoutesByTo {
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
-  '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
@@ -1706,7 +1698,6 @@ export interface FileRoutesById {
   '/admin/deleted-live-cards': typeof AdminDeletedLiveCardsRoute
   '/admin/deleted-video-drafts': typeof AdminDeletedVideoDraftsRoute
   '/admin/dev-credits': typeof AdminDevCreditsRoute
-  '/admin/economy': typeof AdminEconomyRoute
   '/admin/generator-incidents': typeof AdminGeneratorIncidentsRoute
   '/admin/generators': typeof AdminGeneratorsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
@@ -1906,7 +1897,6 @@ export interface FileRouteTypes {
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
-    | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
     | '/admin/gift-cards'
@@ -2101,7 +2091,6 @@ export interface FileRouteTypes {
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
-    | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
     | '/admin/gift-cards'
@@ -2298,7 +2287,6 @@ export interface FileRouteTypes {
     | '/admin/deleted-live-cards'
     | '/admin/deleted-video-drafts'
     | '/admin/dev-credits'
-    | '/admin/economy'
     | '/admin/generator-incidents'
     | '/admin/generators'
     | '/admin/gift-cards'
@@ -2805,13 +2793,6 @@ declare module '@tanstack/react-router' {
       path: '/dev-credits'
       fullPath: '/admin/dev-credits'
       preLoaderRoute: typeof AdminDevCreditsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/economy': {
-      id: '/admin/economy'
-      path: '/economy'
-      fullPath: '/admin/economy'
-      preLoaderRoute: typeof AdminEconomyRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/generator-incidents': {
@@ -3952,7 +3933,6 @@ interface AdminRouteChildren {
   AdminDeletedLiveCardsRoute: typeof AdminDeletedLiveCardsRoute
   AdminDeletedVideoDraftsRoute: typeof AdminDeletedVideoDraftsRoute
   AdminDevCreditsRoute: typeof AdminDevCreditsRoute
-  AdminEconomyRoute: typeof AdminEconomyRoute
   AdminGeneratorIncidentsRoute: typeof AdminGeneratorIncidentsRoute
   AdminGeneratorsRoute: typeof AdminGeneratorsRoute
   AdminGiftCardsRoute: typeof AdminGiftCardsRoute
@@ -4059,7 +4039,6 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminDeletedLiveCardsRoute: AdminDeletedLiveCardsRoute,
   AdminDeletedVideoDraftsRoute: AdminDeletedVideoDraftsRoute,
   AdminDevCreditsRoute: AdminDevCreditsRoute,
-  AdminEconomyRoute: AdminEconomyRoute,
   AdminGeneratorIncidentsRoute: AdminGeneratorIncidentsRoute,
   AdminGeneratorsRoute: AdminGeneratorsRoute,
   AdminGiftCardsRoute: AdminGiftCardsRoute,

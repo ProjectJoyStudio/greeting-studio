@@ -1,3 +1,10 @@
+# Order 67 — Remove obsolete Admin Economy
+
+- [x] Remove the Economy navigation entry and its six-language label.
+- [x] Delete the `/admin/economy` route and its self-contained demonstration page; remove translations used only by that page.
+- [x] Preserve EconomyProvider, useEconomy and the shared economy module required by Promotions; leave credits, Gift Cards, tariffs, Provider Finance, Accounting, rewards and customer pages unchanged.
+- Not performed by request: tests, audits, browser checks, provider calls, paid generations or database changes.
+
 # Order 66.3.5 — Showcase file cleanup administration
 
 - [x] Compact Super Admin panel in Storage Management → Storage & Cleanup: unused Showcase files with kind, size, retirement date, scheduled deletion date, protection and cleanup status; pages of 20.
