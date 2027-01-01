@@ -5298,6 +5298,7 @@ export type Database = {
           delivered_at: string | null
           duration_seconds: number | null
           error_code: string | null
+          failure_history: NonNullable<Json>
           files_deleted_at: string | null
           id: string
           input_snapshot: NonNullable<Json>
@@ -5311,6 +5312,7 @@ export type Database = {
           provider_delay_ms: number | null
           provider_execution_ms: number | null
           provider_job_id: string | null
+          retry_count: number
           sha256: string | null
           size_bytes: number | null
           status: string
@@ -5326,6 +5328,7 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          failure_history?: NonNullable<Json>
           files_deleted_at?: string | null
           id?: string
           input_snapshot: NonNullable<Json>
@@ -5339,6 +5342,7 @@ export type Database = {
           provider_delay_ms?: number | null
           provider_execution_ms?: number | null
           provider_job_id?: string | null
+          retry_count?: number
           sha256?: string | null
           size_bytes?: number | null
           status?: string
@@ -5353,6 +5357,7 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          failure_history?: NonNullable<Json>
           files_deleted_at?: string | null
           id?: string
           input_snapshot?: NonNullable<Json>
@@ -5366,6 +5371,7 @@ export type Database = {
           provider_delay_ms?: number | null
           provider_execution_ms?: number | null
           provider_job_id?: string | null
+          retry_count?: number
           sha256?: string | null
           size_bytes?: number | null
           status?: string

@@ -73,7 +73,7 @@ import { composeFinalCard, downloadFinalCard } from "@/lib/greeting-card/compose
 import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
 import { getCardDelivery, requestCardMp4, markCardMp4Delivered, reserveCardPng } from "@/lib/music/card-delivery.functions";
 import { verifiedMp4File, downloadDeliveryFile } from "@/lib/music/delivery-file";
-import { musicCopy } from "@/lib/music/ui-copy";
+import { cardDeliveryErrorText, cardDeliveryText, cardMp4StatusText } from "@/lib/music/card-delivery-copy";
 import { Button } from "@/components/ui/button";
 
 type Stage = "edit" | "preview" | "design" | "done";
@@ -771,19 +771,20 @@ function CreateCardPage() {
     mp4DeliveryJob.current = null;
     const state = await loadDelivery({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
     if (state.video) {
-      if (!state.jobId) {
+      // No video file yet, or the last one definitely failed: prepare it from the current card.
+      if (!state.jobId || state.status === "failed") {
         await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
         storedFinalSig.current = finalSig();
         await requestMp4({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
         await delivery.refetch();
-        toast.info(`${musicCopy(lang).status}: MP4`);
+        toast.info(cardDeliveryText(lang, "started") ?? "");
         return null;
       }
       if (!state.url) {
         await delivery.refetch();
         // The film is ready but its AI content marking is not: a clear message instead of a status line.
         if (state.hold) throw new Error(holdCode(state.hold));
-        toast.info(`${musicCopy(lang).status}: ${state.error ?? state.status}`);
+        toast.info(cardMp4StatusText(lang, state.status));
         return null;
       }
       const file = await verifiedMp4File(state.url, card.id, state.sha256, state.sizeBytes);
@@ -815,7 +816,9 @@ function CreateCardPage() {
       downloadDeliveryFile(file);
       await finishDelivery("download");
     } catch (error) {
-      notifyDeliveryProblem(error, t, "gc_err_save", () => void handleDownloadAndFinish());
+      const known = cardDeliveryErrorText(lang, error);
+      if (known) toast.error(known);
+      else notifyDeliveryProblem(error, t, "gc_err_save", () => void handleDownloadAndFinish());
     } finally { setDeliveryBusy(false); }
   }
 
@@ -920,7 +923,7 @@ function CreateCardPage() {
       if (!file) return;
       deliveryFile.current = file;
       setShareOpen(true);
-    } catch (error) { notifyDeliveryProblem(error, t, "gc_err_save"); }
+    } catch (error) { const known = cardDeliveryErrorText(lang, error); if (known) toast.error(known); else notifyDeliveryProblem(error, t, "gc_err_save"); }
     finally { setDeliveryBusy(false); }
   }
 
@@ -1372,7 +1375,7 @@ function CreateCardPage() {
                   <Download className="h-4 w-4" />
                   {deliveryBusy ? "…" : t("gc_download")}{delivery.data?.video ? " MP4" : ""}
                 </Button>
-                {delivery.data?.video && <p role="status" className="text-center text-xs text-muted-foreground">MP4 · {delivery.data.error ?? delivery.data.status}</p>}
+                {delivery.data?.video && <p role="status" className="text-center text-xs text-muted-foreground">{cardMp4StatusText(lang, delivery.data.status)}{delivery.data.jobId && ["queued", "submitting", "processing", "verifying", "ready"].includes(delivery.data.status) ? ` ${cardDeliveryText(lang, "frozen") ?? ""}` : ""}</p>}
                 <p className="text-center text-xs text-muted-foreground">{t("gc_delivery_hint")}</p>
               </div>
             )}

@@ -1352,6 +1352,13 @@
       "when": 1798838532352,
       "tag": "0192_create_card_verified_photo_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798839794357,
+      "tag": "0193_create_card_mp4_retry_after_failure",
+      "breakpoints": true
     }
   ]
 }

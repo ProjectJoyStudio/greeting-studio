@@ -34,8 +34,57 @@ const EN: typeof RU = {
   music_primary_disabled: "Primary disabled", music_provider_not_configured: "Selected provider key missing", card_mp4_service_not_configured: "MP4 endpoint or RunPod key missing",
   music_dispatch_not_activated: "Job processing disabled", music_tariffs_not_configured: "Prices and duration missing", music_processing_not_activated: "Allow processing and generation first", music_customer_not_activated: "Customer access disabled",
 };
+const UK: typeof RU = {
+  title: "Активація музики «Листівки»", on: "увімкнено", off: "вимкнено", configured: "налаштовано", missing: "не налаштовано",
+  dispatch_enabled: "Обробка нових завдань", generation_enabled: "Створення нових композицій", customer_enabled: "Доступ клієнтів до музики",
+  confirm: "Це спільні перемикачі музичної системи. Вони впливають на продукти з увімкненими музичними тарифами. Дозволити цю можливість і пов’язані платні операції?",
+  owner: "Активація доступна лише Super Admin.", primary: "Основний", backup: "Резервний", credentials: "Ключі сервісів", unchecked: "Наявність ключів перевірено; доступ провайдерів і створення MP4 не перевірялися.",
+  background: "Фонова обробка Preview", backgroundMissing: "Немає підтвердженого запуску. Потрібен захищений зовнішній виклик Preview; поточний розклад звертається до неопублікованого сайту.",
+  previewKey: "Ключ зовнішнього розкладу Preview", previewTarget: "Адреса зовнішнього виклику",
+  storage: "Налаштування R2/B2", tariffs: "Тарифи й тривалість", incomplete: "Задайте першу й повторну ціну, тривалість і доступність у полях вище.",
+  music_background_unavailable: "Фонова обробка недоступна", music_storage_not_configured: "Не налаштовано R2/B2", music_no_eligible_generator: "Не вибрано відповідний основний генератор",
+  music_primary_disabled: "Основний генератор вимкнено", music_provider_not_configured: "Відсутній ключ вибраного сервісу", card_mp4_service_not_configured: "Не налаштовано сервіс MP4 або ключ RunPod",
+  music_dispatch_not_activated: "Обробку завдань вимкнено", music_tariffs_not_configured: "Не задано тарифи й тривалість", music_processing_not_activated: "Спочатку дозвольте обробку та генерацію", music_customer_not_activated: "Доступ клієнтів вимкнено",
+};
+const PL: typeof RU = {
+  title: "Aktywacja muzyki w Create Card", on: "włączone", off: "wyłączone", configured: "skonfigurowano", missing: "nie skonfigurowano",
+  dispatch_enabled: "Przetwarzanie nowych zadań", generation_enabled: "Tworzenie nowych utworów", customer_enabled: "Dostęp klientów do muzyki",
+  confirm: "To wspólne przełączniki systemu muzycznego. Wpływają na produkty z włączonymi taryfami muzycznymi. Zezwolić na tę funkcję i powiązane płatne operacje?",
+  owner: "Aktywować może tylko Super Admin.", primary: "Główny", backup: "Zapasowy", credentials: "Klucze usług", unchecked: "Sprawdzono obecność kluczy; dostęp do dostawców i tworzenie MP4 nie były testowane.",
+  background: "Przetwarzanie w tle (Preview)", backgroundMissing: "Brak potwierdzonego uruchomienia. Wymagane jest uwierzytelnione zewnętrzne wywołanie Preview; obecny harmonogram kieruje do nieopublikowanej strony.",
+  previewKey: "Klucz zewnętrznego harmonogramu Preview", previewTarget: "Adres zewnętrznego wywołania",
+  storage: "Konfiguracja R2/B2", tariffs: "Ceny i długość", incomplete: "Ustaw pierwszą i ponowną cenę, długość oraz dostępność w polach powyżej.",
+  music_background_unavailable: "Przetwarzanie w tle niedostępne", music_storage_not_configured: "R2/B2 nie są skonfigurowane", music_no_eligible_generator: "Nie wybrano odpowiedniego generatora głównego",
+  music_primary_disabled: "Generator główny wyłączony", music_provider_not_configured: "Brak klucza wybranej usługi", card_mp4_service_not_configured: "Brak usługi MP4 lub klucza RunPod",
+  music_dispatch_not_activated: "Przetwarzanie zadań wyłączone", music_tariffs_not_configured: "Nie ustawiono cen i długości", music_processing_not_activated: "Najpierw zezwól na przetwarzanie i generowanie", music_customer_not_activated: "Dostęp klientów wyłączony",
+};
+const DE: typeof RU = {
+  title: "Musikaktivierung für Create Card", on: "aktiviert", off: "deaktiviert", configured: "eingerichtet", missing: "nicht eingerichtet",
+  dispatch_enabled: "Verarbeitung neuer Aufträge", generation_enabled: "Erstellung neuer Kompositionen", customer_enabled: "Musikzugang für Kunden",
+  confirm: "Dies sind gemeinsame Schalter des Musiksystems. Sie betreffen Produkte mit aktivierten Musiktarifen. Diese Funktion und die zugehörigen kostenpflichtigen Vorgänge erlauben?",
+  owner: "Nur der Super Admin kann Musik aktivieren.", primary: "Primär", backup: "Ersatz", credentials: "Dienstschlüssel", unchecked: "Vorhandensein der Schlüssel geprüft; Anbieterzugang und MP4-Erstellung wurden nicht getestet.",
+  background: "Hintergrundverarbeitung (Preview)", backgroundMissing: "Kein bestätigter Aufruf. Ein authentifizierter externer Preview-Aufruf ist erforderlich; der aktuelle Zeitplan zielt auf die unveröffentlichte Website.",
+  previewKey: "Schlüssel des externen Preview-Zeitplans", previewTarget: "Adresse des externen Aufrufs",
+  storage: "R2/B2-Konfiguration", tariffs: "Preise und Dauer", incomplete: "Legen Sie in den Feldern oben den ersten und den Wiederholungspreis, die Dauer und die Verfügbarkeit fest.",
+  music_background_unavailable: "Hintergrundverarbeitung nicht verfügbar", music_storage_not_configured: "R2/B2 nicht eingerichtet", music_no_eligible_generator: "Kein geeigneter Primärgenerator ausgewählt",
+  music_primary_disabled: "Primärgenerator deaktiviert", music_provider_not_configured: "Schlüssel des gewählten Dienstes fehlt", card_mp4_service_not_configured: "MP4-Dienst oder RunPod-Schlüssel fehlt",
+  music_dispatch_not_activated: "Auftragsverarbeitung deaktiviert", music_tariffs_not_configured: "Preise und Dauer fehlen", music_processing_not_activated: "Erlauben Sie zuerst Verarbeitung und Erstellung", music_customer_not_activated: "Kundenzugang deaktiviert",
+};
+const FR: typeof RU = {
+  title: "Activation de la musique Create Card", on: "activé", off: "désactivé", configured: "configuré", missing: "non configuré",
+  dispatch_enabled: "Traitement des nouvelles tâches", generation_enabled: "Création de nouvelles compositions", customer_enabled: "Accès des clients à la musique",
+  confirm: "Ce sont des interrupteurs communs du système musical. Ils concernent les produits dont les tarifs musicaux sont activés. Autoriser cette fonction et les opérations payantes associées ?",
+  owner: "Seul le Super Admin peut activer la musique.", primary: "Principal", backup: "Secours", credentials: "Clés des services", unchecked: "Présence des clés vérifiée ; l'accès aux fournisseurs et la création de MP4 n'ont pas été testés.",
+  background: "Traitement en arrière-plan (Preview)", backgroundMissing: "Aucun appel confirmé. Un appel externe authentifié vers Preview est requis ; la planification actuelle vise le site non publié.",
+  previewKey: "Clé de la planification externe Preview", previewTarget: "Adresse de l'appel externe",
+  storage: "Configuration R2/B2", tariffs: "Prix et durée", incomplete: "Définissez le premier prix, le prix de répétition, la durée et la disponibilité dans les champs ci-dessus.",
+  music_background_unavailable: "Traitement en arrière-plan indisponible", music_storage_not_configured: "R2/B2 non configurés", music_no_eligible_generator: "Aucun générateur principal adapté sélectionné",
+  music_primary_disabled: "Générateur principal désactivé", music_provider_not_configured: "Clé du service sélectionné manquante", card_mp4_service_not_configured: "Service MP4 ou clé RunPod manquant",
+  music_dispatch_not_activated: "Traitement des tâches désactivé", music_tariffs_not_configured: "Prix et durée manquants", music_processing_not_activated: "Autorisez d'abord le traitement et la création", music_customer_not_activated: "Accès des clients désactivé",
+};
+const ACTIVATION: Record<string, typeof RU> = { ru: RU, en: EN, uk: UK, pl: PL, de: DE, fr: FR };
 export function MusicActivationPanel({ data, onSaved }: { data: Admin; onSaved: () => Promise<unknown> }) {
-  const { lang } = useI18n(); const c = musicCopy(lang); const t = lang === "ru" ? RU : EN;
+  const { lang } = useI18n(); const c = musicCopy(lang); const t = ACTIVATION[lang] ?? EN;
   const setFlag = useServerFn(setMusicRuntimeFlag);
   const [busy, setBusy] = useState(false);
   const readiness = data.readiness;

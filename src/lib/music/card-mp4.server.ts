@@ -81,7 +81,7 @@ async function processCardMp4(id: string) {
     if (Number.isSafeInteger(result.executionTime) && ["FAILED", "CANCELLED", "TIMED_OUT", "COMPLETED"].includes(result.status ?? "")) {
       const { noteOperationExpense } = await import("@/lib/provider-finance/operations.server");
       await noteOperationExpense({
-        source: "create_card_mp4", key: job.id, product: "create_card", provider: "RunPod", service: "Create Card MP4",
+        source: "create_card_mp4", key: job.retry_count ? `${job.id}:${job.retry_count}` : job.id, product: "create_card", provider: "RunPod", service: "Create Card MP4",
         operationId: job.provider_job_id ?? result.id ?? null, quantity: (result.executionTime ?? 0) / 1000, unit: "second", priceFrom: "account_second",
       });
     }

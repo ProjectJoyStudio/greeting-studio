@@ -1,3 +1,16 @@
+# Order 72.2 — Complete Music Functionality in Create Card
+
+- [x] Confirmed by reading code and database that the four choices (no music, free library music, paid instrumental, paid personalized song), separate first/repeat tariffs, price shown before confirmation, credit debit/refund and duplicate-charge protection, first-free-card library-only guards, PNG without music, static-image MP4 with full audio, actual-file download/share, stop-on-leave and single playback already exist. Nothing rebuilt; tariff values untouched (Create Card: instrumental 2/1 credits up to 30 s, song 3/1 credits up to 120 s).
+- [x] Missing connection: a video file whose preparation definitely failed permanently blocked the order. Migration 0193 adds retry_count and failure_history and lets the owner's next Download/Share prepare it again from the current finished card and chosen music, at most twice, free of charge; the earlier failure is kept. Uncertain outcomes still wait for staff review. Each attempt's RunPod time is recorded separately in Provider Finance.
+- [x] Missing connection: the chosen music is shown by its title with its own player instead of an internal identifier; library tracks are labelled free.
+- [x] Missing connection: video-file states and refusal reasons are worded for customers in EN/RU/UK/PL/DE/FR instead of raw codes, including a note that the video is made from the card as it looked when the button was pressed.
+- [x] Existing administrator activation controls (music switches and the MP4 switch) reused unchanged; their labels now exist in all six languages (previously RU/EN).
+- [x] Automatic compilation passed. No tests, audits, browser/device checks, provider calls or paid generations performed; no switch changed.
+- [ ] Activation (owner): all four switches are off — processing new jobs, creating new compositions, customer music access, new MP4 jobs. They require a recent authenticated background callback (last one 6 Dec 2026; the managed schedule targets the unpublished site, or the separate Preview callback key must be used), a chosen and enabled main music generator with its key, R2/B2 settings, and the separately approved RunPod MP4 service with its endpoint and key. Until then customers can listen to library tracks but cannot attach music or receive an MP4.
+- [ ] Free library music with MP4 uses the same "customer music access" and MP4 switches as paid music; there is no separate switch for library-only delivery.
+- [ ] No staff action exists yet to resolve a video file in "needs review" (uncertain provider outcome); such an order stays fixed until then. After a definite failure and two failed retries the customer can still choose "No music" and receive the PNG; a paid song is not refunded automatically in that case.
+- Changed files: new src/lib/music/card-delivery-copy.ts; src/components/greeting-card/CardMusicPanel.tsx; src/routes/create-card.tsx; src/lib/music/card-mp4.server.ts; src/components/admin/music/MusicActivationPanel.tsx and MusicTariffsPanel.tsx; src/lib/music/AGENTS.md; generated database types and migration 0193; roadmap.md.
+
 # Order 72.1 — Photo compatibility and face detection
 
 - [x] Reuse existing OpenAI-on-Replicate and Replicate adapters with exact-version, schema-mapped photo inputs. Preserve Runware and photo-free requests; never activate a model or drop requested references.

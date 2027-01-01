@@ -22,3 +22,6 @@
 - pollMusic takes the provider recorded on the attempt, not the model key, so editing, switching off or retiring a model never blocks an attempt already sent.
 
 - Added Runware music models run only through the runware_music contract: the profile is what a Super Admin stated from the documentation (runwareMusicProfile validates fixed choices; MP3 and a text-only request must be confirmed, otherwise a draft) and runware-profile.ts builds the task from it. Both added-model kinds go through profiledRequest in providers.server.ts, so eligibility and submission can never disagree; built-in Runware payloads stay untouched.
+
+- A Create Card MP4 job is re-queued in place only by prepare_create_card_mp4 after a provider-confirmed "failed" (at most 2 retries, earlier attempt kept in failure_history, fresh input snapshot); every other state stays immutable, because uncertain outcomes must never be resubmitted.
+- Customer-facing Create Card music/delivery codes are worded in card-delivery-copy.ts (six languages); never show a raw status or error code to customers.

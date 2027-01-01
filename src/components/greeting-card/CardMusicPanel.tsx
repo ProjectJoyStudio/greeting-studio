@@ -15,6 +15,7 @@ import { nextMusicPrice } from "@/lib/music/operations";
 import type { CardMusicState } from "@/lib/music/operations";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
 import { musicReasonCopy } from "@/lib/music/blocker-copy";
+import { cardDeliveryErrorText, cardDeliveryText } from "@/lib/music/card-delivery-copy";
 
 export function CardMusicPanel({ sessionKey, stopToken = "" }: { sessionKey: string; stopToken?: string }) {
   const { lang } = useI18n();
@@ -31,6 +32,8 @@ export function CardMusicPanel({ sessionKey, stopToken = "" }: { sessionKey: str
   const qc = useQueryClient();
   const { total: credits, loading: creditsLoading, refresh: refreshCredits } = useCreditBalance();
   const r = musicReasonCopy(lang);
+  /** A refusal in the customer's language; codes without wording keep the general message. */
+  const problem = (e: unknown) => { const code = e instanceof Error ? e.message : ""; return cardDeliveryErrorText(lang, e) ?? (code && r(code) !== code ? r(code) : c.error); };
   const load = useServerFn(getCardMusic);
   const choose = useServerFn(selectCardMusic);
   const request = useServerFn(requestCardMusic);
@@ -49,12 +52,16 @@ export function CardMusicPanel({ sessionKey, stopToken = "" }: { sessionKey: str
     const selection = data.data.selection;
     setView(selection.mode === "generated" ? (data.data.history.find(h => h.id === selection.generationId)?.kind === "vocal" ? "vocal" : "instrumental") : selection.mode);
   }, [data.data]);
-  const tracks = useQuery({ queryKey: ["music-library-active"], queryFn: fetchActiveTracks, enabled: view === "library", retry: false });
+  const tracks = useQuery({ queryKey: ["music-library-active"], queryFn: fetchActiveTracks, enabled: view === "library" || data.data?.selection.mode === "library", retry: false });
+  const chosen = data.data?.selection;
+  const chosenTrack = chosen?.mode === "library" ? tracks.data?.find(track => track.id === chosen.trackId) : undefined;
+  const chosenSong = chosen?.mode === "generated" ? data.data?.history.find(item => item.id === chosen.generationId) : undefined;
+  const chosenUrl = chosenTrack?.audioUrl ?? chosenSong?.url ?? null;
   async function select(mode: "none" | "library" | "generated", id: string | null) {
     if (busy) return;
     setBusy(true);
     try { const state = await choose({ data: { sessionKey, mode, trackId: mode === "library" ? id : null, generationId: mode === "generated" ? id : null } }); qc.setQueryData(["card-music", sessionKey], state); }
-    catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
+    catch (e) { toast.error(problem(e)); }
     finally { setBusy(false); }
   }
   async function generate(brief: MusicBrief) {
@@ -64,7 +71,7 @@ export function CardMusicPanel({ sessionKey, stopToken = "" }: { sessionKey: str
     setBusy(true);
     requestKey.current ??= crypto.randomUUID();
     try { await request({ data: { sessionKey, brief, expectedPrice: next.price, requestKey: requestKey.current } }); requestKey.current = null; await data.refetch(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : c.error); }
+    catch (e) { toast.error(problem(e)); }
     finally { setBusy(false); }
   }
   return <section ref={root} onPlayCapture={event => { if (event.target instanceof HTMLMediaElement) { if (playing.current !== event.target) playing.current?.pause(); playing.current = event.target; } root.current?.querySelectorAll("audio,video").forEach(media => { if (media !== event.target && media instanceof HTMLMediaElement) media.pause(); }); }} className="space-y-4 border-t border-border pt-5"><h2 className="font-display text-lg font-semibold">{c.music}</h2>
@@ -74,8 +81,8 @@ export function CardMusicPanel({ sessionKey, stopToken = "" }: { sessionKey: str
       <div className="grid gap-2 sm:grid-cols-2">{(data.data.freeGrant ? ["none", "library"] as const : ["none", "library", "instrumental", "vocal"] as const).map(mode => <label key={mode} className="flex min-w-0 items-center gap-2 text-sm"><input type="radio" name={`card-music-${sessionKey}`} checked={view === mode} disabled={busy || data.data.closed} onChange={() => { setView(mode); if (mode === "none" && data.data.selection.mode !== "none") void select("none", null); }} /><span>{c[mode]}</span></label>)}</div>
       {data.data.freeGrant && <p className="text-sm text-muted-foreground">{photoCopy("freeMusic",lang)}</p>}
       {!data.data.deliveryReady && <p role="status" className="text-sm text-muted-foreground">{data.data.generationReady ? r("mp4_later") : c.offline}</p>}
-      {data.data.selection.mode !== "none" && <p className="text-sm">{c.selected}: {data.data.selection.trackId ?? data.data.selection.generationId}</p>}
-      {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
+      {data.data.selection.mode !== "none" && <div className="space-y-2 rounded-md border border-border p-3"><p className="min-w-0 break-words text-sm font-medium">{cardDeliveryText(lang, "selectedTitle")}: {chosenTrack?.title ?? chosenSong?.title ?? (data.data.selection.mode === "library" ? c.library : c.music)}</p>{chosenUrl && <audio controls preload="none" src={chosenUrl} className="h-10 w-full max-w-full" />}</div>}
+      {view === "library" && <div className="space-y-3">{tracks.isError && <p role="alert">{c.error}</p>}{(tracks.data ?? []).map(track => <div key={track.id} className="space-y-2 border-b border-border pb-3"><p className="text-sm">{track.title} · {cardDeliveryText(lang, "libraryFree")}</p>{track.audioUrl && <audio controls preload="none" src={track.audioUrl} className="h-10 w-full" />}<Button size="sm" variant="outline" disabled={busy || !data.data.deliveryReady || data.data.closed || data.data.selection.trackId === track.id} onClick={() => void select("library", track.id)}>{c.choose}</Button></div>)}</div>}
       {(view === "instrumental" || view === "vocal") && !data.data.closed && !data.data.freeGrant && <MusicBriefForm key={view} enhanced kind={view} sessionKey={sessionKey} {...(data.data.briefs[view] ? { initialBrief: data.data.briefs[view] } : {})} onSave={async brief => { await saveBrief({ data: { sessionKey, brief } }); qc.setQueryData<CardMusicState>(["card-music", sessionKey], prev => prev ? { ...prev, briefs: { ...prev.briefs, [brief.kind]: brief } } : prev); }} blockers={data.data.generationBlockers ?? []} balance={creditsLoading ? null : credits} maximumSeconds={data.data.tariffs[view].seconds} price={nextMusicPrice(data.data.tariffs[view], data.data.history, view).price} repeat={nextMusicPrice(data.data.tariffs[view], data.data.history, view).repeat} busy={busy} ready={data.data.generationReady && nextMusicPrice(data.data.tariffs[view], data.data.history, view).available} onGenerate={generate} />}
       <MusicHistory items={data.data.history} {...(data.data.deliveryReady && !data.data.closed && !data.data.freeGrant ? { onSelect: (id: string) => void select("generated", id) } : {})} />
     </>}
