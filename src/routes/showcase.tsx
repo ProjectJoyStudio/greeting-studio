@@ -32,11 +32,16 @@ export const Route = createFileRoute("/showcase")({
   }),
   loader: ({ context }) => Promise.all(SHOWCASE_CATEGORIES.map((category) => context.queryClient.ensureInfiniteQueryData(publicShowcaseOptions(category)))),
   errorComponent: ShowcaseError,
-  notFoundComponent: ShowcaseError,
+  notFoundComponent: ShowcaseNotFound,
   component: ShowcasePage,
 });
 
 function ShowcaseError() {
+  const { lang } = useI18n();
+  return <SiteLayout><p className="mx-auto max-w-7xl px-5 py-12" role="alert">{sw(lang, "unavailable")}</p></SiteLayout>;
+}
+
+function ShowcaseNotFound() {
   const { lang } = useI18n();
   return <SiteLayout><p className="mx-auto max-w-7xl px-5 py-12" role="alert">{sw(lang, "unavailable")}</p></SiteLayout>;
 }
