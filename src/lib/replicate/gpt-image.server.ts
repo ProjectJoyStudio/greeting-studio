@@ -85,6 +85,7 @@ export async function renderGptImage(input: {
   aspectRatio?: string;
   timeoutMs?: number;
   checkpoint?: ImagePredictionCheckpoint;
+  referenceRequest?: { version: string; input: Record<string,unknown> };
 }): Promise<GptImageOutput> {
   const token = process.env["REPLICATE_API_TOKEN"];
   if (!token) {
@@ -94,10 +95,10 @@ export async function renderGptImage(input: {
 
   let created: Response;
   try {
-    created = await fetch(`${API_BASE}/models/${GPT_IMAGE_MODEL}/predictions`, {
+    created = await fetch(input.referenceRequest ? `${API_BASE}/predictions` : `${API_BASE}/models/${GPT_IMAGE_MODEL}/predictions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
+      body: JSON.stringify(input.referenceRequest ? {version:input.referenceRequest.version,input:{...input.referenceRequest.input,quality:input.quality}} : {
         input: {
           prompt: input.prompt,
           quality: input.quality,

@@ -569,7 +569,9 @@ function CreateCardPage() {
           setAttempts((a) => ({ ...a, used: a.allowed, remaining: 0 }));
           return false;
         }
-        toast.error(`${t("gc_err_generate")} (${res.errorCode})`);
+        if(res.errorCode.startsWith('photo_')) {
+          toast.error(photoCopy(res.errorCode==='photo_model_unavailable' ? 'unavailable' : res.errorCode==='photo_limits' ? 'limitError' : res.errorCode==='photo_no_faces' ? 'noFaces' : 'unknown',lang));
+        } else toast.error(`${t("gc_err_generate")} (${res.errorCode})`);
         return false;
       }
       hydrated.current.add(res.cardId);

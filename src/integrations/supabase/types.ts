@@ -5452,6 +5452,9 @@ export type Database = {
           storage_bucket: string
           storage_path: string
           user_id: string
+          verified_at: string | null
+          verified_face_count: number | null
+          verified_sha256: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5466,6 +5469,9 @@ export type Database = {
           storage_bucket?: string
           storage_path: string
           user_id: string
+          verified_at?: string | null
+          verified_face_count?: number | null
+          verified_sha256?: string | null
         }
         Update: {
           active?: boolean
@@ -5479,6 +5485,9 @@ export type Database = {
           storage_bucket?: string
           storage_path?: string
           user_id?: string
+          verified_at?: string | null
+          verified_face_count?: number | null
+          verified_sha256?: string | null
         }
         Relationships: [
           {
@@ -19281,6 +19290,17 @@ export type Database = {
       touch_generator_queue_jobs: {
         Args: { p_job_keys: string[] }
         Returns: number
+      }
+      verify_create_card_photo: {
+        Args: {
+          _faces: number
+          _id: string
+          _max_faces: number
+          _max_photos: number
+          _sha: string
+          _user: string
+        }
+        Returns: undefined
       }
     }
     Enums: {

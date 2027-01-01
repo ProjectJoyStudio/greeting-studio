@@ -46,8 +46,15 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
     const { cardReferences, cardPhotoPolicy, acceptsCardPhotos } = await import("./photos.server");
     let references: { urls: string[]; faces: number };
     try { references = await cardReferences(context.userId, data.sessionKey, data.photoIds ?? []); }
-    catch (e) { return { ok: false, errorCode: "photo_count_unverified", errorMessage: e instanceof Error ? e.message : "Photo validation unavailable." }; }
+    catch (e) {
+      const message=e instanceof Error ? e.message : '';
+      const code=message.includes('photo_limits') ? 'photo_limits' : message.includes('photo_no_faces') ? 'photo_no_faces' : 'photo_count_unverified';
+      return {ok:false,errorCode:code,errorMessage:'Photo validation could not complete.'};
+    }
     const photoPolicy = await cardPhotoPolicy();
+    const { cardReferenceProfile, cardReferenceInput } = await import('./photo-reference');
+    const { readCatalogModel } = await import('@/lib/admin/generators/catalog.server');
+    const referenceProfiles = new Map<string,NonNullable<ReturnType<typeof cardReferenceProfile>>>();
 
     let imageSource: string | null = null;
     let imageBytes: Uint8Array | null = null;
@@ -94,10 +101,19 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         errorMessage: "No image generator is configured for greeting cards right now.",
       };
     }
-    const chosen = order.filter(key => {
+    const chosen: string[] = [];
+    for (const key of order) {
       const policy = photoPolicy.find(m => m.key === key);
-      return policy && acceptsCardPhotos(policy, references.urls.length, references.faces);
-    });
+      if (!policy || !acceptsCardPhotos(policy,references.urls.length,references.faces)) continue;
+      if (references.urls.length && !isRunwareImageKey(key)) {
+        const model=GPT_BY_KEY[key] ? 'openai/gpt-image-1.5' : MODEL_BY_KEY[key];
+        if(!model) continue;
+        const profile=cardReferenceProfile(await readCatalogModel('Replicate',model));
+        if(!profile || references.urls.length>profile.max || references.urls.length<profile.min) continue;
+        referenceProfiles.set(key,profile);
+      }
+      chosen.push(key);
+    }
     if (!chosen.length) return { ok: false, errorCode: "photo_model_unavailable", errorMessage: "No configured model supports this photograph and face count." };
     const preparedPrompt = (await prepareCustomerImagePrompt(data.prompt, attempt)).english;
     const enginePrompt = references.urls.length ? `${preparedPrompt}\nCreate one static greeting-card composition containing the requested people from the reference photographs. Preserve their facial resemblance as accurately as possible. No collage of separate outputs; no animation.` : preparedPrompt;
@@ -177,7 +193,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         try {
           const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
           const rendered = await withGeneratorSlot(key, () =>
-            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint })),
+            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint,
+              ...(referenceProfiles.has(key) ? {referenceRequest:{version:referenceProfiles.get(key)!.version,input:cardReferenceInput(referenceProfiles.get(key)!,enginePrompt,references.urls)}} : {}) })),
             { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
           imageBytes = rendered.bytes;
@@ -216,7 +233,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       const model = MODEL_BY_KEY[key];
       if (!model) continue;
       try {
-        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
+        const profile=referenceProfiles.get(key);
+        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint,profile ? {version:profile.version,input:cardReferenceInput(profile,enginePrompt,references.urls)} : undefined)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
         imageSource = imageUrl;
         winningAttempt = providerAttempt;
           winningKey = key;

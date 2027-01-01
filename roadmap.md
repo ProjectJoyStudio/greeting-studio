@@ -1,3 +1,15 @@
+# Order 72.1 — Photo compatibility and face detection
+
+- [x] Reuse existing OpenAI-on-Replicate and Replicate adapters with exact-version, schema-mapped photo inputs. Preserve Runware and photo-free requests; never activate a model or drop requested references.
+- [x] Derive photo parameter names, single/list form and model limits from existing cached provider metadata. Administrator photo limits are clamped on the server to the adapter limit; incomplete metadata blocks references, not ordinary requests.
+- [x] Keep native FaceDetector and add the lightweight MIT-licensed pico cascade locally for browsers without it; optimize JPEGs first. Independent server JPEG decoding/counting never trusts the browser estimate.
+- [x] Migration 0192: verified face count, SHA-256 and verification time; service-only order-locked verification checks aggregate photo/face limits and gates ready state. Re-check physical bytes/counts before photo dispatch; preserve previously accepted photos when an extra upload fails.
+- [x] Update photo guidance in EN/RU/UK/PL/DE/FR. Preserve storage/cleanup, financial/attempt/first-free rules, music and all other products.
+- [x] Automatic compilation passed; regression cases written but not run. No tests, audits, browser/device checks, provider API requests, paid generation or model activation performed.
+- [ ] Owner-configured compatible routing is still required. OpenAI is supported through the project's existing Replicate adapter, not a new direct OpenAI connection. Its reference metadata is not currently saved; list-input schemas need documented item types/maxima via the owner's separately authorized metadata refresh. Unsupported or insufficiently described models remain photo-ineligible.
+- [ ] Local and server detectors can miss tiny, rotated or obscured faces or report false positives. Server enforcement is of independently detected counts, not a guarantee of every human face. Native/fallback counts can differ and a server refusal keeps existing work. Actual Android/iOS/tablet/desktop behaviour and provider acceptance are unverified by request.
+- Technical scope: shared fixed detector/model, bounded 1024px JPEG decoding and 640px scan; existing maximum configurable 8 photos/50 detected faces, default 5/5. New files: face-count.ts, photo-reference.ts/.test.ts, photo-capabilities.server.ts, photo-verification.server.ts, detector asset pointer and public license. Changed: local-photo.ts, photo-settings.ts, photos.server.ts/.functions.ts, card-image.server.ts, existing Replicate adapters, generator catalog/settings, CardPhotosPanel.tsx, CardPhotoModelControls.tsx, photos-i18n.ts, Create Card photo-error messages and generated database types.
+
 # Order 72 — Personalized Create Card
 
 - [x] Add private order-owned photographs, local face counting and EN/RU/UK/PL/DE/FR guidance. Unknown counts are blocked; failed uploads preserve existing work.
@@ -5,8 +17,8 @@
 - [x] Reuse library/instrumental/song selection, tariffs and PNG/static-MP4 delivery. First-free orders have library-only choices and server/database guards against paid song/music generation.
 - [x] Include photographs in storage_file_refs and existing card_order_media inventory, original order deadlines, exact R2/B2 cleanup and backup fences. No cleanup switches or schedules changed.
 - [x] Automatic compilation passed. Policy regression cases added but not run. No tests, audits, browser/device checks, provider execution, generation, file deletions or payment activation performed.
-- [ ] Photo use waits on owner-configured compatible routing. Existing defaults select photo-free Replicate engines; reference support currently comes only from Runware engines already marked compatible in the existing catalogue. Added and Replicate adapters are not claimed photo-compatible.
-- [ ] Local FaceDetector availability and accuracy depend on the browser/device; missing detection blocks photo addition. Browser counts are explicitly not tamper-proof. Broader detection coverage and resemblance remain unverified.
+- [x] Photo routing and detector completion continued in Order 72.1 below; owner activation remains separate.
+- [x] Independent server counting and a local fallback added in Order 72.1. Accuracy, device coverage and resemblance remain unverified.
 - [ ] Customer music generation/dispatch and MP4 delivery are currently switched off in the existing settings. Library selection for final audio cards remains gated by delivery readiness; activation requires separate owner authorization and existing readiness prerequisites.
 - Technical limits: 8 reference photographs / 50 faces maximum configurable in this existing adapter; original uploads up to 10 MB, optimized JPEG uploads up to 4 MB. Incomplete/removed photos stay private until the same order's verified cleanup; unfinished orders have no countdown.
 

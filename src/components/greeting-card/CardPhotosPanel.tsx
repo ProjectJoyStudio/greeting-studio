@@ -50,7 +50,7 @@ export function CardPhotosPanel({ sessionKey, disabled, onChange }: { sessionKey
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label={c('add')} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file) void add(file);}} />
       <Button variant="outline" disabled={disabled||busy||data.data.closed||!data.data.maxPhotos||photos.length>=data.data.maxPhotos} onClick={()=>input.current?.click()}>{c('add')}</Button>
       {busy && <p role="status" className="text-sm">{c('detecting')}</p>}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{photos.map(p=><div key={p.id} className="space-y-2 rounded-xl border border-border p-2">{p.url && <img src={p.url} alt={c('title')} className="h-28 w-full object-contain" />}<p className="text-xs">{c('faces')}: {p.faces}</p><Button size="sm" variant="outline" disabled={disabled||busy||data.data.closed} onClick={()=>void remove(p.id)}>{c('remove')}</Button></div>)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{photos.map(p=><div key={p.id} className="space-y-2 rounded-xl border border-border p-2">{p.url && <img src={p.url} alt={c('title')} className="h-28 w-full object-contain" />}<p className="text-xs">{c('faces')}: {p.faces}</p>{!p.ready && !busy && <p role="status" className="text-xs text-muted-foreground">{c('unknown')}</p>}<Button size="sm" variant="outline" disabled={disabled||busy||data.data.closed} onClick={()=>void remove(p.id)}>{c('remove')}</Button></div>)}</div>
     </>}
   </section>;
 }

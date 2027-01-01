@@ -163,6 +163,11 @@ function summarizeInputs(openapi: unknown): { fields: Record<string, InputField>
       if (typeof prop["minimum"] === "number") field.min = prop["minimum"] as number;
       if (typeof prop["maximum"] === "number") field.max = prop["maximum"] as number;
       if (typeof prop["maxLength"] === "number") field.maxLength = prop["maxLength"] as number;
+      if (typeof prop["maxItems"] === "number") field.maxItems = prop["maxItems"] as number;
+      if (typeof prop["minItems"] === "number") field.minItems = prop["minItems"] as number;
+      const items = prop["items"] as Schema | undefined;
+      if (typeof items?.["format"] === "string") field.itemFormat = items["format"] as string;
+      if (prop["default"] === null || ['string','number','boolean'].includes(typeof prop["default"])) field.default = prop["default"] as string | number | boolean | null;
       if (required.includes(name)) field.required = true;
       fields[name] = field;
     }

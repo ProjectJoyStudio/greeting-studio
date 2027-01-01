@@ -115,6 +115,7 @@ export async function runModel(
   prompt: string,
   timeoutMs = 120_000,
   checkpoint?: ImagePredictionCheckpoint,
+  referenceRequest?: { version: string; input: Record<string,unknown> },
 ): Promise<GenerationSuccess> {
   const token = readToken();
   const diag: AttemptDiagnostics = {
@@ -125,10 +126,10 @@ export async function runModel(
   };
 
   // Official model endpoint — resolves the latest version server-side.
-  const createRes = await fetch(`${API_BASE}/models/${model}/predictions`, {
+  const createRes = await fetch(referenceRequest ? `${API_BASE}/predictions` : `${API_BASE}/models/${model}/predictions`, {
     method: "POST",
     headers: authHeaders(token),
-    body: JSON.stringify({ input: buildInput(model, prompt) }),
+    body: JSON.stringify(referenceRequest ? {version:referenceRequest.version,input:referenceRequest.input} : { input: buildInput(model, prompt) }),
   });
   diag.httpStatus = createRes.status;
 

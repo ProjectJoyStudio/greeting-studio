@@ -78,6 +78,10 @@ export interface InputField {
   max?: number;
   /** Longest text the provider states for a string input. */
   maxLength?: number;
+  maxItems?: number;
+  minItems?: number;
+  itemFormat?: string;
+  default?: string | number | boolean | null;
   required?: boolean;
 }
 

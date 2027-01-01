@@ -60,7 +60,9 @@ export async function readGeneratorSettings(db?: SettingsDb): Promise<GeneratorC
   if (error) throw new Error(`Could not read generator settings: ${messageOf(error)}`);
   // Added models are part of the same configuration: without them a selected
   // model would look "unknown" and be dropped, so an unreadable list fails.
-  return mergeGeneratorSettings(data?.value ?? null, await readCustomGenerators(db));
+  const custom = await readCustomGenerators(db);
+  const { applyCardPhotoCapabilities } = await import('@/lib/greeting-card/photo-capabilities.server');
+  return applyCardPhotoCapabilities(mergeGeneratorSettings(data?.value ?? null, custom), custom, data?.value ?? null);
 }
 
 /** Used by background routing, where no administrator session exists. */
@@ -80,7 +82,9 @@ export async function writeGeneratorSettings(
   db?: SettingsDb,
 ): Promise<GeneratorControlSettings> {
   const client = db ?? (await admin());
-  const merged = mergeGeneratorSettings(next, await readCustomGenerators(db));
+  const custom = await readCustomGenerators(db);
+  const { applyCardPhotoCapabilities } = await import('@/lib/greeting-card/photo-capabilities.server');
+  const merged = await applyCardPhotoCapabilities(mergeGeneratorSettings(next, custom), custom, next);
   const { error } = await client
     .from("app_settings")
     .upsert(
@@ -316,7 +320,9 @@ export async function saveGeneratorSettingsAs(
   // Read and written with the server's own access: the browser session can
   // no longer write this record, so the checks below cannot be bypassed.
   const before = await readGeneratorSettings();
-  const wanted = mergeGeneratorSettings(input, await readCustomGenerators());
+  const custom = await readCustomGenerators();
+  const { applyCardPhotoCapabilities } = await import('@/lib/greeting-card/photo-capabilities.server');
+  const wanted = await applyCardPhotoCapabilities(mergeGeneratorSettings(input, custom),custom,input);
   // Archive and removal have their own confirmed actions; an ordinary save
   // can neither set nor clear them.
   for (const [key, entry] of Object.entries(wanted.generators)) {
