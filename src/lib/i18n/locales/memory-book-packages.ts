@@ -42,7 +42,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 credit = 0.50 €",
     mbp_selected: "{c} credits = {e}",
     mbp_buy: "Buy",
-    mbp_gift: "With your first credit purchase you receive 4 extra credits as a gift.",
     mbp_payment_pending:
       "Payment is not connected yet. Your request has been saved and no credits have been added.",
     mbp_access_title: "Memory Book creation",
@@ -104,7 +103,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 кредит = 0,50 €",
     mbp_selected: "{c} кредитов = {e}",
     mbp_buy: "Купить",
-    mbp_gift: "При первой покупке кредитов вы получаете в подарок ещё 4 кредита.",
     mbp_payment_pending:
       "Оплата пока не подключена. Ваш запрос сохранён, кредиты не начислены.",
     mbp_access_title: "Создание Книги воспоминаний",
@@ -166,7 +164,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 Credit = 0,50 €",
     mbp_selected: "{c} Credits = {e}",
     mbp_buy: "Kaufen",
-    mbp_gift: "Bei Ihrem ersten Credit-Kauf erhalten Sie 4 zusätzliche Credits geschenkt.",
     mbp_payment_pending:
       "Die Zahlung ist noch nicht angebunden. Ihre Anfrage wurde gespeichert, es wurden keine Credits gutgeschrieben.",
     mbp_access_title: "Erinnerungsbuch erstellen",
@@ -228,7 +225,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 кредит = 0,50 €",
     mbp_selected: "{c} кредитів = {e}",
     mbp_buy: "Купити",
-    mbp_gift: "За першу покупку кредитів ви отримуєте в подарунок ще 4 кредити.",
     mbp_payment_pending:
       "Оплата ще не підключена. Ваш запит збережено, кредити не нараховано.",
     mbp_access_title: "Створення Книги спогадів",
@@ -290,7 +286,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 crédit = 0,50 €",
     mbp_selected: "{c} crédits = {e}",
     mbp_buy: "Acheter",
-    mbp_gift: "Lors de votre premier achat de crédits, vous recevez 4 crédits en cadeau.",
     mbp_payment_pending:
       "Le paiement n'est pas encore connecté. Votre demande est enregistrée et aucun crédit n'a été ajouté.",
     mbp_access_title: "Création du Livre de souvenirs",
@@ -352,7 +347,6 @@ export const MEMORY_BOOK_PACKAGES_I18N: Record<Lang, Dict> = {
     mbp_credit_rate: "1 kredyt = 0,50 €",
     mbp_selected: "{c} kredytów = {e}",
     mbp_buy: "Kup",
-    mbp_gift: "Przy pierwszym zakupie kredytów otrzymujesz w prezencie dodatkowe 4 kredyty.",
     mbp_payment_pending:
       "Płatność nie jest jeszcze podłączona. Twoje zgłoszenie zostało zapisane, kredyty nie zostały dodane.",
     mbp_access_title: "Tworzenie Księgi wspomnień",

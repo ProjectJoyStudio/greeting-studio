@@ -2,20 +2,18 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BookOpen, Coins, Gift, Layers, Timer } from "lucide-react";
+import { BookOpen, Coins, Layers, Timer } from "lucide-react";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import { CreditQuantityControl } from "@/components/credits/CreditQuantityControl";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useCreditBalance } from "@/lib/credits/useCreditBalance";
+import { CREDIT_PURCHASE_MIN } from "@/lib/credits/purchase-rules";
 import {
-  CREDIT_MAX,
-  CREDIT_MIN,
-  CREDIT_STEP,
   MEMORY_BOOK_MAX_LEAVES,
   MEMORY_BOOK_MAX_VIDEOS,
   MEMORY_BOOK_PACKAGES,
@@ -85,7 +83,7 @@ function MemoryBookPackagesPage() {
   const videosFull = activeBook ? activeBook.videoCapacity >= MEMORY_BOOK_MAX_VIDEOS : false;
   const [leafBusy, setLeafBusy] = useState<string | null>(null);
   const [leafNotice, setLeafNotice] = useState<string | null>(null);
-  const [creditAmount, setCreditAmount] = useState(CREDIT_MIN);
+  const [creditAmount, setCreditAmount] = useState(CREDIT_PURCHASE_MIN);
   const [creditNotice, setCreditNotice] = useState<string | null>(null);
   const [creditBusy, setCreditBusy] = useState(false);
 
@@ -185,9 +183,9 @@ function MemoryBookPackagesPage() {
     }
     setCreditBusy(true);
     try {
-      await startPurchase({ data: { credits: creditAmount } });
+      const result = await startPurchase({ data: { credits: creditAmount } });
       // No payment provider is connected: nothing is credited yet.
-      setCreditNotice(t("mbp_payment_pending"));
+      setCreditNotice(t(result.ok ? "mbp_payment_pending" : "mbp_err_failed"));
     } catch {
       setCreditNotice(t("mbp_err_failed"));
     } finally {
@@ -238,14 +236,7 @@ function MemoryBookPackagesPage() {
           <p className="text-sm text-muted-foreground">{t("mbp_credit_rate")}</p>
 
           <div className="mt-4">
-            <Slider
-              value={[creditAmount]}
-              min={CREDIT_MIN}
-              max={CREDIT_MAX}
-              step={CREDIT_STEP}
-              onValueChange={(v) => setCreditAmount(v[0] ?? CREDIT_MIN)}
-              aria-label={t("mbp_buy_credits_title")}
-            />
+            <CreditQuantityControl credits={creditAmount} onChange={setCreditAmount} />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="font-display text-lg font-semibold">
                 {fill(t("mbp_selected"), { c: creditAmount, e: formatEuro(euroForSlider) })}
@@ -255,11 +246,6 @@ function MemoryBookPackagesPage() {
               </Button>
             </div>
           </div>
-
-          <p className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
-            <Gift className="mt-0.5 h-4 w-4 text-primary" aria-hidden />
-            {t("mbp_gift")}
-          </p>
 
           {creditNotice ? (
             <p className="mt-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3 text-sm">

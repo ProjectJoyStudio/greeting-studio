@@ -1,3 +1,12 @@
+# Order 69 — Finalize credit purchase rules
+
+- [x] First-purchase bonus removed permanently: confirming a paid purchase adds only the purchased credits; the database refuses any bonus on a purchase order; the bonus message (six languages), constant and eligibility function are deleted. Historical transactions and balances untouched.
+- [x] Memory Book credit purchase: 10–1,000 credits in steps of 1 with the same −1/+1 control as `/credits` (one shared component), price shown immediately; packages and tariffs unchanged.
+- [x] One set of purchase rules for pages and server (`src/lib/credits/purchase-rules.ts`): whole 10–1,000 credits, EUR, exactly 50 cents per credit; the database enforces the same on every order.
+- [x] Orders cannot be altered; only a waiting order can be paid, failed or cancelled; a failed or cancelled order can never be confirmed; a paid order is credited once; one provider payment fits one order.
+- [ ] Waits for the owner: connecting and authorizing a payment provider. Payments stay disabled; nothing is credited.
+- Not performed by request: tests (a rule test was written, not run), audits, browser checks, provider calls, paid generations.
+
 # Order 68 — Remove obsolete Admin Promotions and demonstration economy modules
 
 - [x] Remove `/admin/promotions`, its navigation entry and six-language navigation label.

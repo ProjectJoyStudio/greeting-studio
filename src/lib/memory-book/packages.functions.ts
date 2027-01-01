@@ -3,16 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { purchasedStorageExpiry } from "./dashboard-classification";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  CREDIT_EURO_CENTS,
-  CREDIT_MAX,
-  CREDIT_MIN,
-  EXTRA_LEAF_STANDARD,
-  EXTRA_LEAF_VIDEO,
-  EXTRA_STORAGE_MONTH,
-  EXTRA_STORAGE_WEEK,
-  findPackage,
-} from "./packages";
+import { creditPurchaseQuote } from "@/lib/credits/purchase-rules";
+import { findPackage } from "./packages";
 
 export interface MemoryBookProject {
   id: string;
@@ -174,30 +166,28 @@ export const purchaseMemoryBookPackage = createServerFn({ method: "POST" })
 
 /**
  * Registers the intent to buy credits. No payment provider is connected yet,
- * so the order stays unpaid: no credits and no first-purchase gift are added
- * until a real provider confirms the payment through `confirm_credit_purchase`.
+ * so the order stays unpaid and no credits are added until a real provider
+ * confirms the payment through `confirm_credit_purchase`. Only a whole
+ * quantity from 10 to 1,000 is accepted; the price is always computed here.
  */
 export const startCreditPurchase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { credits: number }) => ({
-    credits: Math.round(Number(input?.credits ?? 0)),
-  }))
+  .inputValidator((input: { credits: number }) => ({ credits: Number(input?.credits) }))
   .handler(
     async ({
       data,
       context,
     }): Promise<{ ok: boolean; orderId?: string; paymentReady: false; error?: string }> => {
-      const credits = data.credits;
-      if (!Number.isFinite(credits) || credits < CREDIT_MIN || credits > CREDIT_MAX) {
-        return { ok: false, paymentReady: false, error: "invalid_amount" };
-      }
+      const quote = creditPurchaseQuote(data.credits);
+      if (!quote) return { ok: false, paymentReady: false, error: "invalid_amount" };
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: row, error } = await supabaseAdmin
         .from("credit_purchase_orders")
         .insert({
           user_id: context.userId,
-          credits,
-          amount_cents: credits * CREDIT_EURO_CENTS,
+          credits: quote.credits,
+          amount_cents: quote.amountCents,
+          currency: quote.currency,
           status: "pending",
         })
         .select("id")
@@ -206,18 +196,6 @@ export const startCreditPurchase = createServerFn({ method: "POST" })
       return { ok: true, orderId: (row as { id: string } | null)?.id, paymentReady: false };
     },
   );
-
-/** Whether the customer's next confirmed payment would still earn the +4 gift. */
-export const getFirstPurchaseGiftStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ eligible: boolean }> => {
-    const { count } = await context.supabase
-      .from("credit_purchase_orders")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", context.userId)
-      .eq("status", "paid");
-    return { eligible: (count ?? 0) === 0 };
-  });
 
 /**
  * Adds paid storage time to ONE Memory Book. The extra time is always added on

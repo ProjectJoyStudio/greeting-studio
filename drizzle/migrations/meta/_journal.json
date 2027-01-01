@@ -1205,6 +1205,13 @@
       "when": 1798809036574,
       "tag": "0171_showcase_cleanup_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798814900365,
+      "tag": "0172_finalize_credit_purchase_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,8 @@
 // the price can never differ between what is shown and what is charged.
 // ---------------------------------------------------------------------------
 
+import { CREDIT_PRICE_CENTS } from "@/lib/credits/purchase-rules";
+
 export interface MemoryBookPackage {
   code: "mb_5" | "mb_10" | "mb_15";
   leaves: number;
@@ -30,15 +32,8 @@ export const EXTRA_LEAF_VIDEO = { credits: 8 };
 export const EXTRA_STORAGE_WEEK = { credits: 3, euro: 1.5 };
 export const EXTRA_STORAGE_MONTH = { credits: 10, euro: 5 };
 
-/** Buy Credits slider. 1 credit = 0.50 €. */
-export const CREDIT_MIN = 20;
-export const CREDIT_MAX = 1000;
-export const CREDIT_STEP = 10;
-export const CREDIT_EURO_CENTS = 50;
-/** Fixed gift added by the very first successfully confirmed credit payment. */
-export const FIRST_PURCHASE_BONUS_CREDITS = 4;
-
-export const creditsToEuro = (credits: number) => (credits * CREDIT_EURO_CENTS) / 100;
+/** Buy Credits: the shared purchase rules (10–1,000 whole credits, 1 credit = 0.50 €). */
+export const creditsToEuro = (credits: number) => (credits * CREDIT_PRICE_CENTS) / 100;
 
 export const findPackage = (code: string) =>
   MEMORY_BOOK_PACKAGES.find((p) => p.code === code) ?? null;

@@ -1,24 +1,21 @@
 import { useState } from "react";
-import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 
 import { GiftCardProduct } from "@/components/store/GiftCardProduct";
-import { Slider } from "@/components/ui/slider";
+import { CreditQuantityControl } from "@/components/credits/CreditQuantityControl";
 import { useI18n } from "@/lib/i18n";
+import { CREDIT_PRICE_CENTS, CREDIT_PURCHASE_MAX, CREDIT_PURCHASE_MIN } from "@/lib/credits/purchase-rules";
 import type { Lang } from "@/lib/i18n/types";
 import joyLogo from "@/assets/project-joy-logo.png.asset.json";
 
-const CREDIT_PRICE_EUR = 0.5;
 const FIXED_CREDIT_OPTIONS = [10, 20, 50, 100, 500] as const;
-const CUSTOM_CREDIT_MIN = 10;
-const CUSTOM_CREDIT_MAX = 1000;
-const CUSTOM_CREDIT_STEP = 1;
 
 export interface CreditPurchaseSelection {
   credits: number;
   priceEUR: number;
 }
 
-const priceFor = (credits: number) => credits * CREDIT_PRICE_EUR;
+const priceFor = (credits: number) => (credits * CREDIT_PRICE_CENTS) / 100;
 
 function formatPrice(value: number, lang: Lang) {
   return new Intl.NumberFormat(lang, {
@@ -76,7 +73,7 @@ function FixedCreditCard({ credits, featured = false }: { credits: number; featu
 
 function CustomCreditPurchase() {
   const { t, lang } = useI18n();
-  const [credits, setCredits] = useState(CUSTOM_CREDIT_MIN);
+  const [credits, setCredits] = useState(CREDIT_PURCHASE_MIN);
   const selection = { credits, priceEUR: priceFor(credits) };
   const number = new Intl.NumberFormat(lang);
 
@@ -88,41 +85,10 @@ function CustomCreditPurchase() {
         </h2>
         <p className="mt-2 text-center text-xs text-credit-muted">{t("credits_custom_sub")}</p>
         <div className="mt-7 px-2">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label={t("credits_decrease_quantity")}
-              disabled={credits <= CUSTOM_CREDIT_MIN}
-              onClick={() => setCredits((current) => Math.max(CUSTOM_CREDIT_MIN, current - CUSTOM_CREDIT_STEP))}
-              className="credit-buy-button flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Minus className="size-5" aria-hidden />
-            </button>
-          <Slider
-            className="credit-quantity-slider min-w-0 flex-1 py-3"
-            value={[credits]}
-            min={CUSTOM_CREDIT_MIN}
-            max={CUSTOM_CREDIT_MAX}
-            step={CUSTOM_CREDIT_STEP}
-            onValueChange={(values) => {
-              const next = Math.round(values[0] ?? CUSTOM_CREDIT_MIN);
-              setCredits(Math.min(CUSTOM_CREDIT_MAX, Math.max(CUSTOM_CREDIT_MIN, next)));
-            }}
-            aria-label={t("credits_custom_quantity")}
-          />
-            <button
-              type="button"
-              aria-label={t("credits_increase_quantity")}
-              disabled={credits >= CUSTOM_CREDIT_MAX}
-              onClick={() => setCredits((current) => Math.min(CUSTOM_CREDIT_MAX, current + CUSTOM_CREDIT_STEP))}
-              className="credit-buy-button flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Plus className="size-5" aria-hidden />
-            </button>
-          </div>
+          <CreditQuantityControl credits={credits} onChange={setCredits} />
           <div className="mx-14 mt-1 flex justify-between text-sm text-credit-muted">
-            <span>{number.format(CUSTOM_CREDIT_MIN)}</span>
-            <span>{number.format(CUSTOM_CREDIT_MAX)}</span>
+            <span>{number.format(CREDIT_PURCHASE_MIN)}</span>
+            <span>{number.format(CREDIT_PURCHASE_MAX)}</span>
           </div>
         </div>
       </div>
