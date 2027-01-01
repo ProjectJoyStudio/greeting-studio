@@ -11,13 +11,14 @@ import type {
   Presence,
 } from "./engine";
 import type { RightsFacts } from "./rights";
+import { templateCleanupEnabled, templateRightsFacts, templateFileReferences } from "./template-files.server";
 import { LEASE_SECONDS, runCleanup, runEntity } from "./engine";
 
 type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
 // The audit tables are new; keep calls loosely typed to avoid coupling.
 type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any; storage: Admin["storage"] };
 
-const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_order: 100, live_card: 500, live_animation: 500, pvg_project: 200, showcase_file: 100 };
+const LIMITS: Record<EntityType, number> = { card: 500, card_draft: 100, card_order_media: 100, live_order_music: 100, live_order: 100, live_card: 500, live_animation: 500, pvg_project: 200, showcase_file: 100, template_file: 100 };
 const TABLE: Record<EntityType, string> = {
   card: "user_greeting_cards",
   card_draft: "user_card_drafts",
@@ -28,6 +29,7 @@ const TABLE: Record<EntityType, string> = {
   live_animation: "live_card_animations",
   pvg_project: "pvg_projects",
   showcase_file: "showcase_retired_files",
+  template_file: "catalog_template_retired_files",
 };
 
 /** The owner's switch for removing unused Showcase files; unreadable or missing = off. */
@@ -124,6 +126,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     legacyExcluded: (type) => manualR2 && type === "pvg_project",
     newToken: () => crypto.randomUUID(),
     async listCandidates(type) {
+      if (type === "template_file") {
+        if (!(await templateCleanupEnabled(db))) return [];
+        let q = db.from(TABLE.template_file).select("id").is("permanently_deleted_at", null).lte("purge_after", new Date().toISOString());
+        if (opts.onlyIds) q = q.in("id", opts.onlyIds);
+        const r = await q.order("purge_after", { ascending: true }).order("id", { ascending: true }).limit(LIMITS.template_file);
+        if (r.error) throw new Error(`candidates ${type}: ${r.error.message}`);
+        return (r.data ?? []).map((row: { id: string }) => row.id);
+      }
       if (type === "showcase_file") {
         // Unused Showcase files are listed only while the owner's switch is on
         // and only with a recorded removal date; neither is set by default.
@@ -179,6 +189,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       return ids;
     },
     async loadEntity(type, id): Promise<EntityState | null> {
+      if (type === "template_file") {
+        const { data, error } = await db.from(TABLE.template_file).select("id,template_id,retired_at,purge_after,permanently_deleted_at").eq("id", id).maybeSingle();
+        if (error) throw new Error(`load ${type}: ${error.message}`);
+        return data ? { id: data.id, ownerUserId: null, deletedAt: data.retired_at, purgeAfter: data.purge_after ?? null, permanentlyDeleted: data.permanently_deleted_at !== null, storageProjectId: data.template_id } : null;
+      }
       if (type === "showcase_file") {
         const { data, error } = await db.from(TABLE.showcase_file).select("id,work_id,retired_at,purge_after,permanently_deleted_at").eq("id", id).maybeSingle();
         if (error) throw new Error(`load ${type}: ${error.message}`);
@@ -228,6 +243,11 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       const add = (bucket: unknown, key: unknown, role: string) => {
         if (typeof bucket === "string" && bucket && typeof key === "string" && key) out.push({ bucket, key, role });
       };
+      if (type === "template_file") {
+        const { data, error } = await db.from(TABLE.template_file).select("role,storage_path").eq("id", id).single();
+        if (error) throw new Error(error.message);
+        return withMarkedCopies([{ bucket: "r2", key: data.storage_path, role: data.role === "thumbnail" ? "template_thumbnail" : "template_image" }]);
+      }
       if (type === "showcase_file") {
         // Exactly the one recorded file; a Showcase folder is never enumerated.
         const { data, error } = await db.from(TABLE.showcase_file).select("role,storage_path").eq("id", id).single();
@@ -339,9 +359,9 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
     async activeRightsBlock(type, id) {
       const { rightsBlockFromFacts } = await import("./rights");
       const blocked = rightsBlockFromFacts(type, await loadRightsFacts(db, type, id, manualR2), new Date());
-      if (!blocked && type === "showcase_file") {
+      if (!blocked && (type === "showcase_file" || type === "template_file")) {
         for (const o of await deps.planObjects(type, id)) {
-          if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return "showcase_file_still_referenced";
+          if (await deps.referenceCount(o.bucket, o.key, type, id) !== 0) return type === "template_file" ? "template_file_still_referenced" : "showcase_file_still_referenced";
         }
         return null;
       }
@@ -399,14 +419,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         await must(db.from(TABLE.live_card).delete().eq("id", id));
       } else if (type === "live_animation") {
         await must(db.from(TABLE.live_animation).delete().eq("id", id));
-      } else if (type === "showcase_file") {
+      } else if (type === "showcase_file" || type === "template_file") {
         // The record is closed only when nothing uses the file and both
         // providers confirm it is gone.
         for (const f of await deps.planObjects(type, id)) {
-          if (await deps.referenceCount(f.bucket, f.key, type, id) !== 0) throw new Error("showcase_file_still_referenced");
-          if (await present(f.bucket, f.key) !== "absent") throw new Error("showcase_file_still_present");
+          if (await deps.referenceCount(f.bucket, f.key, type, id) !== 0) throw new Error(`${type}_still_referenced`);
+          if (await present(f.bucket, f.key) !== "absent") throw new Error(`${type}_still_present`);
         }
-        await must(db.from(TABLE.showcase_file).update({ permanently_deleted_at: new Date().toISOString() }).eq("id", id).is("permanently_deleted_at", null));
+        await must(db.from(TABLE[type]).update({ permanently_deleted_at: new Date().toISOString() }).eq("id", id).is("permanently_deleted_at", null));
       } else {
         if (await pvgR2()) {
           // Never call a project removed while a file of its own folder is
@@ -460,6 +480,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
         // A marked copy's own ledger row is not another owner of the file.
         refs += (other.data ?? []).filter((r: { source_table: string; file_id: string }) => r.source_table !== "content_marked_copies" && (r.source_table !== TABLE.card_draft || r.file_id !== id)).length;
       }
+      if (type === "template_file") refs += await templateFileReferences(db, bucket, key);
       if (type === "showcase_file") {
         // Active works and drafts (published or hidden), the other website
         // sections and every product record that names this exact file.
@@ -572,6 +593,7 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
     return r.data;
   };
   try {
+    if (type === "template_file") return templateRightsFacts(db, id);
     if (type === "showcase_file") {
       const file = await q(db.from(TABLE.showcase_file).select("work_id,role,permanently_deleted_at").eq("id", id).maybeSingle());
       if (!file || file.permanently_deleted_at) return null;
@@ -752,7 +774,10 @@ async function removeR2B2(db: Loose, key: string, guard?: () => Promise<boolean>
   try {
     // Stop the backup scheduler from copying it again while we delete.
     if (guard && !(await guard())) return { ok: false, listed: false, status: 409, message: "draft_eligibility_lost" };
-    if (guard) {
+    if (guard && key.startsWith("system/other/site/templates/")) {
+      const frozen = await db.rpc("freeze_catalog_template_backup", { _key: key });
+      if (frozen.error || frozen.data !== true) return { ok: false, listed: false, status: 503, message: "template_backup_busy_or_unknown" };
+    } else if (guard) {
       const match = key.match(/^users\/([0-9a-f-]+)\/standard-card\/([0-9a-f-]+)\//i);
       const order = match?.[2] ? await db.from("user_card_attempt_sessions").select("id").eq("id", match[2]).maybeSingle() : { data: null, error: null };
       if (order.error) return { ok: false, listed: false, status: 503, message: "order_scope_unknown" };

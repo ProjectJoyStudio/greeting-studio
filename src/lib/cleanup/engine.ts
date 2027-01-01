@@ -6,11 +6,11 @@
 // still needs it.
 
 /** Bump when cleanup behaviour changes; exposed by the scheduler endpoint to verify deployments. */
-export const CLEANUP_ENGINE_VERSION = "verified-2027-01-01-showcase-files";
+export const CLEANUP_ENGINE_VERSION = "verified-2027-01-01-template-files";
 import { draftRetentionReached } from "./draft-retention";
 
-export type EntityType = "card" | "card_draft" | "card_order_media" | "live_order_music" | "live_order" | "live_card" | "live_animation" | "pvg_project" | "showcase_file";
-export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project", "showcase_file"];
+export type EntityType = "card" | "card_draft" | "card_order_media" | "live_order_music" | "live_order" | "live_card" | "live_animation" | "pvg_project" | "showcase_file" | "template_file";
+export const ENTITY_TYPES: EntityType[] = ["card", "card_draft", "card_order_media", "live_order_music", "live_order", "live_card", "live_animation", "pvg_project", "showcase_file", "template_file"];
 
 export type ObjectStatus =
   | "PENDING"
@@ -47,6 +47,7 @@ export const ALLOWED_BUCKETS: Record<EntityType, string[]> = {
   live_animation: ["live-greeting-card-videos"],
   pvg_project: ["pvg-photos", "pvg-scenes", "generated-videos", "generated-audio", "voice-samples"],
   showcase_file: ["r2"],
+  template_file: ["r2"],
 };
 
 export interface EntityState {
@@ -150,6 +151,7 @@ export function inScope(type: EntityType, owner: string | null, bucket: string, 
   if (key.includes("..") || key.startsWith("/")) return false;
   // Showcase: a platform file without a customer owner; only the folder of the
   // work that stopped using it (R2 with its B2 copy), never another section.
+  if (type === "template_file") return bucket === "r2" && !!entityId && key.startsWith(`system/other/site/templates/${entityId}/`);
   if (type === "showcase_file") return bucket === "r2" && !!entityId && key.startsWith(`system/other/site/showcase/${entityId}/`);
   // PVG on R2 (with its B2 copy): only this project's own folder. Reached only
   // while the owner's new-cleanup switch is on (see processObject).
@@ -230,7 +232,7 @@ export async function processObject(
   if (type === "card_draft" && obj.bucket !== "r2" && entity.retentionKind !== "order_completed") {
     return { status: "PROTECTED_RETAINED", attempt, apiResult: "not_called", verification: "legacy_explicit_draft_retained", error: null, nextAttemptAt: null };
   }
-  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, type === "card_draft" || type === "showcase_file" ? entity.storageProjectId ?? undefined : entity.id, entity.storageProjectIds)) {
+  if (!inScope(type, entity.ownerUserId, obj.bucket, obj.key, type === "card_draft" || type === "showcase_file" || type === "template_file" ? entity.storageProjectId ?? undefined : entity.id, entity.storageProjectIds)) {
     // A product bucket, but not this owner's folder: ambiguous, ask an administrator.
     return { status: "NEEDS_REVIEW", attempt, apiResult: "not_called", verification: "owner_folder_mismatch", error: null, nextAttemptAt: null };
   }
@@ -266,7 +268,7 @@ export async function processObject(
     }
   }
 
-  if (type === "showcase_file") {
+  if (type === "showcase_file" || type === "template_file") {
     // Last look before an irreversible R2/B2 removal: the file is still the
     // same retired, due one, removal is still authorized and nothing uses it.
     try {
@@ -282,9 +284,9 @@ export async function processObject(
 
   let res: RemoveResult;
   try {
-    const guard = type === "card_draft" || type === "card_order_media" || (type === "live_order_music" || type === "live_order") ? async () => {
+    const guard = type === "template_file" || type === "card_draft" || type === "card_order_media" || (type === "live_order_music" || type === "live_order") ? async () => {
       const fresh = await deps.loadEntity(type, entity.id);
-      const due = type === "card_order_media" || type === "live_order_music" || type === "live_order" || fresh?.retentionKind === "order_completed" ? isEligible(fresh, deps.now()) : draftRetentionReached(fresh?.deletedAt ?? null, fresh?.purgeAfter ?? null, deps.now());
+      const due = type === "template_file" || type === "card_order_media" || type === "live_order_music" || type === "live_order" || fresh?.retentionKind === "order_completed" ? isEligible(fresh, deps.now()) : draftRetentionReached(fresh?.deletedAt ?? null, fresh?.purgeAfter ?? null, deps.now());
       return !!fresh && sameInstant(fresh.deletedAt, entity.deletedAt) && due && !(await rightsBlock(deps, type, entity.id)) && await deps.referenceCount(obj.bucket, obj.key, type, entity.id) === 0;
     } : undefined;
     res = await deps.remove(obj.bucket, obj.key, guard);
@@ -491,7 +493,7 @@ function count(rows: ObjectRow[]) {
 
 export async function runCleanup(deps: CleanupDeps, types: EntityType[] = ENTITY_TYPES): Promise<RunSummary> {
   const summary: RunSummary = {
-    completed: { card: 0, card_draft: 0, card_order_media: 0, live_order_music: 0, live_order: 0, live_card: 0, live_animation: 0, pvg_project: 0, showcase_file: 0 },
+    completed: { card: 0, card_draft: 0, card_order_media: 0, live_order_music: 0, live_order: 0, live_card: 0, live_animation: 0, pvg_project: 0, showcase_file: 0, template_file: 0 },
     retrying: 0,
     failed: 0,
     notVerified: 0,

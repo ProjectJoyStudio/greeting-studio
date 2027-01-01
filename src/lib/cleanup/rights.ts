@@ -42,6 +42,8 @@ export interface RightsFacts {
   pvgStaffForce?: boolean;
   /** Showcase only: the owner's switch for removing unused Showcase files is exactly on. */
   showcaseCleanup?: boolean;
+  templateCleanup?: boolean;
+  templateReplacementProtected?: boolean;
   /**
    * Showcase only: the material that replaced this file is saved and has a
    * verified reserve copy (or the work has no current material of that kind).
@@ -53,6 +55,11 @@ const FINISHED = new Set(["ready", "failed", "discarded", "not_selected", "selec
 
 export function rightsBlockFromFacts(type: EntityType, f: RightsFacts | null, now: Date): string | null {
   if (!f || f.incomplete) return "rights_unknown";
+  if (type === "template_file") {
+    if (f.templateCleanup !== true) return "template_cleanup_not_authorized";
+    if (f.templateReplacementProtected !== true) return "template_replacement_not_protected";
+    return (f.activeDependents ?? 0) > 0 ? "template_file_still_referenced" : null;
+  }
   if (type === "showcase_file") {
     // Off until the owner authorizes it; a previous file outlives its replacement's protection.
     if (f.showcaseCleanup !== true) return "showcase_cleanup_not_authorized";

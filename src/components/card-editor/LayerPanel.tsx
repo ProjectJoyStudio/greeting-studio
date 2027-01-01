@@ -55,7 +55,7 @@ export function LayerPanel({ layer, lang, refHeight, onPatch, onRemove, onShift,
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => onShift(1)} className={chip(false)}><ArrowUpToLine className="h-3.5 w-3.5" />{L("forward")}</button>
         <button type="button" onClick={() => onShift(-1)} className={chip(false)}><ArrowDownToLine className="h-3.5 w-3.5" />{L("backward")}</button>
-        <button type="button" onClick={onRemove} className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 px-3 py-1.5 text-xs text-destructive transition hover:bg-destructive/10"><Trash2 className="h-3.5 w-3.5" />{L("remove")}</button>
+        <button type="button" onClick={onRemove} className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 px-3 py-1.5 text-xs text-destructive transition hover:bg-destructive/10"><Trash2 className="h-3.5 w-3.5" />{L(layer.kind === "photo" ? "deletePhoto" : "deleteText")}</button>
       </div>
     </>
   );

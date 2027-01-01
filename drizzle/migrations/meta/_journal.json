@@ -1324,6 +1324,20 @@
       "when": 1798828926436,
       "tag": "0188_catalog_editable_templates_category_index",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798833267750,
+      "tag": "0189_editable_template_verified_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798833427790,
+      "tag": "0190_editable_template_backup_fence",
+      "breakpoints": true
     }
   ]
 }

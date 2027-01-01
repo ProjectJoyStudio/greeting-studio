@@ -3416,6 +3416,22 @@ export type Database = {
         }
         Relationships: []
       }
+      catalog_template_cleanup_config: {
+        Row: {
+          cleanup_enabled: boolean
+          id: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          cleanup_enabled?: boolean
+          id?: boolean
+        }
+        Update: {
+          cleanup_enabled?: boolean
+          id?: boolean
+        }
+        Relationships: []
+      }
       catalog_template_retired_files: {
         Row: {
           content_type: string | null
@@ -17806,6 +17822,10 @@ export type Database = {
         Returns: Json
       }
       freeze_card_draft_backup: { Args: { _key: string }; Returns: boolean }
+      freeze_catalog_template_backup: {
+        Args: { _key: string }
+        Returns: boolean
+      }
       freeze_create_card_order_backup: {
         Args: { _key: string }
         Returns: boolean

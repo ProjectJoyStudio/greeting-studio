@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
-import { PageHeader } from "@/components/site/PageHeader";
+import { ArrowRight } from "lucide-react";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { PublicCategoryButtons, CREATE_YOUR_OWN } from "@/components/catalog/PublicCategoryButtons";
 import { TemplateGrid } from "@/components/catalog/TemplateGrid";
@@ -34,13 +34,24 @@ function CreateYourOwnPage() {
   const navigate = Route.useNavigate();
   return (
     <SiteLayout>
-      <PageHeader eyebrow={t("nav_catalog")} title={editorText("category", lang)} subtitle={editorText("subtitle", lang)}>
-        <div className="flex flex-col gap-4">
+      <section className="border-b border-border/60 bg-warm-gradient">
+        <div className="mx-auto max-w-7xl px-5 py-6 lg:px-8">
           <Breadcrumbs items={[{ label: t("bc_home"), to: "/" }, { label: t("nav_catalog"), to: "/catalog" }, { label: editorText("category", lang) }]} />
+          <h1 className="mt-4 font-display text-2xl font-semibold sm:text-3xl">{editorText("introTitle", lang)}</h1>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{editorText("introText", lang)}</p>
+          <ol className="my-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-medium sm:text-sm">
+            {(["stepChoose", "stepPersonalize", "stepDeliver"] as const).map((step, index) => (
+              <li key={step} className="flex min-w-0 items-center gap-2">
+                {index > 0 && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-gold" aria-hidden />}
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-gold/50 bg-gold/10 text-foreground">{index + 1}</span>
+                <span>{editorText(step, lang)}</span>
+              </li>
+            ))}
+          </ol>
           <PublicCategoryButtons selected={CREATE_YOUR_OWN} />
         </div>
-      </PageHeader>
-      <section className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
+      </section>
+      <section className="mx-auto max-w-7xl px-5 py-6 lg:px-8">
         <TemplateGrid group={group ?? ""} onGroup={(slug) => void navigate({ to: ".", search: slug ? { group: slug } : {}, replace: true })} />
       </section>
     </SiteLayout>

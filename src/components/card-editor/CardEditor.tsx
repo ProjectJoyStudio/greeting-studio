@@ -41,6 +41,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   const [attempt, setAttempt] = useState(0);
   const [assets, setAssets] = useState<ReadonlyMap<string, HTMLImageElement>>(() => new Map());
   const urls = useRef<string[]>([]);
+  const active = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | null>(null);
   const ready = useRef<{ file: File; layers: readonly Layer[]; at: number } | null>(null);
@@ -60,10 +61,15 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   }, [template.imageUrl, attempt]);
 
   // Temporary browser resources are released when the editor closes.
-  useEffect(() => () => {
-    for (const url of urls.current) URL.revokeObjectURL(url);
-    urls.current = [];
-    ready.current = null;
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      for (const url of urls.current) URL.revokeObjectURL(url);
+      urls.current = [];
+      ready.current = null;
+      replacing.current = null;
+    };
   }, []);
 
   const apply = useCallback((change: (layers: readonly Layer[]) => readonly Layer[], tag: string | null) => {
@@ -96,10 +102,11 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   async function onFile(file: File | undefined) {
     if (!file) return;
     const url = URL.createObjectURL(file);
+    urls.current.push(url);
     try {
       const photo = await loadImage(url, false);
+      if (!active.current) { URL.revokeObjectURL(url); return; }
       const asset = crypto.randomUUID();
-      urls.current.push(url);
       setAssets((prev) => new Map(prev).set(asset, photo));
       const target = replacing.current;
       if (target) {
@@ -112,7 +119,8 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
       }
     } catch {
       URL.revokeObjectURL(url);
-      toast.error(L("photoError"));
+      urls.current = urls.current.filter((value) => value !== url);
+      if (active.current) toast.error(L("photoError"));
     }
   }
   function addText() {
@@ -137,6 +145,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
       // Authorized and composed a moment ago; the share sheet needs this tap itself.
       ready.current = null;
       const result = await shareMediaFile({ url: "", file: prepared.file, filename: FILE_NAME, mimeType: "image/png" });
+      if (!active.current) return;
       if (result === "shared") setSaved(layers);
       else if (result === "unsupported") toast.info(t("sh_unsupported"));
       else if (result === "failed") toast.error(t("sh_failed"));
@@ -146,6 +155,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
     try {
       // Mode, template permission and marking are read again for every delivery.
       const rule = await authorize({ data: { id: template.id, action } });
+      if (!active.current) return;
       if (rule.mode === "held") {
         if (rule.hold) { notifyDeliveryProblem(new Error(holdCode(rule.hold)), t, "sh_failed"); return; }
         toast.error(catalogDeliveryText(rule.reason === "advertisement" ? "advertisement" : "blocked", lang));
@@ -154,6 +164,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
       }
       if (rule.sourceKey !== template.sourceKey) { toast.error(L("changed")); return; }
       const file = await composeCardPng({ template: image, layers, assets, fileName: FILE_NAME });
+      if (!active.current) return;
       if (action === "download") {
         saveBlobAs(file, file.name);
         setSaved(layers);
@@ -161,6 +172,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
         return;
       }
       const result = await shareMediaFile({ url: "", file, filename: FILE_NAME, mimeType: "image/png" });
+      if (!active.current) return;
       if (result === "shared") setSaved(layers);
       else if (result === "unsupported") toast.info(t("sh_unsupported"));
       else if (result === "failed") {
@@ -169,9 +181,9 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
         toast.info(L("shareAgain"));
       }
     } catch {
-      toast.error(L("failed"));
+      if (active.current) toast.error(L("failed"));
     } finally {
-      setBusy(null);
+      if (active.current) setBusy(null);
     }
   }
 
@@ -183,20 +195,25 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   const photos = useMemo(() => photoCount(layers), [layers]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-warm-gradient text-foreground">
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border/60 bg-card/85 px-2 backdrop-blur sm:gap-2 sm:px-3">
+    <div className="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-warm-gradient text-foreground">
+      <header className="shrink-0 border-b border-border/60 bg-card/85 px-2 pt-[max(0.25rem,env(safe-area-inset-top))] backdrop-blur sm:px-3">
+        <div className="flex min-h-10 items-center gap-1.5 sm:gap-2">
         <Link to="/catalog/create-your-own" className={`${tool} shrink-0`}>
           <ArrowLeft className="h-4 w-4" /><span className="max-sm:sr-only">{L("back")}</span>
         </Link>
         <p className="min-w-0 flex-1 truncate font-display text-sm font-semibold">{templateName(template.names, lang) || L("category")}</p>
         <button type="button" aria-label={L("undo")} title={L("undo")} disabled={history.past.length === 0} onClick={() => step("undo")} className={iconButton}><Undo2 className="h-4 w-4" /></button>
         <button type="button" aria-label={L("redo")} title={L("redo")} disabled={history.future.length === 0} onClick={() => step("redo")} className={iconButton}><Redo2 className="h-4 w-4" /></button>
-        <button type="button" disabled={busy !== null || !image || !access.share.allowed} onClick={() => void deliver("share")} className={`${tool} shrink-0`}>
-          {busy === "share" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}<span className="max-sm:sr-only">{L("share")}</span>
-        </button>
-        <button type="button" disabled={busy !== null || !image || !access.download.allowed} onClick={() => void deliver("download")} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gold-gradient px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-warm transition hover:opacity-95 disabled:opacity-50">
-          {busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}<span className="max-sm:sr-only">{L("download")}</span>
-        </button>
+        </div>
+        <div className="mx-auto grid w-full max-w-xl grid-cols-2 gap-2 py-2">
+          <button type="button" disabled={busy !== null || !image || !access.download.allowed} onClick={() => void deliver("download")} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full bg-gold-gradient px-3 py-2 text-sm font-semibold leading-tight text-primary-foreground shadow-warm transition hover:opacity-95 disabled:opacity-50">
+            {busy === "download" ? <Loader2 className="h-5 w-5 shrink-0 animate-spin" /> : <Download className="h-5 w-5 shrink-0" />}<span>{L("download")}</span>
+          </button>
+          <button type="button" disabled={busy !== null || !image || !access.share.allowed} onClick={() => void deliver("share")} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-full bg-gold-gradient px-3 py-2 text-sm font-semibold leading-tight text-primary-foreground shadow-warm transition hover:opacity-95 disabled:opacity-50">
+            {busy === "share" ? <Loader2 className="h-5 w-5 shrink-0 animate-spin" /> : <Send className="h-5 w-5 shrink-0" />}<span>{L("share")}</span>
+          </button>
+        </div>
+        <p className="mx-auto max-w-3xl pb-2 text-center text-xs leading-snug text-muted-foreground">{L("temporary")}</p>
       </header>
       <p aria-live="polite" className={busy || blockedReason ? "shrink-0 border-b border-border/60 bg-card/70 px-3 py-1.5 text-center text-xs text-muted-foreground" : "sr-only"}>
         {busy ? L("preparing") : blockedReason}
