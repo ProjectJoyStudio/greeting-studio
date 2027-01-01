@@ -18344,6 +18344,10 @@ export type Database = {
         }
         Returns: string
       }
+      staff_section: {
+        Args: { _section: string; _user_id: string }
+        Returns: boolean
+      }
       storage_admin_bucket_usage: {
         Args: Record<PropertyKey, never>
         Returns: {

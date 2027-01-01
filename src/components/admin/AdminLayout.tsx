@@ -61,6 +61,8 @@ import type { Lang } from "@/lib/i18n/types";
 import { useI18n } from "@/lib/i18n";
 import { sw } from "@/lib/showcase/i18n";
 import { useAdminRole } from "@/lib/admin/role";
+import { accessForPath, mayOpen } from "@/lib/admin/sections";
+import { useStaffAccess } from "@/lib/admin/useStaffAccess";
 import { LanguageSelector } from "@/components/site/LanguageSelector";
 
 interface NavItem {
@@ -145,6 +147,13 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const { t, lang } = useI18n();
   const { role, email, signOut } = useAdminRole();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Each entry is shown only to those who may open its address: Admins and the Super Admin as
+  // before, an Editor only with the individual grant. The server and the database decide again.
+  const { access: staffAccess } = useStaffAccess();
+  const mayShow = (to: string) =>
+    role === "super_admin" || role === "admin"
+      ? mayOpen({ role, sections: [], permissions: [] }, accessForPath(to))
+      : mayOpen(staffAccess, accessForPath(to));
   // Staff holding individual generator permissions get a direct entry to the
   // generator controls. It is a convenience only: the server authorizes.
   const myGeneratorRights = useServerFn(loadMyGeneratorRights);
@@ -281,7 +290,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               <Film className="h-4 w-4" /><span>{sw(lang, "title")}</span>
             </Link>
           )}
-          {NAV.map(({ to, key, icon: Icon }) => {
+          {NAV.filter(({ to }) => mayShow(to)).map(({ to, key, icon: Icon }) => {
             const active = to === "/admin" ? pathname === "/admin" : pathname.startsWith(to);
             return (
               <Link
@@ -298,17 +307,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
-          <Link
-            to="/admin/generator-incidents"
-            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
-              pathname.startsWith("/admin/generator-incidents")
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-            }`}
-          >
-            <Activity className="h-4 w-4" />
-            <span>{gi(lang as Lang, "title")}</span>
-          </Link>
+{mayShow("/admin/generator-incidents") && (
+            <Link
+              to="/admin/generator-incidents"
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition ${
+                pathname.startsWith("/admin/generator-incidents")
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              <Activity className="h-4 w-4" />
+              <span>{gi(lang as Lang, "title")}</span>
+            </Link>
+          )}
           {tickerEntry && (
             <Link
               to="/admin/announcement-ticker"

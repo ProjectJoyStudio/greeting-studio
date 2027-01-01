@@ -28,7 +28,7 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
         const track = await context.supabase.from("music_tracks").select("id").eq("storage_bucket", "r2").eq("storage_path", item.path).eq("is_active", true).maybeSingle();
         if (track.error) throw new Error("music_library_unavailable");
         if (!track.data) {
-          const permitted = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+          const permitted = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
           if (permitted.data !== true) { urls.push(null); continue; }
         }
       }
@@ -90,7 +90,7 @@ export const removeLibraryMusicFile = createServerFn({ method: "POST" })
     path: String(input?.path ?? "").slice(0, 400),
   }))
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const { data: isAdmin } = await context.supabase.rpc("is_admin", {
+    const { data: isAdmin } = await context.supabase.rpc("staff_section", { _section: "music",
       _user_id: context.userId,
     });
     if (isAdmin !== true) return { ok: false };

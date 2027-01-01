@@ -4,8 +4,11 @@ import { isOpenIncident, mayIncident, mayViewIncidents, validReason, type Incide
 const editor: IncidentRights = { superAdmin: false, role: "editor", permissions: [] };
 
 describe("generator incident access", () => {
-  it("lets every Editor view incidents without any granted permission", () => {
-    expect(mayViewIncidents(editor)).toBe(true);
+  it("shows incidents to an Editor only with an individual grant", () => {
+    expect(mayViewIncidents(editor)).toBe(false);
+    expect(mayViewIncidents({ ...editor, viewGranted: true })).toBe(true);
+    expect(mayViewIncidents({ ...editor, permissions: ["incident_manage"] })).toBe(true);
+    expect(mayViewIncidents({ superAdmin: false, role: "admin", permissions: [] })).toBe(true);
   });
 
   it("shows nothing to someone who is not staff", () => {

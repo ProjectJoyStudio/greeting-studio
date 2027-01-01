@@ -32,7 +32,9 @@ export async function incidentRights(userId: string): Promise<IncidentRights> {
     const standing = await staffStanding(userId);
     if (standing.superAdmin) return { superAdmin: true, role: "super_admin", permissions: [...INCIDENT_PERMISSIONS] };
     if (!standing.role) return NO_INCIDENT_RIGHTS;
-    return { superAdmin: false, role: standing.role, permissions: standing.permissions.filter(known) };
+    // An Editor views incidents only with the section grant (or an incident permission).
+    const viewGranted = standing.permissions.includes("section_generator_incidents");
+    return { superAdmin: false, role: standing.role, permissions: standing.permissions.filter(known), ...(viewGranted ? { viewGranted } : {}) };
   } catch (err) {
     console.error("Incident rights could not be read; nothing is allowed.", err);
     return NO_INCIDENT_RIGHTS;

@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { Activity, Boxes, Cpu } from "lucide-react";
+import { Activity, Boxes, Cpu, ShieldCheck } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import { StorageAdminPanel } from "@/components/admin/storage-admin/StorageAdminPanel";
 import { useLocalPlatform } from "./i18n";
 import { GeneratorsPanel } from "./GeneratorsPanel";
 import { PvgOperationsCard } from "./PvgOperationsCard";
+import { SectionAccessPanel } from "@/components/admin/staff-access/SectionAccessPanel";
+import { sa } from "@/components/admin/staff-access/i18n";
+import { useAdminRole } from "@/lib/admin/role";
 
-type TabKey = "generators" | "storage_mgmt" | "monitoring";
+type TabKey = "generators" | "storage_mgmt" | "monitoring" | "staff_access";
 
 const TABS: { key: TabKey; icon: typeof Cpu; labelKey: string }[] = [
   { key: "generators", icon: Cpu, labelKey: "tab_generators" },
@@ -19,13 +22,16 @@ export function PlatformSettingsPage() {
   const { lang } = useI18n();
   const { t } = useLocalPlatform(lang);
   const [tab, setTab] = useState<TabKey>("generators");
+  // Editor section grants are managed by the Super Admin only; the server checks again.
+  const { role } = useAdminRole();
+  const tabs = role === "super_admin" ? [...TABS, { key: "staff_access" as const, icon: ShieldCheck, labelKey: "" }] : TABS;
 
   return (
     <div className="space-y-6">
       <h1 className="font-[Fraunces] text-3xl font-semibold text-foreground">{t("title")}</h1>
 
       <div className="flex flex-wrap gap-1.5 border-b border-border/60 pb-1">
-        {TABS.map(({ key, icon: Icon, labelKey }) => {
+        {tabs.map(({ key, icon: Icon, labelKey }) => {
           const active = tab === key;
           return (
             <button
@@ -39,7 +45,7 @@ export function PlatformSettingsPage() {
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              {t(labelKey)}
+              {key === "staff_access" ? sa(lang, "tab") : t(labelKey)}
             </button>
           );
         })}
@@ -50,6 +56,8 @@ export function PlatformSettingsPage() {
       {tab === "storage_mgmt" && <StorageAdminPanel lang={lang} />}
 
       {tab === "monitoring" && <PvgOperationsCard />}
+
+      {tab === "staff_access" && role === "super_admin" && <SectionAccessPanel />}
     </div>
   );
 }

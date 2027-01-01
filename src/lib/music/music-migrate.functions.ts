@@ -11,7 +11,7 @@ export const adminMigrateMusicLibraryToPrimary = createServerFn({ method: "POST"
     async ({
       context,
     }): Promise<{ ok: boolean; items: MusicMigrationItem[]; error?: string }> => {
-      const { data: isAdmin } = await context.supabase.rpc("is_admin", {
+      const { data: isAdmin } = await context.supabase.rpc("staff_section", { _section: "music",
         _user_id: context.userId,
       });
       if (isAdmin !== true) return { ok: false, items: [], error: "forbidden" };

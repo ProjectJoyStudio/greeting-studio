@@ -144,7 +144,7 @@ export const listUserDrafts = createServerFn({ method: "POST" })
 async function assertAdmin(context: { supabase: { rpc: (fn: never, args: never) => Promise<{ data: unknown }> }; userId: string }) {
   const { data } = await (context.supabase as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_admin", { _user_id: context.userId });
+  }).rpc("staff_section", { _section: "user_drafts", _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
 }
 

@@ -57,7 +57,7 @@ type Loose = { from: (t: string) => any; rpc: (f: string, a: Record<string, unkn
 
 async function assertAdmin(context: { supabase: unknown; userId: string }) {
   const sb = context.supabase as Loose;
-  const { data } = await sb.rpc("is_admin", { _user_id: context.userId });
+  const { data } = await sb.rpc("is_full_admin", { _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
 }
 

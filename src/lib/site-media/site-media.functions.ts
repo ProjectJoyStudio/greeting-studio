@@ -42,11 +42,10 @@ async function canManageSiteMedia(
     return authorizeShowcase(context);
   }
   const db = context.supabase as any;
-  const { data: isAdmin } = await db.rpc("is_admin", { _user_id: context.userId });
-  if (isAdmin === true) return true;
-  if (category !== "catalog") return false;
-  const { data: editor } = await db.from("user_roles").select("role").eq("user_id", context.userId).eq("role", "editor").maybeSingle();
-  return editor?.role === "editor";
+  // Admins always; an Editor only with the grant of the section the file belongs to.
+  const section = category === "catalog" ? "catalog" : category === "hero" ? "homepage_hero" : "studio_promos";
+  const { data: allowed } = await db.rpc("staff_section", { _user_id: context.userId, _section: section });
+  return allowed === true;
 }
 
 function validUpload(category: SiteMediaCategory, targetId: string, contentType: string, fileSize: number): boolean {

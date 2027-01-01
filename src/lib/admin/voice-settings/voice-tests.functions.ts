@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { VoiceTestRow } from "./types";
 
 async function assertAdmin(context: { supabase: any; userId: string }): Promise<void> {
-  const { data } = await context.supabase.rpc("is_admin", { _user_id: context.userId });
+  const { data } = await context.supabase.rpc("staff_section", { _section: "voice_settings", _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
 }
 

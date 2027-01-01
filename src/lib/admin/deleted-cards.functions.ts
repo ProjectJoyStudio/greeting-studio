@@ -28,10 +28,10 @@ export type AdminActivityRow = {
   new_data: string | null;
 };
 
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
+async function assertAdmin(context: { supabase: unknown; userId: string }, section: "deleted_cards" | "activity_log" = "deleted_cards") {
   const { data } = await (context.supabase as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
-  }).rpc("is_admin", { _user_id: context.userId });
+  }).rpc("staff_section", { _user_id: context.userId, _section: section });
   if (data !== true) throw new Error("forbidden");
 }
 
@@ -163,7 +163,7 @@ export const setRetentionDays = createServerFn({ method: "POST" })
 export const listAdminActivity = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<AdminActivityRow[]> => {
-    await assertAdmin(context as never);
+    await assertAdmin(context as never, "activity_log");
     const { getAdmin } = await import("./deleted-cards.server");
     const supabaseAdmin = await getAdmin();
 

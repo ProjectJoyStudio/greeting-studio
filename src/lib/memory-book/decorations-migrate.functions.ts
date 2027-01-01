@@ -16,7 +16,7 @@ export const adminMigrateDecorationsToPrimary = createServerFn({ method: "POST" 
         context.supabase as unknown as {
           rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
         }
-      ).rpc("is_admin", { _user_id: context.userId });
+      ).rpc("staff_section", { _section: "memory_book", _user_id: context.userId });
       if (isAdmin !== true) return { ok: false, items: [], error: "forbidden" };
 
       const { migrateDecorationsToPrimary } = await import("./decorations-migrate.server");

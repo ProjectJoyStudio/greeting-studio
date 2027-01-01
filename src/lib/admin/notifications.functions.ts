@@ -10,7 +10,7 @@ type Rpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data:
 
 async function staff(context: { supabase: unknown; userId: string }): Promise<{ full: boolean }> {
   const db = context.supabase as Rpc;
-  const { data } = await db.rpc("is_admin", { _user_id: context.userId });
+  const { data } = await db.rpc("staff_section", { _section: "notifications", _user_id: context.userId });
   if (data !== true) throw new Error("forbidden");
   const full = await db.rpc("is_full_admin", { _user_id: context.userId });
   return { full: full.data === true };

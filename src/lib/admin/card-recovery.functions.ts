@@ -58,7 +58,7 @@ export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
     const order = await findCreateCardOrder(data.orderKey);
     if (!order) throw new Error("order_not_found");
     const db = await getAdmin();
-    const [purger, draftAdmin] = await Promise.all([isAdminOrSuper(context.userId), db.rpc("is_admin", { _user_id: context.userId })]);
+    const [purger, draftAdmin] = await Promise.all([isAdminOrSuper(context.userId), db.rpc("staff_section", { _section: "user_drafts", _user_id: context.userId })]);
     const generationIds = [...order.cards.map((c) => c.id), ...order.drafts.map((d) => d.source_card_id).filter((x): x is string => !!x)];
     const { data: logs, error: logError } = generationIds.length
       ? await db.from("create_card_generation_log").select("card_id, saved_at, requested_at").in("card_id", generationIds)
@@ -254,7 +254,7 @@ async function purgeVariant(input: { actorUserId: string; orderKey: string; imag
   if (input.kind === "draft") {
     // Existing draft permissions and the explicit 30-day retirement rule stay
     // intact. Active drafts are retired first; physical deletion is due later.
-    const { data: allowed } = await db.rpc("is_admin", { _user_id: input.actorUserId });
+    const { data: allowed } = await db.rpc("staff_section", { _section: "user_drafts", _user_id: input.actorUserId });
     if (allowed !== true) throw new Error("forbidden");
     const draft = order.drafts.find((d) => d.id === input.imageId);
     if (!draft) throw new Error("draft_not_found");

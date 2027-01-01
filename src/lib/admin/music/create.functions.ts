@@ -21,7 +21,7 @@ async function admin() {
 
 async function isEditor(userId: string): Promise<boolean> {
   const db = await admin();
-  const { data } = await db.rpc("is_editor_or_above", { _user_id: userId });
+  const { data } = await db.rpc("staff_section", { _section: "music", _user_id: userId });
   return data === true;
 }
 
@@ -94,7 +94,7 @@ export const createAdminMusic = createServerFn({ method: "POST" })
     return { requestKey: parsed.requestKey, brief: musicBriefSchema.parse(parsed.brief) };
   })
   .handler(async ({ data, context }) => {
-    const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+    const { data: permitted } = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
     if (permitted !== true) throw new Error("forbidden");
     const { beginMusic } = await import("@/lib/music/operations.server");
     return { ok: true, operationId: await beginMusic(context.userId, "admin", null, data.requestKey, data.brief, null), drafts: await listDrafts() };

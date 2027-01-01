@@ -1,3 +1,11 @@
+# Order 69.3 — Administrator and Editor access permissions
+
+- [x] An Editor now opens only administration sections granted individually by the Super Admin (existing staff permissions table, no second system): Catalog, Homepage showcase, Studio promos, Memory Book, customer drafts, deleted cards, activity log, voice settings, music, notifications, generator incidents. Menu entries (shared list and Generator Incidents), direct addresses (localized "Access denied"), server actions and database rules all follow the grant.
+- [x] Never available to Editors: Overview, prices, customers, credits, platform settings, finance, deleted video drafts. Sections with their own individual permissions (Live Cards, Video greetings, ticker, design studio, gift cards, calendar, AI marking, support, accounting, generators) keep them.
+- [x] Super Admin grants and revokes in Platform Settings → Editor access; each change is recorded in the action history, applies to the Editor's next request, and cannot be made for one's own account. The permissions table is not reachable from the browser.
+- [x] Database (migration 0174): section check `staff_section`; 111 access rules and 4 administrative actions switched from "any Editor" to the section grant or to Admin / Super Admin only; obsolete Editor allowance on credit purchase orders removed; restrictive financial rules of migration 0093 and the rules on credit transactions, balances and payment records untouched.
+- Not performed by request: tests (written, not run), audits, browser checks, test accounts. There are no Editor or Admin accounts yet, so nothing was tried with a real Editor.
+
 # Order 69.2 — Synchronize customer credit balance
 
 - [x] Video greeting payment step: the figure shown, the "enough credits" check, the balance after payment and the Pay button all read the one shared combined balance; the separate local balance copies were removed; no payment can be confirmed while the current balance is unknown. Server checks and duplicate-charge protection untouched.

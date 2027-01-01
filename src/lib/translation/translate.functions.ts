@@ -37,7 +37,7 @@ export const translateFields = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }): Promise<{ results: TranslationLocaleResult[] }> => {
     // Only editors and above may spend translation quota.
-    const { data: allowed, error: roleError } = await context.supabase.rpc("is_editor_or_above", {
+    const { data: allowed, error: roleError } = await context.supabase.rpc("staff_section", { _section: "catalog",
       _user_id: context.userId,
     });
     if (roleError || !allowed) {

@@ -1219,6 +1219,13 @@
       "when": 1798815632172,
       "tag": "0173_unify_credit_spending_and_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798817471645,
+      "tag": "0174_editor_section_permissions",
+      "breakpoints": true
     }
   ]
 }

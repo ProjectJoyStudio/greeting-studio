@@ -22,7 +22,7 @@ async function isAdmin(context: { supabase: unknown; userId: string }): Promise<
   const db = context.supabase as unknown as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
   };
-  const { data } = await db.rpc("is_admin", { _user_id: context.userId });
+  const { data } = await db.rpc("staff_section", { _section: "music", _user_id: context.userId });
   return data === true;
 }
 

@@ -30,7 +30,7 @@ export const generateTestImage = createServerFn({ method: "POST" })
       context.supabase as unknown as {
         rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
       }
-    ).rpc("is_admin", { _user_id: context.userId });
+    ).rpc("is_full_admin", { _user_id: context.userId });
     if (isAdmin !== true) throw new Error("forbidden");
 
     const { runModel, ReplicateError, PRIMARY_MODEL, FALLBACK_MODEL } = await import("./replicate.server");

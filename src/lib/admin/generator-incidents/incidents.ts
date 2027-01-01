@@ -14,11 +14,14 @@ export interface IncidentRights {
   /** null = not staff: nothing may be seen. */
   role: IncidentStaffRole | null;
   permissions: IncidentPermission[];
+  /** An Editor holds the individual grant to view incidents. */
+  viewGranted?: boolean;
 }
 
 export const NO_INCIDENT_RIGHTS: IncidentRights = { superAdmin: false, role: null, permissions: [] };
 
-export const mayViewIncidents = (rights: IncidentRights): boolean => rights.role !== null;
+export const mayViewIncidents = (rights: IncidentRights): boolean =>
+  rights.superAdmin || rights.role === "admin" || (rights.role === "editor" && (rights.viewGranted === true || rights.permissions.length > 0));
 
 export const mayIncident = (rights: IncidentRights, permission: IncidentPermission): boolean =>
   rights.superAdmin || (rights.role !== null && rights.permissions.includes(permission));

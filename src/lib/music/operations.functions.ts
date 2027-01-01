@@ -18,7 +18,7 @@ export const prepareMusicLyrics = createServerFn({ method: "POST" }).middleware(
     const { ownMusicOrder } = await import("./operations.server");
     if ((await ownMusicOrder(context.userId, data.sessionKey)).closed_at) throw new Error("order_not_open");
   } else {
-    const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+    const { data: permitted } = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
     if (permitted !== true) throw new Error("forbidden");
   }
   const { prepareLyrics } = await import("./lyrics.server");
@@ -43,13 +43,13 @@ export const requestCardMusic = createServerFn({ method: "POST" }).middleware([r
   return { operationId: await beginMusic(context.userId, "customer", order.id, data.requestKey, data.brief, data.expectedPrice) };
 });
 export const getAdminMusicOperations = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+  const { data: permitted } = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
   if (permitted !== true) throw new Error("forbidden");
   const { readMusicHistory, musicRuntime } = await import("./operations.server");
   return { history: await readMusicHistory({ origin: "admin" }), runtime: await musicRuntime() };
 });
 export const requestAdminSong = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => z.object({ requestKey: z.string().uuid(), brief: musicBriefSchema }).parse(d)).handler(async ({ data, context }) => {
-  const { data: permitted } = await context.supabase.rpc("is_editor_or_above", { _user_id: context.userId });
+  const { data: permitted } = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
   if (permitted !== true) throw new Error("forbidden");
   const { beginMusic } = await import("./operations.server");
   return { operationId: await beginMusic(context.userId, "admin", null, data.requestKey, data.brief, null) };
