@@ -17,7 +17,6 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { AuthProvider } from "../lib/auth/AuthContext";
 import { AdminRoleProvider } from "../lib/admin/role";
-import { EconomyProvider } from "../lib/admin/economy";
 import { Toaster } from "../components/ui/sonner";
 import { SupportWidget } from "../components/support/SupportWidget";
 import { AssistanceBar } from "../components/support/AssistanceBar";
@@ -163,13 +162,11 @@ function RootComponent() {
       <I18nProvider>
         <AuthProvider>
           <AdminRoleProvider>
-            <EconomyProvider>
-              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-              <AssistanceBar />
-              <Outlet />
-              <SupportWidget />
-              <Toaster position="top-center" richColors />
-            </EconomyProvider>
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <AssistanceBar />
+            <Outlet />
+            <SupportWidget />
+            <Toaster position="top-center" richColors />
           </AdminRoleProvider>
         </AuthProvider>
       </I18nProvider>

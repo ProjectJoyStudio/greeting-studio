@@ -1,3 +1,11 @@
+# Order 68 — Remove obsolete Admin Promotions and demonstration economy modules
+
+- [x] Remove `/admin/promotions`, its navigation entry and six-language navigation label.
+- [x] Delete the dedicated Promotions page, exclusive six-language translations, demonstration data and helpers; remove the now-unused Economy provider/module and Credit Packages module.
+- [x] Preserve Studio Promos and its administration, manual rewards and history, First Free Greeting, Gift Cards, credit balances/purchases/transactions, historical classifications and accounting, the €0.50 rate, tariffs, Provider Finance and Accounting.
+- [x] Create no replacement section and change no database records, financial logic or unrelated functionality.
+- Not performed by request: tests, audits, browser checks, database changes, provider calls or paid generations.
+
 # Order 67.1 — Remove obsolete subscription pricing page
 
 - [x] Replace the old Free, Premium and Business `/pricing` page with a permanent redirect to `/credits`.

@@ -5,7 +5,6 @@ import {
   Coins,
   Users,
   BookOpen,
-  Megaphone,
   Bell,
   Settings,
   Home,
@@ -89,7 +88,6 @@ const NAV: NavItem[] = [
   { to: "/admin/your-credits", key: "admin_nav_your_credits", icon: Coins },
   { to: "/admin/voice-settings", key: "admin_nav_voice_settings", icon: Mic2 },
   { to: "/admin/music", key: "mus_admin_title", icon: Music2 },
-  { to: "/admin/promotions", key: "admin_nav_promotions", icon: Megaphone },
   { to: "/admin/notifications", key: "admin_nav_notifications", icon: Bell },
   { to: "/admin/platform-settings", key: "admin_nav_platform", icon: Settings },
 ];
