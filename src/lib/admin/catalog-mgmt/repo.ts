@@ -1,3 +1,4 @@
+import { prepareCatalogThumbnail } from './thumbnail';
 // Supabase-backed catalog repository. Keep raw Supabase queries here — do NOT
 // scatter them across UI components. Types map between local UI shapes (slug-
 // keyed) and DB rows (UUID + language_code junctions).
@@ -60,18 +61,19 @@ export async function uploadBackgroundImage(
   file: File,
   _ownerUserId?: string | null,
   backgroundId?: string,
-): Promise<{ mediaAssetId: string; bucket: string; path: string; signedUrl: string | null }> {
+): Promise<{ mediaAssetId: string; thumbnailAssetId: string; bucket: string; path: string; signedUrl: string | null }> {
   const dim = await measureImage(file);
   const uploaded = await uploadSiteMediaFile({
     category: "catalog",
-    targetId: backgroundId ?? "",
+    targetId: "",
     file,
     width: dim?.w ?? 0,
     height: dim?.h ?? 0,
   });
   if (!uploaded.mediaAssetId || !uploaded.bucket || !uploaded.path) throw new Error("catalog_upload_unverified");
+  const thumbnailAssetId = await prepareCatalogThumbnail(uploaded.mediaAssetId, file);
   const signedUrl = await getSignedUrl(uploaded.bucket, uploaded.path);
-  return { mediaAssetId: uploaded.mediaAssetId, bucket: uploaded.bucket, path: uploaded.path, signedUrl };
+  return { mediaAssetId: uploaded.mediaAssetId, thumbnailAssetId, bucket: uploaded.bucket, path: uploaded.path, signedUrl };
 }
 
 function measureImage(file: File): Promise<{ w: number; h: number } | null> {
@@ -222,22 +224,25 @@ export async function listBackgrounds(ids: string[], detail = false): Promise<Ba
 }
 
 export async function insertBackground(input: {
+  id?: string;
   internalName: string;
   orientation: Orientation;
   status: BgRow["status"];
   mediaAssetId: string | null;
+  thumbnailAssetId?: string | null;
   width?: number;
   height?: number;
   internalNotes?: string;
 }): Promise<BgRow> {
   const { data, error } = await supabase
     .from("catalog_backgrounds")
-    .insert({
+    .upsert({
+      ...(input.id ? { id: input.id } : {}),
       internal_name: input.internalName,
       orientation: input.orientation,
       status: input.status,
       primary_media_asset_id: input.mediaAssetId,
-      thumbnail_media_asset_id: input.mediaAssetId,
+      thumbnail_media_asset_id: input.thumbnailAssetId ?? null,
       width: input.width,
       height: input.height,
       internal_notes: input.internalNotes,
@@ -249,7 +254,7 @@ export async function insertBackground(input: {
 }
 
 export async function updateBackground(id: string, patch: Partial<BgRow>): Promise<void> {
-  const { error } = await supabase.from("catalog_backgrounds").update(patch).eq("id", id);
+  const { error, data } = await supabase.from("catalog_backgrounds").update(patch).eq("id", id).select("id").single();
   if (error) throw error;
 }
 
@@ -257,12 +262,12 @@ export async function softDeleteBackground(id: string): Promise<void> {
   const { error } = await supabase
     .from("catalog_backgrounds")
     .update({ deleted_at: new Date().toISOString(), is_archived: true })
-    .eq("id", id);
+    .eq("id", id).select("id").single();
   if (error) throw error;
 }
 
 export async function hardDeleteBackground(id: string): Promise<void> {
-  const { error } = await supabase.from("catalog_backgrounds").delete().eq("id", id);
+  const { error } = await supabase.from("catalog_backgrounds").delete().eq("id", id).select("id").single();
   if (error) throw error;
 }
 
@@ -286,20 +291,22 @@ export async function patchVariantShallow(
     background_id?: string;
   },
 ): Promise<void> {
-  const { error } = await supabase.from("catalog_card_variants").update(patch).eq("id", id);
+  const { error, data } = await supabase.from("catalog_card_variants").update(patch).eq("id", id).select("id").single();
   if (error) throw error;
 }
 
 export async function patchBackgroundShallow(
   id: string,
   patch: {
+    primary_media_asset_id?: string;
+    thumbnail_media_asset_id?: string;
     internal_name?: string;
     orientation?: Orientation;
     status?: BgRow["status"];
     internal_notes?: string | null;
   },
 ): Promise<void> {
-  const { error } = await supabase.from("catalog_backgrounds").update(patch).eq("id", id);
+  const { error, data } = await supabase.from("catalog_backgrounds").update(patch).eq("id", id).select("id").single();
   if (error) throw error;
 }
 
@@ -308,56 +315,32 @@ export async function patchBackgroundShallow(
 // ---------------------------------------------------------------------------
 import type { TaxonomyItem } from "./types";
 
-export async function insertTaxonomyItemDb(
-  dbKind: TaxKind,
-  item: TaxonomyItem,
-): Promise<string | null> {
-  const { table, trans, fk } = TAX_TABLES[dbKind];
-  const langs: Lang[] = ["ru", "en", "de", "uk", "fr", "pl"];
-  const insertRow: Record<string, unknown> = {
-    slug: item.key,
-    sort_order: item.displayOrder,
-    is_active: item.active,
-  };
-  if (hasIconCol(dbKind)) insertRow.icon = item.icon ?? null;
-  const { data, error } = await supabase.from(table as never).insert(insertRow as never).select("id").single();
-  if (error || !data) return null;
-  const id = (data as { id: string }).id;
-  const trRows = langs.map((l) => ({
-    [fk]: id,
-    language_code: l,
-    name: item.names[l] || item.names.en || item.key,
-  }));
-  await supabase.from(trans as never).insert(trRows as never);
+export async function insertTaxonomyItemDb(dbKind: TaxKind, item: TaxonomyItem, retryId?: string): Promise<string> {
+  const id = retryId ?? crypto.randomUUID();
+  const names = Object.fromEntries((["en","ru","uk","pl","de","fr"] as Lang[]).map((lang) => [lang, item.names[lang] || item.names.en || item.key]));
+  const { error } = await supabase.rpc("admin_catalog_taxonomy_write", {
+    _kind: dbKind, _id: id, _new: true,
+    _patch: { slug: item.key, sort_order: item.displayOrder, is_active: item.active, ...(hasIconCol(dbKind) ? { icon: item.icon ?? null } : {}) },
+    _names: names,
+  });
+  if (error) throw error;
   return id;
 }
-
-export async function updateTaxonomyItemDb(
-  dbKind: TaxKind,
-  id: string,
-  patch: Partial<TaxonomyItem>,
-): Promise<void> {
-  const { table, trans, fk } = TAX_TABLES[dbKind];
-  const rowPatch: Record<string, unknown> = {};
-  if (patch.displayOrder !== undefined) rowPatch.sort_order = patch.displayOrder;
-  if (patch.active !== undefined) rowPatch.is_active = patch.active;
-  if (patch.icon !== undefined && hasIconCol(dbKind)) rowPatch.icon = patch.icon ?? null;
-  if (Object.keys(rowPatch).length > 0) {
-    await supabase.from(table as never).update(rowPatch as never).eq("id", id);
-  }
-  if (patch.names) {
-    const trRows = Object.entries(patch.names)
-      .filter(([, v]) => v !== undefined)
-      .map(([lang, name]) => ({ [fk]: id, language_code: lang, name: name ?? "" }));
-    if (trRows.length) {
-      await supabase.from(trans as never).upsert(trRows as never, { onConflict: `${fk},language_code` });
-    }
-  }
+export async function updateTaxonomyItemDb(dbKind: TaxKind, id: string, patch: Partial<TaxonomyItem>): Promise<void> {
+  const { error } = await supabase.rpc("admin_catalog_taxonomy_write", {
+    _kind: dbKind, _id: id, _names: patch.names ?? {},
+    _patch: {
+      ...(patch.displayOrder !== undefined ? { sort_order: patch.displayOrder } : {}),
+      ...(patch.active !== undefined ? { is_active: patch.active } : {}),
+      ...(patch.icon !== undefined && hasIconCol(dbKind) ? { icon: patch.icon ?? null } : {}),
+    },
+  });
+  if (error) throw error;
 }
 
 export async function deleteTaxonomyItemDb(dbKind: TaxKind, id: string): Promise<void> {
   const { table } = TAX_TABLES[dbKind];
-  const { error } = await supabase.from(table as never).delete().eq("id", id);
+  const { error } = await supabase.from(table as never).delete().eq("id", id).select("id").single();
   if (error) throw error;
 }
 
@@ -365,12 +348,10 @@ export async function reorderTaxonomyItemsDb(
   dbKind: TaxKind,
   orderedIds: string[],
 ): Promise<void> {
-  const { table } = TAX_TABLES[dbKind];
-  await Promise.all(
-    orderedIds.map((id, idx) =>
-      supabase.from(table as never).update({ sort_order: idx + 1 } as never).eq("id", id),
-    ),
-  );
+  const { error } = await supabase.rpc("admin_catalog_taxonomy_write", {
+    _kind: dbKind, _id: crypto.randomUUID(), _patch: {}, _names: {}, _order: orderedIds,
+  });
+  if (error) throw error;
 }
 
 // Convert a data URL to a File so we can reuse the upload path.
@@ -499,25 +480,21 @@ export async function upsertVariant(
     search_keywords: input.searchKeywords,
   };
 
-  let variantId: string;
-  if (id) {
-    const { error } = await supabase.from("catalog_card_variants").update(base).eq("id", id);
-    if (error) throw error;
-    variantId = id;
-  } else {
-    const { data, error } = await supabase.from("catalog_card_variants").insert(base).select("id").single();
-    if (error) throw error;
-    variantId = data.id;
-  }
-
-  // Sync junctions (replace-all strategy)
-  await syncJunction("card_variant_additional_occasions", "occasion_id", variantId, input.additionalOccasionSlugs, ids.occasion);
-  await syncJunction("card_variant_categories", "category_id", variantId, input.categorySlugs, ids.category);
-  await syncJunction("card_variant_recipients", "recipient_id", variantId, input.recipientSlugs, ids.recipient);
-  await syncJunction("card_variant_tags", "tag_id", variantId, input.tagSlugs, ids.tag);
-  await syncJunction("card_variant_visual_objects", "visual_object_id", variantId, input.visualObjectSlugs, ids.visual_object);
-  await syncJunction("card_variant_themes", "theme_id", variantId, input.themeSlugs, ids.theme);
-  await syncJunction("card_variant_seasons", "season_id", variantId, input.seasonSlugs, ids.season);
+  const variantId = id ?? crypto.randomUUID();
+  const junction = (values: string[], map: Map<string, string>) => values.map((slug) => {
+    const value = map.get(slug);
+    if (!value) throw new Error("catalog_classification_missing");
+    return value;
+  });
+  const junctions = {
+    additional_occasions: junction(input.additionalOccasionSlugs, ids.occasion),
+    categories: junction(input.categorySlugs, ids.category),
+    recipients: junction(input.recipientSlugs, ids.recipient),
+    tags: junction(input.tagSlugs, ids.tag),
+    visual_objects: junction(input.visualObjectSlugs, ids.visual_object),
+    themes: junction(input.themeSlugs, ids.theme),
+    seasons: junction(input.seasonSlugs, ids.season),
+  };
 
   // Translations
   const trRows: Array<Record<string, unknown>> = [];
@@ -536,13 +513,6 @@ export async function upsertVariant(
       ),
     });
   }
-  if (trRows.length) {
-    const { error } = await supabase
-      .from("catalog_card_translations")
-      .upsert(trRows as never, { onConflict: "card_variant_id,language_code" });
-    if (error) throw error;
-  }
-
   // Text design: one shared base row (language_code = null) plus one row per
   // language that the administrator switched to manual. Languages left on
   // automatic fitting store no row — their layout is derived at render time.
@@ -575,50 +545,24 @@ export async function upsertVariant(
     }
   }
 
-  const { error: tdErr } = await supabase
-    .from("catalog_text_designs")
-    .upsert(designRows as never, { onConflict: "card_variant_id,language_code" });
-  if (tdErr) throw tdErr;
-
-  if (autoLangs.length) {
-    await supabase
-      .from("catalog_text_designs")
-      .delete()
-      .eq("card_variant_id", variantId)
-      .in("language_code", autoLangs);
-  }
-
+  const { error } = await supabase.rpc("admin_catalog_save_variant", {
+    _id: variantId, _base: base, _junctions: junctions,
+    _translations: trRows, _designs: designRows, _auto: autoLangs,
+  } as never);
+  if (error) throw error;
   return variantId;
-}
-
-async function syncJunction(
-  table: string,
-  fk: string,
-  variantId: string,
-  slugs: string[],
-  slugMap: Map<string, string>,
-): Promise<void> {
-  await supabase.from(table as never).delete().eq("card_variant_id", variantId);
-  const rows = slugs
-    .map((s) => slugMap.get(s))
-    .filter((v): v is string => Boolean(v))
-    .map((id) => ({ card_variant_id: variantId, [fk]: id }));
-  if (rows.length) {
-    const { error } = await supabase.from(table as never).insert(rows as never);
-    if (error) throw error;
-  }
 }
 
 export async function softDeleteVariant(id: string): Promise<void> {
   const { error } = await supabase
     .from("catalog_card_variants")
     .update({ deleted_at: new Date().toISOString(), is_archived: true })
-    .eq("id", id);
+    .eq("id", id).select("id").single();
   if (error) throw error;
 }
 
 export async function hardDeleteVariant(id: string): Promise<void> {
-  const { error } = await supabase.from("catalog_card_variants").delete().eq("id", id);
+  const { error } = await supabase.from("catalog_card_variants").delete().eq("id", id).select("id").single();
   if (error) throw error;
 }
 
@@ -629,7 +573,7 @@ export async function hardDeleteVariant(id: string): Promise<void> {
 
 export function rowToBackground(bg: BgRow, asset: MaRow | null, signedUrl: string | null): Background {
   const aspectRatio =
-    bg.width && bg.height ? `${bg.width}:${bg.height}` : bg.orientation === "vertical" ? "4:5" : bg.orientation === "horizontal" ? "16:9" : "1:1";
+    (bg.width ?? asset?.width) && (bg.height ?? asset?.height) ? `${bg.width ?? asset?.width}:${bg.height ?? asset?.height}` : bg.orientation === "vertical" ? "4:5" : bg.orientation === "horizontal" ? "16:9" : "1:1";
   return {
     id: bg.id,
     internalName: bg.internal_name,
@@ -646,6 +590,7 @@ export function rowToBackground(bg: BgRow, asset: MaRow | null, signedUrl: strin
     updatedAt: bg.updated_at,
     gradientIndex: Math.floor((asset?.file_size ?? 0) % 8),
     mediaAssetId: bg.primary_media_asset_id ?? null,
+    thumbnailAssetId: bg.thumbnail_media_asset_id ?? null,
     storageBucket: asset?.storage_bucket ?? null,
     storagePath: asset?.storage_path ?? null,
   };

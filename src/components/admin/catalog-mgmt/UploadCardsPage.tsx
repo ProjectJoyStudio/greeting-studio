@@ -1,3 +1,5 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
+import { catalogOperationText } from '@/lib/admin/catalog-mgmt/operation-i18n';
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -41,6 +43,7 @@ export function UploadCardsPage() {
   const nav = useNavigate();
   const { lang } = useI18n();
   const { addBackground, addVariant, deleteVariant, deleteBackground, t } = useCatalogMgmt();
+  const { run, pending } = useCatalogAction();
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<UploadedItem[]>([]);
@@ -50,20 +53,13 @@ export function UploadCardsPage() {
 
   async function checkPermission(): Promise<string | null> {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return "You must sign in before uploading files.";
-    const { data, error } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", session.user.id);
-    if (error) return error.message;
-    const roles = (data ?? []).map((r) => r.role as string);
-    const ok = roles.some((r) => r === "editor" || r === "admin" || r === "super_admin");
-    if (!ok) return "You do not have permission to upload catalog files.";
-    return null;
+    if (!session?.user) return catalogOperationText("failed", lang);
+    const { data, error } = await supabase.rpc("staff_section", { _user_id: session.user.id, _section: "catalog" });
+    return error || data !== true ? catalogOperationText("failed", lang) : null;
   }
 
   async function handleFiles(files: FileList | File[]) {
-    if (busy) return;
+    if (busy || pending) return;
     setPermError(null);
     setBusy(true);
     const created: UploadedItem[] = [];
@@ -77,7 +73,7 @@ export function UploadCardsPage() {
       const arr = Array.from(files);
       for (const file of arr) {
         if (!ACCEPTED.includes(file.type) || file.size > MAX_SIZE) {
-          toast.error(`${file.name}: unsupported type or too large`);
+          toast.error(`${file.name}: ${t("cm_bg_accepted")}`);
           continue;
         }
         try {
@@ -121,9 +117,8 @@ export function UploadCardsPage() {
           });
           created.push({ variant, background: bg, thumb: url });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
           console.error("[UploadCardsPage] upload failed:", err);
-          toast.error(`${file.name}: ${msg}`);
+          toast.error(`${file.name}: ${catalogOperationText("failed", lang)}`);
         }
       }
       if (created.length > 0) {
@@ -138,9 +133,11 @@ export function UploadCardsPage() {
   }
 
   function removeItem(item: UploadedItem) {
-    deleteVariant(item.variant.id);
-    deleteBackground(item.background.id);
-    setItems((prev) => prev.filter((i) => i.variant.id !== item.variant.id));
+    void run(async () => {
+      await deleteVariant(item.variant.id);
+      if (!(await deleteBackground(item.background.id))) throw new Error("catalog_background_used");
+      setItems((prev) => prev.filter((i) => i.variant.id !== item.variant.id));
+    });
   }
 
   return (

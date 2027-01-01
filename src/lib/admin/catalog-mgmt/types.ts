@@ -30,6 +30,7 @@ export interface Background {
   gradientIndex?: number;
   // Media asset row id in Supabase (present once uploaded)
   mediaAssetId?: string | null;
+  thumbnailAssetId?: string | null;
   storageBucket?: string | null;
   storagePath?: string | null;
 }

@@ -1,8 +1,9 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
 import { useAdminRole } from "@/lib/admin/role";
 import { useQuery } from "@tanstack/react-query";
 import { fetchCatalogPage, hydrateBackgrounds } from "@/lib/admin/catalog-mgmt/page-repo";
 import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AlertTriangle, Info } from "lucide-react";
@@ -30,6 +31,8 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
   const { lang } = useI18n();
   const { email } = useAdminRole();
   const nav = useNavigate();
+  const { run, pending, savingText } = useCatalogAction();
+  const retryId = useRef<string | null>(null);
   const existing = editId ? getVariant(editId) : undefined;
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(existing ? 2 : 1);
@@ -150,17 +153,20 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
       errs.forEach((e) => toast.error(e));
       return;
     }
+    await run(async () => {
+      retryId.current ??= crypto.randomUUID();
     const payload = nextStatus ? { ...form, status: nextStatus } : form;
     if (existing) {
       await updateVariant(existing.id, payload);
       toast.success(nextStatus === "published" ? t("cm_published_toast") : t("cm_saved"));
     } else {
-      const created = await addVariant(payload);
+      const created = await addVariant(payload, retryId.current ?? undefined);
       toast.success(t("cm_saved"));
       nav({ to: "/admin/catalog/variants/$id", params: { id: created.id } });
       return;
     }
     if (!nextStatus) nav({ to: "/admin/catalog/variants" });
+      });
   }
 
   const tr = form.translations[previewLang];
@@ -396,15 +402,15 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
         )}
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => save("draft")} className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50">
+          <button type="button" disabled={pending} onClick={() => save("draft")} className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50">
             {t("cm_save_draft")}
           </button>
-          <button type="button" onClick={() => save()} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
-            {t("cm_save")}
+          <button type="button" disabled={pending} onClick={() => save()} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+            {pending ? savingText : t("cm_save")}
           </button>
           <button
             type="button"
-            disabled={!readiness.ready || fitBlocking.length > 0}
+            disabled={pending || !readiness.ready || fitBlocking.length > 0}
             title={readiness.ready && fitBlocking.length === 0 ? undefined : t("cm_v_publish_blocked")}
             onClick={() => save("published")}
             className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-700 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
@@ -414,13 +420,14 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
           {existing && (
             <button
               type="button"
-              onClick={async () => {
+              disabled={pending}
+              onClick={() => run(async () => {
                 const c = await duplicateVariant(existing.id);
                 if (c) {
                   toast.success(t("cm_duplicated"));
                   nav({ to: "/admin/catalog/variants/$id", params: { id: c.id } });
-                }
-              }}
+                } else throw new Error("catalog_missing");
+              })}
               className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50"
             >
               {t("cm_duplicate")}

@@ -1,3 +1,5 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
+import { CatalogThumbnailPanel } from './CatalogThumbnailPanel';
 import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
 import { ListPagination } from "./ListPagination";
 import { useCatalogListState } from "@/lib/admin/catalog-mgmt/list-state";
@@ -28,12 +30,15 @@ export function BackgroundLibraryPage() {
   const obj = filters.obj ?? "";
   const setObj = (value: string) => setFilter("obj", value);
   const { ask, dialog } = useConfirm();
+  const { run, pending, savingText } = useCatalogAction();
 
   const visible = backgrounds;
 
   return (
     <div className="space-y-4">
       {dialog}
+      <CatalogThumbnailPanel />
+      {pending && <p role="status">{savingText}</p>}
       <Section
         title={t("cm_bg_title")}
         description={t("cm_bg_subtitle")}
@@ -107,20 +112,21 @@ export function BackgroundLibraryPage() {
               t={t}
               ask={ask}
               onDelete={(id) => {
-                ask(t("cm_confirm_delete"), async () => {
+                ask(t("cm_confirm_delete"), () => run(async () => {
                   const ok = await deleteBackground(id);
                   if (!ok) toast.error(t("cm_confirm_delete_used"));
                   else toast.success(t("cm_deleted"));
-                });
+                }));
               }}
-              onDuplicate={(id) => {
-                duplicateBackground(id);
+              onDuplicate={(id) => run(async () => {
+                const copy = await duplicateBackground(id);
+                if (!copy) throw new Error("catalog_missing");
                 toast.success(t("cm_duplicated"));
-              }}
-              onToggleStatus={(id, current) => {
-                updateBackground(id, { status: current === "hidden" ? "active" : "hidden" });
+              })}
+              onToggleStatus={(id, current) => run(async () => {
+                await updateBackground(id, { status: current === "hidden" ? "active" : "hidden" });
                 toast.success(current === "hidden" ? t("cm_saved") : t("cm_hidden_toast"));
-              }}
+              })}
             />
           ))}
         </div>

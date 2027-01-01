@@ -1,3 +1,4 @@
+import { catalogOperationText } from './operation-i18n';
 import {
   createContext,
   useCallback,
@@ -69,12 +70,12 @@ interface Ctx {
   loading: boolean;
   refresh: () => Promise<void>;
   // background ops
-  addBackground: (b: Omit<Background, "id" | "createdAt" | "updatedAt">) => Promise<Background>;
+  addBackground: (b: Omit<Background, "id" | "createdAt" | "updatedAt">, retryId?: string) => Promise<Background>;
   updateBackground: (id: string, patch: Partial<Background>) => Promise<void>;
   deleteBackground: (id: string) => Promise<boolean>;
   duplicateBackground: (id: string) => Promise<Background | null>;
   // variant ops
-  addVariant: (v: Omit<CardVariant, "id" | "createdAt" | "updatedAt">) => Promise<CardVariant>;
+  addVariant: (v: Omit<CardVariant, "id" | "createdAt" | "updatedAt">, retryId?: string) => Promise<CardVariant>;
   updateVariant: (id: string, patch: Partial<CardVariant>) => Promise<void>;
   deleteVariant: (id: string) => Promise<void>;
   duplicateVariant: (id: string) => Promise<CardVariant | null>;
@@ -167,11 +168,11 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   const loading = metadata.isLoading || query.isLoading || (isOverview && statisticsQuery.isLoading);
   const error = metadata.isError || query.isError || statisticsQuery.isError;
   const refresh = useCallback(async () => {
-    await Promise.all(["catalog-admin-page", "catalog-admin-statistics", "catalog-admin-picker", "public-catalog-cards"].map((key) => client.invalidateQueries({ queryKey: [key] })));
-  }, [client]);
+    try { await Promise.all(["catalog-admin-page", "catalog-admin-statistics", "catalog-admin-picker", "public-catalog-cards"].map((key) => client.invalidateQueries({ queryKey: [key] }))); } catch { toast.warning(catalogOperationText("refresh", lang)); }
+  }, [client, lang]);
   const refreshTaxonomyOnly = useCallback(async () => {
-    await Promise.all(["catalog-admin-taxonomy", "catalog-admin-statistics", "public-catalog-taxonomy"].map((key) => client.invalidateQueries({ queryKey: [key] })));
-  }, [client]);
+    try { await Promise.all(["catalog-admin-taxonomy", "catalog-admin-statistics", "public-catalog-taxonomy"].map((key) => client.invalidateQueries({ queryKey: [key] }))); } catch { toast.warning(catalogOperationText("refresh", lang)); }
+  }, [client, lang]);
   const getBackground = useCallback((id: string) => backgrounds.find((b) => b.id === id), [backgrounds]);
   const getVariant = useCallback((id: string) => variants.find((v) => v.id === id), [variants]);
   const backgroundUsage = (id: string) => query.data?.usage[id] ?? 0;
@@ -189,16 +190,24 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
 
   // --- Backgrounds ---------------------------------------------------------
 
-  const addBackground: Ctx["addBackground"] = async (b) => {
+  const lastUpload = useRef<{ source: string; result: Awaited<ReturnType<typeof uploadBackgroundImage>> } | null>(null);
+  const cachedUpload = async (source: string, name: string) => {
+    if (lastUpload.current?.source === source) return lastUpload.current.result;
+    const file = await dataUrlToFile(source, name);
+    const result = await uploadBackgroundImage(file);
+    lastUpload.current = { source, result };
+    return result;
+  };
+  const addBackground: Ctx["addBackground"] = async (b, retryId) => {
+    let thumbnailAssetId: string | null = null;
     let mediaAssetId: string | null = null;
     if (b.sourceImageUrl?.startsWith("data:")) {
       try {
-        const file = await dataUrlToFile(b.sourceImageUrl, b.internalName || "background");
-        const up = await uploadBackgroundImage(file);
+        const up = await cachedUpload(b.sourceImageUrl, b.internalName || "background");
         mediaAssetId = up.mediaAssetId;
+        thumbnailAssetId = up.thumbnailAssetId;
       } catch (e) {
         console.error("Background upload failedddd", e);
-        toast.error("Upload faileds");
         throw e;
       }
     }
@@ -207,21 +216,23 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       orientation: b.orientation,
       status: b.status,
       mediaAssetId,
+      thumbnailAssetId,
+      ...(retryId ? { id: retryId } : {}),
       internalNotes: b.internalNotes,
     });
     await refresh();
-    const created = { ...b, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at, mediaAssetId };
+    const created = { ...b, id: row.id, createdAt: row.created_at, updatedAt: row.updated_at, mediaAssetId, thumbnailAssetId };
     return created;
   };
 
   const updateBackground: Ctx["updateBackground"] = async (id, patch) => {
     try {
-      if (patch.sourceImageUrl?.startsWith("data:")) {
-        const file = await dataUrlToFile(patch.sourceImageUrl, patch.internalName || "background");
-        await uploadBackgroundImage(file, null, id);
-
-      }
       const dbPatch: Parameters<typeof patchBackgroundShallow>[1] = {};
+      if (patch.sourceImageUrl?.startsWith("data:")) {
+        const up = await cachedUpload(patch.sourceImageUrl, patch.internalName || "background");
+        dbPatch.primary_media_asset_id = up.mediaAssetId;
+        dbPatch.thumbnail_media_asset_id = up.thumbnailAssetId;
+      }
       if (patch.internalName !== undefined) dbPatch.internal_name = patch.internalName;
       if (patch.orientation !== undefined) dbPatch.orientation = patch.orientation;
       if (patch.status !== undefined) dbPatch.status = patch.status;
@@ -230,8 +241,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       await refresh();
     } catch (e) {
       console.error(e);
-      toast.error("Save failed");
-      await refresh();
+      throw e;
     }
   };
 
@@ -245,9 +255,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       return true;
     } catch (e) {
       console.error(e);
-      toast.error("Delete failed");
-      await refresh();
-      return false;
+      throw e;
     }
   };
 
@@ -260,6 +268,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       orientation: src.orientation,
       status: "draft",
       mediaAssetId: src.mediaAssetId ?? null,
+      thumbnailAssetId: src.thumbnailAssetId ?? null,
       internalNotes: src.internalNotes,
     });
     await refresh();
@@ -306,16 +315,12 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
     };
   }
 
-  const addVariant: Ctx["addVariant"] = async (v) => {
+  const addVariant: Ctx["addVariant"] = async (v, retryId) => {
     if (!slugIdsRef.current) slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
-    const id = await upsertVariant(null, localToPayload(v), slugIdsRef.current);
+    const id = await upsertVariant(retryId ?? crypto.randomUUID(), localToPayload(v), slugIdsRef.current);
     await refresh();
-    const created = await loadVariant(id) ?? {
-      ...v,
-      id,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    const created = await loadVariant(id);
+    if (!created) throw new Error("catalog_record_unavailable");
     return created;
   };
 
@@ -353,8 +358,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.error(e);
-      toast.error("Save failed");
-      await refresh();
+      throw e;
     }
   };
 
@@ -364,8 +368,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       await refresh();
     } catch (e) {
       console.error(e);
-      toast.error("Delete failed");
-      await refresh();
+      throw e;
     }
   };
 
@@ -394,13 +397,14 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
     try {
       if (isShallow) {
         const dbPatch = variantShallowPatch(patch, slugIdsRef.current);
-        await Promise.all(ids.map((id) => patchVariantShallow(id, dbPatch)));
+        const { error } = await supabase.rpc("admin_catalog_bulk_patch", { _ids: [...new Set(ids)], _patch: dbPatch });
+        if (error) throw error;
         await refresh();
       } else {
         // Fall back to sequential full upserts
         for (const id of ids) {
           const cur = await loadVariant(id);
-          if (!cur) continue;
+          if (!cur) throw new Error("catalog_variant_missing");
           const merged = { ...cur, ...patch } as CardVariant;
           if (!slugIdsRef.current) slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
           await upsertVariant(id, localToPayload(merged), slugIdsRef.current);
@@ -409,36 +413,37 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       }
     } catch (e) {
       console.error(e);
-      toast.error("Bulk update failed");
-      await refresh();
+      throw e;
     }
   };
 
   // Taxonomy ops
+  const taxonomyRetryIds = useRef(new Map<string, string>());
   const addTaxonomy: Ctx["addTaxonomy"] = async (kind, item) => {
     const dbKind = LOCAL_TAX_KIND[kind];
-    if (!dbKind) return;
+    if (!dbKind) throw new Error("catalog_taxonomy_missing");
     try {
-      const id = await insertTaxonomyItemDb(dbKind, item);
+      const key = `${kind}:${item.key}`;
+      const retryId = taxonomyRetryIds.current.get(key) ?? crypto.randomUUID();
+      taxonomyRetryIds.current.set(key, retryId);
+      const id = await insertTaxonomyItemDb(dbKind, item, retryId);
       if (id && slugIdsRef.current) slugIdsRef.current[dbKind].set(item.key, id);
       await refreshTaxonomyOnly();
     } catch (e) {
       console.error(e);
-      toast.error("Save failed");
-      await refreshTaxonomyOnly();
+      throw e;
     }
   };
   const updateTaxonomy: Ctx["updateTaxonomy"] = async (kind, key, patch) => {
     const dbKind = LOCAL_TAX_KIND[kind];
     const id = dbKind ? slugIdsRef.current?.[dbKind].get(key) : undefined;
-    if (!dbKind || !id) return;
+    if (!dbKind || !id) throw new Error("catalog_taxonomy_missing");
     try {
       await updateTaxonomyItemDb(dbKind, id, patch);
       await refreshTaxonomyOnly();
     } catch (e) {
       console.error(e);
-      toast.error("Save failed");
-      await refreshTaxonomyOnly();
+      throw e;
     }
   };
   const taxonomyUsage: Ctx["taxonomyUsage"] = (kind, key) => statistics ? statistics.usage[`${kind}:${key}`] ?? 0 : undefined;
@@ -455,16 +460,14 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
         await refreshTaxonomyOnly();
       } catch (e) {
         console.error(e);
-        toast.error("Delete failed");
-        await refreshTaxonomyOnly();
-        return { ok: false, usage };
+        throw e;
       }
     }
     return { ok: true, usage: 0 };
   };
   const reorderTaxonomy: Ctx["reorderTaxonomy"] = async (kind, keys) => {
     const dbKind = LOCAL_TAX_KIND[kind];
-    if (!dbKind || !slugIdsRef.current) return;
+    if (!dbKind || !slugIdsRef.current) throw new Error("catalog_taxonomy_missing");
     const ids = keys
       .map((k) => slugIdsRef.current![dbKind].get(k))
       .filter((v): v is string => Boolean(v));
@@ -473,11 +476,16 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       await refreshTaxonomyOnly();
     } catch (e) {
       console.error(e);
-      toast.error("Save failed");
-      await refreshTaxonomyOnly();
+      throw e;
     }
   };
 
+  const writing = useRef(false);
+  const guarded = <A extends unknown[], R,>(operation: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    if (writing.current) throw new Error("catalog_busy");
+    writing.current = true;
+    try { return await operation(...args); } finally { writing.current = false; }
+  };
   const value = useMemo<Ctx>(
     () => ({
       backgrounds,
@@ -485,15 +493,15 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       taxonomy,
       loading,
       refresh,
-      addBackground,
-      updateBackground,
-      deleteBackground,
-      duplicateBackground,
-      addVariant,
-      updateVariant,
-      deleteVariant,
-      duplicateVariant,
-      bulkUpdateVariants,
+      addBackground: guarded(addBackground),
+      updateBackground: guarded(updateBackground),
+      deleteBackground: guarded(deleteBackground),
+      duplicateBackground: guarded(duplicateBackground),
+      addVariant: guarded(addVariant),
+      updateVariant: guarded(updateVariant),
+      deleteVariant: guarded(deleteVariant),
+      duplicateVariant: guarded(duplicateVariant),
+      bulkUpdateVariants: guarded(bulkUpdateVariants),
       total,
       page,
       statistics,
@@ -503,10 +511,10 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       error,
       getBackground,
       getVariant,
-      addTaxonomy,
-      updateTaxonomy,
-      deleteTaxonomy,
-      reorderTaxonomy,
+      addTaxonomy: guarded(addTaxonomy),
+      updateTaxonomy: guarded(updateTaxonomy),
+      deleteTaxonomy: guarded(deleteTaxonomy),
+      reorderTaxonomy: guarded(reorderTaxonomy),
       taxonomyUsage,
       t,
     }),

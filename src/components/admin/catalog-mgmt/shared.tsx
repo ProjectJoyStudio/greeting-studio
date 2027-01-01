@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { catalogOperationText } from '@/lib/admin/catalog-mgmt/operation-i18n';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, X, ChevronDown } from "lucide-react";
 
@@ -376,13 +378,17 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 
 /** Simple accessible confirm dialog. */
 export function useConfirm() {
+  const { lang } = useI18n();
+  const { t } = useCatalogMgmt();
+  const confirming = useRef(false);
+  const [pending, setPending] = useState(false);
   const [state, setState] = useState<{
     open: boolean;
     title: string;
     body?: string;
-    onOk?: () => void;
+    onOk?: () => void | Promise<unknown>;
   }>({ open: false, title: "" });
-  const ask = (title: string, onOk: () => void, body?: string) =>
+  const ask = (title: string, onOk: () => void | Promise<unknown>, body?: string) =>
     setState({ open: true, title, body, onOk });
   const dialog = state.open ? (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -395,17 +401,21 @@ export function useConfirm() {
             onClick={() => setState({ ...state, open: false })}
             className="rounded-md border border-border/60 bg-background px-3 py-1.5 text-sm hover:bg-muted/50"
           >
-            Cancel
+            {t("cm_cancel")}
           </button>
           <button
             type="button"
-            onClick={() => {
-              state.onOk?.();
-              setState({ ...state, open: false });
+            disabled={pending}
+            onClick={async () => {
+              if (confirming.current) return;
+              confirming.current = true; setPending(true);
+              try { await state.onOk?.(); setState({ ...state, open: false }); }
+              catch { toast.error(catalogOperationText("failed", lang)); }
+              finally { confirming.current = false; setPending(false); }
             }}
             className="rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground hover:opacity-90"
           >
-            OK
+            {pending ? catalogOperationText("saving", lang) : t("cm_confirm_delete")}
           </button>
         </div>
       </div>

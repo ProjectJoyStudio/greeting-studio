@@ -1,5 +1,5 @@
+import { genuineThumbnail } from './thumbnail-rules';
 import { supabase } from '@/integrations/supabase/client';
-import { isSiteMediaR2 } from '@/lib/site-media/site-media';
 import { catalogPage, type CatalogFilters, type CatalogStatistics } from './paging';
 import { listBackgrounds, listVariants, readCatalogRows, rowToBackground, rowsToVariant, reverseSlugMap, getSignedUrl, type SlugIdMap } from './repo';
 import type { Background, CardVariant } from './types';
@@ -25,11 +25,7 @@ export async function hydrateBackgrounds(ids: string[], full = false): Promise<B
     const thumbnail = row.thumbnail_media_asset_id ? thumbMap.get(row.thumbnail_media_asset_id) : undefined;
     let url: string | null = null;
     if (full && asset) url = await getSignedUrl(asset.storage_bucket, asset.storage_path);
-    else if (thumbnail) url = await getSignedUrl(thumbnail.storage_bucket, thumbnail.storage_path);
-    else if (asset && !isSiteMediaR2(asset.storage_bucket, asset.storage_path)) {
-      const { data, error } = await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path, 3600, { transform: { width: 320, height: 400, resize: 'contain', quality: 70 } });
-      if (!error) url = data?.signedUrl ?? null;
-    }
+    else if (genuineThumbnail(asset, thumbnail) && thumbnail) url = await getSignedUrl(thumbnail.storage_bucket, thumbnail.storage_path);
     // Never download an original R2 image just to show a list thumbnail.
     return rowToBackground(row, asset, url);
   }));

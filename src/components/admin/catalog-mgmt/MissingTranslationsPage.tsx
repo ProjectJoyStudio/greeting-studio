@@ -1,3 +1,4 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -16,6 +17,7 @@ const FIELDS: FieldKey[] = ["catalogTitle", "textOnCard", "shortDescription", "s
 export function MissingTranslationsPage() {
   const { variants, loading, getBackground, loadVariant, updateVariant, taxonomy, t } = useCatalogMgmt();
   const { lang } = useI18n();
+  const { run, pending } = useCatalogAction();
   const { filters, setFilter } = useCatalogListState();
   const langFilter = filters.missingLang ?? "";
   const fieldFilter = filters.fieldFilter ?? "";
@@ -98,12 +100,13 @@ export function MissingTranslationsPage() {
                     </Link>
                     <button
                       type="button"
-                      onClick={async () => {
+                      disabled={pending}
+                      onClick={() => run(async () => {
                         const detail = await loadVariant(v.id);
-                        if (!detail) return;
+                        if (!detail) throw new Error("catalog_missing");
                         await updateVariant(v.id, { internalNotes: (detail.internalNotes ?? "") + "\n[reviewed]" });
                         toast.success(t("cm_saved"));
-                      }}
+                      })}
                       className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50"
                     >
                       {t("cm_mt_mark_reviewed")}

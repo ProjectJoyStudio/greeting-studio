@@ -163,7 +163,9 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
         const { attachShowcaseCover } = await import("@/lib/showcase/showcase.server");
         await attachShowcaseCover(data);
       } else if (category === "catalog") {
-        const { data: asset, error } = await db.from("media_assets").insert({
+        const catalogAssetId = data.key.split("/").pop()!.split(".")[0];
+        const { data: inserted, error } = await db.from("media_assets").insert({
+          id: catalogAssetId,
           owner_user_id: context.userId,
           asset_type: "image",
           purpose: "catalog_background",
@@ -178,7 +180,13 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
           processing_status: "ready",
           moderation_status: "approved",
         }).select("id").single();
-        if (error || !asset) return { ok: false, error: "catalog_asset_insert_failed" };
+        let asset = inserted;
+        if (error) {
+          const existing = await db.from("media_assets").select("id").eq("id", catalogAssetId).eq("storage_bucket", "r2").eq("storage_path", data.key).is("deleted_at", null).maybeSingle();
+          if (existing.error || !existing.data) return { ok: false, error: "catalog_asset_insert_failed" };
+          asset = existing.data;
+        }
+        if (!asset) return { ok: false, error: "catalog_asset_insert_failed" };
         mediaAssetId = asset.id;
         // Origin record for AI content marking: an uploaded catalog picture, origin unknown.
         {
@@ -189,7 +197,7 @@ export const finalizeSiteMediaUpload = createServerFn({ method: "POST" })
         if (data.targetId) {
           const { data: changed, error: updateError } = await db.from("catalog_backgrounds").update({
             primary_media_asset_id: mediaAssetId,
-            thumbnail_media_asset_id: mediaAssetId,
+            thumbnail_media_asset_id: null,
           }).eq("id", data.targetId).select("id");
           if (updateError || !changed?.length) return { ok: false, error: "catalog_reference_update_failed" };
         }

@@ -1,3 +1,4 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -64,6 +65,7 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
   const setFlagRec = (value: boolean) => setFilter("flagRec", value);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { ask, dialog } = useConfirm();
+  const { run, pending, savingText } = useCatalogAction();
 
   const filtered = variants;
   useEffect(() => setSelected(new Set()), [JSON.stringify(filters)]);
@@ -79,14 +81,17 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
 
   function bulk(patch: Partial<CardVariant>, msg: string) {
     if (selected.size === 0) return;
-    bulkUpdateVariants([...selected], patch);
-    setSelected(new Set());
-    toast.success(msg);
+    void run(async () => {
+      await bulkUpdateVariants([...selected], patch);
+      setSelected(new Set());
+      toast.success(msg);
+    });
   }
 
   return (
     <div className="space-y-4">
       {dialog}
+      {pending && <p role="status">{savingText}</p>}
       <Section
         title={title ?? t("cm_cv_title")}
         description={subtitle ?? t("cm_cv_subtitle")}
@@ -155,12 +160,12 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
       {selected.size > 0 && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
           <span className="font-medium">{selected.size} {t("cm_cv_selected")}</span>
-          <button type="button" onClick={() => bulk({ status: "published" }, t("cm_published_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_publish")}</button>
-          <button type="button" onClick={() => bulk({ status: "hidden" }, t("cm_hidden_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_hide")}</button>
-          <button type="button" onClick={() => bulk({ status: "archived" }, t("cm_archived_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_archive")}</button>
-          <button type="button" onClick={() => bulk({ isRecommended: true }, t("cm_saved"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_mark_recommended")}</button>
-          <button type="button" onClick={() => bulk({ isRecommended: false }, t("cm_saved"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_unmark_recommended")}</button>
-          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-muted-foreground hover:text-foreground">{t("cm_cancel")}</button>
+          <button type="button" disabled={pending} onClick={() => bulk({ status: "published" }, t("cm_published_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_publish")}</button>
+          <button type="button" disabled={pending} onClick={() => bulk({ status: "hidden" }, t("cm_hidden_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_hide")}</button>
+          <button type="button" disabled={pending} onClick={() => bulk({ status: "archived" }, t("cm_archived_toast"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_archive")}</button>
+          <button type="button" disabled={pending} onClick={() => bulk({ isRecommended: true }, t("cm_saved"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_mark_recommended")}</button>
+          <button type="button" disabled={pending} onClick={() => bulk({ isRecommended: false }, t("cm_saved"))} className="rounded border border-border/60 bg-background px-2 py-1">{t("cm_cv_bulk_unmark_recommended")}</button>
+          <button type="button" disabled={pending} onClick={() => setSelected(new Set())} className="ml-auto text-muted-foreground hover:text-foreground">{t("cm_cancel")}</button>
         </div>
       )}
 
@@ -200,54 +205,55 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
                   <div className="mt-auto flex flex-wrap gap-1.5 pt-2 text-xs">
                     <Link to="/admin/catalog/variants/$id" params={{ id: v.id }} className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50">{t("cm_edit")}</Link>
                     <button
-                      type="button"
-                      onClick={async () => {
+                      type="button" disabled={pending}
+                      onClick={() => run(async () => {
                         const c = await duplicateVariant(v.id);
-                        if (c) toast.success(t("cm_duplicated"));
-                      }}
+                        if (!c) throw new Error("catalog_missing");
+                        toast.success(t("cm_duplicated"));
+                      })}
                       className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50"
                     >
                       {t("cm_duplicate")}
                     </button>
                     {v.status !== "published" && (
                       <button
-                        type="button"
-                        onClick={() => {
-                          updateVariant(v.id, { status: "published" });
+                        type="button" disabled={pending}
+                        onClick={() => run(async () => {
+                          await updateVariant(v.id, { status: "published" });
                           toast.success(t("cm_published_toast"));
-                        }}
+                        })}
                         className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
                         {t("cm_publish")}
                       </button>
                     )}
                     <button
-                      type="button"
-                      onClick={() => {
-                        updateVariant(v.id, { status: v.status === "hidden" ? "published" : "hidden" });
+                      type="button" disabled={pending}
+                      onClick={() => run(async () => {
+                        await updateVariant(v.id, { status: v.status === "hidden" ? "published" : "hidden" });
                         toast.success(v.status === "hidden" ? t("cm_saved") : t("cm_hidden_toast"));
-                      }}
+                      })}
                       className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50"
                     >
                       {v.status === "hidden" ? t("cm_show") : t("cm_hide")}
                     </button>
                     <button
-                      type="button"
-                      onClick={() => {
-                        updateVariant(v.id, { status: "archived" });
+                      type="button" disabled={pending}
+                      onClick={() => run(async () => {
+                        await updateVariant(v.id, { status: "archived" });
                         toast.success(t("cm_archived_toast"));
-                      }}
+                      })}
                       className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50"
                     >
                       {t("cm_archive")}
                     </button>
                     <button
-                      type="button"
+                      type="button" disabled={pending}
                       onClick={() =>
-                        ask(t("cm_confirm_delete"), () => {
-                          deleteVariant(v.id);
+                        ask(t("cm_confirm_delete"), () => run(async () => {
+                          await deleteVariant(v.id);
                           toast.success(t("cm_deleted"));
-                        })
+                        }))
                       }
                       className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-destructive hover:bg-destructive/20"
                     >

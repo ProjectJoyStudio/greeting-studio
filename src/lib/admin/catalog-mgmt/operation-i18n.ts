@@ -1,0 +1,15 @@
+import type { Lang } from '@/lib/i18n';
+const D = {
+ saving: ['Saving…','Сохранение…','Збереження…','Zapisywanie…','Wird gespeichert…','Enregistrement…'],
+ failed: ['Could not complete the operation. Your changes are kept; please retry.','Не удалось завершить операцию. Изменения сохранены в форме; повторите попытку.','Не вдалося завершити операцію. Зміни залишилися у формі; повторіть спробу.','Nie udało się ukończyć operacji. Zmiany pozostały w formularzu; spróbuj ponownie.','Der Vorgang konnte nicht abgeschlossen werden. Ihre Änderungen bleiben erhalten; versuchen Sie es erneut.','Impossible de terminer. Vos modifications sont conservées ; réessayez.'],
+ busy: ['Another operation is still in progress.','Другая операция ещё выполняется.','Інша операція ще виконується.','Inna operacja jest nadal w toku.','Ein anderer Vorgang läuft noch.','Une autre opération est en cours.'],
+ refresh: ['Saved, but the list could not be refreshed. Refresh before submitting again.','Сохранено, но список не обновился. Обновите его перед повторной отправкой.','Збережено, але список не оновився. Оновіть його перед повторним надсиланням.','Zapisano, ale lista nie została odświeżona. Odśwież ją przed ponownym wysłaniem.','Gespeichert, aber die Liste konnte nicht aktualisiert werden. Aktualisieren Sie vor erneutem Absenden.','Enregistré, mais la liste n’a pas été actualisée. Actualisez avant un nouvel envoi.'],
+ thumbs: ['Prepare missing thumbnails (up to 5)','Подготовить недостающие миниатюры (до 5)','Підготувати відсутні мініатюри (до 5)','Przygotuj brakujące miniatury (do 5)','Fehlende Vorschaubilder erstellen (bis zu 5)','Préparer les miniatures manquantes (5 maximum)'],
+ thumbHint: ['Manual operation only. Originals stay unchanged; keep this page open.','Только вручную. Оригиналы не меняются; не закрывайте страницу.','Лише вручну. Оригінали не змінюються; не закривайте сторінку.','Tylko ręcznie. Oryginały pozostają bez zmian; nie zamykaj strony.','Nur manuell. Originale bleiben unverändert; lassen Sie diese Seite geöffnet.','Uniquement manuel. Les originaux restent inchangés ; gardez cette page ouverte.'],
+ preparing: ['Preparing thumbnails…','Подготовка миниатюр…','Підготовка мініатюр…','Przygotowywanie miniatur…','Vorschaubilder werden erstellt…','Préparation des miniatures…'],
+ prepared: ['Thumbnails prepared: {n}.','Подготовлено миниатюр: {n}.','Підготовлено мініатюр: {n}.','Przygotowane miniatury: {n}.','Erstellte Vorschaubilder: {n}.','Miniatures préparées : {n}.'],
+ none: ['No missing thumbnails in this batch.','В этой партии нет недостающих миниатюр.','У цій партії немає відсутніх мініатюр.','Brak brakujących miniatur w tej partii.','In diesem Stapel fehlen keine Vorschaubilder.','Aucune miniature manquante dans ce lot.'],
+ exists: ['This key already exists.','Такой ключ уже существует.','Такий ключ уже існує.','Ten klucz już istnieje.','Dieser Schlüssel existiert bereits.','Cette clé existe déjà.'],
+} as const;
+const languages: Lang[] = ['en','ru','uk','pl','de','fr'];
+export function catalogOperationText(key: keyof typeof D, lang: Lang) { return D[key][languages.indexOf(lang)] ?? D[key][0]; }

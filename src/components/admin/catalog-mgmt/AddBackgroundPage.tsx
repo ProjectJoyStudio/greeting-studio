@@ -1,3 +1,4 @@
+import { useCatalogAction } from '@/lib/admin/catalog-mgmt/useCatalogAction';
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -14,6 +15,8 @@ const MAX_SIZE = 10 * 1024 * 1024;
 
 export function AddBackgroundPage({ editId }: { editId?: string }) {
   const nav = useNavigate();
+  const { run, pending, savingText } = useCatalogAction();
+  const retryId = useRef<string | null>(null);
   const { lang } = useI18n();
   const { addBackground, updateBackground, getBackground, taxonomy, t } = useCatalogMgmt();
   const existing = editId ? getBackground(editId) : undefined;
@@ -75,6 +78,8 @@ export function AddBackgroundPage({ editId }: { editId?: string }) {
       setNameError(t("cm_v_internal_required"));
       return;
     }
+    await run(async () => {
+      retryId.current ??= crypto.randomUUID();
     const patch = nextStatus ? { ...form, status: nextStatus } : form;
     if (existing) {
       await updateBackground(existing.id, patch);
@@ -82,11 +87,12 @@ export function AddBackgroundPage({ editId }: { editId?: string }) {
       if (thenCreateVariant) nav({ to: "/admin/catalog/variants/new", search: { backgroundId: existing.id } });
       else nav({ to: "/admin/catalog/backgrounds" });
     } else {
-      const created = await addBackground(patch);
+      const created = await addBackground(patch, retryId.current ?? undefined);
       toast.success(t("cm_bg_saved"));
       if (thenCreateVariant) nav({ to: "/admin/catalog/variants/new", search: { backgroundId: created.id } });
       else nav({ to: "/admin/catalog/backgrounds" });
     }
+      });
   }
 
   const lowQuality = imgDim && (imgDim.w < 1200 || imgDim.h < 1200);
@@ -227,13 +233,13 @@ export function AddBackgroundPage({ editId }: { editId?: string }) {
         </Section>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => save("draft")} className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50">
+          <button type="button" disabled={pending} onClick={() => save("draft")} className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50">
             {t("cm_save_draft")}
           </button>
-          <button type="button" onClick={() => save()} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
-            {t("cm_save")}
+          <button type="button" disabled={pending} onClick={() => save()} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+            {pending ? savingText : t("cm_save")}
           </button>
-          <button type="button" onClick={() => save("active", true)} className="rounded-md border border-primary/40 bg-primary/10 px-4 py-2 text-sm text-primary hover:bg-primary/20">
+          <button type="button" disabled={pending} onClick={() => save("active", true)} className="rounded-md border border-primary/40 bg-primary/10 px-4 py-2 text-sm text-primary hover:bg-primary/20">
             {t("cm_bg_save_and_variant")}
           </button>
           <button type="button" onClick={() => nav({ to: "/admin/catalog/backgrounds" })} className="rounded-md border border-border/60 bg-background px-4 py-2 text-sm hover:bg-muted/50">

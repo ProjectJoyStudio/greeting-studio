@@ -3487,6 +3487,49 @@ export type Database = {
         }
         Relationships: []
       }
+      catalog_thumbnail_jobs: {
+        Row: {
+          completed_at: string | null
+          locked_until: string
+          object_key: string
+          source_asset_id: string
+          thumbnail_asset_id: string | null
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          locked_until: string
+          object_key: string
+          source_asset_id: string
+          thumbnail_asset_id?: string | null
+          token: string
+        }
+        Update: {
+          completed_at?: string | null
+          locked_until?: string
+          object_key?: string
+          source_asset_id?: string
+          thumbnail_asset_id?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_thumbnail_jobs_source_asset_id_fkey"
+            columns: ["source_asset_id"]
+            isOneToOne: true
+            referencedRelation: "media_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_thumbnail_jobs_thumbnail_asset_id_fkey"
+            columns: ["thumbnail_asset_id"]
+            isOneToOne: false
+            referencedRelation: "media_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catalog_visual_object_translations: {
         Row: {
           created_at: string
@@ -16367,13 +16410,39 @@ export type Database = {
         Args: { _ids: string[] }
         Returns: Json
       }
+      admin_catalog_bulk_patch: {
+        Args: { _ids: string[]; _patch: Json }
+        Returns: undefined
+      }
       admin_catalog_page: {
         Args: { _filters?: Json; _kind: string; _page?: number }
         Returns: Json
       }
+      admin_catalog_save_variant: {
+        Args: {
+          _auto: string[]
+          _base: Json
+          _designs: Json
+          _id: string
+          _junctions: Json
+          _translations: Json
+        }
+        Returns: string
+      }
       admin_catalog_statistics: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      admin_catalog_taxonomy_write: {
+        Args: {
+          _id: string
+          _kind: string
+          _names: Json
+          _new?: boolean
+          _order?: string[]
+          _patch: Json
+        }
+        Returns: string
       }
       admin_extend_memory_book: {
         Args: {
@@ -16748,7 +16817,36 @@ export type Database = {
         Args: { _id: string; _lang: string }
         Returns: number
       }
+      catalog_claim_thumbnail: {
+        Args: { _key: string; _source: string; _token: string }
+        Returns: {
+          completed_at: string | null
+          locked_until: string
+          object_key: string
+          source_asset_id: string
+          thumbnail_asset_id: string | null
+          token: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "catalog_thumbnail_jobs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      catalog_finish_thumbnail: {
+        Args: { _asset: string; _source: string; _token: string }
+        Returns: undefined
+      }
+      catalog_missing_thumbnails: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       catalog_public_taxonomy: { Args: { _admin?: boolean }; Returns: Json }
+      catalog_reuse_thumbnail: {
+        Args: { _asset: string; _source: string }
+        Returns: undefined
+      }
       change_live_order_trash: {
         Args: {
           _actor: string
