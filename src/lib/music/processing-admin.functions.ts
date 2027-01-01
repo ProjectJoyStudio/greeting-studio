@@ -106,12 +106,8 @@ async function musicFinance(db: SupabaseClient<Database>, product: (typeof MUSIC
   const ops = await db.from("music_generation_operations").select("id,status,is_repeat,charge_txn_id,refund_txn_id").eq("product", product).eq("origin", "customer").limit(10000);
   if (ops.error) throw new Error("music_administration_unavailable");
   const txnIds = ops.data.flatMap(o => [o.charge_txn_id, o.refund_txn_id]).filter((v): v is string => Boolean(v));
-  const amounts = new Map<string, number>();
-  for (let i = 0; i < txnIds.length; i += 200) {
-    const t = await db.from("credit_transactions").select("id,amount").in("id", txnIds.slice(i, i + 200));
-    if (t.error) throw new Error("music_administration_unavailable");
-    for (const row of t.data) amounts.set(row.id, Number(row.amount));
-  }
+  const { creditTxnTotals } = await import("@/lib/credits/txn-totals.server");
+  const amounts = await creditTxnTotals(db, txnIds).catch(() => { throw new Error("music_administration_unavailable"); });
   const opIds = ops.data.map(o => o.id);
   let spend = 0; let unknownCost = 0; let paymentErrors = 0; let fundsErrors = 0;
   for (let i = 0; i < opIds.length; i += 200) {

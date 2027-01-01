@@ -59,7 +59,7 @@ export function AnimationStep({
   const regenerate = useServerFn(regenerateLiveCardAnimation);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const readProject = useServerFn(getLiveCardAnimationProject);
-  const { balance, total } = useCreditBalance();
+  const { total } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
   const projectSpend = useLiveCardProjectSpend(sessionId ?? null);
 
@@ -135,7 +135,7 @@ export function AnimationStep({
   const livePrices = pricesQuery.data?.live_card ?? { ...PRODUCT_TARIFF_DEFAULTS.live_card };
   const priceCredits = liveAnimationPrice(livePrices, chosenDuration, false);
   const ANIMATION_REGENERATE_CREDITS = project.data?.price ?? livePrices.animation_regeneration;
-  const canAfford = balance >= priceCredits;
+  const canAfford = total >= priceCredits;
 
   // Generation runs in the background: whatever is unfinished for this session
   // is picked up again when the person returns to the page.
@@ -253,7 +253,7 @@ export function AnimationStep({
     }
     if (!canRegenerate) return;
 
-    if (balance < ANIMATION_REGENERATE_CREDITS) {
+    if (total < ANIMATION_REGENERATE_CREDITS) {
       toast.error(t("la_insufficient"));
       return;
     }
@@ -423,7 +423,7 @@ export function AnimationStep({
                           if (regenEditing) void runRegenerate();
                           else setRegenAsk(true);
                         }}
-                        disabled={regenerating || balance < ANIMATION_REGENERATE_CREDITS}
+                        disabled={regenerating || total < ANIMATION_REGENERATE_CREDITS}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border/60 px-6 py-3 text-sm font-semibold transition hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
 
@@ -437,7 +437,7 @@ export function AnimationStep({
                       <p className="text-xs text-muted-foreground">
                         {t("la_regen_left")} {regenerationsLeft}
                       </p>
-                      {balance < ANIMATION_REGENERATE_CREDITS && (
+                      {total < ANIMATION_REGENERATE_CREDITS && (
                         <p className="text-xs font-medium text-destructive">{t("la_insufficient")}</p>
                       )}
                     </>

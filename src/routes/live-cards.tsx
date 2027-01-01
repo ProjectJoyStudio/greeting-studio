@@ -162,7 +162,7 @@ function LiveCardsPage() {
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const LIVE_CARD_PACK_CREDITS = pricesQuery.data?.live_card.attempt_pack_credits ?? 4;
   const LIVE_CARD_ATTEMPTS_PER_PACK = pricesQuery.data?.live_card.attempts_per_pack ?? 3;
-  const { balance, total } = useCreditBalance();
+  const { total } = useCreditBalance();
   const refreshBalance = useRefreshCreditBalance();
 
   const [prompt, setPrompt] = useState("");
@@ -226,7 +226,7 @@ function LiveCardsPage() {
   });
   const attemptsLeft = attempts.data?.remaining ?? 0;
   const generatedCount = attempts.data?.used ?? 0;
-  const canBuyPack = balance >= LIVE_CARD_PACK_CREDITS;
+  const canBuyPack = total >= LIVE_CARD_PACK_CREDITS;
 
   // The database is the source of truth: after a refresh the session is
   // rebuilt from the stored pictures and their statuses.

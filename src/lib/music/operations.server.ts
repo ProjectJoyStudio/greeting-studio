@@ -2,6 +2,7 @@ import type { MusicProduct } from "./dispatch";
 import type { MusicBrief, MusicTariffs, MusicHistoryItem, CardMusicState } from "./operations";
 import { musicProviderOrder, type MusicRequest } from "./providers.server";
 import { signedCustomerUrl } from "@/lib/storage/customer-files.server";
+import { creditTxnTotals } from "@/lib/credits/txn-totals.server";
 
 export async function musicDb() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -62,15 +63,14 @@ export async function readMusicHistory(filter: { orderId?: string; ownerId?: str
   const result: MusicHistoryItem[] = [];
   for (const op of data) {
     const brief = op.request as unknown as MusicBrief;
-    const [attempts, session, selection, placements, debit, refund] = await Promise.all([
+    const [attempts, session, selection, placements, totals] = await Promise.all([
       db.from("music_provider_attempts").select("attempt,provider,model,status,provider_task_id,created_at,cost_usd,error_code").eq("operation_id", op.id).order("attempt"),
       op.order_id ? db.from("user_card_attempt_sessions").select("purge_after,completed_at").eq("id", op.order_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       op.order_id ? db.from("create_card_music_selections").select("generation_id").eq("order_id", op.order_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       op.storage_path ? db.from("storage_placements").select("provider,status,checksum,size_bytes").eq("object_key", op.storage_path) : Promise.resolve({ data: [], error: null }),
-      op.charge_txn_id ? db.from("credit_transactions").select("amount").eq("id", op.charge_txn_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
-      op.refund_txn_id ? db.from("credit_transactions").select("amount").eq("id", op.refund_txn_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+      creditTxnTotals(db, [op.charge_txn_id, op.refund_txn_id].filter((v): v is string => Boolean(v))).then(data => ({ data, error: null }), () => ({ data: null, error: true })),
     ]);
-    if ([attempts, session, selection, placements, debit, refund].some(r => r.error)) throw new Error("music_history_unavailable");
+    if ([attempts, session, selection, placements, totals].some(r => r.error)) throw new Error("music_history_unavailable");
     const jobs = op.order_id ? await db.from("create_card_mp4_jobs").select("status,input_snapshot").eq("order_id", op.order_id) : { data: [], error: null };
     if (jobs.error) throw new Error("music_history_unavailable");
     const r2 = placements.data?.find(p => p.provider === "r2");
@@ -96,7 +96,7 @@ export async function readMusicHistory(filter: { orderId?: string; ownerId?: str
       deadline,
       url: playableUrl,
       bucket: op.storage_bucket, path: op.storage_path, primary: r2?.status ?? "unknown", backup: b2?.status ?? "unknown", checksumVerified: validCopy,
-      charged: -(debit.data?.amount ?? 0), refunded: refund.data?.amount ?? 0, costUsd: op.cost_usd, sequence: op.sequence_no, repeat: op.is_repeat, priceSnapshot: op.price_snapshot,
+      charged: -((op.charge_txn_id && totals.data?.get(op.charge_txn_id)) || 0), refunded: (op.refund_txn_id && totals.data?.get(op.refund_txn_id)) || 0, costUsd: op.cost_usd, sequence: op.sequence_no, repeat: op.is_repeat, priceSnapshot: op.price_snapshot,
       attempts: (attempts.data ?? []).map(a => ({ number: a.attempt, provider: a.provider, model: a.model, status: a.status, taskId: a.provider_task_id, createdAt: a.created_at, costUsd: a.cost_usd, error: a.error_code })),
     });
   }

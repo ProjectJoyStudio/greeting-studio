@@ -6,9 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 export const CREDIT_BALANCE_KEY = ["credit-wallet"] as const;
 
 export interface CreditWalletState {
-  /** Bonus Credits — the balance every existing product already spends. */
+  /** Bonus credits; products spend purchased credits first, then these. */
   balance: number;
-  /** Your Credits — customer-owned purchased credits (not spendable yet). */
+  /** Purchased credits. */
   purchased: number;
   isTest: boolean;
 }
@@ -63,8 +63,9 @@ export function useRefreshCreditBalance() {
     (balance?: number) => {
       if (typeof balance === "number") {
         queryClient.setQueryData(CREDIT_BALANCE_KEY, (prev: CreditWalletState | undefined) => ({
+          // Servers report the combined balance after a charge or refund.
           balance,
-          purchased: prev?.purchased ?? 0,
+          purchased: 0,
           isTest: prev?.isTest ?? false,
         }));
       }

@@ -8299,6 +8299,8 @@ export type Database = {
           credits: number
           id: string
           mode: string
+          paid_bonus: number | null
+          paid_purchased: number | null
           user_id: string
         }
         ComputedFields: never
@@ -8309,6 +8311,8 @@ export type Database = {
           credits?: number
           id?: string
           mode: string
+          paid_bonus?: number | null
+          paid_purchased?: number | null
           user_id: string
         }
         Update: {
@@ -8318,6 +8322,8 @@ export type Database = {
           credits?: number
           id?: string
           mode?: string
+          paid_bonus?: number | null
+          paid_purchased?: number | null
           user_id?: string
         }
         Relationships: [
@@ -17338,6 +17344,28 @@ export type Database = {
             }
             Returns: Json
           }
+      credit_txn_total: { Args: { _id: string }; Returns: number }
+      credit_wallet_refund_charge: {
+        Args: {
+          _charge_id: string
+          _description: string
+          _metadata: Json
+          _reference_id?: string
+          _source: string
+        }
+        Returns: string
+      }
+      credit_wallet_spend: {
+        Args: {
+          _amount: number
+          _description: string
+          _metadata: Json
+          _reference_id?: string
+          _source?: string
+          _user_id: string
+        }
+        Returns: string
+      }
       detect_generator_incidents: {
         Args: { p_force?: boolean; p_limit?: number }
         Returns: Json

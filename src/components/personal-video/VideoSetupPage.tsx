@@ -58,7 +58,7 @@ const LANG_NAMES: Record<string, string> = {
 export function VideoSetupPage({ projectId }: { projectId?: string | undefined }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const { balance, isTest, total } = useCreditBalance();
+  const { isTest, total } = useCreditBalance();
   const open = useServerFn(openPvgProject);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
   const saveSetup = useServerFn(savePvgVideoSetup);
@@ -229,7 +229,7 @@ export function VideoSetupPage({ projectId }: { projectId?: string | undefined }
   );
 
   const fit = greetingFit(greeting, duration);
-  const cost = costSummary(project?.creditsCharged ?? 0, duration, balance, false, pricesQuery.data?.pvg.final_per_second ?? 1);
+  const cost = costSummary(project?.creditsCharged ?? 0, duration, total, false, pricesQuery.data?.pvg.final_per_second ?? 1);
   const word = creditWord(lang, isTest, t("pvg_credits_word"));
 
   // A greeting text finished in the background while this order was closed

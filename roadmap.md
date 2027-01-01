@@ -1,3 +1,12 @@
+# Order 69.1 — Unify credit spending and refund logic
+
+- [x] Combined purchased + bonus balance (purchased first) now accepted by: Greeting Card attempt packages, Create Card music, product music (Create Card, Live Cards, Memory Book), Live Card attempt packages, Live Card animations and their retry, PVG scene packages and PVG films. Memory Books, Gift Cards, donations, Greeting Calendar and storage already did and were not changed.
+- [x] Each charge records the exact amount per category (linked history rows); wallets can never go negative; existing locks and idempotency keys kept.
+- [x] Refunds return the recorded amounts to their original categories: Live Card animation, music, PVG film, Memory Book music. Eligibility unchanged; once per charge; never more than charged.
+- [x] Pages and server pre-checks for Live Cards and PVG compare prices with the combined balance; music administration shows whole charge and refund amounts.
+- [ ] Not changed (no recorded split to rely on): refunds of old directly charged Memory Book page improvements (3 old records) and PVG films charged before charges were recorded keep their earlier rule.
+- Not performed by request: tests, audits, browser checks, provider calls, paid generations. No charge or refund was executed.
+
 # Order 69 — Finalize credit purchase rules
 
 - [x] First-purchase bonus removed permanently: confirming a paid purchase adds only the purchased credits; the database refuses any bonus on a purchase order; the bonus message (six languages), constant and eligibility function are deleted. Historical transactions and balances untouched.

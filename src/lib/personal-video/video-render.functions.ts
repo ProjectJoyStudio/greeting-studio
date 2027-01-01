@@ -86,7 +86,7 @@ export const getPvgVideo = createServerFn({ method: "POST" })
 
     const { data: wallet } = await supabase
       .from("credit_wallets")
-      .select("balance")
+      .select("balance, purchased_balance")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -109,7 +109,7 @@ export const getPvgVideo = createServerFn({ method: "POST" })
       variants,
       video: variants[0] ?? null,
       selectedId: (ready.find((v) => v.isSelected) ?? ready[0])?.id ?? null,
-      balance: (wallet as { balance: number } | null)?.balance ?? 0,
+      balance: ((wallet as { balance: number } | null)?.balance ?? 0) + ((wallet as { purchased_balance: number | null } | null)?.purchased_balance ?? 0),
       nextPrice: pvgFinalPrice((await (await import("@/lib/pricing/products.server")).productPrices()).pvg, seconds, everReady),
       hasReady: ready.length > 0,
       previousVideoId: rows[0]?.id ?? null,
@@ -177,10 +177,11 @@ export const startPvgVideo = createServerFn({ method: "POST" })
       const balanceOf = async () => {
         const { data: wallet } = await supabase
           .from("credit_wallets")
-          .select("balance")
+          .select("balance, purchased_balance")
           .eq("user_id", userId)
           .maybeSingle();
-        return (wallet as { balance: number } | null)?.balance ?? 0;
+        const w = wallet as { balance: number; purchased_balance: number | null } | null;
+        return (w?.balance ?? 0) + (w?.purchased_balance ?? 0);
       };
 
       type Row = import("./video-render.server").VideoRow;

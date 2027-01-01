@@ -104,10 +104,12 @@ async function walletBalance(
 ): Promise<number> {
   const { data } = await supabase
     .from("credit_wallets")
-    .select("id, balance")
+    .select("id, balance, purchased_balance")
     .eq("user_id", userId)
     .maybeSingle();
-  return (data as { balance: number } | null)?.balance ?? 0;
+  const wallet = data as { balance: number; purchased_balance: number | null } | null;
+  // Purchased and bonus credits are spent together.
+  return (wallet?.balance ?? 0) + (wallet?.purchased_balance ?? 0);
 }
 
 /** Only scenes that did not fail count against the package of five. */
