@@ -1226,6 +1226,13 @@
       "when": 1798817471645,
       "tag": "0174_editor_section_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798819143162,
+      "tag": "0175_activity_log_pages_and_protection",
+      "breakpoints": true
     }
   ]
 }

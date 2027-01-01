@@ -16289,6 +16289,29 @@ export type Database = {
         }
         Returns: boolean
       }
+      admin_activity_actions: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      admin_activity_detail: { Args: { _id: string }; Returns: Json }
+      admin_activity_financial: {
+        Args: { _action: string; _entity_type: string }
+        Returns: boolean
+      }
+      admin_activity_page: {
+        Args: {
+          _action?: string
+          _customer?: string
+          _employee?: string
+          _exclude?: boolean
+          _from?: string
+          _page?: number
+          _prefixes?: string[]
+          _to?: string
+        }
+        Returns: Json
+      }
+      admin_activity_redact: { Args: { _v: Json }; Returns: Json }
       admin_adjust_test_credits: {
         Args: { _amount: number; _reason?: string; _user_id: string }
         Returns: number

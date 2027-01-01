@@ -16,19 +16,7 @@ export type DeletedCardRow = {
   image_url: string | null;
 };
 
-export type AdminActivityRow = {
-  id: string;
-  created_at: string;
-  action: string;
-  entity_type: string;
-  entity_id: string | null;
-  actor_email: string | null;
-  affected_email: string | null;
-  previous_data: string | null;
-  new_data: string | null;
-};
-
-async function assertAdmin(context: { supabase: unknown; userId: string }, section: "deleted_cards" | "activity_log" = "deleted_cards") {
+async function assertAdmin(context: { supabase: unknown; userId: string }, section: "deleted_cards" = "deleted_cards") {
   const { data } = await (context.supabase as {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }>;
   }).rpc("staff_section", { _user_id: context.userId, _section: section });
@@ -157,47 +145,4 @@ export const setRetentionDays = createServerFn({ method: "POST" })
       next: { days: data.days },
     });
     return { days: data.days };
-  });
-
-/** Administrator activity feed, newest first. */
-export const listAdminActivity = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<AdminActivityRow[]> => {
-    await assertAdmin(context as never, "activity_log");
-    const { getAdmin } = await import("./deleted-cards.server");
-    const supabaseAdmin = await getAdmin();
-
-    const { data, error } = await supabaseAdmin
-      .from("admin_audit_log")
-      .select("id, created_at, action, entity_type, entity_id, actor_user_id, previous_data, new_data, request_metadata")
-      .order("created_at", { ascending: false })
-      .limit(300);
-    if (error) throw new Error(error.message);
-
-    const emails = new Map<string, string | null>();
-    const resolve = async (id: string | null | undefined): Promise<string | null> => {
-      if (!id) return null;
-      if (!emails.has(id)) {
-        const { data: u } = await supabaseAdmin.auth.admin.getUserById(id);
-        emails.set(id, u?.user?.email ?? null);
-      }
-      return emails.get(id) ?? null;
-    };
-
-    const rows: AdminActivityRow[] = [];
-    for (const row of data ?? []) {
-      const meta = (row.request_metadata ?? {}) as { affected_user_id?: string | null };
-      rows.push({
-        id: row.id,
-        created_at: row.created_at,
-        action: row.action,
-        entity_type: row.entity_type,
-        entity_id: row.entity_id,
-        actor_email: await resolve(row.actor_user_id),
-        affected_email: await resolve(meta.affected_user_id ?? null),
-        previous_data: row.previous_data ? JSON.stringify(row.previous_data, null, 2) : null,
-        new_data: row.new_data ? JSON.stringify(row.new_data, null, 2) : null,
-      });
-    }
-    return rows;
   });

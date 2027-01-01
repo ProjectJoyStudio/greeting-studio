@@ -1,3 +1,13 @@
+# Order 70 — Improve Administrator Activity Log
+
+- [x] Server-side pages of 20 records, newest first with stable order, total of matching records and page navigation; the 300-record limit is gone and the history is never loaded whole into the browser.
+- [x] Database search and filters over the whole authorized history: employee (name, email or User ID), action type, administration section, affected Customer ID, date range.
+- [x] Compact table (date and time, employee, action, affected customer, section); previous and new values load only when a record is opened; loading, empty and error states.
+- [x] Access: Admin and Super Admin unchanged; an Editor only with the Activity Log grant and never financial records (list, search, totals, action filter, details, direct database requests); money values inside other records hidden for Editors. Recorded history is append-only.
+- [x] Readable action and section names in EN, RU, UK, PL, DE, FR; technical identifiers stay the stored values.
+- [x] Database (migration 0175): three read-only journal requests, three search indexes, direct table reading limited to Admin and Super Admin, protection against changing or deleting history. No new table, no second permission system, no record changed.
+- Not performed by request: tests (written, not run), audits, browser checks, test accounts. There are no Editor accounts yet, so nothing was tried with a real Editor.
+
 # Order 69.3 — Administrator and Editor access permissions
 
 - [x] An Editor now opens only administration sections granted individually by the Super Admin (existing staff permissions table, no second system): Catalog, Homepage showcase, Studio promos, Memory Book, customer drafts, deleted cards, activity log, voice settings, music, notifications, generator incidents. Menu entries (shared list and Generator Incidents), direct addresses (localized "Access denied"), server actions and database rules all follow the grant.
