@@ -118,7 +118,7 @@ export function TaxonomyPage() {
                     <td className="px-2 py-2">
                       <input type="checkbox" checked={it.active} onChange={(e) => updateTaxonomy(kind, it.key, { active: e.target.checked })} />
                     </td>
-                    <td className="px-2 py-2 tabular-nums">{usage}</td>
+                    <td className="px-2 py-2 tabular-nums">{usage ?? "—"}</td>
                     <td className="px-2 py-2">
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => move(idx, -1)} className="rounded border border-border/60 bg-background p-1 hover:bg-muted/50" aria-label={t("cm_move_up")}><ArrowUp className="h-3 w-3" /></button>

@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Plus, Search, Star, Sparkles, TrendingUp } from "lucide-react";
 
+import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
+import { ListPagination } from "./ListPagination";
+import { useCatalogListState } from "@/lib/admin/catalog-mgmt/list-state";
 import { useCatalogMgmt } from "@/lib/admin/catalog-mgmt/store";
-import { LANGS, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import type { CardVariant, VariantStatus, Orientation } from "@/lib/admin/catalog-mgmt/types";
-import { translationCompleteness } from "@/lib/admin/catalog-mgmt/types";
 import {
   CardPreview,
   EmptyState,
@@ -27,6 +29,7 @@ interface Props {
 export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
   const {
     variants,
+    loading,
     getBackground,
     updateVariant,
     deleteVariant,
@@ -36,50 +39,34 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
     t,
   } = useCatalogMgmt();
   const { lang } = useI18n();
-  const [q, setQ] = useState("");
-  const [occasion, setOccasion] = useState("");
-  const [recipient, setRecipient] = useState("");
-  const [style, setStyle] = useState("");
-  const [mood, setMood] = useState("");
-  const [orientation, setOrientation] = useState<Orientation | "">("");
-  const [langFilter, setLangFilter] = useState<"" | "incomplete">("");
-  const [status, setStatus] = useState<VariantStatus | "">("");
-  const [flagNew, setFlagNew] = useState(false);
-  const [flagPop, setFlagPop] = useState(false);
-  const [flagRec, setFlagRec] = useState(false);
+  const { filters, setFilter } = useCatalogListState();
+  const q = filters.q ?? "";
+  const setQ = (value: string) => setFilter("q", value);
+  const occasion = filters.occasion ?? "";
+  const setOccasion = (value: string) => setFilter("occasion", value);
+  const recipient = filters.recipient ?? "";
+  const setRecipient = (value: string) => setFilter("recipient", value);
+  const style = filters.style ?? "";
+  const setStyle = (value: string) => setFilter("style", value);
+  const mood = filters.mood ?? "";
+  const setMood = (value: string) => setFilter("mood", value);
+  const orientation = filters.orientation ?? "";
+  const setOrientation = (value: Orientation | "") => setFilter("orientation", value);
+  const langFilter = filters.langFilter ?? "";
+  const setLangFilter = (value: "" | "incomplete") => setFilter("langFilter", value);
+  const status = filters.status ?? "";
+  const setStatus = (value: VariantStatus | "") => setFilter("status", value);
+  const flagNew = filters.flagNew ?? false;
+  const setFlagNew = (value: boolean) => setFilter("flagNew", value);
+  const flagPop = filters.flagPop ?? false;
+  const setFlagPop = (value: boolean) => setFilter("flagPop", value);
+  const flagRec = filters.flagRec ?? false;
+  const setFlagRec = (value: boolean) => setFilter("flagRec", value);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { ask, dialog } = useConfirm();
 
-  const filtered = useMemo(() => {
-    return variants.filter((v) => {
-      if (statusFilter) {
-        const list = Array.isArray(statusFilter) ? statusFilter : [statusFilter];
-        if (!list.includes(v.status)) return false;
-      } else if (status && v.status !== status) return false;
-      if (q) {
-        const s = q.toLowerCase();
-        const hit =
-          v.internalName.toLowerCase().includes(s) ||
-          Object.values(v.translations).some((tr) =>
-            (tr?.catalogTitle + " " + tr?.textOnCard + " " + tr?.searchKeywords?.join(" ")).toLowerCase().includes(s),
-          );
-        if (!hit) return false;
-      }
-      if (occasion && v.primaryOccasion !== occasion && !v.additionalOccasions.includes(occasion)) return false;
-      if (recipient && !v.recipients.includes(recipient)) return false;
-      if (style && !v.styles.includes(style)) return false;
-      if (mood && !v.mood.includes(mood)) return false;
-      if (orientation && v.orientation !== orientation) return false;
-      if (langFilter === "incomplete") {
-        const anyIncomplete = LANGS.some((l) => translationCompleteness(v.translations[l.code]) !== "complete");
-        if (!anyIncomplete) return false;
-      }
-      if (flagNew && !v.isNew) return false;
-      if (flagPop && !v.isPopular) return false;
-      if (flagRec && !v.isRecommended) return false;
-      return true;
-    });
-  }, [variants, statusFilter, status, q, occasion, recipient, style, mood, orientation, langFilter, flagNew, flagPop, flagRec]);
+  const filtered = variants;
+  useEffect(() => setSelected(new Set()), [JSON.stringify(filters)]);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -163,6 +150,8 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
         </div>
       </Section>
 
+      <ListPagination variants />
+
       {selected.size > 0 && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
           <span className="font-medium">{selected.size} {t("cm_cv_selected")}</span>
@@ -175,7 +164,7 @@ export function CardVariantsPage({ statusFilter, title, subtitle }: Props) {
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {loading ? <p>{catalogListText("loading", lang)}</p> : filtered.length === 0 ? (
         <EmptyState title={t("cm_cv_empty")} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

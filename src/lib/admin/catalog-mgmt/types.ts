@@ -76,6 +76,10 @@ export interface CardVariant {
   primaryOccasion: string;
   additionalOccasions: string[];
   recipients: string[];
+  categories?: string[];
+  tags?: string[];
+  themes?: string[];
+  seasons?: string[];
   styles: string[];
   visualObjects: string[];
   mood: string[];

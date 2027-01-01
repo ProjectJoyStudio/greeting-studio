@@ -1,3 +1,15 @@
+# Order 71.1 — Optimize Catalog Administration
+
+- [x] Backgrounds, variants, Published, Draft/Review, Hidden/Archived and Missing Translations now use server-side pages of 20 with an exact matching total and previous/next navigation. Search, filters and sorting run before pagination over the complete authorized collection; six-language titles and keywords are searched.
+- [x] Existing occasion, recipient, style, mood, orientation, status, translation and badge filters are preserved; filter/search/order selections stay in the URL across page navigation. Newest/oldest/name sorting plus variant display order; database ID breaks ties.
+- [x] Overview totals, language completeness, occasion/recipient distributions, unused backgrounds and most-reused counts are database aggregates. Recent previews are six records and reused backgrounds are four. Taxonomy usage counts cover all references; unknown counts are not shown as zero. Fresh complete-database checks precede deletion, with existing foreign-key protection retained.
+- [x] Only current-page thumbnails and scoped related rows are read; detail editors and duplication load the selected complete record, preserving categories/tags/themes/seasons, translations and text designs. The background picker also has 20-record server pages and loads the original only after selection. Scoped reads continue below the API row cap; failed related reads are not silently accepted.
+- [x] Existing upload, replacement registration, R2/B2 storage and integrity mechanisms retained; no customer file operation, no public catalog change, no reassigned card or modified publication setting. Catalog access remains through staff_section for Admin/Super Admin/individually authorized Editors.
+- [x] Database: 0178–0179 add five read-only authorized/helper functions and three missing list-order indexes; existing status and background-reference indexes reused. No duplicate table or catalog system; no catalog row changed.
+- [x] Main changed files: store.tsx, repo.ts, types.ts, admin.catalog.tsx, BackgroundLibraryPage.tsx, CardVariantsPage.tsx, MissingTranslationsPage.tsx, OverviewPage.tsx, CreateCardVariantPage.tsx, TaxonomyPage.tsx and the background list index route (the existing URL stays the same while detail routes render independently); new paging/page-repo/read-rows/list-state/list-i18n/variant-patch helpers and ListPagination. Single and bulk shallow fields share one mapping.
+- Limitations: original R2 files without a recorded thumbnail use a neutral list preview rather than downloading an original automatically; existing save/bulk success-feedback reliability is a separate owner-approved repair and remains unchanged.
+- Not performed by request: tests (focused rules written, not run), audits, browser checks, provider calls, paid generations or performance benchmarks. Runtime behavior remains unverified.
+
 # Order 71 — Simplify Catalog Structure
 
 - [x] Public catalog: All plus twelve main groups in the requested order, localized in EN/RU/UK/PL/DE/FR; one click shows included published occasions with no submenus. Existing card grid, previews and pagination kept.

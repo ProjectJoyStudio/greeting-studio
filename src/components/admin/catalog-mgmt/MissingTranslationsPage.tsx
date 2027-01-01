@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 
+import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
+import { ListPagination } from "./ListPagination";
+import { useCatalogListState } from "@/lib/admin/catalog-mgmt/list-state";
 import { useCatalogMgmt } from "@/lib/admin/catalog-mgmt/store";
 import { LANGS, useI18n, type Lang } from "@/lib/i18n";
 import { translationCompleteness } from "@/lib/admin/catalog-mgmt/types";
@@ -11,10 +14,13 @@ type FieldKey = "catalogTitle" | "textOnCard" | "shortDescription" | "searchKeyw
 const FIELDS: FieldKey[] = ["catalogTitle", "textOnCard", "shortDescription", "searchKeywords"];
 
 export function MissingTranslationsPage() {
-  const { variants, getBackground, updateVariant, taxonomy, t } = useCatalogMgmt();
+  const { variants, loading, getBackground, loadVariant, updateVariant, taxonomy, t } = useCatalogMgmt();
   const { lang } = useI18n();
-  const [langFilter, setLangFilter] = useState<Lang | "">("");
-  const [fieldFilter, setFieldFilter] = useState<FieldKey | "">("");
+  const { filters, setFilter } = useCatalogListState();
+  const langFilter = filters.missingLang ?? "";
+  const fieldFilter = filters.fieldFilter ?? "";
+  const setLangFilter = (value: Lang | "") => setFilter("missingLang", value);
+  const setFieldFilter = (value: FieldKey | "") => setFilter("fieldFilter", value);
 
   const rows = useMemo(() => {
     const out: {
@@ -35,12 +41,10 @@ export function MissingTranslationsPage() {
         }
       }
       if (missingLangs.length === 0 && missingFields.length === 0) continue;
-      if (langFilter && !missingLangs.includes(langFilter)) continue;
-      if (fieldFilter && !missingFields.some((m) => m.field === fieldFilter)) continue;
       out.push({ variantId: v.id, missingLangs, missingFields });
     }
     return out;
-  }, [variants, langFilter, fieldFilter]);
+  }, [variants]);
 
   return (
     <div className="space-y-4">
@@ -61,7 +65,8 @@ export function MissingTranslationsPage() {
         </div>
       </Section>
 
-      {rows.length === 0 ? (
+      <ListPagination variants />
+      {loading ? <p>{catalogListText("loading", lang)}</p> : rows.length === 0 ? (
         <EmptyState title={t("cm_no_results")} />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -93,8 +98,10 @@ export function MissingTranslationsPage() {
                     </Link>
                     <button
                       type="button"
-                      onClick={() => {
-                        updateVariant(v.id, { internalNotes: (v.internalNotes ?? "") + "\n[reviewed]" });
+                      onClick={async () => {
+                        const detail = await loadVariant(v.id);
+                        if (!detail) return;
+                        await updateVariant(v.id, { internalNotes: (detail.internalNotes ?? "") + "\n[reviewed]" });
                         toast.success(t("cm_saved"));
                       }}
                       className="rounded border border-border/60 bg-background px-2 py-1 hover:bg-muted/50"

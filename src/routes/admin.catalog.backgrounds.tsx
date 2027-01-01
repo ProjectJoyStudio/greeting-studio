@@ -1,8 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { BackgroundLibraryPage } from "@/components/admin/catalog-mgmt/BackgroundLibraryPage";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/catalog/backgrounds")({
-  component: BackgroundLibraryPage,
+  component: Outlet,
 });
-
-// This is a leaf route; sub-routes /new and /$id are declared in sibling files.

@@ -16363,6 +16363,18 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_catalog_background_usage: {
+        Args: { _ids: string[] }
+        Returns: Json
+      }
+      admin_catalog_page: {
+        Args: { _filters?: Json; _kind: string; _page?: number }
+        Returns: Json
+      }
+      admin_catalog_statistics: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_extend_memory_book: {
         Args: {
           _actor: string
@@ -16727,6 +16739,14 @@ export type Database = {
       cancel_generator_job: {
         Args: { p_id: string; p_owner: string }
         Returns: boolean
+      }
+      catalog_admin_missing: {
+        Args: { _field?: string; _id: string; _lang?: string }
+        Returns: boolean
+      }
+      catalog_admin_translation_state: {
+        Args: { _id: string; _lang: string }
+        Returns: number
       }
       catalog_public_taxonomy: { Args: { _admin?: boolean }; Returns: Json }
       change_live_order_trash: {

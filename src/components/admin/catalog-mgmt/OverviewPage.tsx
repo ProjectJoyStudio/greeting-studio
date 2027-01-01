@@ -1,70 +1,27 @@
-import { useMemo } from "react";
+import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
 import { Link } from "@tanstack/react-router";
 import { Layers, Images, Eye, EyeOff, FileText, Languages as LanguagesIcon, Tag, AlertTriangle } from "lucide-react";
 
 import { useCatalogMgmt } from "@/lib/admin/catalog-mgmt/store";
 import { LANGS, useI18n } from "@/lib/i18n";
-import { translationCompleteness } from "@/lib/admin/catalog-mgmt/types";
 import { Section, taxonomyLabel } from "./shared";
 import { CardPreview } from "./shared";
 
 export function OverviewPage() {
-  const { backgrounds, variants, taxonomy, getBackground, variantsUsingBackground, t } = useCatalogMgmt();
+  const { variants, taxonomy, getBackground, statistics, loading, t } = useCatalogMgmt();
   const { lang } = useI18n();
 
-  const stats = useMemo(() => {
-    const publishedN = variants.filter((v) => v.status === "published").length;
-    const draftsN = variants.filter((v) => v.status === "draft").length;
-    const hiddenN = variants.filter((v) => v.status === "hidden").length;
-    let missingTr = 0;
-    let noKeywords = 0;
-    for (const v of variants) {
-      const anyIncomplete = LANGS.some((l) => translationCompleteness(v.translations[l.code]) !== "complete");
-      if (anyIncomplete) missingTr += 1;
-      const anyKw = Object.values(v.translations).some((tr) => (tr?.searchKeywords?.length ?? 0) > 0);
-      if (!anyKw) noKeywords += 1;
-    }
-    const bgNoVariant = backgrounds.filter((b) => variantsUsingBackground(b.id).length === 0).length;
-    return { publishedN, draftsN, hiddenN, missingTr, noKeywords, bgNoVariant };
-  }, [variants, backgrounds, variantsUsingBackground]);
-
-  const byOccasion = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const v of variants) map.set(v.primaryOccasion, (map.get(v.primaryOccasion) ?? 0) + 1);
-    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [variants]);
-
-  const byRecipient = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const v of variants) for (const r of v.recipients) map.set(r, (map.get(r) ?? 0) + 1);
-    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [variants]);
-
-  const byLangComplete = useMemo(() => {
-    return LANGS.map((l) => {
-      const complete = variants.filter((v) => translationCompleteness(v.translations[l.code]) === "complete").length;
-      const partial = variants.filter((v) => translationCompleteness(v.translations[l.code]) === "incomplete").length;
-      return { lang: l, complete, partial, missing: variants.length - complete - partial };
-    });
-  }, [variants]);
-
-  const recent = useMemo(
-    () => [...variants].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6),
-    [variants],
-  );
-
-  const mostReused = useMemo(
-    () =>
-      backgrounds
-        .map((b) => ({ b, n: variantsUsingBackground(b.id).length }))
-        .sort((a, b) => b.n - a.n)
-        .slice(0, 4),
-    [backgrounds, variantsUsingBackground],
-  );
+  if (!statistics || loading) return <p>{catalogListText("loading", lang)}</p>;
+  const stats = statistics;
+  const byOccasion = statistics.byOccasion;
+  const byRecipient = statistics.byRecipient;
+  const byLangComplete = LANGS.map((l) => ({ lang: l, ...(statistics.languages[l.code] ?? { complete: 0, partial: 0, missing: 0 }) }));
+  const recent = variants;
+  const mostReused = statistics.reused.map(({ id, n }) => ({ b: getBackground(id), n })).filter((r): r is { b: NonNullable<typeof r.b>; n: number } => Boolean(r.b));
 
   const cards: { key: string; icon: typeof Layers; value: number; to: string }[] = [
-    { key: "cm_ov_total_backgrounds", icon: Images, value: backgrounds.length, to: "/admin/catalog/backgrounds" },
-    { key: "cm_ov_total_variants", icon: Layers, value: variants.length, to: "/admin/catalog/variants" },
+    { key: "cm_ov_total_backgrounds", icon: Images, value: stats.totalBackgrounds, to: "/admin/catalog/backgrounds" },
+    { key: "cm_ov_total_variants", icon: Layers, value: stats.totalVariants, to: "/admin/catalog/variants" },
     { key: "cm_ov_published", icon: Eye, value: stats.publishedN, to: "/admin/catalog/published" },
     { key: "cm_ov_drafts", icon: FileText, value: stats.draftsN, to: "/admin/catalog/drafts" },
     { key: "cm_ov_hidden", icon: EyeOff, value: stats.hiddenN, to: "/admin/catalog/hidden" },

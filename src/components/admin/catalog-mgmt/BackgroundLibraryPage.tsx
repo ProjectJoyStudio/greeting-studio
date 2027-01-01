@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
+import { ListPagination } from "./ListPagination";
+import { useCatalogListState } from "@/lib/admin/catalog-mgmt/list-state";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Plus, Search, Copy, Eye, EyeOff, Pencil, Trash2, Layers } from "lucide-react";
@@ -10,30 +12,24 @@ import type { Background, BackgroundStatus, CardVariant, Orientation } from "@/l
 import { BgStatusBadge, EmptyState, Section, TaxonomyLabels, useConfirm } from "./shared";
 
 export function BackgroundLibraryPage() {
-  const { backgrounds, variantsUsingBackground, deleteBackground, duplicateBackground, updateBackground, taxonomy, t } = useCatalogMgmt();
+  const { backgrounds, backgroundUsage, loading, deleteBackground, duplicateBackground, updateBackground, taxonomy, t } = useCatalogMgmt();
   const { lang } = useI18n();
-  const [q, setQ] = useState("");
-  const [orientation, setOrientation] = useState<Orientation | "">("");
-  const [status, setStatus] = useState<BackgroundStatus | "">("");
-  const [style, setStyle] = useState("");
-  const [mood, setMood] = useState("");
-  const [obj, setObj] = useState("");
-  const [limit, setLimit] = useState(24);
+  const { filters, setFilter } = useCatalogListState();
+  const q = filters.q ?? "";
+  const setQ = (value: string) => setFilter("q", value);
+  const orientation = filters.orientation ?? "";
+  const setOrientation = (value: Orientation | "") => setFilter("orientation", value);
+  const status = filters.status ?? "";
+  const setStatus = (value: BackgroundStatus | "") => setFilter("status", value);
+  const style = filters.style ?? "";
+  const setStyle = (value: string) => setFilter("style", value);
+  const mood = filters.mood ?? "";
+  const setMood = (value: string) => setFilter("mood", value);
+  const obj = filters.obj ?? "";
+  const setObj = (value: string) => setFilter("obj", value);
   const { ask, dialog } = useConfirm();
 
-  const filtered = useMemo(() => {
-    return backgrounds.filter((b) => {
-      if (q && !b.internalName.toLowerCase().includes(q.toLowerCase())) return false;
-      if (orientation && b.orientation !== orientation) return false;
-      if (status && b.status !== status) return false;
-      if (style && !b.visualStyles.includes(style)) return false;
-      if (mood && !b.mood.includes(mood)) return false;
-      if (obj && !b.visualObjects.includes(obj)) return false;
-      return true;
-    });
-  }, [backgrounds, q, orientation, status, style, mood, obj]);
-
-  const visible = filtered.slice(0, limit);
+  const visible = backgrounds;
 
   return (
     <div className="space-y-4">
@@ -88,7 +84,8 @@ export function BackgroundLibraryPage() {
         </div>
       </Section>
 
-      {visible.length === 0 ? (
+      <ListPagination />
+      {loading ? <p>{catalogListText("loading", lang)}</p> : visible.length === 0 ? (
         <EmptyState
           title={t("cm_bg_empty")}
           hint={t("cm_no_results")}
@@ -104,7 +101,7 @@ export function BackgroundLibraryPage() {
             <BackgroundCompactCard
               key={bg.id}
               bg={bg}
-              usedBy={variantsUsingBackground(bg.id)}
+              usedBy={backgroundUsage(bg.id)}
               taxonomy={taxonomy}
               lang={lang}
               t={t}
@@ -129,17 +126,7 @@ export function BackgroundLibraryPage() {
         </div>
       )}
 
-      {visible.length < filtered.length && (
-        <div className="flex justify-center">
-          <button
-            type="button"
-            className="rounded-md border border-border/60 bg-background px-4 py-1.5 text-sm hover:bg-muted/50"
-            onClick={() => setLimit((l) => l + 24)}
-          >
-            {t("cm_load_more")}
-          </button>
-        </div>
-      )}
+
     </div>
   );
 }
@@ -156,7 +143,7 @@ function BackgroundCompactCard({
   onToggleStatus,
 }: {
   bg: Background;
-  usedBy: CardVariant[];
+  usedBy: number;
   taxonomy: any;
   lang: Lang;
   t: (k: string) => string;
@@ -190,7 +177,7 @@ function BackgroundCompactCard({
       <div className="min-w-0 space-y-1 px-2 py-1.5">
         <p className="truncate text-[11px] font-medium leading-tight text-foreground">{bg.internalName}</p>
         <p className="truncate text-[10px] text-muted-foreground">
-          {bg.orientation} · {bg.aspectRatio} · {usedBy.length} {t("cm_ov_uses")}
+          {bg.orientation} · {bg.aspectRatio} · {usedBy} {t("cm_ov_uses")}
         </p>
         <TaxonomyLabels items={taxonomy.style} keys={bg.visualStyles} lang={lang} max={2} />
       </div>

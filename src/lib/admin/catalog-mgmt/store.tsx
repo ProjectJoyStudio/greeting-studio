@@ -9,8 +9,16 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useAdminRole } from "@/lib/admin/role";
+import { variantShallowPatch } from "./variant-patch";
+import { catalogSearch, type CatalogStatistics } from "./paging";
+import { fetchCatalogPage, fetchCatalogStatistics, hydrateBackgrounds, hydrateVariants } from "./page-repo";
+import { supabase } from "@/integrations/supabase/client";
+import { groupText } from "@/lib/catalog/group-i18n";
 
-import { useI18n, type Lang, LANGS } from "@/lib/i18n";
+import { useI18n, type Lang } from "@/lib/i18n";
 import type {
   Background,
   CardVariant,
@@ -29,8 +37,6 @@ import {
   ensureTaxonomyForLocal,
   fetchAllTaxonomyIds,
   fetchAllTaxonomyItems,
-  listBackgrounds,
-  listVariants,
   insertBackground,
   patchBackgroundShallow,
   softDeleteBackground,
@@ -40,10 +46,6 @@ import {
   softDeleteVariant,
   uploadBackgroundImage,
   dataUrlToFile,
-  getSignedUrl,
-  reverseSlugMap,
-  rowToBackground,
-  rowsToVariant,
   insertTaxonomyItemDb,
   updateTaxonomyItemDb,
   deleteTaxonomyItemDb,
@@ -55,6 +57,13 @@ import {
 
 interface Ctx {
   backgrounds: Background[];
+  total: number;
+  page: number;
+  statistics: CatalogStatistics | undefined;
+  backgroundUsage: (id: string) => number;
+  loadVariant: (id: string) => Promise<CardVariant | undefined>;
+  loadBackground: (id: string) => Promise<Background | undefined>;
+  error: boolean;
   variants: CardVariant[];
   taxonomy: Taxonomy;
   loading: boolean;
@@ -70,7 +79,6 @@ interface Ctx {
   deleteVariant: (id: string) => Promise<void>;
   duplicateVariant: (id: string) => Promise<CardVariant | null>;
   bulkUpdateVariants: (ids: string[], patch: Partial<CardVariant>) => Promise<void>;
-  variantsUsingBackground: (bgId: string) => CardVariant[];
   getBackground: (id: string) => Background | undefined;
   getVariant: (id: string) => CardVariant | undefined;
   // taxonomy ops
@@ -78,7 +86,7 @@ interface Ctx {
   updateTaxonomy: (kind: TaxonomyKind, key: string, patch: Partial<TaxonomyItem>) => Promise<void>;
   deleteTaxonomy: (kind: TaxonomyKind, key: string) => Promise<{ ok: boolean; usage: number }>;
   reorderTaxonomy: (kind: TaxonomyKind, keys: string[]) => Promise<void>;
-  taxonomyUsage: (kind: TaxonomyKind, key: string) => number;
+  taxonomyUsage: (kind: TaxonomyKind, key: string) => number | undefined;
   t: (k: string) => string;
 }
 
@@ -88,135 +96,96 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   const { lang } = useI18n();
   const t = useCallback((k: string) => cmT(lang, k), [lang]);
 
-  const [backgrounds, setBackgrounds] = useState<Background[]>([]);
-  const [variants, setVariants] = useState<CardVariant[]>([]);
-  const [taxonomy, setTaxonomy] = useState<Taxonomy>(() => structuredClone(DEFAULT_TAXONOMY));
-  const [loading, setLoading] = useState(true);
+  const { role, email } = useAdminRole();
+  const location = useRouterState({ select: (state) => state.location });
+  const search = catalogSearch(location.search as Record<string, unknown>);
+  const path = location.pathname.replace(/\/$/, "");
+  const client = useQueryClient();
+  const allowed = role === "super_admin" || role === "admin" || role === "editor";
+  const metadata = useQuery({ queryKey: ["catalog-admin-taxonomy", email], enabled: allowed, queryFn: async () => {
+    const [maps, items] = await Promise.all([fetchAllTaxonomyIds(), fetchAllTaxonomyItems()]);
+    return { maps, items };
+  }});
   const slugIdsRef = useRef<SlugIdMap | null>(null);
-
+  if (metadata.data) slugIdsRef.current = metadata.data.maps;
+  const taxonomy = useMemo<Taxonomy>(() => ({ ...DEFAULT_TAXONOMY, ...metadata.data?.items }), [metadata.data]);
+  const statisticsQuery = useQuery({ queryKey: ["catalog-admin-statistics", email], enabled: allowed, queryFn: fetchCatalogStatistics });
+  const statistics = statisticsQuery.data;
+  const isOverview = path === "/admin/catalog";
+  const detailMatch = path.match(/^\/admin\/catalog\/(variants|backgrounds)\/([^/]+)$/);
+  const detailId = detailMatch?.[2] !== "new" ? detailMatch?.[2] : undefined;
+  const detail = Boolean(detailId);
+  const [requestedBackground, setRequestedBackground] = useState<Background | undefined>();
+  const backgroundRequest = useRef(0);
+  useEffect(() => { backgroundRequest.current += 1; setRequestedBackground(undefined); }, [path, email]);
+  const query = useQuery({
+    queryKey: ["catalog-admin-page", email, path, search, isOverview ? statistics : null],
+    enabled: allowed && !!metadata.data && (!isOverview || !!statistics),
+    gcTime: 0,
+    queryFn: async () => {
+      const maps = metadata.data!.maps;
+      let ids: string[] = [];
+      let bgIds: string[] = [];
+      let total = 0;
+      let page = 1;
+      let full = false;
+      if (detailId) {
+        if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(detailId)) {
+          if (detailMatch?.[1] === "variants") ids = [detailId]; else bgIds = [detailId];
+        }
+        full = true;
+      } else if (isOverview) {
+        ids = statistics!.recentIds;
+        bgIds = statistics!.reused.map((b) => b.id);
+      } else if (["/admin/catalog/variants", "/admin/catalog/published", "/admin/catalog/drafts", "/admin/catalog/hidden", "/admin/catalog/translations"].includes(path)) {
+        const filters = { ...search };
+        if (path.endsWith("/published")) { filters.status = ""; filters.statuses = ["published"]; }
+        if (path.endsWith("/drafts")) { filters.status = ""; filters.statuses = ["draft", "review"]; }
+        if (path.endsWith("/hidden")) { filters.status = ""; filters.statuses = ["hidden", "archived"]; }
+        if (path.endsWith("/translations")) filters.missing = true;
+        const result = await fetchCatalogPage("variant", search.page ?? 1, filters);
+        ids = result.ids; total = result.total; page = result.page;
+      } else if (path === "/admin/catalog/backgrounds") {
+        const result = await fetchCatalogPage("background", search.page ?? 1, search);
+        bgIds = result.ids; total = result.total; page = result.page;
+      }
+      const variants = await hydrateVariants(ids, maps, full);
+      bgIds = [...new Set([...bgIds, ...variants.map((v) => v.backgroundId), ...(search.backgroundId ? [search.backgroundId] : [])])];
+      const backgrounds = await hydrateBackgrounds(bgIds, full || Boolean(search.backgroundId));
+      const refs = bgIds.length ? await supabase.rpc("admin_catalog_background_usage", { _ids: bgIds }) : { data: {}, error: null };
+      if (refs.error) throw refs.error;
+      return { variants, backgrounds, total, page, usage: refs.data as Record<string, number> };
+    },
+  });
+  const variants = query.data?.variants ?? [];
+  const backgrounds = useMemo(() => {
+    const rows = query.data?.backgrounds ?? [];
+    return requestedBackground ? [...rows.filter((b) => b.id !== requestedBackground.id), requestedBackground] : rows;
+  }, [query.data, requestedBackground]);
+  const total = query.data?.total ?? 0;
+  const page = query.data?.page ?? search.page ?? 1;
+  const loading = metadata.isLoading || query.isLoading || (isOverview && statisticsQuery.isLoading);
+  const error = metadata.isError || query.isError || statisticsQuery.isError;
   const refresh = useCallback(async () => {
-    if (!slugIdsRef.current) {
-      slugIdsRef.current = await fetchAllTaxonomyIds();
-    }
-    const idSlug = reverseSlugMap(slugIdsRef.current);
-    const [bgList, cvData, taxItems] = await Promise.all([
-      listBackgrounds(),
-      listVariants(),
-      fetchAllTaxonomyItems(),
-    ]);
-    // Merge DB taxonomy into state; orientation stays from local defaults (column, not table).
-    setTaxonomy((prev) => {
-      const next: Taxonomy = { ...prev };
-      for (const k of Object.keys(taxItems) as TaxonomyKind[]) {
-        const items = taxItems[k];
-        if (items) next[k] = items;
-      }
-      return next;
-    });
-    // Hydrate backgrounds with signed URLs in parallel
-    const localBgs = await Promise.all(
-      bgList.map(async ({ row, asset }) => {
-        const url = asset ? await getSignedUrl(asset.storage_bucket, asset.storage_path) : null;
-        return rowToBackground(row, asset, url);
-      }),
-    );
-    setBackgrounds(localBgs);
-
-    // Group junction rows by variant id
-    const group = <T extends { card_variant_id: string }>(rows: T[], key: keyof T) => {
-      const m = new Map<string, string[]>();
-      for (const r of rows) {
-        const arr = m.get(r.card_variant_id) ?? [];
-        arr.push(r[key] as unknown as string);
-        m.set(r.card_variant_id, arr);
-      }
-      return m;
-    };
-    const addOccM = group(cvData.junctions.additional_occasions, "occasion_id");
-    const recM = group(cvData.junctions.recipients, "recipient_id");
-    const catM = group(cvData.junctions.categories, "category_id");
-    const tagM = group(cvData.junctions.tags, "tag_id");
-    const voM = group(cvData.junctions.visual_objects, "visual_object_id");
-    const themeM = group(cvData.junctions.themes, "theme_id");
-    const seasonM = group(cvData.junctions.seasons, "season_id");
-    const trM = new Map<string, typeof cvData.translations>();
-    for (const tr of cvData.translations) {
-      const arr = trM.get(tr.card_variant_id) ?? [];
-      arr.push(tr);
-      trM.set(tr.card_variant_id, arr);
-    }
-    const tdM = new Map<string, typeof cvData.textDesigns>();
-    for (const td of cvData.textDesigns) {
-      const arr = tdM.get(td.card_variant_id) ?? [];
-      arr.push(td);
-      tdM.set(td.card_variant_id, arr);
-    }
-
-    const localVariants = cvData.variants.map((v) =>
-      rowsToVariant(
-        v,
-        idSlug,
-        addOccM.get(v.id) ?? [],
-        recM.get(v.id) ?? [],
-        catM.get(v.id) ?? [],
-        tagM.get(v.id) ?? [],
-        voM.get(v.id) ?? [],
-        themeM.get(v.id) ?? [],
-        seasonM.get(v.id) ?? [],
-        trM.get(v.id) ?? [],
-        tdM.get(v.id) ?? [],
-      ),
-    );
-    setVariants(localVariants);
-  }, []);
-
-  // Refresh only taxonomy items from DB — used after taxonomy CRUD so every
-  // dropdown that reads `taxonomy` reflects the change without a full reload.
+    await Promise.all(["catalog-admin-page", "catalog-admin-statistics", "catalog-admin-picker", "public-catalog-cards"].map((key) => client.invalidateQueries({ queryKey: [key] })));
+  }, [client]);
   const refreshTaxonomyOnly = useCallback(async () => {
-    slugIdsRef.current = await fetchAllTaxonomyIds();
-    const taxItems = await fetchAllTaxonomyItems();
-    setTaxonomy((prev) => {
-      const next: Taxonomy = { ...prev };
-      for (const k of Object.keys(taxItems) as TaxonomyKind[]) {
-        const items = taxItems[k];
-        if (items) next[k] = items;
-      }
-      return next;
-    });
-  }, []);
-
-  // Hydrate on mount: ensure the local taxonomy exists in DB, then load rows.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
-        if (cancelled) return;
-        await refresh();
-      } catch (e) {
-        console.error("Catalog hydration failed", e);
-        toast.error("Failed to load catalog");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [refresh]);
-
-  const getBackground = useCallback(
-    (id: string) => backgrounds.find((b) => b.id === id),
-    [backgrounds],
-  );
-  const getVariant = useCallback(
-    (id: string) => variants.find((v) => v.id === id),
-    [variants],
-  );
-  const variantsUsingBackground = useCallback(
-    (bgId: string) => variants.filter((v) => v.backgroundId === bgId),
-    [variants],
-  );
+    await Promise.all(["catalog-admin-taxonomy", "catalog-admin-statistics", "public-catalog-taxonomy"].map((key) => client.invalidateQueries({ queryKey: [key] })));
+  }, [client]);
+  const getBackground = useCallback((id: string) => backgrounds.find((b) => b.id === id), [backgrounds]);
+  const getVariant = useCallback((id: string) => variants.find((v) => v.id === id), [variants]);
+  const backgroundUsage = (id: string) => query.data?.usage[id] ?? 0;
+  const loadBackground = async (id: string) => {
+    const token = ++backgroundRequest.current;
+    const [background] = await hydrateBackgrounds([id], true);
+    if (token === backgroundRequest.current) setRequestedBackground(background);
+    return background;
+  };
+  const loadVariant = async (id: string) => {
+    const maps = slugIdsRef.current ?? await fetchAllTaxonomyIds();
+    const [variant] = await hydrateVariants([id], maps, true);
+    return variant;
+  };
 
   // --- Backgrounds ---------------------------------------------------------
 
@@ -247,27 +216,18 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
 
   const updateBackground: Ctx["updateBackground"] = async (id, patch) => {
     try {
-      let effectivePatch = patch;
       if (patch.sourceImageUrl?.startsWith("data:")) {
         const file = await dataUrlToFile(patch.sourceImageUrl, patch.internalName || "background");
-        const up = await uploadBackgroundImage(file, null, id);
-        effectivePatch = {
-          ...patch,
-          sourceImageUrl: up.signedUrl ?? patch.sourceImageUrl,
-          thumbnailUrl: up.signedUrl ?? patch.sourceImageUrl,
-          mediaAssetId: up.mediaAssetId,
-        };
+        await uploadBackgroundImage(file, null, id);
+
       }
-      // Optimistic only after the replacement is verified and registered for backup.
-      setBackgrounds((list) =>
-        list.map((b) => (b.id === id ? { ...b, ...effectivePatch, updatedAt: new Date().toISOString() } : b)),
-      );
       const dbPatch: Parameters<typeof patchBackgroundShallow>[1] = {};
       if (patch.internalName !== undefined) dbPatch.internal_name = patch.internalName;
       if (patch.orientation !== undefined) dbPatch.orientation = patch.orientation;
       if (patch.status !== undefined) dbPatch.status = patch.status;
       if (patch.internalNotes !== undefined) dbPatch.internal_notes = patch.internalNotes ?? null;
       if (Object.keys(dbPatch).length > 0) await patchBackgroundShallow(id, dbPatch);
+      await refresh();
     } catch (e) {
       console.error(e);
       toast.error("Save failed");
@@ -276,10 +236,12 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteBackground: Ctx["deleteBackground"] = async (id) => {
-    if (variantsUsingBackground(id).length > 0) return false;
-    setBackgrounds((list) => list.filter((b) => b.id !== id));
+    const { data: usage, error: usageError } = await supabase.rpc("admin_catalog_background_usage", { _ids: [id] });
+    if (usageError) throw usageError;
+    if ((usage as Record<string, number>)[id]) return false;
     try {
       await hardDeleteBackground(id);
+      await refresh();
       return true;
     } catch (e) {
       console.error(e);
@@ -290,7 +252,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const duplicateBackground: Ctx["duplicateBackground"] = async (id) => {
-    const src = getBackground(id);
+    const [src] = await hydrateBackgrounds([id], true);
     if (!src) return null;
     // Re-insert a row that reuses the same media asset (no re-upload).
     const row = await insertBackground({
@@ -323,11 +285,11 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       ageGroupSlug: v.ageGroup || undefined,
       additionalOccasionSlugs: v.additionalOccasions,
       recipientSlugs: v.recipients,
-      categorySlugs: [],
-      tagSlugs: [],
+      categorySlugs: v.categories ?? [],
+      tagSlugs: v.tags ?? [],
       visualObjectSlugs: v.visualObjects,
-      themeSlugs: [],
-      seasonSlugs: [],
+      themeSlugs: v.themes ?? [],
+      seasonSlugs: v.seasons ?? [],
       isNew: v.isNew,
       isPopular: v.isPopular,
       isRecommended: v.isRecommended,
@@ -348,7 +310,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
     if (!slugIdsRef.current) slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
     const id = await upsertVariant(null, localToPayload(v), slugIdsRef.current);
     await refresh();
-    const created = getVariantFromStateRef(id) ?? {
+    const created = await loadVariant(id) ?? {
       ...v,
       id,
       createdAt: new Date().toISOString(),
@@ -356,15 +318,6 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
     };
     return created;
   };
-
-  // Helper to read the freshly hydrated variant without stale closure
-  const variantsRef = useRef<CardVariant[]>([]);
-  useEffect(() => {
-    variantsRef.current = variants;
-  }, [variants]);
-  function getVariantFromStateRef(id: string): CardVariant | undefined {
-    return variantsRef.current.find((v) => v.id === id);
-  }
 
   // Only these keys are "shallow" — anything else requires a full upsert.
   const SHALLOW_KEYS = new Set<keyof CardVariant>([
@@ -383,37 +336,15 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   ]);
 
   const updateVariant: Ctx["updateVariant"] = async (id, patch) => {
-    // Optimistic
-    setVariants((list) =>
-      list.map((v) => (v.id === id ? { ...v, ...patch, updatedAt: new Date().toISOString() } : v)),
-    );
     const isShallow = Object.keys(patch).every((k) => SHALLOW_KEYS.has(k as keyof CardVariant));
     try {
       if (isShallow) {
-        const dbPatch: Parameters<typeof patchVariantShallow>[1] = {};
-        if (patch.status !== undefined) {
-          dbPatch.status = patch.status;
-          dbPatch.is_hidden = patch.status === "hidden";
-          dbPatch.is_archived = patch.status === "archived";
-        }
-        if (patch.isNew !== undefined) dbPatch.is_new = patch.isNew;
-        if (patch.isPopular !== undefined) dbPatch.is_popular = patch.isPopular;
-        if (patch.isRecommended !== undefined) dbPatch.is_recommended = patch.isRecommended;
-        if (patch.allowSharing !== undefined) dbPatch.allow_sharing = patch.allowSharing;
-        if (patch.allowDownloading !== undefined) dbPatch.allow_downloading = patch.allowDownloading;
-        if (patch.displayOrder !== undefined) dbPatch.display_order = patch.displayOrder;
-        if (patch.internalName !== undefined) dbPatch.internal_name = patch.internalName;
-        if (patch.internalNotes !== undefined) dbPatch.internal_notes = patch.internalNotes ?? null;
-        if (patch.publishAt !== undefined) dbPatch.publication_date = patch.publishAt ?? null;
-        if (patch.backgroundId !== undefined) dbPatch.background_id = patch.backgroundId;
-        if (patch.primaryOccasion !== undefined) {
-          const ids = slugIdsRef.current;
-          dbPatch.primary_occasion_id = ids?.occasion.get(patch.primaryOccasion) ?? null;
-        }
+        const dbPatch = variantShallowPatch(patch, slugIdsRef.current);
         if (Object.keys(dbPatch).length > 0) await patchVariantShallow(id, dbPatch);
+        await refresh();
       } else {
         // Merge patch with current state and full upsert
-        const cur = variantsRef.current.find((v) => v.id === id);
+        const cur = await loadVariant(id);
         if (!cur) throw new Error("variant not found");
         const merged = { ...cur, ...patch } as CardVariant;
         if (!slugIdsRef.current) slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
@@ -428,9 +359,9 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const deleteVariant: Ctx["deleteVariant"] = async (id) => {
-    setVariants((list) => list.filter((v) => v.id !== id));
     try {
       await softDeleteVariant(id);
+      await refresh();
     } catch (e) {
       console.error(e);
       toast.error("Delete failed");
@@ -439,7 +370,7 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const duplicateVariant: Ctx["duplicateVariant"] = async (id) => {
-    const src = getVariant(id);
+    const src = await loadVariant(id);
     if (!src) return null;
     const translations: Partial<Record<Lang, Translation>> = {};
     for (const [k, tv] of Object.entries(src.translations)) {
@@ -459,28 +390,16 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
   };
 
   const bulkUpdateVariants: Ctx["bulkUpdateVariants"] = async (ids, patch) => {
-    setVariants((list) =>
-      list.map((v) => (ids.includes(v.id) ? { ...v, ...patch, updatedAt: new Date().toISOString() } : v)),
-    );
     const isShallow = Object.keys(patch).every((k) => SHALLOW_KEYS.has(k as keyof CardVariant));
     try {
       if (isShallow) {
-        const dbPatch: Parameters<typeof patchVariantShallow>[1] = {};
-        if (patch.status !== undefined) {
-          dbPatch.status = patch.status;
-          dbPatch.is_hidden = patch.status === "hidden";
-          dbPatch.is_archived = patch.status === "archived";
-        }
-        if (patch.isNew !== undefined) dbPatch.is_new = patch.isNew;
-        if (patch.isPopular !== undefined) dbPatch.is_popular = patch.isPopular;
-        if (patch.isRecommended !== undefined) dbPatch.is_recommended = patch.isRecommended;
-        if (patch.allowSharing !== undefined) dbPatch.allow_sharing = patch.allowSharing;
-        if (patch.allowDownloading !== undefined) dbPatch.allow_downloading = patch.allowDownloading;
+        const dbPatch = variantShallowPatch(patch, slugIdsRef.current);
         await Promise.all(ids.map((id) => patchVariantShallow(id, dbPatch)));
+        await refresh();
       } else {
         // Fall back to sequential full upserts
         for (const id of ids) {
-          const cur = variantsRef.current.find((v) => v.id === id);
+          const cur = await loadVariant(id);
           if (!cur) continue;
           const merged = { ...cur, ...patch } as CardVariant;
           if (!slugIdsRef.current) slugIdsRef.current = await ensureTaxonomyForLocal(DEFAULT_TAXONOMY);
@@ -497,7 +416,6 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
 
   // Taxonomy ops
   const addTaxonomy: Ctx["addTaxonomy"] = async (kind, item) => {
-    setTaxonomy((tx) => ({ ...tx, [kind]: [...tx[kind], item] }));
     const dbKind = LOCAL_TAX_KIND[kind];
     if (!dbKind) return;
     try {
@@ -511,10 +429,6 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
     }
   };
   const updateTaxonomy: Ctx["updateTaxonomy"] = async (kind, key, patch) => {
-    setTaxonomy((tx) => ({
-      ...tx,
-      [kind]: tx[kind].map((i) => (i.key === key ? { ...i, ...patch } : i)),
-    }));
     const dbKind = LOCAL_TAX_KIND[kind];
     const id = dbKind ? slugIdsRef.current?.[dbKind].get(key) : undefined;
     if (!dbKind || !id) return;
@@ -527,47 +441,11 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       await refreshTaxonomyOnly();
     }
   };
-  const taxonomyUsage: Ctx["taxonomyUsage"] = (kind, key) => {
-    let n = 0;
-    for (const v of variants) {
-      switch (kind) {
-        case "occasion":
-          if (v.primaryOccasion === key || v.additionalOccasions.includes(key)) n += 1;
-          break;
-        case "recipient":
-          if (v.recipients.includes(key)) n += 1;
-          break;
-        case "style":
-          if (v.styles.includes(key)) n += 1;
-          break;
-        case "mood":
-          if (v.mood.includes(key)) n += 1;
-          break;
-        case "visualObject":
-          if (v.visualObjects.includes(key)) n += 1;
-          break;
-        case "ageGroup":
-          if (v.ageGroup === key) n += 1;
-          break;
-        case "orientation":
-          if (v.orientation === key) n += 1;
-          break;
-      }
-    }
-    if (kind === "style" || kind === "visualObject" || kind === "mood" || kind === "orientation") {
-      for (const b of backgrounds) {
-        if (kind === "style" && b.visualStyles.includes(key)) n += 1;
-        else if (kind === "visualObject" && b.visualObjects.includes(key)) n += 1;
-        else if (kind === "mood" && b.mood.includes(key)) n += 1;
-        else if (kind === "orientation" && b.orientation === key) n += 1;
-      }
-    }
-    return n;
-  };
+  const taxonomyUsage: Ctx["taxonomyUsage"] = (kind, key) => statistics ? statistics.usage[`${kind}:${key}`] ?? 0 : undefined;
   const deleteTaxonomy: Ctx["deleteTaxonomy"] = async (kind, key) => {
-    const usage = taxonomyUsage(kind, key);
+    const currentStats = await fetchCatalogStatistics();
+    const usage = currentStats.usage[`${kind}:${key}`] ?? 0;
     if (usage > 0) return { ok: false, usage };
-    setTaxonomy((tx) => ({ ...tx, [kind]: tx[kind].filter((i) => i.key !== key) }));
     const dbKind = LOCAL_TAX_KIND[kind];
     const id = dbKind ? slugIdsRef.current?.[dbKind].get(key) : undefined;
     if (dbKind && id) {
@@ -579,21 +457,12 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
         console.error(e);
         toast.error("Delete failed");
         await refreshTaxonomyOnly();
+        return { ok: false, usage };
       }
     }
     return { ok: true, usage: 0 };
   };
   const reorderTaxonomy: Ctx["reorderTaxonomy"] = async (kind, keys) => {
-    setTaxonomy((tx) => {
-      const byKey = new Map(tx[kind].map((i) => [i.key, i]));
-      const next: TaxonomyItem[] = [];
-      keys.forEach((k, idx) => {
-        const it = byKey.get(k);
-        if (it) next.push({ ...it, displayOrder: idx + 1 });
-      });
-      for (const it of tx[kind]) if (!keys.includes(it.key)) next.push(it);
-      return { ...tx, [kind]: next };
-    });
     const dbKind = LOCAL_TAX_KIND[kind];
     if (!dbKind || !slugIdsRef.current) return;
     const ids = keys
@@ -625,7 +494,13 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       deleteVariant,
       duplicateVariant,
       bulkUpdateVariants,
-      variantsUsingBackground,
+      total,
+      page,
+      statistics,
+      backgroundUsage,
+      loadBackground,
+      loadVariant,
+      error,
       getBackground,
       getVariant,
       addTaxonomy,
@@ -636,10 +511,13 @@ export function CatalogMgmtProvider({ children }: { children: ReactNode }) {
       t,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [backgrounds, variants, taxonomy, loading, t],
+    [backgrounds, variants, taxonomy, loading, t, total, page, statistics, error, query.data, refresh],
   );
 
-  return <CatalogMgmtCtx.Provider value={value}>{children}</CatalogMgmtCtx.Provider>;
+  return <CatalogMgmtCtx.Provider value={value}>
+    {error ? <p role="alert">{groupText("loadError", lang)}</p> : null}
+    {detail && loading ? <p>{groupText("loading", lang)}</p> : detail && (error || (detailMatch?.[1] === "variants" ? variants.length === 0 : query.data?.backgrounds.length === 0)) ? <p>{t("cm_no_results")}</p> : children}
+  </CatalogMgmtCtx.Provider>;
 }
 
 export function useCatalogMgmt() {

@@ -52,3 +52,5 @@
 
 - Showcase management uses service-only `showcase_works` writes after caller-scoped Super Admin authorization; public DTOs select published records without permission evidence, and showcase media reuse site-media uploads under immutable system/other/site/showcase keys plus existing durable backups — prevents customer-data exposure and separate storage pipelines.
 - Editor access: the role alone opens nothing. Authorize administration code with `staff_section(user, section)` (database) / `requireSection` (src/lib/admin/sections.server.ts) and list the address in `ADMIN_PATH_ACCESS` (src/lib/admin/sections.ts); never use `is_admin` or `is_editor_or_above` in new policies or server checks — they accept every Editor.
+
+- Catalog admin uses paged IDs or requested details, SQL counts and ID-scoped media/junction reads to avoid full-catalog memory and false reference counts.

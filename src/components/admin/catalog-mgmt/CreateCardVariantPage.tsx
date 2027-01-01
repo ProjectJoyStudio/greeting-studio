@@ -1,3 +1,7 @@
+import { useAdminRole } from "@/lib/admin/role";
+import { useQuery } from "@tanstack/react-query";
+import { fetchCatalogPage, hydrateBackgrounds } from "@/lib/admin/catalog-mgmt/page-repo";
+import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
 import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -22,8 +26,9 @@ import {
 const PERSONAL_NAME_HINT = /\b(anna|maria|john|nikolai|valentina|olga|ivan|peter|sarah|david)\b/i;
 
 export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?: string; initialBackgroundId?: string }) {
-  const { getVariant, getBackground, backgrounds, taxonomy, addVariant, updateVariant, duplicateVariant, t } = useCatalogMgmt();
+  const { getVariant, getBackground, loadBackground, taxonomy, addVariant, updateVariant, duplicateVariant, t } = useCatalogMgmt();
   const { lang } = useI18n();
+  const { email } = useAdminRole();
   const nav = useNavigate();
   const existing = editId ? getVariant(editId) : undefined;
 
@@ -63,14 +68,14 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
   const readiness = useMemo(() => multilingualReadiness(form.translations), [form.translations]);
 
   const [bgSearch, setBgSearch] = useState("");
-  const bgList = useMemo(() => {
-    const s = bgSearch.toLowerCase();
-    return backgrounds.filter(
-      (b) =>
-        b.status !== "archived" &&
-        (!s || b.internalName.toLowerCase().includes(s) || b.visualStyles.some((k) => k.includes(s)) || b.visualObjects.some((k) => k.includes(s))),
-    );
-  }, [backgrounds, bgSearch]);
+  const [pickerPage, setPickerPage] = useState(1);
+  const picker = useQuery({ queryKey: ["catalog-admin-picker", email, bgSearch, pickerPage], gcTime: 0, enabled: step === 1, queryFn: async () => {
+    const page = await fetchCatalogPage("picker", pickerPage, { q: bgSearch });
+    return { ...page, backgrounds: await hydrateBackgrounds(page.ids) };
+  }});
+  const bgList = picker.data?.backgrounds ?? [];
+  const [selectingBackground, setSelectingBackground] = useState(false);
+
 
   function setTr(l: Lang, patch: Partial<Translation>) {
     setForm((f) => {
@@ -197,17 +202,27 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
             <div className="mb-3">
               <input
                 value={bgSearch}
-                onChange={(e) => setBgSearch(e.target.value)}
+                onChange={(e) => { setBgSearch(e.target.value); setPickerPage(1); }}
                 placeholder={t("cm_search")}
                 className="w-full rounded-md border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary/60"
               />
             </div>
+            {picker.isLoading && <p>{catalogListText("loading", lang)}</p>}
+            {picker.isError && <p role="alert">{t("cm_no_results")}</p>}
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
               {bgList.map((b) => (
                 <button
                   key={b.id}
                   type="button"
-                  onClick={() => setForm((f) => ({ ...f, backgroundId: b.id, orientation: b.orientation }))}
+                  disabled={selectingBackground}
+                  onClick={async () => {
+                    setSelectingBackground(true);
+                    try {
+                      await loadBackground(b.id);
+                      setForm((f) => ({ ...f, backgroundId: b.id, orientation: b.orientation }));
+                    } catch { toast.error(t("cm_no_results")); }
+                    finally { setSelectingBackground(false); }
+                  }}
                   className={`overflow-hidden rounded-lg border text-left transition ${
                     form.backgroundId === b.id ? "border-primary ring-1 ring-primary/40" : "border-border/60 hover:border-primary/40"
                   }`}
@@ -219,6 +234,12 @@ export function CreateCardVariantPage({ editId, initialBackgroundId }: { editId?
                   </div>
                 </button>
               ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>{catalogListText("total", lang)}: {picker.data?.total ?? "—"}</span>
+              <button type="button" disabled={picker.isLoading || (picker.data?.page ?? pickerPage) <= 1} onClick={() => setPickerPage((p) => Math.max(1, p - 1))}>{catalogListText("previous", lang)}</button>
+              <span>{catalogListText("page", lang)} {picker.data?.page ?? pickerPage} / {Math.max(1, Math.ceil((picker.data?.total ?? 0) / 20))}</span>
+              <button type="button" disabled={picker.isLoading || (picker.data?.page ?? pickerPage) * 20 >= (picker.data?.total ?? 0)} onClick={() => setPickerPage((p) => p + 1)}>{catalogListText("next", lang)}</button>
             </div>
             <div className="mt-4 flex items-center justify-between">
               <button

@@ -175,6 +175,7 @@ import { Route as DashboardMemoryBooksCompletedRouteImport } from './routes/dash
 import { Route as DashboardMemoryBooksStorageRouteImport } from './routes/dashboard.memory-books.storage'
 import { Route as DashboardMemoryBooksWorkingRouteImport } from './routes/dashboard.memory-books.working'
 import { Route as MemoryBookShareTokenRouteImport } from './routes/memory-book_.share.$token'
+import { Route as AdminCatalogBackgroundsIndexRouteImport } from './routes/admin.catalog.backgrounds.index'
 import { Route as AdminCatalogBackgroundsIdRouteImport } from './routes/admin.catalog.backgrounds.$id'
 import { Route as AdminCatalogBackgroundsNewRouteImport } from './routes/admin.catalog.backgrounds.new'
 import { Route as AdminCatalogVariantsIndexRouteImport } from './routes/admin.catalog.variants.index'
@@ -1093,6 +1094,12 @@ const MemoryBookShareTokenRoute = MemoryBookShareTokenRouteImport.update({
   path: '/memory-book/share/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminCatalogBackgroundsIndexRoute =
+  AdminCatalogBackgroundsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AdminCatalogBackgroundsRoute,
+  } as any)
 const AdminCatalogBackgroundsIdRoute =
   AdminCatalogBackgroundsIdRouteImport.update({
     id: '/$id',
@@ -1444,6 +1451,7 @@ export interface FileRoutesByFullPath {
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
+  '/admin/catalog/backgrounds/': typeof AdminCatalogBackgroundsIndexRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
   '/admin/content-marking/history/': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance/': typeof AdminCustomerSupportAssistanceIndexRoute
@@ -1541,7 +1549,6 @@ export interface FileRoutesByTo {
   '/admin/accounting/overview': typeof AdminAccountingOverviewRoute
   '/admin/accounting/reports': typeof AdminAccountingReportsRoute
   '/admin/accounting/settings': typeof AdminAccountingSettingsRoute
-  '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsRouteWithChildren
   '/admin/catalog/drafts': typeof AdminCatalogDraftsRoute
   '/admin/catalog/hidden': typeof AdminCatalogHiddenRoute
   '/admin/catalog/published': typeof AdminCatalogPublishedRoute
@@ -1636,6 +1643,7 @@ export interface FileRoutesByTo {
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
+  '/admin/catalog/backgrounds': typeof AdminCatalogBackgroundsIndexRoute
   '/admin/catalog/variants': typeof AdminCatalogVariantsIndexRoute
   '/admin/content-marking/history': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance': typeof AdminCustomerSupportAssistanceIndexRoute
@@ -1833,6 +1841,7 @@ export interface FileRoutesById {
   '/admin/greeting-calendar/events/$eventId': typeof AdminGreetingCalendarEventsEventIdRoute
   '/admin/greeting-calendar/occurrences/$occurrenceId': typeof AdminGreetingCalendarOccurrencesOccurrenceIdRoute
   '/api/public/gift-card-image/$token': typeof ApiPublicGiftCardImageTokenRoute
+  '/admin/catalog/backgrounds/': typeof AdminCatalogBackgroundsIndexRoute
   '/admin/catalog/variants/': typeof AdminCatalogVariantsIndexRoute
   '/admin/content-marking/history/': typeof AdminContentMarkingHistoryIndexRoute
   '/admin/customer-support/assistance/': typeof AdminCustomerSupportAssistanceIndexRoute
@@ -2031,6 +2040,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/events/$eventId'
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
+    | '/admin/catalog/backgrounds/'
     | '/admin/catalog/variants/'
     | '/admin/content-marking/history/'
     | '/admin/customer-support/assistance/'
@@ -2128,7 +2138,6 @@ export interface FileRouteTypes {
     | '/admin/accounting/overview'
     | '/admin/accounting/reports'
     | '/admin/accounting/settings'
-    | '/admin/catalog/backgrounds'
     | '/admin/catalog/drafts'
     | '/admin/catalog/hidden'
     | '/admin/catalog/published'
@@ -2223,6 +2232,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/events/$eventId'
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
+    | '/admin/catalog/backgrounds'
     | '/admin/catalog/variants'
     | '/admin/content-marking/history'
     | '/admin/customer-support/assistance'
@@ -2419,6 +2429,7 @@ export interface FileRouteTypes {
     | '/admin/greeting-calendar/events/$eventId'
     | '/admin/greeting-calendar/occurrences/$occurrenceId'
     | '/api/public/gift-card-image/$token'
+    | '/admin/catalog/backgrounds/'
     | '/admin/catalog/variants/'
     | '/admin/content-marking/history/'
     | '/admin/customer-support/assistance/'
@@ -3658,6 +3669,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoryBookShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/catalog/backgrounds/': {
+      id: '/admin/catalog/backgrounds/'
+      path: '/'
+      fullPath: '/admin/catalog/backgrounds/'
+      preLoaderRoute: typeof AdminCatalogBackgroundsIndexRouteImport
+      parentRoute: typeof AdminCatalogBackgroundsRoute
+    }
     '/admin/catalog/backgrounds/$id': {
       id: '/admin/catalog/backgrounds/$id'
       path: '/$id'
@@ -3860,12 +3878,14 @@ declare module '@tanstack/react-router' {
 interface AdminCatalogBackgroundsRouteChildren {
   AdminCatalogBackgroundsIdRoute: typeof AdminCatalogBackgroundsIdRoute
   AdminCatalogBackgroundsNewRoute: typeof AdminCatalogBackgroundsNewRoute
+  AdminCatalogBackgroundsIndexRoute: typeof AdminCatalogBackgroundsIndexRoute
 }
 
 const AdminCatalogBackgroundsRouteChildren: AdminCatalogBackgroundsRouteChildren =
   {
     AdminCatalogBackgroundsIdRoute: AdminCatalogBackgroundsIdRoute,
     AdminCatalogBackgroundsNewRoute: AdminCatalogBackgroundsNewRoute,
+    AdminCatalogBackgroundsIndexRoute: AdminCatalogBackgroundsIndexRoute,
   }
 
 const AdminCatalogBackgroundsRouteWithChildren =

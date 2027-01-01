@@ -20,6 +20,12 @@ import { defaultTextDesign, emptyTranslation } from "./types";
 import { dbStatusToState, stateToDbStatus } from "@/lib/translation/types";
 import type { Lang } from "@/lib/i18n";
 
+import { readCatalogRows } from "./read-rows";
+export { readCatalogRows } from "./read-rows";
+async function readCatalogResult<T>(read: (start: number, end: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  return { data: await readCatalogRows(read), error: null };
+}
+
 // Buckets
 export const BUCKET_CATALOG_IMAGES = "catalog-images";
 export const BUCKET_CATALOG_ANIMATIONS = "catalog-animations";
@@ -124,11 +130,9 @@ export async function fetchAllTaxonomyIds(): Promise<SlugIdMap> {
   const result: Partial<SlugIdMap> = {};
   await Promise.all(
     (Object.keys(TAX_TABLES) as TaxKind[]).map(async (kind) => {
-      const { data, error } = await supabase.from(TAX_TABLES[kind].table as never).select("id, slug");
+      const data = await readCatalogRows<{ id: string; slug: string }>((start, end) => supabase.from(TAX_TABLES[kind].table as never).select("id, slug").order("id").range(start, end).returns<{ id: string; slug: string }[]>());
       const map = new Map<string, string>();
-      if (!error && data) {
-        for (const row of data as Array<{ id: string; slug: string }>) map.set(row.slug, row.id);
-      }
+      for (const row of data) map.set(row.slug, row.id);
       result[kind] = map;
     }),
   );
@@ -147,8 +151,8 @@ export async function fetchAllTaxonomyItems(): Promise<Partial<Record<TaxonomyKi
       const dbKind = LOCAL_TAX_KIND[localKind]!;
       const { table, trans, fk } = TAX_TABLES[dbKind];
       const [rowsRes, transRes] = await Promise.all([
-        supabase.from(table as never).select("*").order("sort_order", { ascending: true }),
-        supabase.from(trans as never).select("*"),
+        readCatalogResult<Record<string, unknown>>((start, end) => supabase.from(table as never).select("*").order("sort_order", { ascending: true }).order("id").range(start, end).returns<Record<string, unknown>[]>()),
+        readCatalogResult<Record<string, unknown>>((start, end) => supabase.from(trans as never).select("*").order("id").range(start, end).returns<Record<string, unknown>[]>()),
       ]);
       const rows = (rowsRes.data ?? []) as Array<{
         id: string;
@@ -206,15 +210,13 @@ export interface BackgroundWithAsset {
   asset: MaRow | null;
 }
 
-export async function listBackgrounds(): Promise<BackgroundWithAsset[]> {
-  const { data, error } = await supabase
-    .from("catalog_backgrounds")
-    .select("*, primary_asset:media_assets!catalog_backgrounds_primary_media_asset_id_fkey(*)")
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => {
-    const { primary_asset, ...row } = r as BgRow & { primary_asset: MaRow | null };
+export async function listBackgrounds(ids: string[], detail = false): Promise<BackgroundWithAsset[]> {
+  const columns: string = `${detail ? "*" : "id,internal_name,primary_media_asset_id,thumbnail_media_asset_id,orientation,width,height,status,is_hidden,is_archived,metadata,created_at,updated_at"}, primary_asset:media_assets!catalog_backgrounds_primary_media_asset_id_fkey(*)`;
+  const data = await readCatalogRows<BgRow & { primary_asset: MaRow | null }>((start, end) => supabase
+    .from("catalog_backgrounds").select(columns).is("deleted_at", null).in("id", ids)
+    .order("created_at", { ascending: false }).order("id").range(start, end).returns<(BgRow & { primary_asset: MaRow | null })[]>());
+  return data.map((r) => {
+    const { primary_asset, ...row } = r;
     return { row: row as BgRow, asset: primary_asset };
   });
 }
@@ -355,7 +357,8 @@ export async function updateTaxonomyItemDb(
 
 export async function deleteTaxonomyItemDb(dbKind: TaxKind, id: string): Promise<void> {
   const { table } = TAX_TABLES[dbKind];
-  await supabase.from(table as never).delete().eq("id", id);
+  const { error } = await supabase.from(table as never).delete().eq("id", id);
+  if (error) throw error;
 }
 
 export async function reorderTaxonomyItemsDb(
@@ -384,7 +387,7 @@ export async function dataUrlToFile(dataUrl: string, filename: string): Promise<
 // ---------------------------------------------------------------------------
 type CvRow = Database["public"]["Tables"]["catalog_card_variants"]["Row"];
 
-export async function listVariants(): Promise<{
+export async function listVariants(ids: string[], detail = false): Promise<{
   variants: CvRow[];
   junctions: {
     additional_occasions: Array<{ card_variant_id: string; occasion_id: string }>;
@@ -398,23 +401,25 @@ export async function listVariants(): Promise<{
   translations: Array<Database["public"]["Tables"]["catalog_card_translations"]["Row"]>;
   textDesigns: Array<Database["public"]["Tables"]["catalog_text_designs"]["Row"]>;
 }> {
+  const columns: string = detail ? "*" : "id,background_id,internal_name,primary_occasion_id,style_id,mood_id,orientation,age_group_id,status,is_new,is_popular,is_recommended,allow_sharing,allow_downloading,display_order,publication_date,created_at,updated_at";
   const [
     { data: variants, error: e1 },
-    { data: ao }, { data: cats }, { data: recs }, { data: tags }, { data: vos }, { data: ths }, { data: sea },
-    { data: trs }, { data: tds },
+    { data: ao, error: e2 }, { data: cats, error: e3 }, { data: recs, error: e4 }, { data: tags, error: e5 }, { data: vos, error: e6 }, { data: ths, error: e7 }, { data: sea, error: e8 },
+    { data: trs, error: e9 }, { data: tds, error: e10 },
   ] = await Promise.all([
-    supabase.from("catalog_card_variants").select("*").is("deleted_at", null).order("created_at", { ascending: false }),
-    supabase.from("card_variant_additional_occasions").select("*"),
-    supabase.from("card_variant_categories").select("*"),
-    supabase.from("card_variant_recipients").select("*"),
-    supabase.from("card_variant_tags").select("*"),
-    supabase.from("card_variant_visual_objects").select("*"),
-    supabase.from("card_variant_themes").select("*"),
-    supabase.from("card_variant_seasons").select("*"),
-    supabase.from("catalog_card_translations").select("*"),
-    supabase.from("catalog_text_designs").select("*"),
+    readCatalogResult<CvRow>((start, end) => supabase.from("catalog_card_variants").select(columns).is("deleted_at", null).in("id", ids).order("created_at", { ascending: false }).order("id").range(start, end).returns<CvRow[]>()),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_additional_occasions"]["Row"]>((start, end) => supabase.from("card_variant_additional_occasions").select("*").in("card_variant_id", ids).order("card_variant_id").order("occasion_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_categories"]["Row"]>((start, end) => supabase.from("card_variant_categories").select("*").in("card_variant_id", ids).order("card_variant_id").order("category_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_recipients"]["Row"]>((start, end) => supabase.from("card_variant_recipients").select("*").in("card_variant_id", ids).order("card_variant_id").order("recipient_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_tags"]["Row"]>((start, end) => supabase.from("card_variant_tags").select("*").in("card_variant_id", ids).order("card_variant_id").order("tag_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_visual_objects"]["Row"]>((start, end) => supabase.from("card_variant_visual_objects").select("*").in("card_variant_id", ids).order("card_variant_id").order("visual_object_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_themes"]["Row"]>((start, end) => supabase.from("card_variant_themes").select("*").in("card_variant_id", ids).order("card_variant_id").order("theme_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["card_variant_seasons"]["Row"]>((start, end) => supabase.from("card_variant_seasons").select("*").in("card_variant_id", ids).order("card_variant_id").order("season_id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["catalog_card_translations"]["Row"]>((start, end) => supabase.from("catalog_card_translations").select("*").in("card_variant_id", ids).order("card_variant_id").order("id").range(start, end)),
+    readCatalogResult<Database["public"]["Tables"]["catalog_text_designs"]["Row"]>((start, end) => supabase.from("catalog_text_designs").select("*").in("card_variant_id", ids).order("card_variant_id").order("id").range(start, end)),
   ]);
-  if (e1) throw e1;
+  const error = [e1,e2,e3,e4,e5,e6,e7,e8,e9,e10].find(Boolean);
+  if (error) throw error;
   return {
     variants: (variants ?? []) as CvRow[],
     junctions: {
@@ -632,9 +637,9 @@ export function rowToBackground(bg: BgRow, asset: MaRow | null, signedUrl: strin
     thumbnailUrl: signedUrl ?? "",
     orientation: bg.orientation as Orientation,
     aspectRatio,
-    visualStyles: [],
-    visualObjects: [],
-    mood: [],
+    visualStyles: metadataStrings(bg.metadata, "visualStyles"),
+    visualObjects: metadataStrings(bg.metadata, "visualObjects"),
+    mood: metadataStrings(bg.metadata, "mood"),
     status: bg.status as Background["status"],
     internalNotes: bg.internal_notes ?? undefined,
     createdAt: bg.created_at,
@@ -644,6 +649,12 @@ export function rowToBackground(bg: BgRow, asset: MaRow | null, signedUrl: strin
     storageBucket: asset?.storage_bucket ?? null,
     storagePath: asset?.storage_path ?? null,
   };
+}
+
+function metadataStrings(value: unknown, key: string): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const list = (value as Record<string, unknown>)[key];
+  return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [];
 }
 
 // Reverse maps from DB id → slug for translation shapes
@@ -714,6 +725,10 @@ export function rowsToVariant(
     internalName: v.internal_name,
     primaryOccasion: v.primary_occasion_id ? idSlug.occasion.get(v.primary_occasion_id) ?? "" : "",
     additionalOccasions: addOccIds.map((i) => idSlug.occasion.get(i) ?? "").filter(Boolean),
+    categories: catIds.map((i) => idSlug.category.get(i) ?? "").filter(Boolean),
+    tags: tagIds.map((i) => idSlug.tag.get(i) ?? "").filter(Boolean),
+    themes: themeIds.map((i) => idSlug.theme.get(i) ?? "").filter(Boolean),
+    seasons: seasonIds.map((i) => idSlug.season.get(i) ?? "").filter(Boolean),
     recipients: recIds.map((i) => idSlug.recipient.get(i) ?? "").filter(Boolean),
     styles: v.style_id ? [idSlug.style.get(v.style_id) ?? ""].filter(Boolean) : [],
     visualObjects: voIds.map((i) => idSlug.visual_object.get(i) ?? "").filter(Boolean),

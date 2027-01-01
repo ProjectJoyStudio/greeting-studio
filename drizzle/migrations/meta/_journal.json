@@ -1247,6 +1247,20 @@
       "when": 1798821416812,
       "tag": "0177_protect_catalog_public_group_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1798822186740,
+      "tag": "0178_catalog_admin_paging",
+      "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798822296794,
+      "tag": "0179_catalog_admin_reference_counts",
+      "breakpoints": true
     }
   ]
 }
