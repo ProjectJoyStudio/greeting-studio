@@ -1198,6 +1198,13 @@
       "when": 1798808436606,
       "tag": "0170_showcase_covers_and_retired_files",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798809036574,
+      "tag": "0171_showcase_cleanup_settings",
+      "breakpoints": true
     }
   ]
 }

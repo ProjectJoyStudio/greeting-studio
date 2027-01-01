@@ -1,8 +1,15 @@
+# Order 66.3.5 — Showcase file cleanup administration
+
+- [x] Compact Super Admin panel in Storage Management → Storage & Cleanup: unused Showcase files with kind, size, retirement date, scheduled deletion date, protection and cleanup status; pages of 20.
+- [x] Existing switch plus a retention period in days; the switch cannot be on without a period; turning on asks for confirmation; changes recorded in the administrator action history together with the save.
+- [x] Scheduled dates follow the original retirement date and are recalculated when the period changes; the existing daily verified cleanup picks files up only while the switch is on.
+- [ ] Waits for the owner: setting a retention period and turning the switch on. Cleanup is off, no period is set, nothing was deleted.
+- Not performed by request: tests, audits, browser checks, provider calls, deletions, new schedulers.
+
 # Order 66.3.4 — Showcase video covers and safe file cleanup
 
 - [x] Optional cover image for video demonstrations: Super Admin upload, preview, replace, remove through the existing R2/B2 upload path; public Showcase shows it whole with a centered play icon; full video loads only in the opened preview; placeholder kept without a cover.
 - [x] Unused Showcase media and covers recorded on replacement, removal and work deletion; joined to the existing verified cleanup and Cleanup Journal as "Showcase file"; protected while used by active works, drafts or other sections, and until the replacement has verified copies.
-- [ ] Waits for the owner: authorization to remove unused Showcase files (switch off, no removal date recorded); nothing is deleted until then.
 - [ ] Not covered: files replaced before this order were never recorded and stay untouched.
 - Not performed by request: tests, audits, browser checks, provider calls, paid generations, file deletions.
 

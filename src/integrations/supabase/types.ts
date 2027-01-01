@@ -12080,18 +12080,24 @@ export type Database = {
         Row: {
           cleanup_enabled: boolean
           id: boolean
+          retention_days: number | null
           updated_at: string
+          updated_by: string | null
         }
         ComputedFields: never
         Insert: {
           cleanup_enabled?: boolean
           id?: boolean
+          retention_days?: number | null
           updated_at?: string
+          updated_by?: string | null
         }
         Update: {
           cleanup_enabled?: boolean
           id?: boolean
+          retention_days?: number | null
           updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -16488,6 +16494,10 @@ export type Database = {
       admin_save_product_tariffs: {
         Args: { _prices: Json; _product: string }
         Returns: undefined
+      }
+      admin_save_showcase_cleanup: {
+        Args: { _actor: string; _enabled: boolean; _retention_days: number }
+        Returns: Json
       }
       admin_set_card_mp4_submissions: {
         Args: { _enabled: boolean }

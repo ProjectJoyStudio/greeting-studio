@@ -14,6 +14,7 @@ import { CustomerFilesSection } from "./CustomerFilesSection";
 import { cfT } from "./customer-files-i18n";
 import { JOURNAL, journalT } from "@/components/admin/platform-settings/cleanup-journal-i18n";
 import { CleanupMonitorCard } from "@/components/admin/platform-settings/CleanupMonitorCard";
+import { ShowcaseCleanupPanel } from "./ShowcaseCleanupPanel";
 
 type Any = any; // server DTOs are plain JSON
 const card = "rounded-2xl border border-border/60 bg-card/80 p-4 sm:p-5 shadow-sm";
@@ -243,6 +244,7 @@ export function StorageAdminPanel({ lang }: { lang: Lang }) {
           </div>
           <div className={card}><h3 className="font-semibold">{t("retention_h")}</h3><p className="mt-1 text-xs text-muted-foreground">{t("retention_note")}</p>
             <ul className="mt-2 space-y-1 text-sm">{data.retention.length ? data.retention.map((r: Any) => <RetentionSetting key={r.key} setting={r} lang={lang} />) : <li>{t("none")}</li>}</ul></div>
+          <ShowcaseCleanupPanel lang={lang} />
           <CleanupMonitorCard onOpenCustomerFiles={(target) => { setCustomerSearch(target); setTab("customers"); }} />
         </TabsContent>
 

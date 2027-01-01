@@ -7,6 +7,7 @@ const cleanupSearch = z.object({
   cleanupStatus: z.string().optional(), cleanupProduct: z.string().optional(),
   cleanupTrigger: z.string().optional(), cleanupFrom: z.string().optional(),
   cleanupTo: z.string().optional(), cleanupTests: z.boolean().optional(),
+  showcaseFilesPage: z.number().optional(),
 });
 
 export const Route = createFileRoute("/admin/platform-settings")({
