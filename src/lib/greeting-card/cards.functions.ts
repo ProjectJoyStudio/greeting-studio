@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -32,11 +33,13 @@ export const generateCardImage = createServerFn({ method: "POST" })
       greetingMode?: GreetingMode;
       sessionKey?: string;
       replaceCardId?: string;
+      photoIds?: string[];
     }) => {
       const prompt = String(input?.prompt ?? "").trim();
       if (prompt.length < 3) throw new Error("prompt_too_short");
       return {
         prompt: prompt.slice(0, 1000),
+        photoIds: z.array(z.string().uuid()).max(8).refine(ids => new Set(ids).size === ids.length).parse(input?.photoIds ?? []),
         requestId: validateImageRequestId(String(input?.requestId ?? "")),
         keywords: Array.isArray(input?.keywords)
           ? input.keywords

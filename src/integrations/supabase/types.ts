@@ -5439,6 +5439,57 @@ export type Database = {
           },
         ]
       }
+      create_card_photos: {
+        Row: {
+          active: boolean
+          created_at: string
+          detection_method: string
+          face_count: number
+          files_deleted_at: string | null
+          id: string
+          order_id: string
+          status: string
+          storage_bucket: string
+          storage_path: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          detection_method?: string
+          face_count: number
+          files_deleted_at?: string | null
+          id: string
+          order_id: string
+          status?: string
+          storage_bucket?: string
+          storage_path: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          detection_method?: string
+          face_count?: number
+          files_deleted_at?: string | null
+          id?: string
+          order_id?: string
+          status?: string
+          storage_bucket?: string
+          storage_path?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "create_card_photos_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       credit_purchase_orders: {
         Row: {
           amount_cents: number
@@ -17802,6 +17853,10 @@ export type Database = {
         }
         Returns: Json
       }
+      finish_create_card_photo: {
+        Args: { _id: string; _ready: boolean; _user: string }
+        Returns: undefined
+      }
       finish_generator_job: {
         Args: {
           p_code: string
@@ -18590,6 +18645,17 @@ export type Database = {
           _version: string
         }
         Returns: Json
+      }
+      reserve_create_card_photo: {
+        Args: {
+          _faces: number
+          _id: string
+          _max_faces: number
+          _max_photos: number
+          _session: string
+          _user: string
+        }
+        Returns: string
       }
       reserve_create_card_png: {
         Args: { _card_id: string; _order_id: string; _user_id: string }

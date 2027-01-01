@@ -349,7 +349,7 @@ export async function saveGeneratorSettingsAs(
         changes.map((c) => ({
           actor_user_id: actorUserId,
           action: `generator.pool_${c.action}`,
-          entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" || c.action === "song_languages" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
+          entity_type: c.action === "enable" || c.action === "disable" || c.action === "capacity" || c.action === "song_languages" || c.action === "card_photos" ? "generator_model" : c.action === "provider_limit" ? "generator_provider" : "generator_function",
           entity_id: c.target,
           previous_data: (c.previous ?? null) as never,
           new_data: (c.next ?? null) as never,

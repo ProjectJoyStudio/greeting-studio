@@ -25,12 +25,15 @@ export async function readMusicTariffs(product: MusicProduct = "create_card"): P
   return { instrumental: tariff("instrumental"), vocal: tariff("vocal") };
 }
 export async function ownMusicOrder(userId: string, sessionKey: string) {
-  const { data, error } = await (await musicDb()).from("user_card_attempt_sessions").select("id,user_id,session_key,closed_at,purge_after,completed_at,music_briefs,delivery_snapshot").eq("user_id", userId).eq("session_key", sessionKey).maybeSingle();
+  const { data, error } = await (await musicDb()).from("user_card_attempt_sessions").select("id,user_id,session_key,closed_at,purge_after,completed_at,music_briefs,delivery_snapshot,free_grant").eq("user_id", userId).eq("session_key", sessionKey).maybeSingle();
   if (error || !data) throw new Error("order_not_found");
   return data;
 }
 export async function beginMusic(userId: string, origin: "admin" | "customer", orderId: string | null, requestKey: string, brief: MusicBrief, expectedPrice: number | null) {
   if (origin === "customer") {
+    const { data: order, error } = await (await musicDb()).from("user_card_attempt_sessions").select("free_grant").eq("id", orderId ?? "").eq("user_id", userId).maybeSingle();
+    if (error || !order) throw new Error("order_not_found");
+    if (order.free_grant) throw new Error("free_card_library_only");
     const { cardMusicReadiness } = await import("./readiness.server");
     const readiness = await cardMusicReadiness();
     if (!readiness.generationReady) throw new Error(readiness.blockers[0] ?? "music_processing_not_activated");
@@ -113,8 +116,8 @@ export async function cardMusicState(userId: string, sessionKey: string): Promis
   const history = await readMusicHistory({ orderId: order.id, ownerId: userId });
   const { cardMusicReadiness } = await import("./readiness.server");
   const readiness = await cardMusicReadiness();
-  return { orderId: order.id, closed: Boolean(order.closed_at || order.delivery_snapshot), briefs: order.music_briefs as unknown as CardMusicState["briefs"], selection: { mode: (selection.data?.mode ?? "none") as CardMusicState["selection"]["mode"], trackId: selection.data?.library_track_id ?? null, generationId: selection.data?.generation_id ?? null }, tariffs, history,
-    generationReady: readiness.generationReady,
+  return { orderId: order.id, freeGrant: Boolean(order.free_grant), closed: Boolean(order.closed_at || order.delivery_snapshot), briefs: order.music_briefs as unknown as CardMusicState["briefs"], selection: { mode: (selection.data?.mode ?? "none") as CardMusicState["selection"]["mode"], trackId: selection.data?.library_track_id ?? null, generationId: selection.data?.generation_id ?? null }, tariffs, history,
+    generationReady: readiness.generationReady && !order.free_grant,
     deliveryReady: readiness.deliveryReady,
     generationBlockers: readiness.generationBlockers,
     deliveryBlockers: readiness.deliveryBlockers,

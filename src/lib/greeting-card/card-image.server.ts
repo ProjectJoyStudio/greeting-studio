@@ -17,6 +17,7 @@ export interface CardImageInput {
   sessionKey: string;
   replaceCardId: string;
   email: string | null;
+  photoIds?: string[];
 }
 
 export async function runCardImage(data: CardImageInput, userId: string): Promise<GenerateCardResult> {
@@ -29,7 +30,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
     const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
     return withImageAttempt<GenerateCardResult>({
       userId: context.userId, product: "create_card", sessionKey: data.sessionKey,
-      requestId: data.requestId, identity: { prompt: data.prompt },
+      requestId: data.requestId, identity: data.photoIds?.length ? { prompt: data.prompt, photoIds: data.photoIds } : { prompt: data.prompt },
       replay: async (id) => {
         const { data: existing } = await context.supabase.from("user_greeting_cards")
           .select("id, storage_bucket, storage_path, permanently_deleted_at, deleted_at")
@@ -42,7 +43,11 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       run: async (attempt) => {
     // The person writes in their own language and keeps seeing their own
     // words; the engine receives one prepared English prompt, made once per attempt.
-    const enginePrompt = (await prepareCustomerImagePrompt(data.prompt, attempt)).english;
+    const { cardReferences, cardPhotoPolicy, acceptsCardPhotos } = await import("./photos.server");
+    let references: { urls: string[]; faces: number };
+    try { references = await cardReferences(context.userId, data.sessionKey, data.photoIds ?? []); }
+    catch (e) { return { ok: false, errorCode: "photo_count_unverified", errorMessage: e instanceof Error ? e.message : "Photo validation unavailable." }; }
+    const photoPolicy = await cardPhotoPolicy();
 
     let imageSource: string | null = null;
     let imageBytes: Uint8Array | null = null;
@@ -89,7 +94,13 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         errorMessage: "No image generator is configured for greeting cards right now.",
       };
     }
-    const chosen = order;
+    const chosen = order.filter(key => {
+      const policy = photoPolicy.find(m => m.key === key);
+      return policy && acceptsCardPhotos(policy, references.urls.length, references.faces);
+    });
+    if (!chosen.length) return { ok: false, errorCode: "photo_model_unavailable", errorMessage: "No configured model supports this photograph and face count." };
+    const preparedPrompt = (await prepareCustomerImagePrompt(data.prompt, attempt)).english;
+    const enginePrompt = references.urls.length ? `${preparedPrompt}\nCreate one static greeting-card composition containing the requested people from the reference photographs. Preserve their facial resemblance as accurately as possible. No collage of separate outputs; no animation.` : preparedPrompt;
     const genLog = await import("./generation-log.server");
     const requestId = data.requestId;
     let providerAttempt = 0;
@@ -123,7 +134,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         try {
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
           const rendered = await withGeneratorSlot(key, () =>
-            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", checkpoint })),
+            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", referenceImages: references.urls, checkpoint })),
             { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
           imageBytes = rendered.bytes;

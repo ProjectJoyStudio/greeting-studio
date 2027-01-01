@@ -1,3 +1,15 @@
+# Order 72 — Personalized Create Card
+
+- [x] Add private order-owned photographs, local face counting and EN/RU/UK/PL/DE/FR guidance. Unknown counts are blocked; failed uploads preserve existing work.
+- [x] Extend existing generator settings with references, photograph/face maxima (default 5/5) and photo-free generation; keep routing, attempt identities, prices and activation unchanged.
+- [x] Reuse library/instrumental/song selection, tariffs and PNG/static-MP4 delivery. First-free orders have library-only choices and server/database guards against paid song/music generation.
+- [x] Include photographs in storage_file_refs and existing card_order_media inventory, original order deadlines, exact R2/B2 cleanup and backup fences. No cleanup switches or schedules changed.
+- [x] Automatic compilation passed. Policy regression cases added but not run. No tests, audits, browser/device checks, provider execution, generation, file deletions or payment activation performed.
+- [ ] Photo use waits on owner-configured compatible routing. Existing defaults select photo-free Replicate engines; reference support currently comes only from Runware engines already marked compatible in the existing catalogue. Added and Replicate adapters are not claimed photo-compatible.
+- [ ] Local FaceDetector availability and accuracy depend on the browser/device; missing detection blocks photo addition. Browser counts are explicitly not tamper-proof. Broader detection coverage and resemblance remain unverified.
+- [ ] Customer music generation/dispatch and MP4 delivery are currently switched off in the existing settings. Library selection for final audio cards remains gated by delivery readiness; activation requires separate owner authorization and existing readiness prerequisites.
+- Technical limits: 8 reference photographs / 50 faces maximum configurable in this existing adapter; original uploads up to 10 MB, optimized JPEG uploads up to 4 MB. Incomplete/removed photos stay private until the same order's verified cleanup; unfinished orders have no countdown.
+
 # Order 71.4.2 — Remove Photo Limit
 
 - [x] Remove the numerical photo cap exclusively from the free editor model and Add Photo button; keep the current-photo count without a maximum.

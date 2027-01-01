@@ -1,3 +1,4 @@
+import { cardPhotoSettings, type CardPhotoSettings } from "@/lib/greeting-card/photo-settings";
 // Shape of the generator control settings. Client-safe: types, defaults and
 // merging only — no keys, no network calls.
 
@@ -23,6 +24,7 @@ export interface GeneratorEntrySettings {
   removedNote?: string;
   /** Explicit Admin eligibility; never a pronunciation-quality guarantee. */
   songLanguages?: SongLanguage[];
+  cardPhotos?: CardPhotoSettings;
 }
 
 export interface FunctionSettings {
@@ -123,6 +125,7 @@ export function defaultGeneratorSettings(
       enabled: gen.custom ? gen.custom.active && !gen.custom.retired : gen.defaultEnabled !== false,
       parallel: "auto",
       reserve: 0,
+      cardPhotos: cardPhotoSettings(gen.key),
       archived: false,
       removed: gen.custom?.removed === true,
       ...(findMusicModel(gen.key, custom) ? { songLanguages: [] } : {}),
@@ -175,6 +178,7 @@ export function mergeGeneratorSettings(
       ...(typeof (entry as GeneratorEntrySettings)?.removedNote === "string"
         ? { removedNote: (entry as GeneratorEntrySettings).removedNote!.slice(0, 300) }
         : {}),
+      cardPhotos: cardPhotoSettings(key, entry?.cardPhotos),
       // Song languages are kept for built-in and added music models alike, never wider than the model allows.
       ...(findMusicModel(key, custom) ? { songLanguages: allowedSongLanguages(findMusicModel(key, custom), entry?.songLanguages) } : {}),
     };
@@ -250,7 +254,7 @@ export function mergeGeneratorSettings(
 export interface GeneratorChange {
   action:
     | "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit"
-    | "participation" | "capacity" | "failover" | "song_languages";
+    | "participation" | "capacity" | "failover" | "song_languages" | "card_photos";
   /** Function or generator the change belongs to. */
   target: string;
   previous: unknown;
@@ -317,6 +321,9 @@ export function generatorChanges(
     const prev = before.generators[key];
     if (prev && prev.enabled !== next.enabled) {
       changes.push({ action: next.enabled ? "enable" : "disable", target: key, permission: "generator_enable", previous: { enabled: prev.enabled }, next: { enabled: next.enabled } });
+    }
+    if (prev && JSON.stringify(prev.cardPhotos) !== JSON.stringify(next.cardPhotos)) {
+      changes.push({ action: "card_photos", target: key, permission: "generator_models", previous: prev.cardPhotos, next: next.cardPhotos });
     }
     const langsBefore = [...(prev?.songLanguages ?? [])].sort().join(",");
     const langsAfter = [...(next.songLanguages ?? [])].sort().join(",");

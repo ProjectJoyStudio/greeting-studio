@@ -1338,6 +1338,13 @@
       "when": 1798833427790,
       "tag": "0190_editable_template_backup_fence",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1798837033979,
+      "tag": "0191_create_card_personal_photographs",
+      "breakpoints": true
     }
   ]
 }

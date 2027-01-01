@@ -8,6 +8,7 @@ const editableBrief = musicBriefSchema.omit({ seconds: true }).extend({ prompt: 
 export const saveCardMusicBrief = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => orderInput.extend({ brief: editableBrief }).parse(d)).handler(async ({ data, context }) => {
   const { ownMusicOrder, musicDb } = await import("./operations.server");
   const order = await ownMusicOrder(context.userId, data.sessionKey);
+  if (order.free_grant) throw new Error("free_card_library_only");
   const { error } = await (await musicDb()).rpc("save_create_card_music_brief", { _user_id: context.userId, _order_id: order.id, _kind: data.brief.kind, _brief: data.brief });
   if (error) throw new Error(error.message);
   return { ok: true };
@@ -16,7 +17,9 @@ export const prepareMusicLyrics = createServerFn({ method: "POST" }).middleware(
   if (data.brief.prompt.length < 3) throw new Error("music_description_required");
   if (data.sessionKey) {
     const { ownMusicOrder } = await import("./operations.server");
-    if ((await ownMusicOrder(context.userId, data.sessionKey)).closed_at) throw new Error("order_not_open");
+    const order = await ownMusicOrder(context.userId, data.sessionKey);
+    if (order.free_grant) throw new Error("free_card_library_only");
+    if (order.closed_at) throw new Error("order_not_open");
   } else {
     const { data: permitted } = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
     if (permitted !== true) throw new Error("forbidden");
@@ -31,6 +34,7 @@ export const getCardMusic = createServerFn({ method: "POST" }).middleware([requi
 export const selectCardMusic = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(d => orderInput.extend({ mode: z.enum(["none", "library", "generated"]), trackId: z.string().uuid().nullable(), generationId: z.string().uuid().nullable() }).parse(d)).handler(async ({ data, context }) => {
   const { ownMusicOrder, musicDb, cardMusicState } = await import("./operations.server");
   const order = await ownMusicOrder(context.userId, data.sessionKey);
+  if (order.free_grant && data.mode === "generated") throw new Error("free_card_library_only");
   const { error } = await (await musicDb()).rpc("select_create_card_music", { _user_id: context.userId, _order_id: order.id, _mode: data.mode, _track_id: data.trackId as string, _generation_id: data.generationId as string });
   if (error) throw new Error(error.message);
   return cardMusicState(context.userId, data.sessionKey);

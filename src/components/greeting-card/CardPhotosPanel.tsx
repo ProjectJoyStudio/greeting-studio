@@ -1,0 +1,56 @@
+import { useEffect, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { useI18n } from '@/lib/i18n';
+import { getCardPhotos, reserveCardPhoto, finishCardPhoto } from '@/lib/greeting-card/photos.functions';
+import { prepareCardPhoto } from '@/lib/greeting-card/local-photo';
+import { photoCopy } from '@/lib/greeting-card/photos-i18n';
+export function CardPhotosPanel({ sessionKey, disabled, onChange }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void }) {
+  const { user } = useAuth(); const { lang } = useI18n(); const c = (key: Parameters<typeof photoCopy>[0]) => photoCopy(key,lang);
+  const load = useServerFn(getCardPhotos), reserve = useServerFn(reserveCardPhoto), finish = useServerFn(finishCardPhoto);
+  const qc = useQueryClient(); const key = ['create-card-photos',user?.id,sessionKey];
+  const data = useQuery({ queryKey: key, queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(user && sessionKey), retry: false });
+  const input = useRef<HTMLInputElement>(null); const lock = useRef(false); const [busy,setBusy] = useState(false);
+  const active = useRef(true); useEffect(() => { active.current=true; return () => { active.current=false; }; },[]);
+  const photos = data.data?.photos ?? [];
+  const ids = photos.filter(p=>p.ready).map(p=>p.id).join(',');
+  useEffect(() => { onChange(ids ? ids.split(',') : [], busy || data.isPending || data.isError || photos.some(p=>!p.ready)); },[ids,busy,data.isPending,data.isError,photos,onChange]);
+  async function add(file: File) {
+    if (lock.current || disabled || !user || !data.data || data.data.closed) return;
+    lock.current=true; setBusy(true); let id: string | null = null;
+    try {
+      const prepared = await prepareCardPhoto(file);
+      if (photos.length>=data.data.maxPhotos || photos.reduce((n,p)=>n+p.faces,0)+prepared.faces>data.data.maxFaces) throw new Error('photo_limits');
+      id=crypto.randomUUID();
+      const ticket = await reserve({ data: { sessionKey,id,faces:prepared.faces,detectionMethod:'browser_face_detector' } });
+      const upload = await fetch(ticket.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: prepared.blob });
+      if (!upload.ok) throw new Error('photo_upload_failed');
+      await finish({ data: { id, ready:true } });
+      await qc.invalidateQueries({ queryKey:key });
+    } catch(e) {
+      if (id) await finish({ data:{ id,ready:false } }).catch(()=>undefined);
+      await qc.invalidateQueries({ queryKey:key });
+      if (active.current) { const message = e instanceof Error ? e.message : ''; toast.error(c(message.includes('photo_count_unverified')?'unknown':message.includes('photo_no_faces')?'noFaces':message.includes('photo_limits')?'limitError':'error')); }
+    } finally { lock.current=false; if(active.current) setBusy(false); }
+  }
+  async function remove(id: string) {
+    if(lock.current || disabled) return; lock.current=true;setBusy(true);
+    try { await finish({ data:{id,ready:false} }); await qc.invalidateQueries({queryKey:key}); }
+    catch { if(active.current) toast.error(c('error')); }
+    finally { lock.current=false;if(active.current)setBusy(false); }
+  }
+  if (!user) return null;
+  return <section className="space-y-3"><h2 className="font-display text-lg font-semibold">{c('title')}</h2><p className="text-xs text-muted-foreground">{c('disclosure')}</p>
+    {data.isError && <Button variant="outline" onClick={()=>void data.refetch()}>{c('error')}</Button>}
+    {data.data && <><p className="text-sm">{c('limits')}: {data.data.maxPhotos} / {data.data.maxFaces} · {c('faces')}: {photos.reduce((n,p)=>n+p.faces,0)}</p>
+      {!data.data.maxPhotos && <p role="status" className="text-sm text-muted-foreground">{c('unavailable')}</p>}
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label={c('add')} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file) void add(file);}} />
+      <Button variant="outline" disabled={disabled||busy||data.data.closed||!data.data.maxPhotos||photos.length>=data.data.maxPhotos} onClick={()=>input.current?.click()}>{c('add')}</Button>
+      {busy && <p role="status" className="text-sm">{c('detecting')}</p>}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{photos.map(p=><div key={p.id} className="space-y-2 rounded-xl border border-border p-2">{p.url && <img src={p.url} alt={c('title')} className="h-28 w-full object-contain" />}<p className="text-xs">{c('faces')}: {p.faces}</p><Button size="sm" variant="outline" disabled={disabled||busy||data.data.closed} onClick={()=>void remove(p.id)}>{c('remove')}</Button></div>)}</div>
+    </>}
+  </section>;
+}

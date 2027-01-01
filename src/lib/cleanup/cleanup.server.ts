@@ -258,12 +258,14 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       if (type === "card_order_media") {
         const { data: order, error } = await db.from(TABLE.card_order_media).select("id,user_id").eq("id", id).single();
         if (error) throw new Error(error.message);
-        const [audio, jobs, placements] = await Promise.all([
+        const [audio, jobs, placements, photos] = await Promise.all([
           db.from("music_generation_operations").select("storage_bucket,storage_path").eq("order_id", id).eq("owner_user_id", order.user_id).eq("origin", "customer"),
           db.from("create_card_mp4_jobs").select("output_key").eq("order_id", id).eq("owner_user_id", order.user_id),
           db.from("storage_placements").select("object_key").like("object_key", `users/${order.user_id}/standard-card/${id}/%`),
+          db.from("create_card_photos").select("storage_bucket,storage_path").eq("order_id",id).eq("user_id",order.user_id).is("files_deleted_at",null),
         ]);
-        for (const result of [audio, jobs, placements]) if (result.error) throw new Error(result.error.message);
+        for (const result of [audio, jobs, placements, photos]) if (result.error) throw new Error(result.error.message);
+        for (const file of photos.data ?? []) add(file.storage_bucket, file.storage_path, "reference_photo");
         for (const file of audio.data ?? []) add(file.storage_bucket, file.storage_path, "order_audio");
         for (const job of jobs.data ?? []) add("r2", job.output_key, "order_mp4");
         for (const file of placements.data ?? []) add("r2", file.object_key, "order_owned_intermediate");
@@ -398,6 +400,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
           const refs = await deps.referenceCount(file.bucket, file.key, type, id);
           if (refs === 0 && await present(file.bucket, file.key) !== "absent") throw new Error("order_media_still_present");
         }
+        await must(db.from("create_card_photos").update({ files_deleted_at: at }).eq("order_id",id));
         await must(db.from("music_generation_operations").update({ files_deleted_at: at }).eq("order_id", id).eq("origin", "customer"));
         await must(db.from("create_card_mp4_jobs").update({ files_deleted_at: at }).eq("order_id", id));
         await must(db.from(TABLE.card_order_media).update({ music_files_deleted_at: at }).eq("id", id));

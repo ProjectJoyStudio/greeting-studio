@@ -38,7 +38,7 @@ export type MusicHistoryItem = {
   attempts: { number: number; provider: string; model: string; status: string; taskId: string | null; createdAt: string; costUsd: number | null; error: string | null }[];
 };
 export type CardMusicState = {
-  orderId: string; closed: boolean; selection: { mode: "none" | "library" | "generated"; trackId: string | null; generationId: string | null };
+  orderId: string; freeGrant?: boolean; closed: boolean; selection: { mode: "none" | "library" | "generated"; trackId: string | null; generationId: string | null };
   briefs: Partial<Record<"vocal" | "instrumental", MusicBrief>>;
   history: MusicHistoryItem[]; tariffs: MusicTariffs;
   generationReady: boolean; deliveryReady: boolean; generationBlockers?: string[]; deliveryBlockers?: string[];

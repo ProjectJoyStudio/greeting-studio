@@ -1,8 +1,10 @@
+import { CardPhotosPanel } from "@/components/greeting-card/CardPhotosPanel";
+import { photoCopy } from "@/lib/greeting-card/photos-i18n";
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { notifyDeliveryProblem } from "@/components/content-marking/marking-hold";
 import { holdCode } from "@/lib/content-marking/hold";
 import { useGeneratedTextRecovery } from "@/lib/generation-queue/use-text-recovery";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -203,6 +205,9 @@ function CreateCardPage() {
   });
 
   const [stage, setStage] = useState<Stage>("edit");
+  const [photosSession, setPhotosSession] = useState("");
+  const [photoState, setPhotoState] = useState({ ids: [] as string[], busy: false });
+  const updatePhotos = useCallback((ids: string[], busy: boolean) => setPhotoState(prev => prev.busy === busy && prev.ids.join() === ids.join() ? prev : { ids, busy }), []);
   const [prompt, setPrompt] = useState(search.prompt ?? "");
   const [mode, setMode] = useState<GreetingMode>(search.keywords ? "keywords" : "manual");
   const [greeting, setGreeting] = useState(search.text ?? "");
@@ -291,6 +296,7 @@ function CreateCardPage() {
         if (!active) return;
         setSessionKey(adoptCardSession(res.sessionKey ?? resetCardSession()));
         setAttempts(res.attempts);
+        setPhotosSession(res.sessionKey ?? "");
       })
       .catch(() => undefined);
     return () => {
@@ -353,6 +359,7 @@ function CreateCardPage() {
       .then((state) => {
         if (!active) return;
         setAttempts({ used: state.used, allowed: state.allowed, remaining: state.remaining, packs: state.packs, spent: state.spent });
+        setPhotosSession(sessionKey);
         setFreeGrant(state.freeGrant);
         setRestoreCardId(state.cardId);
       })
@@ -496,6 +503,8 @@ function CreateCardPage() {
     setMode("manual");
     setDesign({ ...DEFAULT_TEXT_DESIGN });
     finishedSessionKey.current = "";
+    setPhotosSession("");
+    setPhotoState({ ids: [], busy: false });
     setSessionKey(resetCardSession());
     setAttempts(attemptState(0, 0));
     setFreeGrant(false);
@@ -523,6 +532,7 @@ function CreateCardPage() {
       navigate({ to: "/login" });
       return false;
     }
+    if (photosSession !== sessionKey || photoState.busy) { toast.error(photoCopy("detecting", lang)); return false; }
     if (prompt.trim().length < 3) {
       toast.error(t("gc_err_prompt"));
       return false;
@@ -536,6 +546,7 @@ function CreateCardPage() {
       const request = {
         data: {
           prompt: prompt.trim(),
+          photoIds: photoState.ids,
           requestId,
           keywords: keywordList,
           greetingText: greeting,
@@ -966,6 +977,8 @@ function CreateCardPage() {
                 <p className="mt-1 text-xs text-muted-foreground">{t("gc_prompt_hint")}</p>
               </div>
 
+              {photosSession === sessionKey && <CardPhotosPanel key={`${user?.id ?? ""}:${sessionKey}`} sessionKey={sessionKey} disabled={generating || pendingImageRequest} onChange={updatePhotos} />}
+
               <GreetingKeywordsPanel
                 mode={mode}
                 onModeChange={setMode}
@@ -1208,7 +1221,7 @@ function CreateCardPage() {
               </div>
             </div>
           )}
-          {card && (finishedSessionKey.current || sessionKey) && <CardMusicPanel key={finishedSessionKey.current || sessionKey} sessionKey={finishedSessionKey.current || sessionKey} />}
+          {card && (finishedSessionKey.current || sessionKey) && <CardMusicPanel key={finishedSessionKey.current || sessionKey} sessionKey={finishedSessionKey.current || sessionKey} stopToken={`${stage}:${viewerIndex ?? "closed"}`} />}
         </div>
 
         {/* Right: live preview */}

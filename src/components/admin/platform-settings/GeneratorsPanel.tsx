@@ -1,3 +1,4 @@
+import { CardPhotoModelControls } from "./CardPhotoModelControls";
 // ---------------------------------------------------------------------------
 // Project Joy — Generator Control Centre.
 //
@@ -1047,6 +1048,10 @@ export function GeneratorsPanel() {
           </div>
         </div>
       ))}
+
+      <section className="space-y-3 border-t border-border pt-4">
+        {(settings.functions["greeting_cards.image"] ? features.flatMap(feature => feature.functions).find(f => f.id === "greeting_cards.image")?.candidates ?? [] : []).map(gen => <CardPhotoModelControls key={gen.key} modelKey={gen.key} label={gen.model} value={settings.generators[gen.key]?.cardPhotos} disabled={saving || !holds(rights, "generator_models")} onChange={value => patchGenerator(gen.key, { cardPhotos: value })} />)}
+      </section>
 
       <section className="border-t border-border pt-4">
         <h4 className="text-sm font-semibold">{t("gc_song_languages")}</h4>
