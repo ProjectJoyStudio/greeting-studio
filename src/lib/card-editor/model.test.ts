@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addLayer, commit, emptyHistory, MAX_PHOTOS, newPhoto, newText, patchLayer, photoCount, redo, shiftLayer, undo, type Layer } from "./model";
+import { addLayer, commit, emptyHistory, newPhoto, newText, patchLayer, photoCount, redo, shiftLayer, undo, type Layer } from "./model";
 
 const photos = (n: number) => Array.from({ length: n }, (_, i) => newPhoto(`p${i}`, `a${i}`, 1250, i));
 
 describe("free card editor rules", () => {
-  it("allows a card with no photo and never more than four", () => {
+  it("allows a card with no photo and adds photos beyond the former cap", () => {
     let layers: readonly Layer[] = [];
     expect(photoCount(layers)).toBe(0);
-    for (const photo of photos(6)) layers = addLayer(layers, photo);
-    expect(MAX_PHOTOS).toBe(4);
-    expect(photoCount(layers)).toBe(4);
+    for (const photo of photos(25)) layers = addLayer(layers, photo);
+    expect(photoCount(layers)).toBe(25);
   });
-  it("does not count text blocks against the photo limit", () => {
+  it("keeps text and photos together without a quantity cap", () => {
     let layers: readonly Layer[] = photos(4);
     layers = addLayer(layers, newText("t1", "Hi", "serif", 1250, 0));
     layers = addLayer(layers, newText("t2", "Hi", "serif", 1250, 1));

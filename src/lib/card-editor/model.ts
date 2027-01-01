@@ -3,7 +3,6 @@
 
 /** The card is REF units wide whatever the template's pixel size, so a composition keeps its place on any screen. */
 export const REF = 1000;
-export const MAX_PHOTOS = 4;
 export const HISTORY_LIMIT = 100;
 
 export type PhotoShape = "circle" | "oval" | "square" | "rect";
@@ -52,7 +51,6 @@ export type Layer = PhotoLayer | TextLayer;
 export const isUniform = (shape: PhotoShape) => shape === "circle" || shape === "square";
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const photoCount = (layers: readonly Layer[]) => layers.filter((l) => l.kind === "photo").length;
-export const canAddPhoto = (layers: readonly Layer[]) => photoCount(layers) < MAX_PHOTOS;
 
 export function newPhoto(id: string, asset: string, refHeight: number, index: number): PhotoLayer {
   const size = Math.round(Math.min(REF, refHeight) * 0.36);
@@ -70,9 +68,8 @@ export function newText(id: string, text: string, font: string, refHeight: numbe
   };
 }
 
-/** A fifth photo is never added: the list comes back unchanged. */
+/** Photo quantity is unrestricted; browser resource checks happen before decoding. */
 export function addLayer(layers: readonly Layer[], layer: Layer): readonly Layer[] {
-  if (layer.kind === "photo" && !canAddPhoto(layers)) return layers;
   return [...layers, layer];
 }
 export function removeLayer(layers: readonly Layer[], id: string): readonly Layer[] {

@@ -1,6 +1,16 @@
+# Order 71.4.2 — Remove Photo Limit
+
+- [x] Remove the numerical photo cap exclusively from the free editor model and Add Photo button; keep the current-photo count without a maximum.
+- [x] Remove four-photo interface references in EN/RU/UK/PL/DE/FR and add a localized photo/resource warning that leaves the existing composition untouched.
+- [x] Prepare photos sequentially in the browser before committing: reuse existing proportional JPEG optimization; preserve transparency for other images with proportional PNG resizing. Retain only copies with a maximum 2048px edge, never upscale.
+- [x] Check estimated image/temporary bytes against a device-aware memory budget and available heap information where supported. Failed preparation never replaces existing assets or changes history. Release source URLs and images; keep undo/redo assets until their history is discarded.
+- [x] Update existing model regression cases for unrestricted photo quantity (not run). No other product, design, storage, server or database change.
+- Changed files: src/components/card-editor/CardEditor.tsx; src/lib/card-editor/model.ts, model.test.ts, i18n.ts, AGENTS.md; new src/lib/card-editor/photo.ts; roadmap.md.
+- Limitations: memory estimates cannot guarantee protection against browser/OS termination; very large source decoding can still exceed device resources. Runtime behavior remains unverified. No tests, audits, browser checks, provider calls or paid generations performed.
+
 # Order 71.4.1 — Editable Card Editor Usability and Safe Cleanup
 
-- [x] Compact cream/gold template introduction: free creation, up to four photos, greeting text, and three steps; EN/RU/UK/PL/DE/FR.
+- [x] Compact cream/gold template introduction: free creation, personal photos, greeting text, and three steps; EN/RU/UK/PL/DE/FR.
 - [x] Larger gold Download Card / Share Card buttons with full visible labels in a non-scrolling editor header, plus the device-only temporary-editing explanation. Existing authorization, modes, composition, sharing fallback and continued editing remain unchanged.
 - [x] Contextual Delete Text / Delete Photo labels; no deletion-mechanism or layer/tool changes. Existing leave confirmation retained. Temporary URLs (including pending photo decoding) and prepared files released on departure; late asynchronous results do not retain new editing resources.
 - [x] Unused template images and thumbnails use the existing verified engine as template_file. One exact retirement key per row, original template-folder scope, recorded deadlines, active/draft/hidden template and cross-platform references, matching verified R2/B2 replacement hashes, atomic backup freeze and rechecks before deletion/finalization. Completion requires independent R2+B2 absence including all exact B2 versions. No new engine, scheduler, customer upload or AI-marking rule.

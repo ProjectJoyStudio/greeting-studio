@@ -16,8 +16,9 @@ import { CARD_FONTS } from "@/lib/greeting-card/types";
 import { catalogDeliveryText } from "@/lib/catalog/delivery-i18n";
 import { authorizeTemplateDelivery } from "@/lib/catalog/editable-templates.functions";
 import { templateName, type EditorTemplate } from "@/lib/catalog/editable-templates";
-import { REF, addLayer, canAddPhoto, commit, emptyHistory, newPhoto, newText, patchLayer, photoCount, redo, removeLayer, shiftLayer, undo, MAX_PHOTOS, type History, type Layer, type PhotoLayer, type TextLayer } from "@/lib/card-editor/model";
+import { REF, addLayer, commit, emptyHistory, newPhoto, newText, patchLayer, photoCount, redo, removeLayer, shiftLayer, undo, type History, type Layer, type PhotoLayer, type TextLayer } from "@/lib/card-editor/model";
 import { composeCardPng, loadImage } from "@/lib/card-editor/render";
+import { prepareEditorPhoto, requirePhotoMemory } from "@/lib/card-editor/photo";
 import { editorText, type EditorTextKey } from "@/lib/card-editor/i18n";
 import { EditorStage } from "./EditorStage";
 import { LayerPanel } from "./LayerPanel";
@@ -44,9 +45,13 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   const active = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | null>(null);
+  const photoLoading = useRef(false);
+  const [addingPhoto, setAddingPhoto] = useState(false);
   const ready = useRef<{ file: File; layers: readonly Layer[]; at: number } | null>(null);
 
   const layers = history.present;
+  const assetsRef = useRef(assets);
+  assetsRef.current = assets;
   const dirty = layers !== saved;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -69,8 +74,23 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
       urls.current = [];
       ready.current = null;
       replacing.current = null;
+      for (const photo of assetsRef.current.values()) photo.src = "";
     };
   }, []);
+
+  // Keep images needed by undo/redo, but release discarded replacements and history.
+  useEffect(() => {
+    const retained = new Set<string>();
+    for (const all of [...history.past, history.present, ...history.future]) {
+      for (const layer of all) if (layer.kind === "photo") retained.add(layer.asset);
+    }
+    const next = new Map(assets);
+    for (const [key, photo] of assets) {
+      if (!retained.has(key)) { photo.src = ""; next.delete(key); }
+    }
+    if (next.size !== assets.size) setAssets(next);
+    if (ready.current?.layers !== history.present) ready.current = null;
+  }, [history, assets]);
 
   const apply = useCallback((change: (layers: readonly Layer[]) => readonly Layer[], tag: string | null) => {
     setHistory((h) => commit(h, change(h.present), tag, Date.now()));
@@ -95,20 +115,32 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
 
   function pick(replaceId: string | null) {
-    if (!replaceId && !canAddPhoto(layers)) { toast.info(L("photoLimit")); return; }
+    if (photoLoading.current) return;
     replacing.current = replaceId;
     picker.current?.click();
   }
   async function onFile(file: File | undefined) {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    urls.current.push(url);
+    if (!file || photoLoading.current) return;
+    photoLoading.current = true;
+    setAddingPhoto(true);
+    const target = replacing.current;
+    let url: string | null = null;
+    let source: HTMLImageElement | null = null;
+    let photo: HTMLImageElement | null = null;
     try {
-      const photo = await loadImage(url, false);
-      if (!active.current) { URL.revokeObjectURL(url); return; }
+      let retainedBytes = image ? image.naturalWidth * image.naturalHeight * 4 : 0;
+      for (const stored of assets.values()) retainedBytes += stored.naturalWidth * stored.naturalHeight * 4;
+      requirePhotoMemory(retainedBytes, file.size * 8);
+      url = URL.createObjectURL(file);
+      urls.current.push(url);
+      source = await loadImage(url, false);
+      if (!active.current) return;
+      requirePhotoMemory(retainedBytes, source.naturalWidth * source.naturalHeight * 8 + file.size);
+      photo = await prepareEditorPhoto(source, file.type === "image/jpeg");
+      if (!active.current) { photo.src = ""; return; }
       const asset = crypto.randomUUID();
-      setAssets((prev) => new Map(prev).set(asset, photo));
-      const target = replacing.current;
+      const preparedPhoto = photo;
+      setAssets((prev) => new Map(prev).set(asset, preparedPhoto));
       if (target) {
         apply((all) => patchLayer(all, target, { asset, zoom: 1, panX: 0, panY: 0 }), null);
       } else {
@@ -118,9 +150,16 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
         setOpen(true);
       }
     } catch {
-      URL.revokeObjectURL(url);
-      urls.current = urls.current.filter((value) => value !== url);
-      if (active.current) toast.error(L("photoError"));
+      if (photo) photo.src = "";
+      if (active.current) toast.warning(L("photoResources"));
+    } finally {
+      if (source) source.src = "";
+      if (url) {
+        URL.revokeObjectURL(url);
+        urls.current = urls.current.filter((value) => value !== url);
+      }
+      photoLoading.current = false;
+      if (active.current) setAddingPhoto(false);
     }
   }
   function addText() {
@@ -222,7 +261,7 @@ export function CardEditor({ template }: { template: EditorTemplate }) {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row landscape:flex-row">
         <aside className="order-last flex min-h-0 shrink-0 flex-col border-t border-border/60 bg-card/85 backdrop-blur md:order-first md:w-80 md:border-r md:border-t-0 landscape:order-first landscape:w-72 landscape:border-r landscape:border-t-0">
           <div className="flex shrink-0 flex-wrap items-center gap-2 p-2.5">
-            <button type="button" onClick={() => pick(null)} disabled={photos >= MAX_PHOTOS} className={tool}><ImagePlus className="h-4 w-4" />{L("addPhoto")} <span className="tabular-nums text-muted-foreground">{photos}/{MAX_PHOTOS}</span></button>
+            <button type="button" onClick={() => pick(null)} disabled={addingPhoto} className={tool}><ImagePlus className="h-4 w-4" />{L("addPhoto")} <span className="tabular-nums text-muted-foreground">{photos}</span></button>
             <button type="button" onClick={addText} className={tool}><Type className="h-4 w-4" />{L("addText")}</button>
             <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`${tool} ml-auto md:hidden landscape:hidden ${open ? "border-primary/50 text-primary" : ""}`}>
               <SlidersHorizontal className="h-4 w-4" /><span className="sr-only">{L("settings")}</span>
