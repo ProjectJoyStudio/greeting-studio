@@ -1,0 +1,1 @@
+ALTER POLICY catalog_delivery_super_read ON public.catalog_delivery_settings USING((SELECT public.has_role((SELECT auth.uid()),'super_admin')));

@@ -132,7 +132,7 @@ export function CatalogGrid({
         }
       >
         {cards.map((c, i) => {
-          const tr = c.translations.find((x) => x.language_code === lang) ?? c.translations[0];
+          const tr = c.translations.find((x) => x.language_code === lang) ?? [...c.translations].sort((a,b) => a.language_code.localeCompare(b.language_code))[0];
           const wish = tr?.greeting_text || t("catalog_card_wish");
           const gradient = gradients[i % gradients.length];
           const ratio = aspectOf(c);
@@ -176,6 +176,7 @@ export function CatalogGrid({
 
       {preview && (
         <CardLightbox
+          key={`${preview.id}:${lang}`}
           card={preview}
           lang={lang}
           onClose={() => setPreview(null)}

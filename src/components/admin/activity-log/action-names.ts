@@ -6,6 +6,7 @@ import type { Lang } from "@/lib/i18n/types";
 const ORDER: readonly Lang[] = ["en", "ru", "de", "uk", "fr", "pl"];
 
 const NAMES: Record<string, string> = {
+  "catalog_delivery_mode_changed": "Free catalog delivery mode changed|Изменён режим выдачи бесплатных открыток|Ausgabemodus kostenloser Katalogkarten geändert|Змінено режим видачі безкоштовних листівок|Mode de livraison des cartes gratuites modifié|Zmieniono tryb wydawania bezpłatnych kartek",
   // Greeting Cards
   "user_card.viewed": "Card viewed|Открытка просмотрена|Karte angesehen|Листівку переглянуто|Carte consultée|Wyświetlono kartkę",
   "user_card.restored": "Card restored|Открытка восстановлена|Karte wiederhergestellt|Листівку відновлено|Carte restaurée|Przywrócono kartkę",

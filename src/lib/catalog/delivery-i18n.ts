@@ -1,0 +1,15 @@
+const D = {
+ title: ['Free catalog delivery','Выдача бесплатных открыток','Видача безкоштовних листівок','Bezpłatne kartki z katalogu','Kostenlose Katalogkarten','Cartes gratuites du catalogue'],
+ without_advertising: ['Without advertising','Без рекламы','Без реклами','Bez reklam','Ohne Werbung','Sans publicité'],
+ with_advertising: ['With advertising','С рекламой','З рекламою','Z reklamami','Mit Werbung','Avec publicité'],
+ disabled: ['Disabled','Выключено','Вимкнено','Wyłączone','Deaktiviert','Désactivé'],
+ hint: ['Applies only to free catalog cards. No advertising provider is connected; With advertising blocks delivery.','Только для бесплатного каталога. Рекламный провайдер не подключён; режим «С рекламой» блокирует выдачу.','Лише для безкоштовного каталогу. Рекламний провайдер не підключений; режим «З рекламою» блокує видачу.','Tylko bezpłatny katalog. Brak dostawcy reklam; tryb z reklamami blokuje wydawanie.','Nur kostenlose Katalogkarten. Kein Werbeanbieter verbunden; Mit Werbung sperrt die Ausgabe.','Uniquement le catalogue gratuit. Aucun fournisseur publicitaire connecté ; Avec publicité bloque la livraison.'],
+ advertisement: ['Verified advertisement completion is required. Advertising is not available yet.','Необходимо подтверждённое завершение рекламы. Реклама пока недоступна.','Потрібне підтверджене завершення реклами. Реклама поки недоступна.','Wymagane potwierdzone ukończenie reklamy. Reklamy nie są jeszcze dostępne.','Eine bestätigte Werbeanzeige ist erforderlich. Werbung ist noch nicht verfügbar.','Une publicité terminée et vérifiée est requise. La publicité n’est pas encore disponible.'],
+ blocked: ['Download and sharing are unavailable for this card.','Скачивание и отправка этой открытки недоступны.','Завантаження та надсилання цієї листівки недоступні.','Pobieranie i udostępnianie tej kartki jest niedostępne.','Download und Teilen dieser Karte sind nicht verfügbar.','Le téléchargement et le partage de cette carte sont indisponibles.'],
+ preparing: ['Preparing the finished image…','Подготовка готового изображения…','Підготовка готового зображення…','Przygotowywanie gotowego obrazu…','Fertiges Bild wird vorbereitet…','Préparation de l’image finale…'],
+ failed: ['Could not prepare or authorize the image. Close and reopen the preview to retry.','Не удалось подготовить или разрешить выдачу изображения. Закройте и снова откройте просмотр.','Не вдалося підготувати або дозволити видачу зображення. Закрийте й знову відкрийте перегляд.','Nie udało się przygotować lub autoryzować obrazu. Zamknij i ponownie otwórz podgląd.','Bild konnte nicht vorbereitet oder freigegeben werden. Vorschau schließen und erneut öffnen.','Impossible de préparer ou d’autoriser l’image. Fermez et rouvrez l’aperçu.'],
+ saved: ['Saved','Сохранено','Збережено','Zapisano','Gespeichert','Enregistré'],
+ save: ['Save','Сохранить','Зберегти','Zapisz','Speichern','Enregistrer'],
+} as const;
+const languages = ['en','ru','uk','pl','de','fr'];
+export function catalogDeliveryText(key: keyof typeof D, lang: string) { return D[key][languages.indexOf(lang)] ?? D[key][0]; }

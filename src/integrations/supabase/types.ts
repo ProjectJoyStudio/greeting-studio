@@ -2841,6 +2841,25 @@ export type Database = {
           },
         ]
       }
+      catalog_delivery_settings: {
+        Row: {
+          mode: string
+          scope: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          mode?: string
+          scope: string
+          version?: number
+        }
+        Update: {
+          mode?: string
+          scope?: string
+          version?: number
+        }
+        Relationships: []
+      }
       catalog_mood_translations: {
         Row: {
           created_at: string
@@ -16567,6 +16586,10 @@ export type Database = {
         Args: { _provider: string }
         Returns: undefined
       }
+      admin_save_catalog_delivery_mode: {
+        Args: { _mode: string; _version: number }
+        Returns: number
+      }
       admin_save_catalog_public_group: {
         Args: {
           _active: boolean
@@ -16833,6 +16856,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      catalog_delivery_permission: {
+        Args: { _action: string; _card: string }
+        Returns: Json
       }
       catalog_finish_thumbnail: {
         Args: { _asset: string; _source: string; _token: string }

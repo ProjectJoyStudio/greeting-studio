@@ -1296,6 +1296,20 @@
       "when": 1798824314185,
       "tag": "0184_public_catalog_paging",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798825348996,
+      "tag": "0185_catalog_delivery_modes",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798825504632,
+      "tag": "0186_catalog_delivery_policy_read",
+      "breakpoints": true
     }
   ]
 }

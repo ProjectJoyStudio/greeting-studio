@@ -1,3 +1,4 @@
+import { CatalogDeliveryPanel } from "./CatalogDeliveryPanel";
 import { catalogListText } from "@/lib/admin/catalog-mgmt/list-i18n";
 import { Link } from "@tanstack/react-router";
 import { Layers, Images, Eye, EyeOff, FileText, Languages as LanguagesIcon, Tag, AlertTriangle } from "lucide-react";
@@ -32,6 +33,7 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-5">
+      <CatalogDeliveryPanel />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {cards.map((c) => (
           <Link

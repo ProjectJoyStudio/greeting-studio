@@ -39,44 +39,63 @@ export const getCardExport = createServerFn({ method: "POST" })
     return url ? { mode: "server", url } : { mode: "held", hold: null };
   });
 
-export type CatalogPictureExport = { mode: "browser" } | { mode: "server"; url: string } | { mode: "held"; hold: HoldKind | null };
+export type CatalogPictureExport =
+  | { mode: "browser"; url: string; sourceKey: string; text: string; designs: import("@/lib/public-catalog.functions").PublicTextDesignRow[] }
+  | { mode: "held"; hold: HoldKind | null; reason?: string };
 
-/**
- * A ready-made catalog picture, for download or share from the enlarged catalog view. Public,
- * like the catalog itself: it answers only for a picture the catalog shows, and only with the
- * marked copy of that same picture. `browser` = the shown picture may be used as it is.
- */
+/** Free catalog only: current mode, selected card permission and marking are checked on every call. */
 export const getCatalogPictureExport = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ backgroundId: z.string().uuid() }).parse(d))
+  .inputValidator(z.object({ cardId: z.string().uuid(), action: z.enum(["download", "share"]), lang: z.enum(["en", "ru", "uk", "pl", "de", "fr"]) }))
   .handler(async ({ data }): Promise<CatalogPictureExport> => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: permission, error } = await db.rpc("catalog_delivery_permission", { _card: data.cardId, _action: data.action });
+    if (error) throw error;
+    const rule = permission as { allowed: boolean; reason?: string; backgroundId?: string } | null;
+    if (!rule?.allowed || !rule.backgroundId) return { mode: "held", hold: null, reason: rule?.reason ?? "unavailable" };
+    const { data: bg, error: bgError } = await db.from("catalog_backgrounds").select("primary_media_asset_id,status,is_hidden,is_archived,deleted_at").eq("id",rule.backgroundId).maybeSingle();
+    if (bgError) throw bgError;
+    if (!bg?.primary_media_asset_id || bg.deleted_at || bg.is_hidden || bg.is_archived || bg.status !== "active") return { mode: "held", hold: null, reason: "unavailable" };
+    const { data: asset, error: assetError } = await db.from("media_assets").select("id,storage_bucket,storage_path,checksum,updated_at,created_at,deleted_at").eq("id",bg.primary_media_asset_id).maybeSingle();
+    if (assetError) throw assetError;
+    if (!asset || asset.deleted_at) return { mode: "held", hold: null, reason: "unavailable" };
     const marking = await import("./products.server");
     const gate = await marking.openReleaseGate();
-    if (!gate.active) return { mode: "browser" };
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: background } = await supabaseAdmin
-      .from("catalog_backgrounds")
-      .select("id, primary_media_asset_id")
-      .eq("id", data.backgroundId)
-      .maybeSingle();
-    if (!background?.primary_media_asset_id) return { mode: "held", hold: null };
-    // Only a picture that a card of the public catalog shows (the catalog's own conditions).
-    const { data: shown } = await supabaseAdmin
-      .from("catalog_card_variants").select("id").eq("background_id", background.id).eq("status", "published")
-      .or("is_hidden.eq.false,is_hidden.is.null").or("is_archived.eq.false,is_archived.is.null").is("deleted_at", null).limit(1);
-    if (!shown?.length) return { mode: "held", hold: null };
-    const { data: asset } = await supabaseAdmin
-      .from("media_assets").select("id, storage_bucket, storage_path, created_at").eq("id", background.primary_media_asset_id).maybeSingle();
-    if (!asset?.storage_bucket || !asset.storage_path) return { mode: "held", hold: null };
-    // Looking at the catalog never starts marking: the release only finds what is recorded.
-    const release = await gate.release(
-      { key: marking.contentKeys.catalogAsset(asset.id), file: { bucket: asset.storage_bucket, path: asset.storage_path }, createdAt: asset.created_at },
-      { process: false },
-    );
+    const release = await gate.release({ key: marking.contentKeys.catalogAsset(asset.id), file: { bucket: asset.storage_bucket, path: asset.storage_path }, createdAt: asset.created_at }, { process: false });
     if (!release.allowed) return { mode: "held", hold: release.hold ?? "delayed" };
-    if (!release.marked) return { mode: "browser" };
-    const url = await marking.signMarkedCopy(release.file, 600);
-    return url ? { mode: "server", url } : { mode: "held", hold: null };
+    // Re-composition cannot claim that a source watermark or credential survived.
+    // Hold marked sources until a verified final-composition mechanism is available.
+    if (release.marked || (gate.active && !["none","legacy","unknown"].includes(release.provenance) && release.reason !== "not_required")) return { mode: "held", hold: "delayed" };
+    const [translations, designs] = await Promise.all([
+      db.from("catalog_card_translations").select("language_code,greeting_text").eq("card_variant_id", data.cardId).order("language_code"),
+      db.from("catalog_text_designs").select("card_variant_id,language_code,text_x,text_y,text_width,alignment,font_family,font_size,font_weight,line_height,text_color,text_shadow,background_opacity,rotation,max_lines").eq("card_variant_id",data.cardId),
+    ]);
+    if (translations.error) throw translations.error;
+    if (designs.error) throw designs.error;
+    const tr = translations.data.find((r) => r.language_code === data.lang) ?? translations.data[0];
+    let url: string | null;
+    const { isSiteMediaR2 } = await import("@/lib/site-media/site-media");
+    if (isSiteMediaR2(asset.storage_bucket,asset.storage_path)) url = await (await import("@/lib/site-media/site-media.server")).signSiteMedia(asset.storage_path,600);
+    else {
+      const signed = await db.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path,600);
+      if (signed.error) throw signed.error;
+      url = signed.data.signedUrl;
+    }
+    if (!url) return { mode: "held", hold: null, reason: "unavailable" };
+    return { mode: "browser", url, sourceKey: JSON.stringify([asset.id,asset.storage_bucket,asset.storage_path,asset.checksum,asset.updated_at]), text: tr?.greeting_text ?? "", designs: designs.data };
   });
+
+export const getCatalogDeliveryAvailability = createServerFn({ method: "GET" })
+ .inputValidator(z.object({ cardId: z.string().uuid() }))
+ .handler(async ({ data }) => {
+   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+   const read = async (action: "download" | "share") => {
+     const { data: result, error } = await db.rpc("catalog_delivery_permission", { _card: data.cardId, _action: action });
+     if (error) throw error;
+     return result as { allowed: boolean; reason: string | null };
+   };
+   const [download, share] = await Promise.all([read("download"),read("share")]);
+   return { download, share };
+ });
 
 const disclosureInput = z.object({
   items: z.array(z.object({ product: z.enum(MARKING_PRODUCTS), ref: z.string().min(1).max(500) })).max(60),

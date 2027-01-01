@@ -27,6 +27,13 @@ function toDesign(row: PublicTextDesignRow): TextDesign {
   };
 }
 
+export function publicTextDesign(designs: PublicTextDesignRow[] | undefined, lang: string) {
+  const rows = designs ?? [];
+  const baseRow = rows.find((r) => !r.language_code);
+  const langRow = rows.find((r) => r.language_code === lang);
+  return { design: langRow ? toDesign(langRow) : baseRow ? toDesign(baseRow) : defaultTextDesign(), autoFit: !langRow };
+}
+
 export function PublicCardText({
   text,
   designs,
@@ -38,16 +45,12 @@ export function PublicCardText({
   lang: string;
   aspectRatio?: string;
 }) {
-  const rows = designs ?? [];
-  const baseRow = rows.find((r) => !r.language_code);
-  const langRow = rows.find((r) => r.language_code === lang);
-  const base = baseRow ? toDesign(baseRow) : defaultTextDesign();
-  const design = langRow ? toDesign(langRow) : base;
+  const { design, autoFit } = publicTextDesign(designs, lang);
   return (
     <CardTextLayer
       text={text}
       design={design}
-      autoFit={!langRow}
+      autoFit={autoFit}
       refHeight={refHeightFor(aspectRatio)}
     />
   );
