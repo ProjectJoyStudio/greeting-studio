@@ -83,7 +83,12 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+.showcase-media-surface {
+  background-color: var(--showcase-media-background);
+}
+
 :root {
+  --showcase-media-background: oklch(0.96 0.016 78);
   --credit-paper: oklch(0.97 0.028 75);
   --credit-ink: oklch(0.23 0.045 45);
   --credit-muted: oklch(0.45 0.055 55);

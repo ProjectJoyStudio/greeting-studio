@@ -67,15 +67,15 @@ function ShowcaseSection({ category }: { category: WorkCategory }) {
   const [open, setOpen] = useState<ShowcaseWork | null>(null);
   const works = query.data.pages.flatMap((page) => page.works);
   if (!works.length) return null;
-  const create = <Link to={CATEGORY_DESTINATIONS[category]} className="inline-flex items-center gap-2 rounded-full bg-gold-gradient px-4 py-2 text-sm font-medium text-primary-foreground shadow-warm">
+  const create = <Link to={CATEGORY_DESTINATIONS[category]} className="inline-flex max-w-full items-center gap-2 rounded-full bg-gold-gradient px-4 py-2 text-sm font-medium text-primary-foreground shadow-warm">
     {t(CATEGORY_CREATE[category])}<ArrowRight className="h-3.5 w-3.5" />
   </Link>;
   return <section className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
     <div className="flex items-center gap-3"><Sparkles className="h-4 w-4 text-primary" /><h2 className="font-display text-2xl font-semibold tracking-tight md:text-3xl">{t(CATEGORY_LABELS[category])}</h2></div>
     <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {works.map((work) => <article key={work.id} className="overflow-hidden rounded-3xl border border-border/70 bg-card transition hover:shadow-warm">
-        <div className="relative grid h-44 place-items-center bg-secondary/40">
-          {work.imageUrl ? <img src={work.imageUrl} alt={workTitle(work, lang, t(CATEGORY_LABELS[category]))} loading="lazy" width={640} height={360} className="h-full w-full object-cover" /> : <Play className="h-8 w-8 text-primary" />}
+      {works.map((work) => <article key={work.id} className="min-w-0 overflow-hidden rounded-3xl border border-border/70 bg-card transition hover:shadow-warm">
+        <div className="showcase-media-surface relative grid h-44 min-w-0 place-items-center overflow-hidden">
+          {work.imageUrl ? <img src={work.imageUrl} alt={workTitle(work, lang, t(CATEGORY_LABELS[category]))} loading="lazy" width={640} height={360} className="h-full min-h-0 w-full object-contain" /> : <Play className="h-8 w-8 text-primary" />}
         </div>
         <div className="p-4"><div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setOpen(work)} className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium transition hover:border-primary/40"><Play className="h-3.5 w-3.5 text-primary" />{t("showcase_view")}</button>
@@ -85,6 +85,6 @@ function ShowcaseSection({ category }: { category: WorkCategory }) {
     </div>
     {query.hasNextPage && <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} className="mt-5 rounded-full border border-border px-4 py-2">{sw(lang, query.isFetchingNextPage ? "load" : "more")}</button>}
     {query.isFetchNextPageError && <p role="alert">{sw(lang, "unavailable")}</p>}
-    {open && <WorkPreview id={open.id} title={workTitle(open, lang, t(CATEGORY_LABELS[category]))} onClose={() => setOpen(null)}>{create}</WorkPreview>}
+    {open && <WorkPreview key={open.id} id={open.id} title={workTitle(open, lang, t(CATEGORY_LABELS[category]))} onClose={() => setOpen(null)}>{create}</WorkPreview>}
   </section>;
 }

@@ -1,3 +1,11 @@
+# Order 66.3.3 — Showcase media display and playback
+
+- [x] Fit complete media without cropping or distortion on neutral light-beige surfaces; keep work actions outside media space and preserve product destinations and hidden empty categories.
+- [x] Allow Greeting Cards MP4/WebM in the shared category validation and upload selector; reuse existing site-media upload and server attachment functions.
+- [x] Reuse WorkPreview and native unmuted controls with interaction-only playback, exclusive previews, source release on close/unmount and fresh playback on reopening.
+- [x] Preserve existing six-language labels, translation, works, publication, storage, backup and deletion rules.
+- Required isolated format regression check: Greeting Cards retain images, accept MP4/WebM and reject audio-only files. No audits, browser/device checks, provider calls or paid generations. Playback, uploads and layout remain unverified at runtime; codec support depends on the visitor's browser, with no conversion or separate video covers.
+
 # Order 66.3.2 — Compact Showcase administration and explicit translation
 
 - [x] Compact existing works into rows with thumbnails, title and publication status; open detailed fields only on Edit and retain preview/publication/removal actions.

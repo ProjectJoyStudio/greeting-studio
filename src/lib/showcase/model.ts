@@ -30,5 +30,5 @@ export function workTitle(work: ShowcaseWork, lang: Lang, fallback: string) {
 export function acceptsWorkMedia(category: WorkCategory, mime: string) {
   const image = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(mime);
   const video = ["video/mp4", "video/webm"].includes(mime);
-  return category === "cards" ? image : category === "video" ? video : category === "animated" ? video || mime === "image/gif" || mime === "image/webp" : image || video;
+  return category === "cards" ? image || video : category === "video" ? video : category === "animated" ? video || mime === "image/gif" || mime === "image/webp" : image || video;
 }
