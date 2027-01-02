@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { protectionSettingsSchema, atomicClaimResultSchema, captchaProblem, CAPTCHA_ACTION } from './protection';
+import { protectionSettingsSchema, atomicClaimResultSchema, captchaProblem, CAPTCHA_ACTION, singleIpAddress, trustedIpHeaderName } from './protection';
 
-const settings = { dailyLimit: 100, ipLimit: 0, ipWindowMinutes: 60, captchaEnabled: false, reason: 'Owner approved daily allowance' };
+const settings = { dailyLimit: 100, ipEnabled: false, ipLimit: 0, ipWindowMinutes: 60, ipBlockMinutes: 60, captchaEnabled: false, reason: 'Owner approved daily allowance' };
 // Prepared, not run: the owner has not authorized tests.
 describe('Order 74 configuration', () => {
   it('accepts the owner-selected 100-claim daily allowance', () => {
@@ -36,5 +36,33 @@ describe('Order 74.1 Turnstile answers', () => {
     expect(captchaProblem(null)).toBe('captcha_unavailable');
     expect(captchaProblem({})).toBe('captcha_unavailable');
     expect(captchaProblem({ success: false, 'error-codes': ['invalid-input-secret'] })).toBe('captcha_not_configured');
+  });
+});
+
+// Prepared, not run: the owner has not authorized tests.
+describe('Order 74.2 address protection', () => {
+  it('keeps the limit off by default and needs at least one allowed request when on', () => {
+    expect(protectionSettingsSchema.parse(settings).ipEnabled).toBe(false);
+    expect(protectionSettingsSchema.safeParse({ ...settings, ipEnabled: true, ipLimit: 0 }).success).toBe(false);
+    expect(protectionSettingsSchema.safeParse({ ...settings, ipEnabled: true, ipLimit: 5 }).success).toBe(true);
+  });
+  it('keeps the temporary restriction between 1 minute and 1 day', () => {
+    expect(protectionSettingsSchema.safeParse({ ...settings, ipBlockMinutes: 0 }).success).toBe(false);
+    expect(protectionSettingsSchema.safeParse({ ...settings, ipBlockMinutes: 1441 }).success).toBe(false);
+  });
+  it('never accepts a visitor-controlled header as the address source', () => {
+    expect(trustedIpHeaderName('X-Forwarded-For')).toBeNull();
+    expect(trustedIpHeaderName('forwarded')).toBeNull();
+    expect(trustedIpHeaderName('')).toBeNull();
+    expect(trustedIpHeaderName(undefined)).toBeNull();
+    expect(trustedIpHeaderName('CF-Connecting-IP')).toBe('cf-connecting-ip');
+  });
+  it('accepts one plain address only', () => {
+    expect(singleIpAddress('203.0.113.7')).toBe('203.0.113.7');
+    expect(singleIpAddress('2001:db8::1')).toBe('2001:db8::1');
+    expect(singleIpAddress('203.0.113.7, 10.0.0.1')).toBeNull();
+    expect(singleIpAddress('203.0.113.7/8')).toBeNull();
+    expect(singleIpAddress('999.1.1.1')).toBeNull();
+    expect(singleIpAddress(null)).toBeNull();
   });
 });

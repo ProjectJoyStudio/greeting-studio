@@ -1,3 +1,13 @@
+# Order 74.2 — First Free Greeting IP Rate Protection
+- [x] Database: migration 0203 — on/off switch and restriction duration added to the existing free-card settings; protected address-activity list (keyed identifier only, removed two days after last use); counted gate in front of the atomic claim; the atomic claim refuses calls that skipped the gate while it is on; settings save and status extended, Activity Log records kept.
+- [x] Existing First Free Greeting panel: switch, request limit, counting window, restriction duration and the number of addresses restricted now. Restrictions end by themselves (1 minute to 1 day).
+- [x] Address read only from one infrastructure-written header named in server configuration (FIRST_FREE_TRUSTED_IP_HEADER); forwarded-for style headers are never accepted; without the setting the switch cannot be turned on.
+- [x] Repeats of a granted request and recovery after a technical failure are not counted; paid products are not touched; CAPTCHA, verified email, atomic claim and daily allowance unchanged. Six languages.
+- [ ] Owner action before use: confirm in STAGING which header the hosting writes with the real visitor address, save its name as FIRST_FREE_TRUSTED_IP_HEADER, then switch the limit on. It was not confirmed here that Lovable Cloud provides such a header; nothing was activated.
+- [ ] This is a custom limit, not a platform feature: counting is done in the database on every new free-card request while the switch is on. Customers behind one shared address (office, mobile carrier) share one count.
+- [ ] If the switch is on and a request arrives without the trusted address, new free cards are refused.
+- [ ] By request: tests (updated, not run), audits, browser checks, provider calls and paid generations not performed.
+
 # Order 74.1 — First Free Greeting CAPTCHA (Cloudflare Turnstile)
 - [x] Database: migration 0202 — the "always off" lock on the existing CAPTCHA switch is replaced by a server-checked activation; protected single-use list of passed checks; the atomic claim consumes one pass when the switch is on; settings are saved through a service-only, Super Admin-checked function (old one retired).
 - [x] Customer challenge on the Create Card free-card button, loaded only while the switch is on; token verified on the server with Cloudflare before the atomic claim; missing, invalid, expired and reused tokens are refused; direct requests without a pass are refused by the database.
@@ -13,7 +23,7 @@
 - [x] One ordinary card/one free attempt: order, entitlement, session, identity and daily counter commit atomically; same-session replay returns the original grant. Legacy direct claim RPC no longer callable by customers.
 - [x] Extend the existing First Free Greeting panel with Super Admin-only daily cap (100 accepted claims per UTC day, owner-selected), preparation-only IP values, locked-off CAPTCHA switch, daily accepted/rejected/remaining counters and audited settings saves; EN/RU/UK/PL/DE/FR.
 - [x] Existing image reservation, recovery, photos, library music availability, paid-music prohibition and credit logic reused unchanged.
-- [x] Owner answer: IP limiting deferred. No network restriction implemented.
+- [x] Owner answer: IP limiting deferred in Order 74; built, switched off, in Order 74.2.
 - [x] Owner daily allowance: 100 accepted claims per UTC day, saved with the existing Activity Log; CAPTCHA off and IP enforcement deferred.
 - [x] Turnstile challenge and server verification completed in Order 74.1 (still off; keys not configured).
 - [ ] Historical deleted accounts whose email was already lost cannot be reconstructed; live historical identities are backfilled. Counters start at deployment, not historical totals or finished-image counts.

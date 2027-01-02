@@ -19,6 +19,8 @@ export function FirstFreeProtectionControls() {
   const [ip, setIp] = useState('0');
   const [windowMinutes, setWindowMinutes] = useState('60');
   const [captcha, setCaptcha] = useState(false);
+  const [ipOn, setIpOn] = useState(false);
+  const [block, setBlock] = useState('60');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -28,6 +30,8 @@ export function FirstFreeProtectionControls() {
     setIp(String(query.data.ipLimit));
     setWindowMinutes(String(query.data.ipWindowMinutes));
     setCaptcha(query.data.captchaEnabled);
+    setIpOn(query.data.ipEnforced);
+    setBlock(String(query.data.ipBlockMinutes));
   }, [query.data]);
   const mutation = useMutation({ mutationFn: save, onSuccess: async () => {
     setNote(L('saved')); setReason('');
@@ -48,15 +52,19 @@ export function FirstFreeProtectionControls() {
       <p className="text-xs text-muted-foreground">{query.data.day} UTC. {L('stats')}</p>
       <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={event => {
         event.preventDefault();
-        const parsed = protectionSettingsSchema.safeParse({ dailyLimit: unlimited ? null : (daily.trim() ? Number(daily) : NaN), ipLimit: ip.trim() ? Number(ip) : NaN, ipWindowMinutes: Number(windowMinutes), captchaEnabled: captcha, reason });
+        const parsed = protectionSettingsSchema.safeParse({ dailyLimit: unlimited ? null : (daily.trim() ? Number(daily) : NaN), ipLimit: ip.trim() ? Number(ip) : NaN, ipEnabled: ipOn, ipWindowMinutes: Number(windowMinutes), ipBlockMinutes: Number(block), captchaEnabled: captcha, reason });
         if (!parsed.success) { setNote(L('invalid')); return; }
         setNote(''); mutation.mutate({ data: parsed.data });
       }}>
         <label className="text-sm">{L('daily')}<input type="number" min={0} max={1000000} step={1} value={daily} disabled={unlimited || mutation.isPending} onChange={e => setDaily(e.target.value)} className={inputClass}/></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unlimited} disabled={mutation.isPending} onChange={e => setUnlimited(e.target.checked)}/>{L('unlimited')}</label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" role="switch" aria-checked={ipOn} checked={ipOn} disabled={mutation.isPending || (!query.data.ipReady && !ipOn)} onChange={e => setIpOn(e.target.checked)}/>{L('ipSwitch')}</label>
         <label className="text-sm">{L('ip')}<input type="number" min={0} max={10000} step={1} value={ip} disabled={mutation.isPending} onChange={e => setIp(e.target.value)} className={inputClass}/></label>
         <label className="text-sm">{L('window')}<input type="number" min={1} max={1440} step={1} value={windowMinutes} disabled={mutation.isPending} onChange={e => setWindowMinutes(e.target.value)} className={inputClass}/></label>
+        <label className="text-sm">{L('ipBlock')}<input type="number" min={1} max={1440} step={1} value={block} disabled={mutation.isPending} onChange={e => setBlock(e.target.value)} className={inputClass}/></label>
+        <div className="text-sm">{L('ipRestricted')}<div className="mt-1 text-lg font-semibold">{query.data.ipEnforced ? query.data.ipRestricted : '—'}</div></div>
         <p className="text-xs text-muted-foreground sm:col-span-2">{L('ipNote')}</p>
+        {!query.data.ipReady ? <p role="note" className="text-xs font-medium sm:col-span-2">{L(query.data.ipEnforced ? 'ipBroken' : 'ipLocked')}</p> : null}
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" role="switch" aria-checked={captcha} checked={captcha} disabled={mutation.isPending || (!query.data.captchaReady && !captcha)} onChange={e => setCaptcha(e.target.checked)}/>{L('captcha')}</label>
         <p className="text-xs text-muted-foreground sm:col-span-2">{L('captchaNote')}</p>
         {!query.data.captchaReady ? <p role="note" className="text-xs font-medium sm:col-span-2">{L(query.data.captchaEnabled ? 'captchaBroken' : 'captchaLocked')}</p> : null}

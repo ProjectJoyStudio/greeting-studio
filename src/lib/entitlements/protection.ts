@@ -1,17 +1,21 @@
 import { z } from 'zod';
 
-export const protectionSettingsSchema = z.object({
+const protectionFields = z.object({
   dailyLimit: z.number().int().min(0).max(1_000_000).nullable(),
   ipLimit: z.number().int().min(0).max(10_000),
+  /** Activation is additionally refused on the server while no trusted address source is configured. */
+  ipEnabled: z.boolean(),
   ipWindowMinutes: z.number().int().min(1).max(1440),
+  ipBlockMinutes: z.number().int().min(1).max(1440),
   /** Activation is additionally refused on the server while the Turnstile keys are missing. */
   captchaEnabled: z.boolean(),
   reason: z.string().trim().min(3).max(500),
 });
+export const protectionSettingsSchema = protectionFields.refine(value => !value.ipEnabled || value.ipLimit >= 1, { path: ['ipLimit'] });
 export type ProtectionSettings = z.infer<typeof protectionSettingsSchema>;
 export const protectionStatusSchema = z.object({
   dailyLimit: z.number().nullable(), captchaEnabled: z.boolean(), captchaReady: z.boolean(),
-  ipLimit: z.number(), ipWindowMinutes: z.number(), ipEnforced: z.boolean(),
+  ipLimit: z.number(), ipWindowMinutes: z.number(), ipBlockMinutes: z.number(), ipEnforced: z.boolean(), ipReady: z.boolean(), ipRestricted: z.number(),
   day: z.string(), accepted: z.number(), rejected: z.number(), remaining: z.number().nullable(),
 });
 export const atomicClaimResultSchema = z.discriminatedUnion('ok', [
@@ -35,4 +39,23 @@ export function captchaProblem(answer: { success?: unknown; action?: unknown; 'e
   if (codes.includes('invalid-input-response')) return 'captcha_invalid';
   if (codes.includes('missing-input-secret') || codes.includes('invalid-input-secret')) return 'captcha_not_configured';
   return 'captcha_unavailable';
+}
+
+/** Headers a visitor can set or extend themselves are never accepted as the trusted address source. */
+const UNTRUSTED_IP_HEADERS = ['x-forwarded-for', 'forwarded', 'x-client-ip', 'client-ip', 'x-forwarded', 'via'];
+
+/** Validates the configured name of the infrastructure-written address header; null when unusable. */
+export function trustedIpHeaderName(value: string | undefined | null): string | null {
+  const name = (value ?? '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(name) || UNTRUSTED_IP_HEADERS.includes(name)) return null;
+  return name;
+}
+
+/** Accepts exactly one plain IPv4 or IPv6 address; lists, ports and masks are refused. */
+export function singleIpAddress(value: string | undefined | null): string | null {
+  const text = (value ?? '').trim();
+  if (!/^[0-9A-Fa-f:.]{2,45}$/.test(text)) return null;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (v4) return v4.slice(1).every(part => Number(part) <= 255) ? text : null;
+  return text.includes(':') ? text : null;
 }

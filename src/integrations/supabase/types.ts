@@ -5745,12 +5745,39 @@ export type Database = {
         }
         Relationships: []
       }
+      first_free_ip_activity: {
+        Row: {
+          blocked_until: string | null
+          ip_hash: string
+          requests: number
+          updated_at: string
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_until?: string | null
+          ip_hash: string
+          requests?: number
+          updated_at?: string
+          window_start?: string
+        }
+        Update: {
+          blocked_until?: string | null
+          ip_hash?: string
+          requests?: number
+          updated_at?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       first_free_protection_config: {
         Row: {
           captcha_enabled: boolean
           daily_limit: number | null
           id: boolean
           identity_salt: string
+          ip_block_minutes: number
+          ip_enabled: boolean
           ip_limit: number
           ip_window_minutes: number
           updated_at: string
@@ -5761,6 +5788,8 @@ export type Database = {
           daily_limit?: number | null
           id?: boolean
           identity_salt?: string
+          ip_block_minutes?: number
+          ip_enabled?: boolean
           ip_limit?: number
           ip_window_minutes?: number
           updated_at?: string
@@ -5770,6 +5799,8 @@ export type Database = {
           daily_limit?: number | null
           id?: boolean
           identity_salt?: string
+          ip_block_minutes?: number
+          ip_enabled?: boolean
           ip_limit?: number
           ip_window_minutes?: number
           updated_at?: string
@@ -17013,7 +17044,10 @@ export type Database = {
           _captcha_enabled: boolean
           _captcha_keys_ready: boolean
           _daily_limit: number
+          _ip_block_minutes: number
+          _ip_enabled: boolean
           _ip_limit: number
+          _ip_source_ready: boolean
           _ip_window_minutes: number
           _reason: string
         }
@@ -17501,6 +17535,18 @@ export type Database = {
       claim_first_free_card_atomic: {
         Args: {
           _customer_text?: string
+          _language?: string
+          _recipient_data?: Json
+          _session_key: string
+          _title?: string
+          _user_id: string
+        }
+        Returns: Json
+      }
+      claim_first_free_card_checked: {
+        Args: {
+          _customer_text?: string
+          _ip?: string
           _language?: string
           _recipient_data?: Json
           _session_key: string

@@ -38,6 +38,9 @@ export function firstFreeErrorKey(message: string | undefined | null): string {
   if (m.includes("captcha_invalid")) return "ff_err_captcha_invalid";
   if (m.includes("captcha_expired")) return "ff_err_captcha_expired";
   if (m.includes("captcha_unavailable")) return "ff_err_captcha_unavailable";
+  if (m.includes("ip_limited")) return "ff_err_ip_limited";
+  if (m.includes("ip_unavailable")) return "ff_err_ip_unavailable";
+  if (m.includes("ip_not_configured")) return "ff_err_ip_not_configured";
   if (m.includes("already_used")) return "ff_err_already_used";
   if (m.includes("product_not_eligible")) return "ff_err_product";
   if (m.includes("not_authenticated") || m.includes("unauthorized")) return "ff_err_auth";

@@ -7,8 +7,8 @@ export const getFirstFreeProtection = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase.rpc('admin_first_free_protection');
     if (error) throw new Error(error.message);
-    const { captchaKeysReady } = await import('./protection.server');
-    return { ...protectionStatusSchema.parse(data), captchaReady: captchaKeysReady() };
+    const { captchaKeysReady, ipSourceReady } = await import('./protection.server');
+    return { ...protectionStatusSchema.parse(data), captchaReady: captchaKeysReady(), ipReady: ipSourceReady() };
   });
 
 export const saveFirstFreeProtection = createServerFn({ method: 'POST' })

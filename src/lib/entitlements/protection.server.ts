@@ -1,4 +1,4 @@
-import { atomicClaimResultSchema, captchaProblem, CAPTCHA_TOKEN_MAX, type CaptchaProblem, type ProtectionSettings } from './protection';
+import { atomicClaimResultSchema, captchaProblem, CAPTCHA_TOKEN_MAX, singleIpAddress, trustedIpHeaderName, type CaptchaProblem, type ProtectionSettings } from './protection';
 
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
@@ -11,6 +11,25 @@ function captchaKeys() {
 export function captchaKeysReady(): boolean {
   const keys = captchaKeys();
   return Boolean(keys.siteKey && keys.secret);
+}
+
+/**
+ * The visitor address is read only from the one header the hosting infrastructure
+ * is configured to write (FIRST_FREE_TRUSTED_IP_HEADER). Without that setting no
+ * address is used at all; forwarded-for style headers are never accepted.
+ */
+export function ipSourceReady(): boolean {
+  return trustedIpHeaderName(process.env['FIRST_FREE_TRUSTED_IP_HEADER']) !== null;
+}
+async function trustedRequestIp(): Promise<string | null> {
+  const header = trustedIpHeaderName(process.env['FIRST_FREE_TRUSTED_IP_HEADER']);
+  if (!header) return null;
+  try {
+    const { getRequest } = await import('@tanstack/react-start/server');
+    return singleIpAddress(getRequest().headers.get(header));
+  } catch {
+    return null;
+  }
 }
 
 async function captchaEnabled(): Promise<boolean> {
@@ -70,23 +89,27 @@ export async function claimFreeCard(userId: string, input: {
     const problem = await passCaptcha(userId, input.captchaToken);
     if (problem) return { ok: false as const, errorCode: problem };
   }
-  const { data, error } = await supabaseAdmin.rpc('claim_first_free_card_atomic', {
+  // The database counts and restricts by address while the switch is on; a missing address is refused there.
+  const ip = await trustedRequestIp();
+  const { data, error } = await supabaseAdmin.rpc('claim_first_free_card_checked', {
     _user_id: userId, _session_key: input.sessionKey, _language: input.language ?? 'en',
     ...(input.title !== undefined ? { _title: input.title } : {}),
     ...(input.recipientData !== undefined ? { _recipient_data: input.recipientData } : {}),
     ...(input.message !== undefined ? { _customer_text: input.message } : {}),
+    ...(ip ? { _ip: ip } : {}),
   });
   if (error) throw new Error('claim_failed');
   return atomicClaimResultSchema.parse(data);
 }
 
-/** Super Admin save; the database re-checks the actor and refuses activation without keys. */
+/** Super Admin save; the database re-checks the actor and refuses activation without keys or a trusted address source. */
 export async function saveProtection(actorId: string, settings: ProtectionSettings): Promise<void> {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { error } = await supabaseAdmin.rpc('admin_save_first_free_protection_checked', {
-    _actor: actorId, _daily_limit: settings.dailyLimit as number, _ip_limit: settings.ipLimit,
-    _ip_window_minutes: settings.ipWindowMinutes, _captcha_enabled: settings.captchaEnabled,
-    _captcha_keys_ready: captchaKeysReady(), _reason: settings.reason,
+    _actor: actorId, _daily_limit: settings.dailyLimit as number,
+    _ip_enabled: settings.ipEnabled, _ip_limit: settings.ipLimit, _ip_window_minutes: settings.ipWindowMinutes,
+    _ip_block_minutes: settings.ipBlockMinutes, _ip_source_ready: ipSourceReady(),
+    _captcha_enabled: settings.captchaEnabled, _captcha_keys_ready: captchaKeysReady(), _reason: settings.reason,
   });
   if (error) throw new Error(error.message);
 }
