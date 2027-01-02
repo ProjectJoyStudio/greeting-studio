@@ -1,6 +1,6 @@
 # Order 77 — Gift Card Activation Dialog
 - [x] The signed-out recipient's inline sign-in/registration block is replaced by the existing modal dialog, opened directly by “Activate Gift”.
-- [x] The dialog keeps the localized explanation and existing Sign In/Register links, with prominent full-width mobile actions, a two-column wider layout, the built-in close control and bounded viewport height.
+- [x] The dialog keeps the localized explanation and localized Sign In/Register links, with prominent full-width mobile actions, a two-column wider layout, the built-in close control and bounded viewport height.
 - [x] The original gift URL and return-after-authentication behavior are unchanged; signed-in recipients keep direct activation with no additional dialog.
 - [x] All six existing languages, redemption, authentication, credits, security, database, storage and unrelated pages remain unchanged.
 - [ ] By request: no tests, audits, browser checks, provider calls or paid generations performed; runtime appearance remains unverified.
