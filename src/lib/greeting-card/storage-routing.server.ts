@@ -18,11 +18,14 @@ export function routingOfCard(row: { storage_routing?: string | null; storage_bu
 export async function pinnedRoutingForNewCard(userId: string, sessionKey: string): Promise<CardRouting> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (sessionKey) {
+    const session = await supabaseAdmin.from("user_card_attempt_sessions").select("id,generation_package_id").eq("user_id",userId).eq("session_key",sessionKey).single();
+    if (session.error) throw new Error("storage_routing_unavailable");
+    const packageId = session.data.generation_package_id ?? session.data.id;
     const { data, error } = await supabaseAdmin
       .from("user_greeting_cards")
       .select("storage_routing, storage_bucket")
       .eq("user_id", userId)
-      .eq("attempt_session_key", sessionKey)
+      .or(`generation_package_id.eq.${packageId},attempt_session_key.eq.${sessionKey}`)
       .order("created_at", { ascending: true })
       .limit(1);
     if (error) throw new Error("storage_routing_unavailable");

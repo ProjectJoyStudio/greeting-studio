@@ -7,12 +7,12 @@ import { ChevronLeft, ChevronRight, Check, X, ZoomIn, ZoomOut } from "lucide-rea
 import { useI18n } from "@/lib/i18n";
 
 const COPY: Record<string, { close: string; zoomIn: string; zoomOut: string; prev: string; next: string; choose: string; chosen: string; of: string }> = {
-  ru: { close: "Закрыть", zoomIn: "Увеличить", zoomOut: "Уменьшить", prev: "Предыдущий вариант", next: "Следующий вариант", choose: "Выбрать этот вариант", chosen: "Выбран", of: "из" },
-  uk: { close: "Закрити", zoomIn: "Збільшити", zoomOut: "Зменшити", prev: "Попередній варіант", next: "Наступний варіант", choose: "Вибрати цей варіант", chosen: "Вибрано", of: "з" },
-  en: { close: "Close", zoomIn: "Zoom in", zoomOut: "Zoom out", prev: "Previous variant", next: "Next variant", choose: "Choose this variant", chosen: "Chosen", of: "of" },
-  de: { close: "Schließen", zoomIn: "Vergrößern", zoomOut: "Verkleinern", prev: "Vorherige Variante", next: "Nächste Variante", choose: "Diese Variante wählen", chosen: "Gewählt", of: "von" },
-  pl: { close: "Zamknij", zoomIn: "Powiększ", zoomOut: "Pomniejsz", prev: "Poprzedni wariant", next: "Następny wariant", choose: "Wybierz ten wariant", chosen: "Wybrany", of: "z" },
-  fr: { close: "Fermer", zoomIn: "Agrandir", zoomOut: "Réduire", prev: "Variante précédente", next: "Variante suivante", choose: "Choisir cette variante", chosen: "Choisie", of: "sur" },
+  ru: { close: "Закрыть", zoomIn: "Увеличить", zoomOut: "Уменьшить", prev: "Предыдущая открытка", next: "Следующая открытка", choose: "Открыть эту открытку", chosen: "Выбран", of: "из" },
+  uk: { close: "Закрити", zoomIn: "Збільшити", zoomOut: "Зменшити", prev: "Попередня листівка", next: "Наступна листівка", choose: "Відкрити цю листівку", chosen: "Вибрано", of: "з" },
+  en: { close: "Close", zoomIn: "Zoom in", zoomOut: "Zoom out", prev: "Previous card", next: "Next card", choose: "Open this card", chosen: "Chosen", of: "of" },
+  de: { close: "Schließen", zoomIn: "Vergrößern", zoomOut: "Verkleinern", prev: "Vorherige Karte", next: "Nächste Karte", choose: "Diese Karte öffnen", chosen: "Gewählt", of: "von" },
+  pl: { close: "Zamknij", zoomIn: "Powiększ", zoomOut: "Pomniejsz", prev: "Poprzednia kartka", next: "Następna kartka", choose: "Otwórz tę kartkę", chosen: "Wybrany", of: "z" },
+  fr: { close: "Fermer", zoomIn: "Agrandir", zoomOut: "Réduire", prev: "Carte précédente", next: "Carte suivante", choose: "Ouvrir cette carte", chosen: "Choisie", of: "sur" },
 };
 const ZOOMS = [1, 1.5, 2, 3, 4];
 

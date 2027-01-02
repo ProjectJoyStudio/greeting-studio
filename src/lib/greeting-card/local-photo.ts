@@ -1,7 +1,8 @@
 import { optimizeImage, readImage } from '@/lib/personal-video/photo-tools';
 import { countLocalFaces, loadFaceClassifier, FACE_MODEL_URL } from './face-count';
 /** Local heuristic only, never server proof or a manual-count override. */
-export async function prepareCardPhoto(file: File) {
+export async function prepareCardPhoto(file: File, onStage?: (stage: "prepare" | "detect") => void) {
+  onStage?.('prepare');
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 10*1024*1024) throw new Error('photo_resources');
   type Detector = { detect(image: HTMLImageElement): Promise<unknown[]> };
   const ctor = (window as unknown as { FaceDetector?: new (options: { fastMode: boolean; maxDetectedFaces: number }) => Detector }).FaceDetector;
@@ -11,6 +12,7 @@ export async function prepareCardPhoto(file: File) {
   const bytes = Uint8Array.from(atob(optimized.base64), c => c.charCodeAt(0));
   const blob = new Blob([bytes], { type: 'image/jpeg' });
   const copy = await readImage(blob);
+  onStage?.("detect");
   let faces = 0;
   if (ctor) { try { faces = (await new ctor({ fastMode: false, maxDetectedFaces: 51 }).detect(copy)).length; } catch { /* Local fallback below. */ } }
   try {

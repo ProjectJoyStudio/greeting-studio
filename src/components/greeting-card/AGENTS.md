@@ -1,1 +1,3 @@
-- create-card.tsx autosaves greeting/design only to variants whose saved text is loaded or created in this editor, serialized; the shown image resolves from the freshly signed variant list by ID, because a fallback variant shown before its project loads must never overwrite saved text.
+- Create Card autosaves only the exact independently selected card after its own configuration is loaded, with serialized saves and card-ID-keyed reads; the package counter and private photo upload panel use the owning allowance package, while music and file delivery use the card’s own context, so switching, delivery or stale responses cannot overwrite another card or close purchased allowance.
+
+- Purchased allowance remains on root user_card_attempt_sessions; generation_package_id links zero-paid-allowance card delivery contexts and cards to that root. Keep purchases predecessor-fenced and reservations root-scoped, because one card’s delivery must never close unused allowance.

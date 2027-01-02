@@ -10,7 +10,7 @@ export const USER_DRAFT_BUCKET = "user-card-drafts";
 
 /** Every column the account UI needs to render and re-edit a card. */
 const CARD_COLUMNS =
-  "id, status, prompt, keywords, greeting_mode, greeting_text, storage_bucket, storage_path, text_design, created_at, title, language, share_slug, is_shared, final_storage_path, view_count, attempt_session_key";
+  "id, status, prompt, keywords, greeting_mode, greeting_text, storage_bucket, storage_path, text_design, created_at, title, language, share_slug, is_shared, final_storage_path, view_count, attempt_session_key, generation_package_id, reference_photo_ids, reference_session_key";
 
 export type GenerateCardResult =
   | { ok: true; cardId: string; imageUrl: string; storagePath: string }
@@ -33,6 +33,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
       greetingMode?: GreetingMode;
       sessionKey?: string;
       replaceCardId?: string;
+      language?: string;
       photoIds?: string[];
     }) => {
       const prompt = String(input?.prompt ?? "").trim();
@@ -51,7 +52,8 @@ export const generateCardImage = createServerFn({ method: "POST" })
         greetingMode:
           input?.greetingMode === "keywords" ? ("keywords" as const) : ("manual" as const),
         sessionKey: String(input?.sessionKey ?? "").slice(0, 64),
-        replaceCardId: String(input?.replaceCardId ?? "").slice(0, 60),
+        replaceCardId: "", // Generations never archive or replace another card.
+        language: ["en", "ru", "uk", "pl", "de", "fr"].includes(input?.language ?? "") ? input.language! : "en",
       };
     },
   )
@@ -295,6 +297,8 @@ export const saveCardDetails = createServerFn({ method: "POST" })
       prompt: string;
       textDesign: CardTextDesign;
       finalize?: boolean;
+      title?: string;
+      language?: string;
     }) => {
       if (!input?.cardId) throw new Error("cardId is required");
       return {
@@ -306,6 +310,8 @@ export const saveCardDetails = createServerFn({ method: "POST" })
         prompt: String(input.prompt ?? "").slice(0, 1000),
         textDesign: input.textDesign,
         finalize: input.finalize !== false,
+        ...(input.title !== undefined ? { title: String(input.title).slice(0, 160) } : {}),
+        ...(input.language !== undefined ? { language: String(input.language).slice(0, 5) } : {}),
       };
     },
   )
@@ -324,6 +330,8 @@ export const saveCardDetails = createServerFn({ method: "POST" })
         keywords: data.keywords,
         prompt: data.prompt,
         text_design: JSON.parse(JSON.stringify(data.textDesign)),
+        ...(data.title !== undefined ? { title: data.title || null } : {}),
+        ...(data.language !== undefined ? { language: data.language } : {}),
         // A background draft save never changes the card's status.
         ...(data.finalize ? { status: "saved" } : {}),
       })
@@ -428,53 +436,19 @@ export type OwnCardRow = {
   final_storage_path: string | null;
   view_count: number;
   attempt_session_key: string | null;
+  generation_package_id: string | null;
+  reference_photo_ids: string[] | null;
+  reference_session_key: string | null;
   image_url: string | null;
 };
 
 /** Lists the person's own cards with fresh signed image links. */
 export const listOwnCards = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { status?: string } | undefined) => ({ status: input?.status }))
+  .inputValidator((input: { status?: string; page?: number } | undefined) => ({ status: input?.status, page: Math.max(0, Math.floor(Number(input?.page) || 0)) }))
   .handler(async ({ data, context }): Promise<OwnCardRow[]> => {
-    const { data: allRows, error } = await context.supabase
-      .from("user_greeting_cards")
-      .select(CARD_COLUMNS)
-      .eq("user_id", context.userId)
-      .is("deleted_at", null)
-      .is("delivered_at", null)
-      .is("permanently_deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    if (error) throw new Error(error.message);
-    const { data: sessions, error: sessionError } = await context.supabase
-      .from("user_card_attempt_sessions")
-      .select("session_key, card_id, closed_at")
-      .eq("user_id", context.userId);
-    if (sessionError) throw new Error(sessionError.message);
-    const sessionByKey = new Map((sessions ?? []).map((s) => [s.session_key, s]));
-
-    // One open order appears once, at its durably selected variant. Completed
-    // orders and their unselected variants never re-enter customer editing.
-    const groups = new Map<string, typeof allRows>();
-    const singles: NonNullable<typeof allRows> = [];
-    for (const row of allRows ?? []) {
-      const key = row.attempt_session_key;
-      const session = key ? sessionByKey.get(key) : undefined;
-      if (!key || session?.closed_at) {
-        if (!key) singles.push(row);
-        continue;
-      }
-      groups.set(key, [...(groups.get(key) ?? []), row]);
-    }
-    const grouped = [...groups.entries()].map(([key, rows]) => {
-      const selectedId = sessionByKey.get(key)?.card_id;
-      return rows?.find((r) => r.id === selectedId) ?? rows?.[0];
-    }).filter((r): r is NonNullable<typeof r> => Boolean(r));
-    const rows = [...singles, ...grouped]
-      .filter((r) => !data.status || r.status === data.status)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-
-
+    const { data: rows, error } = await context.supabase.rpc("list_customer_greeting_cards", { _status: data.status ?? undefined, _offset: data.page * 25 }).select(CARD_COLUMNS);
+    if (error) throw new Error("card_session_load_failed");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return Promise.all(
@@ -572,13 +546,14 @@ export const listCardVariants = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }): Promise<CardVariantRow[]> => {
     if (!data.sessionKey) return [];
-    const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", data.sessionKey).maybeSingle();
-    if (session?.closed_at) return [];
+    const { data: session, error: sessionError } = await context.supabase.from("user_card_attempt_sessions").select("id, closed_at").eq("user_id", context.userId).eq("session_key", data.sessionKey).single();
+    if (sessionError) throw new Error("card_session_load_failed");
+    if (session.closed_at) return [];
     const { data: rows, error } = await context.supabase
       .from("user_greeting_cards")
       .select("id, created_at, storage_bucket, storage_path")
       .eq("user_id", context.userId)
-      .eq("attempt_session_key", data.sessionKey)
+      .or(`generation_package_id.eq.${session.id},attempt_session_key.eq.${data.sessionKey}`)
       .is("deleted_at", null)
       .is("delivered_at", null)
       .is("permanently_deleted_at", null)
@@ -692,7 +667,8 @@ export type RecoveredCardRow = {
  */
 export const listRecoveredCards = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<RecoveredCardRow[]> => {
+  .inputValidator((input?: { page?: number }) => ({ page: Math.max(0, Math.floor(Number(input?.page) || 0)) }))
+  .handler(async ({ data, context }): Promise<RecoveredCardRow[]> => {
     const { data: rows, error } = await context.supabase
       .from("user_greeting_cards")
       .select("id, title, greeting_text, text_design, purge_after, storage_bucket, storage_path, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path, delivered_media_type")
@@ -701,10 +677,9 @@ export const listRecoveredCards = createServerFn({ method: "POST" })
       .is("permanently_deleted_at", null)
       .not("delivered_at", "is", null)
       .not("delivered_final_storage_path", "is", null)
-      .not("recovered_at", "is", null)
       .gt("purge_after", new Date().toISOString())
-      .order("purge_after", { ascending: true })
-      .limit(50);
+      .order("purge_after", { ascending: true }).order("id")
+      .range(data.page * 25, data.page * 25 + 24);
     if (error) throw new Error(error.message);
     const { signCardFile } = await import("./storage-routing.server");
     // Release check for AI content marking; passes everything unchanged while marking is off.
@@ -752,12 +727,14 @@ export const selectCardVariant = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     if (!data.sessionKey || !data.cardId || data.selectedAtMs <= 0) return { ok: false as const };
+    const { data: session, error: sessionError } = await context.supabase.from("user_card_attempt_sessions").select("id,closed_at").eq("user_id",context.userId).eq("session_key",data.sessionKey).single();
+    if (sessionError || session.closed_at) return { ok: false as const };
     const { data: card } = await context.supabase
       .from("user_greeting_cards")
       .select("id")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
-      .eq("attempt_session_key", data.sessionKey)
+      .or(`generation_package_id.eq.${session.id},attempt_session_key.eq.${data.sessionKey}`)
       .is("deleted_at", null)
       .is("delivered_at", null)
       .is("permanently_deleted_at", null)

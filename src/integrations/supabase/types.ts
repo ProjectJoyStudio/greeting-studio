@@ -5451,6 +5451,39 @@ export type Database = {
           },
         ]
       }
+      create_card_package_purchases: {
+        Row: {
+          created_at: string
+          package_id: string
+          predecessor_packs: number
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          package_id: string
+          predecessor_packs: number
+          result: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          package_id?: string
+          predecessor_packs?: number
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "create_card_package_purchases_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       create_card_photos: {
         Row: {
           active: boolean
@@ -15217,6 +15250,7 @@ export type Database = {
           extra_packs: number
           free_grant: boolean
           free_order_id: string | null
+          generation_package_id: string | null
           id: string
           music_briefs: NonNullable<Json>
           music_files_deleted_at: string | null
@@ -15242,6 +15276,7 @@ export type Database = {
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
+          generation_package_id?: string | null
           id?: string
           music_briefs?: NonNullable<Json>
           music_files_deleted_at?: string | null
@@ -15266,6 +15301,7 @@ export type Database = {
           extra_packs?: number
           free_grant?: boolean
           free_order_id?: string | null
+          generation_package_id?: string | null
           id?: string
           music_briefs?: NonNullable<Json>
           music_files_deleted_at?: string | null
@@ -15284,6 +15320,13 @@ export type Database = {
             columns: ["card_id"]
             isOneToOne: false
             referencedRelation: "user_greeting_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_card_attempt_sessions_generation_package_id_fkey"
+            columns: ["generation_package_id"]
+            isOneToOne: false
+            referencedRelation: "user_card_attempt_sessions"
             referencedColumns: ["id"]
           },
         ]
@@ -15456,6 +15499,7 @@ export type Database = {
           file_size: number | null
           final_storage_bucket: string | null
           final_storage_path: string | null
+          generation_package_id: string | null
           greeting_mode: string
           greeting_text: string
           id: string
@@ -15469,6 +15513,8 @@ export type Database = {
           purge_after: string | null
           recovered_at: string | null
           recovered_by: string | null
+          reference_photo_ids: string[] | null
+          reference_session_key: string | null
           retention_started_at: string | null
           scheduled_send_at: string | null
           share_slug: string | null
@@ -15497,6 +15543,7 @@ export type Database = {
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
+          generation_package_id?: string | null
           greeting_mode?: string
           greeting_text?: string
           id?: string
@@ -15510,6 +15557,8 @@ export type Database = {
           purge_after?: string | null
           recovered_at?: string | null
           recovered_by?: string | null
+          reference_photo_ids?: string[] | null
+          reference_session_key?: string | null
           retention_started_at?: string | null
           scheduled_send_at?: string | null
           share_slug?: string | null
@@ -15537,6 +15586,7 @@ export type Database = {
           file_size?: number | null
           final_storage_bucket?: string | null
           final_storage_path?: string | null
+          generation_package_id?: string | null
           greeting_mode?: string
           greeting_text?: string
           id?: string
@@ -15550,6 +15600,8 @@ export type Database = {
           purge_after?: string | null
           recovered_at?: string | null
           recovered_by?: string | null
+          reference_photo_ids?: string[] | null
+          reference_session_key?: string | null
           retention_started_at?: string | null
           scheduled_send_at?: string | null
           share_slug?: string | null
@@ -15564,7 +15616,15 @@ export type Database = {
           user_id?: string
           view_count?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "user_greeting_cards_generation_package_id_fkey"
+            columns: ["generation_package_id"]
+            isOneToOne: false
+            referencedRelation: "user_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -17195,6 +17255,7 @@ export type Database = {
           total_credits: number
         }[]
       }
+      attach_independent_card: { Args: { _card: string }; Returns: undefined }
       begin_live_card_animation: {
         Args: {
           _card_id: string
@@ -17250,6 +17311,17 @@ export type Database = {
       buy_card_attempt_pack: {
         Args: {
           _attempts_per_pack: number
+          _first_pack_only: boolean
+          _price: number
+          _session_key: string
+          _user_id: string
+        }
+        Returns: Json
+      }
+      buy_independent_card_package: {
+        Args: {
+          _attempts_per_pack: number
+          _expected_packs: number
           _first_pack_only: boolean
           _price: number
           _session_key: string
@@ -18481,6 +18553,69 @@ export type Database = {
         Args: { p_job_key: string }
         Returns: undefined
       }
+      list_customer_card_allowances: {
+        Args: { _offset?: number }
+        Returns: {
+          attempts_used: number
+          card_id: string
+          extra_packs: number
+          paid_attempts: number
+          paid_credits: number
+          session_key: string
+        }[]
+      }
+      list_customer_greeting_cards: {
+        Args: { _offset?: number; _status?: string }
+        Returns: {
+          attempt_session_key: string | null
+          card_kind: string
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          delivered_at: string | null
+          delivered_final_storage_bucket: string | null
+          delivered_final_storage_path: string | null
+          delivered_media_type: string
+          file_size: number | null
+          final_storage_bucket: string | null
+          final_storage_path: string | null
+          generation_package_id: string | null
+          greeting_mode: string
+          greeting_text: string
+          id: string
+          is_favorite: boolean
+          is_shared: boolean
+          keywords: string[]
+          language: string
+          last_viewed_at: string | null
+          permanently_deleted_at: string | null
+          prompt: string
+          purge_after: string | null
+          recovered_at: string | null
+          recovered_by: string | null
+          reference_photo_ids: string[] | null
+          reference_session_key: string | null
+          retention_started_at: string | null
+          scheduled_send_at: string | null
+          share_slug: string | null
+          source_card_id: string | null
+          status: string
+          storage_bucket: string
+          storage_path: string
+          storage_routing: string | null
+          text_design: NonNullable<Json>
+          title: string | null
+          updated_at: string
+          user_id: string
+          view_count: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "user_greeting_cards"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       list_due_card_order_media: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -18568,6 +18703,17 @@ export type Database = {
           p_scope: string
         }
         Returns: Json
+      }
+      open_card_allowances: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          attempts_used: number
+          card_id: string
+          extra_packs: number
+          paid_attempts: number
+          paid_credits: number
+          session_key: string
+        }[]
       }
       open_generator_incident: {
         Args: {

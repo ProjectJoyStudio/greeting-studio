@@ -54,3 +54,20 @@ export const finishCardPhoto = createServerFn({ method: 'POST' }).middleware([re
   if (finish.error) throw photoFailure('record', data.product, finish.error, 'photo_save_failed', data.id);
   return { ok: true };
 });
+
+/** Immutable references used for this exact card; removing an editing photo never rewrites them. */
+export const getCardReferencePhotos = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
+  .inputValidator(d => z.object({ cardId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const card = await context.supabase.from('user_greeting_cards').select('reference_photo_ids,reference_session_key').eq('id',data.cardId).eq('user_id',context.userId).is('deleted_at',null).is('permanently_deleted_at',null).single();
+    if (card.error) throw new Error('photo_records_unavailable');
+    if (!card.data.reference_session_key || card.data.reference_photo_ids?.length === 0) return [];
+    const order = await context.supabase.from('user_card_attempt_sessions').select('id').eq('user_id',context.userId).eq('session_key',card.data.reference_session_key).single();
+    if (order.error) throw new Error('photo_records_unavailable');
+    let query = context.supabase.from('create_card_photos').select('id,storage_bucket,storage_path,verified_face_count,face_count').eq('user_id',context.userId).eq('order_id',order.data.id).is('files_deleted_at',null);
+    if (card.data.reference_photo_ids) query = query.in('id',card.data.reference_photo_ids);
+    const photos = await query.order('created_at').limit(8);
+    if (photos.error) throw new Error('photo_records_unavailable');
+    const { signedCustomerUrl } = await import('@/lib/storage/customer-files.server');
+    return Promise.all((photos.data ?? []).map(async p => ({ id:p.id,faces:p.verified_face_count ?? p.face_count,url:await signedCustomerUrl(p.storage_bucket,p.storage_path,900) })));
+  });

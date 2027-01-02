@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { cardAllowanceText, independentCardText } from "@/lib/greeting-card/independent-copy";
+import { listCardAllowancePackages } from "@/lib/greeting-card/attempts.functions";
+import { useRef, useState } from "react";
 import { notifyDeliveryProblem, notifyMarkingHold } from "@/components/content-marking/marking-hold";
-import { holdKindOf } from "@/lib/content-marking/hold";
+import { holdCode, holdKindOf } from "@/lib/content-marking/hold";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -26,9 +28,20 @@ import { finalCardBlob, saveBlobAs } from "@/lib/greeting-card/card-export";
 import { getCardExport } from "@/lib/content-marking/release.functions";
 import { useAiPreviewMarks } from "@/hooks/use-ai-preview-marks";
 import { keepFinalOnDownload, uploadFinalCardImage } from "@/lib/greeting-card/save-final";
+import { getCardDelivery, requestCardMp4, markCardMp4Delivered, reserveCardPng } from "@/lib/music/card-delivery.functions";
+import { cardDeliveryErrorText, cardMp4StatusText } from "@/lib/music/card-delivery-copy";
 import { verifiedMp4File, downloadDeliveryFile } from "@/lib/music/delivery-file";
 
+class CardPreparationNotice extends Error {}
+
 export const Route = createFileRoute("/dashboard/cards")({
+  validateSearch: (search: Record<string,unknown>): { savedPage?: number; draftPage?: number; completedPage?: number; allowancePage?: number } => {
+    const out: { savedPage?: number; draftPage?: number; completedPage?: number; allowancePage?: number } = {};
+    for (const key of ['savedPage','draftPage','completedPage','allowancePage'] as const) {
+      const n = Number(search[key]); if (Number.isFinite(n) && n > 0) out[key] = Math.min(1_000_000,Math.floor(n));
+    }
+    return out;
+  },
   head: () => ({ meta: [
     { title: "My greeting cards — Project Joy" },
     { name: "description", content: "Continue your greeting card orders and download the exact recovered PNG or musical MP4." },
@@ -43,19 +56,27 @@ export const Route = createFileRoute("/dashboard/cards")({
 function MyCardsPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/dashboard/cards" });
+  const pages = Route.useSearch();
+  const savedPage = pages.savedPage ?? 0, draftPage = pages.draftPage ?? 0, completedPage = pages.completedPage ?? 0, allowancePage = pages.allowancePage ?? 0;
   const queryClient = useQueryClient();
+  const fetchAllowance = useServerFn(listCardAllowancePackages);
+  const { data: allowance, isError: allowanceError, refetch: retryAllowance } = useQuery({ queryKey: ["my-card-allowance", user?.id, allowancePage], queryFn: () => fetchAllowance({ data:{page:allowancePage} }), enabled: Boolean(user), retry: false });
   const fetchCards = useServerFn(listOwnCards);
   const removeCard = useServerFn(deleteOwnCard);
   const saveProject = useServerFn(saveCardProject);
   const storeFinal = useServerFn(storeFinalCardImage);
+  const loadCardDelivery = useServerFn(getCardDelivery), startCardMp4 = useServerFn(requestCardMp4), deliverCardMp4 = useServerFn(markCardMp4Delivered);
+  const reservePng = useServerFn(reserveCardPng);
+  const preparedPng = useRef(new Set<string>());
+  const deliveryJobs = useRef(new Map<string,string>());
   const deliverCard = useServerFn(markCardDelivered);
   const fetchRecovered = useServerFn(listRecoveredCards);
   const exportRule = useServerFn(getCardExport);
   /** Downloaded cards our team recovered: free repeat download until the deadline. */
   const { data: recovered } = useQuery({
-    queryKey: ["my-greeting-cards", "recovered"],
-    queryFn: () => fetchRecovered(),
+    queryKey: ["my-greeting-cards", "recovered", completedPage],
+    queryFn: () => fetchRecovered({data:{page:completedPage}}),
   });
 
   async function downloadRecovered(c: NonNullable<typeof recovered>[number]) {
@@ -93,14 +114,14 @@ function MyCardsPage() {
   const [sharing, setSharing] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["my-greeting-cards"],
-    queryFn: () => fetchCards({ data: { status: "saved" } }),
+    queryKey: ["my-greeting-cards", "saved", savedPage],
+    queryFn: () => fetchCards({ data: { status: "saved", page:savedPage } }),
   });
 
   /** Unfinished card orders: they can only be continued, never sent. */
   const { data: drafts } = useQuery({
-    queryKey: ["my-greeting-cards", "preview"],
-    queryFn: () => fetchCards({ data: { status: "preview" } }),
+    queryKey: ["my-greeting-cards", "preview", draftPage],
+    queryFn: () => fetchCards({ data: { status: "preview", page:draftPage } }),
   });
 
 
@@ -126,6 +147,33 @@ function MyCardsPage() {
    */
   async function cardFile(card: (typeof cards)[number]): Promise<File> {
     if (!card.image_url) throw new Error("media_unavailable");
+    if (card.attempt_session_key) {
+      const state = await loadCardDelivery({data:{sessionKey:card.attempt_session_key,cardId:card.id}});
+      if (state.video) {
+        if (!state.jobId || state.status === "failed") {
+          await uploadFinalCardImage(storeFinal,card.id,card.image_url,card.greeting_text,normalizeTextDesign(card.text_design));
+          await startCardMp4({data:{sessionKey:card.attempt_session_key,cardId:card.id}});
+          throw new CardPreparationNotice(cardMp4StatusText(lang,"queued"));
+        }
+        if (state.hold) throw new Error(holdCode(state.hold));
+        if (!state.url || !state.jobId) throw new CardPreparationNotice(cardMp4StatusText(lang,state.status));
+        const file = await verifiedMp4File(state.url,card.id,state.sha256,state.sizeBytes);
+        deliveryJobs.current.set(card.id,state.jobId);
+        return file;
+      }
+      if (state.hold) throw new Error(holdCode(state.hold));
+      let url = state.url;
+      if (!state.reserved) {
+        await uploadFinalCardImage(storeFinal,card.id,card.image_url,card.greeting_text,normalizeTextDesign(card.text_design));
+        url = (await reservePng({data:{sessionKey:card.attempt_session_key,cardId:card.id}})).url;
+      }
+      if (!url) throw new Error("card_delivery_unavailable");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("card_delivery_unavailable");
+      const file = new File([await response.blob()],`project-joy-${card.id}.png`,{type:"image/png"});
+      preparedPng.current.add(card.id);
+      return file;
+    }
     const blob = await finalCardBlob(
       { rule: exportRule, store: storeFinal },
       { id: card.id, imageUrl: card.image_url, text: card.greeting_text ?? "", design: normalizeTextDesign(card.text_design) },
@@ -138,7 +186,8 @@ function MyCardsPage() {
       const file = await cardFile(card);
       saveBlobAs(file, file.name);
     } catch (error) {
-      notifyDeliveryProblem(error, t, "sh_failed", () => void downloadCard(card));
+      const message = cardDeliveryErrorText(lang,error);
+      if (message) toast.error(message); else if (error instanceof CardPreparationNotice) toast.info(error.message); else notifyDeliveryProblem(error, t, "sh_failed", () => void downloadCard(card));
       return;
     }
     await finishCard(card.id, "download");
@@ -150,17 +199,22 @@ function MyCardsPage() {
    */
   async function finishCard(cardId: string, channel: string) {
     const done = cards.find((c) => c.id === cardId);
-    if (done && !done.final_storage_path) {
+    if (done && !deliveryJobs.current.has(cardId) && !preparedPng.current.has(cardId) && !done.final_storage_path) {
       await keepFinalOnDownload(storeFinal, done.id, done.image_url, done.greeting_text, normalizeTextDesign(done.text_design));
     }
     try {
-      await deliverCard({ data: { cardId, channel } });
+      const jobId = deliveryJobs.current.get(cardId);
+      if (jobId && done?.attempt_session_key) {
+        await deliverCardMp4({data:{cardId,sessionKey:done.attempt_session_key,jobId,channel:channel === "share" ? "share" : "download"}});
+        deliveryJobs.current.delete(cardId);
+      } else await deliverCard({ data: { cardId, channel } });
     } catch {
-      /* the card stays visible if the state could not be written */
+      toast.error(t("gc_err_save")); return;
     }
     setOpen((cur) => (cur === cardId ? null : cur));
     setShare((cur) => (cur?.id === cardId ? null : cur));
     queryClient.invalidateQueries({ queryKey: ["my-greeting-cards"] });
+    queryClient.invalidateQueries({ queryKey: ["my-card-allowance"] });
   }
 
   /** Sharing always saves first, so a link never points at an unsaved card. */
@@ -196,6 +250,14 @@ function MyCardsPage() {
     }
   }
 
+  function pageControls(field: 'savedPage' | 'draftPage' | 'completedPage' | 'allowancePage', page: number, count: number) {
+    if (!page && count < 25) return null;
+    return <div className="mb-5 flex items-center gap-3">
+      <button disabled={!page} className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-40" onClick={()=>void navigate({to:'/dashboard/cards',search:prev=>({...prev,[field]:Math.max(0,page-1)})})}>{independentCardText('previous',lang)}</button>
+      <span className="text-sm">{page+1}</span>
+      <button disabled={count<25} className="rounded-full border border-border px-4 py-2 text-sm disabled:opacity-40" onClick={()=>void navigate({to:'/dashboard/cards',search:prev=>({...prev,[field]:page+1})})}>{independentCardText('next',lang)}</button>
+    </div>;
+  }
   return (
     <div>
       <DashboardPageHeader titleKey="gc_my_cards_title" subtitleKey="gc_my_cards_sub" />
@@ -209,9 +271,19 @@ function MyCardsPage() {
         {t("gc_new_card")}
       </Link>
 
+      {allowanceError && <div role="alert" className="mb-5 space-y-2"><p>{independentCardText("recoveryError",lang)}</p><button className="rounded-full border border-border px-4 py-2" onClick={() => void retryAllowance()}>{independentCardText("retry",lang)}</button></div>}
+      {(allowance ?? []).length > 0 && <section className="mb-6 space-y-3 rounded-2xl border border-border bg-card p-4">
+        <h2 className="font-display text-lg font-semibold">{independentCardText("allowance",lang)}</h2>
+        {(allowance ?? []).map(item => <div key={item.sessionKey} className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm">{cardAllowanceText(item.attempts.remaining,lang,item.attempts.used>0)}</p>
+          <Link to="/create-card" search={{packageKey:item.sessionKey}} className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">{t("gc_resume_continue")}</Link>
+        </div>)}
+      </section>}
+      {pageControls("allowancePage",allowancePage,allowance?.length ?? 0)}
+      {pageControls("completedPage",completedPage,recovered?.length ?? 0)}
       {(recovered ?? []).length > 0 && (
         <section className="mb-8" data-testid="recovered-cards">
-          <h2 className="mb-3 font-display text-lg font-semibold text-foreground">{t("gc_recovered_title")}</h2>
+          <h2 className="mb-3 font-display text-lg font-semibold text-foreground">{independentCardText("completed",lang)}</h2>
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {(recovered ?? []).map((c) => (
               <article key={c.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card p-3">
@@ -238,7 +310,7 @@ function MyCardsPage() {
                       {c.title || t("gc_shared_title")}
                     </h3>
                     <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                      {t("cr_state_recovered")}
+                      {independentCardText("completed",lang)}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -257,6 +329,7 @@ function MyCardsPage() {
         </section>
       )}
 
+      {pageControls("draftPage",draftPage,drafts?.length ?? 0)}
       {(drafts ?? []).length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 font-display text-lg font-semibold text-foreground">
@@ -299,6 +372,7 @@ function MyCardsPage() {
       )}
 
 
+      {pageControls("savedPage",savedPage,cards.length)}
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("gc_loading")}
@@ -414,7 +488,7 @@ function MyCardsPage() {
           open
           onClose={() => setShare(null)}
           title={share.title}
-          // Sharing the file completes this order; no second variant can be delivered.
+          // Sharing completes this card only, leaving the purchased allowance available.
           onShared={() => {
             void finishCard(share.id, "share");
           }}

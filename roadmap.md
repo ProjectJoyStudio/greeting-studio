@@ -1,3 +1,12 @@
+# Order 79 — Independent Greeting Cards and Persistent Purchased Allowance
+- [x] Migrations 0207–0212: root packages retain paid quantities/credits and reservations; cards have independent editing/music/delivery contexts. Backfilled 38 open, unexpired cards; completed/expired historical orders are not reopened, files are not moved or deleted and no allowances are granted twice.
+- [x] Purchases retain saved tariffs and wallet spend, with durable predecessor-count replay protection and a wallet fence against parallel different-device purchases while unused paid allowance or an unresolved reserved generation exists.
+- [x] Every independent card is listed in My Cards; saved, unfinished, completed and remaining allowance records have owner-scoped pages. Download/share closes only the selected card and starts its own original retention clock; existing PNG/MP4 delivery and staff authorization are reused.
+- [x] Exact card-ID/package relationships, card-keyed configuration loading, serialized autosave, stale-response guards, persistent pending-request recovery and six-language card counters/recovery messages; free entitlement remains separate.
+- [x] Personal-photo panel has distinct loading/preparation/local detection/server verification/error states, reload controls and immutable per-card private reference associations; existing algorithm, limits and server validation unchanged.
+- [x] Existing documentation and project memory updated; automatic compilation passed. No tests, audits, browser/device checks, provider verification calls, paid generations or test accounts were performed.
+- [ ] Runtime verification requires separate owner approval. Historical exact photo selections remain unknown where no record exists; shared reference sources remain protected with their open generation package and can outlive an individual delivered card.
+
 # Order 78 — Personal Photo Upload in Create Card
 - [x] Database: `reserve_create_card_photo` now saves the face count with the new photo record (the INSERT supplied four values for five columns); ownership, open-order and limit checks and server-only access unchanged.
 - [x] Create Card shows separate concise messages for photo preparation, upload, storage and server verification in six languages; face-count, no-face and limit messages unchanged.

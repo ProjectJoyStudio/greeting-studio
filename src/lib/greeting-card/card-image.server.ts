@@ -18,6 +18,7 @@ export interface CardImageInput {
   replaceCardId: string;
   email: string | null;
   photoIds?: string[];
+  language?: string;
 }
 
 export async function runCardImage(data: CardImageInput, userId: string): Promise<GenerateCardResult> {
@@ -345,6 +346,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         keywords: data.keywords,
         greeting_mode: data.greetingMode,
         greeting_text: data.greetingText,
+        language: data.language ?? "en",
+        reference_photo_ids: data.photoIds ?? [],
         storage_bucket: storageBucket,
         storage_path: storagePath,
         storage_routing: routing,
@@ -388,33 +391,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
 
     const signed = { data: { signedUrl: await cf.signedCustomerUrl(storageBucket, storagePath, 60 * 60 * 24) } };
 
-    // The previous version leaves the account only now, once the new one is
-    // safely stored, so a failed attempt never loses the current card.
-    // A variant of the same paid package is never archived: the person paid to
-    // compare all of them. Only a card from another order steps aside.
-    if (data.replaceCardId && data.replaceCardId !== row.id) {
-      const { data: previous } = await context.supabase
-        .from("user_greeting_cards")
-        .select("attempt_session_key")
-        .eq("id", data.replaceCardId)
-        .eq("user_id", context.userId)
-        .maybeSingle();
-      const sameOrder =
-        Boolean(data.sessionKey) && previous?.attempt_session_key === data.sessionKey;
-      if (!sameOrder) {
-        const { moveCardToDrafts } = await import("./reject.server");
-        try {
-          await moveCardToDrafts(
-            data.replaceCardId,
-            context.userId,
-            context.email,
-          );
-        } catch {
-          // The new card is already in place; the old one stays untouched.
-        }
-      }
-    }
-
+    // Each successful generation is a new independent card. No earlier card is archived.
 
     return {
       ok: true,

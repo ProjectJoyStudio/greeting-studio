@@ -1,12 +1,7 @@
-// Client-safe rules for the generation attempts of one card creation.
+// Client-safe view of the persistent independent-card generation allowance.
 
-/** A card creation starts without attempts; every attempt is bought in packages. */
+/** New paid packages start with zero allowance until the server records a purchase. */
 export const FREE_CARD_ATTEMPTS = 0;
-/** Starting value only: the saved price list (tariff_settings) is authoritative. */
-export const ATTEMPTS_PER_PACK = 3;
-/** Price of one extra package, in credits. */
-export const ATTEMPT_PACK_CREDITS = 4;
-
 export interface CardAttemptState {
   used: number;
   allowed: number;
@@ -28,9 +23,9 @@ export function attemptState(
 ): CardAttemptState {
   // Paid attempts are the quantity recorded when each package was bought, so a
   // later change of the package size never alters what was already purchased.
-  const paidAttempts = paid ? paid.attempts : packs * ATTEMPTS_PER_PACK;
+  const paidAttempts = paid?.attempts ?? 0;
   const allowed = FREE_CARD_ATTEMPTS + paidAttempts + freeAttempts;
-  const spent = paid ? paid.credits : packs * ATTEMPT_PACK_CREDITS;
+  const spent = paid?.credits ?? 0;
   return { used, allowed, remaining: Math.max(0, allowed - used), packs, spent };
 }
 

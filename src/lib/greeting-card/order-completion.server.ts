@@ -14,14 +14,14 @@ export async function completeCardOrder(input: {
   const db = await getAdmin();
   const { data: card, error } = await db
     .from("user_greeting_cards")
-    .select("id, user_id, attempt_session_key, delivered_at, deleted_at, permanently_deleted_at, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path")
+    .select("id, user_id, generation_package_id, attempt_session_key, delivered_at, deleted_at, permanently_deleted_at, final_storage_bucket, final_storage_path, delivered_final_storage_bucket, delivered_final_storage_path")
     .eq("id", input.cardId)
     .eq("user_id", input.userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!card || card.deleted_at || card.permanently_deleted_at) throw new Error("card_not_found");
 
-  const sessionKey = input.sessionKey || card.attempt_session_key || "";
+  const sessionKey = card.attempt_session_key || input.sessionKey || "";
   const { data: session, error: sessionError } = sessionKey
     ? await db.from("user_card_attempt_sessions").select("id, card_id, closed_at, completed_at, delivered_card_id, delivery_channel, retention_started_at, purge_after").eq("user_id", input.userId).eq("session_key", sessionKey).maybeSingle()
     : { data: null, error: null };
@@ -47,7 +47,7 @@ export async function completeCardOrder(input: {
     const done = await db.rpc("complete_create_card_delivery", { _user_id: input.userId, _order_id: session.id, _card_id: card.id, _channel: input.channel, _format: input.mediaType ?? "image/png", _job_id: input.mp4JobId as string, _hours: completedHours });
     if (done.error || !done.data) throw new Error(done.error?.message ?? "card_delivery_failed");
     const original = done.data;
-    await applyOrderDeadline(db, { userId: input.userId, sessionKey, completedAt: original, orderPurgeAfter: session.purge_after ?? new Date(Date.parse(original) + completedHours * 3_600_000).toISOString(), completedHours, deletedHours });
+    if (!card.generation_package_id) await applyOrderDeadline(db, { userId: input.userId, sessionKey, completedAt: original, orderPurgeAfter: session.purge_after ?? new Date(Date.parse(original) + completedHours * 3_600_000).toISOString(), completedHours, deletedHours });
     const { markLoggedCardCompleted } = await import("./generation-log.server");
     await markLoggedCardCompleted(card.id, original);
     return { ok: true as const, completedAt: original, deliveredCardId: card.id, finalStored: input.mediaType === "video/mp4" || Boolean(finalPath) };

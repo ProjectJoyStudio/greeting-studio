@@ -1450,6 +1450,48 @@
       "when": 1798904039796,
       "tag": "0206_fix_create_card_photo_reservation",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1798909765948,
+      "tag": "0207_independent_create_card_generations",
+      "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1798909824386,
+      "tag": "0208_persistent_card_allowance_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 209,
+      "version": "7",
+      "when": 1798910185812,
+      "tag": "0209_card_purchase_replay_and_customer_paging",
+      "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1798910370962,
+      "tag": "0210_preserve_expired_card_history_and_lineage",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1798910485003,
+      "tag": "0211_fence_parallel_card_package_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 212,
+      "version": "7",
+      "when": 1798910886112,
+      "tag": "0212_hold_new_card_packages_during_pending_generation",
+      "breakpoints": true
     }
   ]
 }

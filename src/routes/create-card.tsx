@@ -1,4 +1,5 @@
 import { CardPhotosPanel } from "@/components/greeting-card/CardPhotosPanel";
+import { cardAllowanceText, independentCardText } from "@/lib/greeting-card/independent-copy";
 import { photoCopy } from "@/lib/greeting-card/photos-i18n";
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
 import { notifyDeliveryProblem } from "@/components/content-marking/marking-hold";
@@ -44,6 +45,8 @@ import {
   getAttemptsForCard,
   getCardAttempts,
   getCardSessionStatus,
+  getOpenPaidCardSession,
+  getPendingCardGeneration,
   startFreeFirstCard,
   releaseFreeFirstCard,
 } from "@/lib/greeting-card/attempts.functions";
@@ -60,7 +63,6 @@ import {
 import {
   adoptCardSession,
   currentCardSession,
-  isCardSessionStorageAvailable,
   isEditorPageReload,
   resetCardSession,
 } from "@/lib/greeting-card/card-session";
@@ -88,6 +90,7 @@ interface CreateCardSearch {
   cardId?: string;
   /** "1" deliberately starts a brand new, independent card order. */
   fresh?: string;
+  packageKey?: string;
 }
 
 export const Route = createFileRoute("/create-card")({
@@ -98,6 +101,7 @@ export const Route = createFileRoute("/create-card")({
     if (typeof search.keywords === "string") out.keywords = search.keywords.slice(0, 500);
     if (typeof search.cardId === "string") out.cardId = search.cardId.slice(0, 60);
     if (search.fresh === "1") out.fresh = "1";
+    if (typeof search.packageKey === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(search.packageKey)) out.packageKey = search.packageKey;
     return out;
   },
 
@@ -169,16 +173,24 @@ function CreateCardPage() {
   /** Cards whose saved greeting is loaded into (or was created by) this editor; only those autosave. */
   const hydrated = useRef(new Set<string>());
   function chooseVariant(v: { id: string; imageUrl: string }) {
-    if (card && hydrated.current.has(card.id)) hydrated.current.add(v.id);
+    if (card?.id === v.id) return;
+    saveDraftNow();
+    hydrated.current.delete(v.id);
+    appliedExistingId.current = null;
+    setRestoreCardId(v.id);
+    setStage("design");
+    storedFinalSig.current = null;
+    finishedSessionKey.current = ""; setShareReady(false); setDeliverySessionKey("");
     setImageFailed(null);
     setCard(v);
     persistSelection(v.id);
+    void navigate({ to:"/create-card", search:{cardId:v.id}, replace:true });
   }
 
   const runBuyPack = useServerFn(buyCardAttemptPack);
   const pricesQuery = useQuery({ queryKey: ["product-prices"], queryFn: () => getProductPrices() });
-  const ATTEMPT_PACK_CREDITS = pricesQuery.data?.create_card.attempt_pack_credits ?? 4;
-  const ATTEMPTS_PER_PACK = pricesQuery.data?.create_card.attempts_per_pack ?? 3;
+  const ATTEMPT_PACK_CREDITS = pricesQuery.data?.create_card.attempt_pack_credits ?? 0;
+  const ATTEMPTS_PER_PACK = pricesQuery.data?.create_card.attempts_per_pack ?? 0;
   const quote = { expectedPrice: ATTEMPT_PACK_CREDITS, expectedAttempts: ATTEMPTS_PER_PACK };
   /** The saved price changed after it was shown: show the new one and ask again. */
   function handlePriceChanged(res: { errorCode: string; price?: number }): boolean {
@@ -187,6 +199,10 @@ function CreateCardPage() {
     toast.error(t("pp_price_changed").replace("{price}", String(res.price ?? "")));
     return true;
   }
+  const runPendingCard = useServerFn(getPendingCardGeneration);
+  const recoveredRequest = useRef<Awaited<ReturnType<typeof runPendingCard>>>(null);
+  const requestFallback = useRef<string | null>(null);
+  const runOpenPaid = useServerFn(getOpenPaidCardSession);
   const runSessionStatus = useServerFn(getCardSessionStatus);
   const runFindInterrupted = useServerFn(findInterruptedPaidCardSession);
   const runDelivered = useServerFn(markCardDelivered);
@@ -241,6 +257,7 @@ function CreateCardPage() {
   /** Index of the variant open in the full-size viewer, or null. */
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [sessionKey, setSessionKey] = useState("");
+  const [deliverySessionKey, setDeliverySessionKey] = useState("");
   const loadDelivery = useServerFn(getCardDelivery);
   const requestMp4 = useServerFn(requestCardMp4);
   const deliverMp4 = useServerFn(markCardMp4Delivered);
@@ -250,9 +267,9 @@ function CreateCardPage() {
   const mp4DeliveryJob = useRef<string | null>(null);
   // Whether the preview carries the visible AI icon (nothing while AI content marking is off).
   const aiMarked = useAiPreviewMarks(card ? [{ product: "create_card", ref: `card:${card.id}` }] : []);
-  const delivery = useQuery({ queryKey: ["card-delivery", sessionKey, card?.id], enabled: Boolean(sessionKey && card), retry: false, queryFn: () => {
+  const delivery = useQuery({ queryKey: ["card-delivery", deliverySessionKey, card?.id], enabled: Boolean(deliverySessionKey && card), retry: false, queryFn: () => {
     if (!card) throw new Error("card_not_found");
-    return loadDelivery({ data: { sessionKey, cardId: card.id } });
+    return loadDelivery({ data: { sessionKey: deliverySessionKey, cardId: card.id } });
   }, refetchInterval: query => query.state.data?.jobId && ["queued", "submitting", "processing", "verifying"].includes(query.state.data.status) ? 5000 : false });
   const [attempts, setAttempts] = useState<CardAttemptState>(attemptState(0, 0));
   const [buying, setBuying] = useState(false);
@@ -279,6 +296,15 @@ function CreateCardPage() {
   const startingRef = useRef(false);
 
   /** Set once the session bootstrap has run — never during render. */
+  const [recoveryError, setRecoveryError] = useState(false);
+  const [recoveryTick, setRecoveryTick] = useState(0);
+  const [restoring, setRestoring] = useState(true);
+  const [cardLanguage, setCardLanguage] = useState(lang);
+  const activeSession = useRef(sessionKey);
+  activeSession.current = sessionKey;
+  const allowanceSummary = attempts.allowed === 0
+    ? (pricesQuery.isPending ? t("gc_loading") : t("gc_start_paid_note").replace("{n}",String(ATTEMPTS_PER_PACK)))
+    : freeGrant && attempts.remaining === 0 ? t("gc_free_used_note") : cardAllowanceText(attempts.remaining,lang,attempts.used>0);
   const [booted, setBooted] = useState(false);
 
   // Session bootstrap runs after mount so that no browser-storage access can
@@ -300,91 +326,42 @@ function CreateCardPage() {
   }, [search.fresh]);
 
 
-  // Continuing a specific unfinished card from the personal cabinet: its own
-  // attempt package becomes the active one, without any new charge.
+  // Account-owned recovery is authoritative; browser storage is only a convenience.
   useEffect(() => {
-    if (!user || !search.cardId) return;
+    if (!user || !booted) return;
     let active = true;
-    void runAttemptsForCard({ data: { cardId: search.cardId } })
-      .then((res) => {
-        if (!active) return;
-        setSessionKey(adoptCardSession(res.sessionKey ?? resetCardSession()));
-        setAttempts(res.attempts);
-        setPhotosSession(res.sessionKey ?? "");
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [user, search.cardId, runAttemptsForCard]);
-
-  // A refresh keeps the unfinished order alive; a finished one is replaced by a
-  // brand new, clean card order. When browser storage is unavailable or was
-  // evicted, the already-paid unfinished package is recovered from the account
-  // instead of starting (and charging) a new one.
-  useEffect(() => {
-    if (!booted || search.cardId) return;
-    let active = true;
-    const key = currentCardSession();
-    if (!key) return;
-    const storageLost = !isCardSessionStorageAvailable();
-
+    setRestoring(true); setRecoveryError(false); setPhotosSession("");
     void (async () => {
-      if (storageLost && !enteredFresh.current && user) {
-        try {
-          const found = await withAuthRetry(() => runFindInterrupted({}));
-          if (!active) return;
-          // Exactly one unused paid package from the last hours can only be the
-          // interrupted start: adopt it. Anything ambiguous is offered as a
-          // choice instead, so no old draft is ever opened automatically.
-          if (found.candidates.length === 1) {
-            const only = found.candidates[0]!;
-            setSessionKey(adoptCardSession(only.sessionKey));
-            setAttempts(only.attempts);
-            if (only.cardId) setRestoreCardId(only.cardId);
-            return;
-          }
-          if (found.candidates.length > 1) {
-            setResumeCandidates(found.candidates);
-          }
-        } catch {
-          /* fall back to the normal session check below */
-        }
-      }
-      try {
-        const res = await withAuthRetry(() => runSessionStatus({ data: { sessionKey: key } }));
+      if (search.cardId) {
+        const restored = await withAuthRetry(() => runAttemptsForCard({ data: { cardId: search.cardId! } }));
+        if (!restored.sessionKey) throw new Error("card_session_load_failed");
+        const pending = await runPendingCard({ data:{ sessionKey:restored.sessionKey } });
         if (!active) return;
-        setSessionKey(res.closed ? resetCardSession() : key);
-      } catch {
-        if (active) setSessionKey(key);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [booted, user, runSessionStatus, runFindInterrupted, search.cardId]);
-
-
-  useEffect(() => {
-    if (!user || !sessionKey || search.cardId) return;
-    let active = true;
-    void withAuthRetry(() => runAttempts({ data: { sessionKey } }))
-      .then((state) => {
+        recoveredRequest.current = pending; setPendingImageRequest(Boolean(pending));
+        setSessionKey(adoptCardSession(restored.sessionKey)); setAttempts(restored.attempts); setFreeGrant(restored.freeGrant);
+        setPhotosSession(restored.sessionKey); setRestoreCardId(search.cardId);
+      } else {
+        // An explicit package always wins. Otherwise find unused paid allowance on any device.
+        const paid = search.packageKey ? null : await withAuthRetry(() => runOpenPaid({}));
         if (!active) return;
-        setAttempts({ used: state.used, allowed: state.allowed, remaining: state.remaining, packs: state.packs, spent: state.spent });
-        setPhotosSession(sessionKey);
-        setFreeGrant(state.freeGrant);
-        setRestoreCardId(state.cardId);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [user, sessionKey, runAttempts, search.cardId]);
+        let key = search.packageKey ?? paid?.sessionKey ?? currentCardSession();
+        const status = await withAuthRetry(() => runSessionStatus({ data: { sessionKey: key } }));
+        if (status.closed) key = resetCardSession(); // Closed history is never reopened.
+        const state = await withAuthRetry(() => runAttempts({ data: { sessionKey: key } }));
+        const pending = await runPendingCard({ data:{sessionKey:key} });
+        if (!active) return;
+        recoveredRequest.current = pending; setPendingImageRequest(Boolean(pending));
+        if (pending && !state.cardId) { setPrompt(pending.input.prompt); setGreeting(pending.input.greetingText); setKeywords(pending.input.keywords.join(", ")); setMode(pending.input.greetingMode); }
+        setSessionKey(adoptCardSession(key)); setAttempts(state); setFreeGrant(state.freeGrant); setPhotosSession(key);
+        // A fresh-card request reuses allowance, not the previous card's editable text.
+        if (!enteredFresh.current && !search.packageKey) setRestoreCardId(state.cardId);
+      }
+    })().catch(() => { if (active) setRecoveryError(true); })
+      .finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, [user, booted, search.cardId, search.packageKey, runAttemptsForCard, runOpenPaid, runSessionStatus, runAttempts, runPendingCard, recoveryTick]);
 
-  // A refresh or a Continue from the cabinet brings back every variant that was
-  // already paid for inside this package, each with a freshly signed address.
+  // Restore all independently editable cards belonging to this purchased package.
   const [variantsTick, setVariantsTick] = useState(0);
   const restoreCardIdRef = useRef<string | null>(null);
   restoreCardIdRef.current = restoreCardId;
@@ -400,13 +377,10 @@ function CreateCardPage() {
         setVariants(list);
         // The saved selection wins; the newest variant is only a fallback.
         const saved = list.find((v) => v.id === restoreCardIdRef.current);
-        const fallback = saved ?? list[list.length - 1];
-        if (fallback) setCard((cur) => (cur && list.some((v) => v.id === cur.id) ? cur : cur ?? fallback));
+        if (saved) setCard((cur) => cur ?? saved);
       })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+      .catch(() => { if (active) setRecoveryError(true); });
+    return () => { active = false; };
   }, [user, sessionKey, runVariants, variantsTick]);
   /** The selected variant's picture always comes from the variant list by its ID. */
   const shownImageUrl = card ? (variants.find((v) => v.id === card.id)?.imageUrl ?? card.imageUrl) : null;
@@ -420,8 +394,8 @@ function CreateCardPage() {
   const draftSeq = useRef(0);
   const draftPayload = useRef<(() => { sig: string; data: Parameters<typeof runSaveDraft>[0]["data"] } | null) | null>(null);
   draftPayload.current = () => {
-    if (!card || !user || stage === "done" || !hydrated.current.has(card.id)) return null;
-    const data = { cardId: card.id, greetingText: greeting, greetingMode: mode, keywords: keywordList, prompt, textDesign: design, finalize: false };
+    if (!card || !user || stage === "done" || !hydrated.current.has(card.id) || appliedExistingId.current !== card.id || restoring || recoveryError) return null;
+    const data = { cardId: card.id, greetingText: greeting, greetingMode: mode, keywords: keywordList, prompt, textDesign: design, title, language: cardLanguage, finalize: false };
     return { sig: JSON.stringify(data), data };
   };
   function saveDraftNow() {
@@ -436,10 +410,10 @@ function CreateCardPage() {
       .catch(() => { if (seq === draftSeq.current) setDraftState("error"); });
   }
   /** Re-opening a saved postcard restores the whole project, not just the picture. */
-  const openCardId = search.cardId ?? restoreCardId ?? null;
-  const { data: existing } = useQuery({
+  const openCardId = restoreCardId;
+  const { data: existing, isPending: cardLoading, isFetching: cardFetching, isError: cardLoadError, refetch: retryCardLoad } = useQuery({
     queryKey: ["own-card", openCardId],
-    queryFn: () => runLoad({ data: { cardId: openCardId! } }),
+    queryFn: async () => { await draftQueue.current.catch(() => undefined); return runLoad({ data: { cardId: openCardId! } }); },
     enabled: Boolean(openCardId),
   });
 
@@ -447,7 +421,7 @@ function CreateCardPage() {
   // editor back from a variant the person has chosen since.
   const appliedExistingId = useRef<string | null>(null);
   useEffect(() => {
-    if (!existing?.image_url) return;
+    if (cardFetching || !existing?.image_url || existing.id !== openCardId) return;
     if (appliedExistingId.current === existing.id) return;
     appliedExistingId.current = existing.id;
     hydrated.current.add(existing.id);
@@ -463,15 +437,17 @@ function CreateCardPage() {
     setMode(existing.greeting_mode === "keywords" ? "keywords" : "manual");
     setDesign(normalizeTextDesign(existing.text_design));
     setTitle(existing.title ?? "");
+    setDeliverySessionKey(existing.attempt_session_key ?? "");
+    setCardLanguage(existing.language as typeof lang);
     setStage("design");
-  }, [existing]);
+  }, [existing, openCardId, cardFetching]);
 
   useEffect(() => {
     if (!card || !user) return;
     const timer = window.setTimeout(saveDraftNow, 1500);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card?.id, greeting, design, prompt, keywords, mode, user]);
+  }, [card?.id, greeting, design, prompt, keywords, mode, title, cardLanguage, user]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       const payload = draftPayload.current?.();
@@ -484,7 +460,7 @@ function CreateCardPage() {
 
   // Joint assistance: a change the customer allowed a support specialist to propose lands in
   // this editor's own state, so it is shown at once and stored by the saving above.
-  // The session names one artwork variant of this card; choosing another existing variant stays inside it.
+  // Each selected card has its own saved text and design; switching never copies them.
   const assistIds = card && user && stage !== "done" && hydrated.current.has(card.id)
     ? Array.from(new Set([card.id, ...variants.map((v) => v.id)])) : null;
   useAssistEditor("create_card", assistIds, {
@@ -501,12 +477,13 @@ function CreateCardPage() {
     },
   });
 
-  /** Deliberately starting a new card: nothing of the old one travels along. */
-  function startNewCard() {
+  /** A blank card workspace retains paid allowance; the free entitlement uses a separate package. */
+  function startNewCard(forceFree = false) {
     appliedExistingId.current = null;
     lastSelectionMs.current = 0;
     setCard(null);
     setVariants([]);
+    setVariantsTick(n => n + 1);
     setRestoreCardId(null);
     setShareReady(false);
     setShareOpen(false);
@@ -517,13 +494,15 @@ function CreateCardPage() {
     setMode("manual");
     setDesign({ ...DEFAULT_TEXT_DESIGN });
     finishedSessionKey.current = "";
-    setPhotosSession("");
     setPhotoState({ ids: [], busy: false });
-    setSessionKey(resetCardSession());
-    setAttempts(attemptState(0, 0));
+    setDeliverySessionKey("");
+    setCardLanguage(lang);
+    if (sessionKey && !freeGrant && !forceFree) { setPhotosSession(sessionKey); }
+    else { const key = resetCardSession(); setSessionKey(key); setPhotosSession(""); setAttempts(attemptState(0, 0)); }
     setFreeGrant(false);
     setStage("edit");
-    void navigate({ to: "/create-card", search: {}, replace: true });
+    enteredFresh.current = true;
+    void navigate({ to: "/create-card", search: { packageKey: sessionKey && !freeGrant && !forceFree ? sessionKey : currentCardSession() }, replace: true });
   }
 
 
@@ -534,11 +513,16 @@ function CreateCardPage() {
 
   const [pendingImageRequest, setPendingImageRequest] = useState(false);
   useEffect(() => {
-    try { setPendingImageRequest(Boolean(sessionKey) && hasImageRequest("create_card", sessionKey)); }
+    try { setPendingImageRequest(Boolean(recoveredRequest.current) || (Boolean(sessionKey) && hasImageRequest("create_card", sessionKey))); }
     catch { setPendingImageRequest(false); }
   }, [sessionKey]);
   const imageRequestBusy = useRef(false);
   const generationCanReleaseFree = useRef(false);
+  const allowancePoll = useQuery({ queryKey: ["card-allowance", user?.id, sessionKey],
+    queryFn: () => runAttempts({ data: { sessionKey } }), enabled: Boolean(user && sessionKey && !restoring),
+    refetchInterval: generating || pendingImageRequest ? 1500 : false, retry: false });
+  useEffect(() => { if (allowancePoll.data) setAttempts(allowancePoll.data); }, [allowancePoll.data]);
+
 
   async function handleGenerate(): Promise<boolean> {
     if (imageRequestBusy.current) return false;
@@ -546,25 +530,31 @@ function CreateCardPage() {
       navigate({ to: "/login" });
       return false;
     }
-    if (photosSession !== sessionKey || photoState.busy) { toast.error(photoCopy("detecting", lang)); return false; }
-    if (prompt.trim().length < 3) {
+    if (restoring || recoveryError || cardLoadError || (openCardId && !existing && !hydrated.current.has(openCardId)) || !sessionKey || photosSession !== sessionKey) { toast.error(independentCardText("restore", lang)); return false; }
+    if (!recoveredRequest.current && photoState.busy) { toast.error(independentCardText("photoBlocked", lang)); return false; }
+    if (!recoveredRequest.current && prompt.trim().length < 3) {
       toast.error(t("gc_err_prompt"));
       return false;
     }
+    const selectionAtStart = lastSelectionMs.current;
+    const generationSession = sessionKey;
     imageRequestBusy.current = true;
     generationCanReleaseFree.current = false;
     setGenerating(true);
     try {
-      const requestId = imageRequestId("create_card", sessionKey);
+      let requestId = recoveredRequest.current?.requestId ?? requestFallback.current;
+      if (!requestId) { try { requestId = imageRequestId("create_card",sessionKey); } catch { requestId = crypto.randomUUID(); } }
+      requestFallback.current = requestId;
       setPendingImageRequest(true);
       const request = {
         data: {
-          prompt: prompt.trim(),
-          photoIds: photoState.ids,
+          prompt: recoveredRequest.current?.input.prompt ?? prompt.trim(),
+          photoIds: recoveredRequest.current?.input.photoIds ?? photoState.ids,
           requestId,
-          keywords: keywordList,
-          greetingText: greeting,
-          greetingMode: mode,
+          keywords: recoveredRequest.current?.input.keywords ?? keywordList,
+          greetingText: recoveredRequest.current?.input.greetingText ?? greeting,
+          greetingMode: recoveredRequest.current?.input.greetingMode ?? mode,
+          language: recoveredRequest.current?.input.language ?? cardLanguage,
           sessionKey,
           // The current card is replaced only after the new one succeeded.
           replaceCardId: card?.id ?? "",
@@ -573,10 +563,12 @@ function CreateCardPage() {
       // When every generator is busy the paid attempt waits in the queue; the
       // same request id then returns the stored picture, never a second one.
       const res = await settleQueuedGeneration(await runGenerate(request), () => runGenerate(request));
-      finishImageRequest("create_card", sessionKey, res.ok ? undefined : res.errorCode);
-      setPendingImageRequest(hasImageRequest("create_card", sessionKey));
+      try { finishImageRequest("create_card", sessionKey, res.ok ? undefined : res.errorCode); } catch { /* Account-owned request is authoritative. */ }
+      const held = !res.ok && ["generation_pending","generation_queued","generation_uncertain","attempt_reservation_failed","request_conflict"].includes(res.errorCode);
+      if (!held) { requestFallback.current = null; recoveredRequest.current = null; }
+      setPendingImageRequest(held);
       generationCanReleaseFree.current = !res.ok && !["generation_pending", "generation_queued", "generation_uncertain", "attempt_reservation_failed", "request_conflict"].includes(res.errorCode);
-      void runAttempts({ data: { sessionKey } }).then(setAttempts).catch(() => undefined);
+      void runAttempts({ data: { sessionKey } }).then(state => { if (activeSession.current === generationSession) setAttempts(state); }).catch(() => { if (activeSession.current === generationSession) setRecoveryError(true); });
       if (!res.ok) {
         if (res.errorCode === "attempt_limit") {
           toast.error(t("gc_attempts_none"));
@@ -585,12 +577,20 @@ function CreateCardPage() {
         }
         if(res.errorCode.startsWith('photo_')) {
           toast.error(photoCopy(res.errorCode==='photo_model_unavailable' ? 'unavailable' : res.errorCode==='photo_limits' ? 'limitError' : res.errorCode==='photo_no_faces' ? 'noFaces' : 'unknown',lang));
-        } else toast.error(`${t("gc_err_generate")} (${res.errorCode})`);
+        } else toast.error(res.errorCode === "generation_uncertain" ? independentCardText("uncertain",lang) : t("gc_err_generate"));
         return false;
       }
+      if (activeSession.current !== generationSession || lastSelectionMs.current !== selectionAtStart) return true;
       hydrated.current.add(res.cardId);
+      appliedExistingId.current = res.cardId;
+      setDesign({ ...DEFAULT_TEXT_DESIGN }); setTitle("");
+      setRestoreCardId(res.cardId);
+      setDeliverySessionKey(`card:${res.cardId}`);
       setCard({ id: res.cardId, imageUrl: res.imageUrl });
       persistSelection(res.cardId);
+      setPrompt(request.data.prompt); setGreeting(request.data.greetingText); setKeywords(request.data.keywords.join(", ")); setMode(request.data.greetingMode);
+      setCardLanguage(["en","ru","uk","pl","de","fr"].includes(request.data.language) ? request.data.language as typeof lang : lang);
+      void navigate({ to:"/create-card", search:{cardId:res.cardId}, replace:true });
       setVariants((list) =>
         list.some((v) => v.id === res.cardId)
           ? list
@@ -602,7 +602,7 @@ function CreateCardPage() {
       setStage("preview");
       return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("gc_err_generate"));
+      toast.error(t("gc_err_generate"));
       return false;
     } finally {
       imageRequestBusy.current = false;
@@ -624,7 +624,7 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return;
     }
-    if (!sessionKey || startingRef.current) return;
+    if (!sessionKey || startingRef.current || restoring || recoveryError) return;
     if (freeCaptcha?.required && !captchaToken) {
       toast.error(t(freeCaptcha.siteKey ? "ff_err_captcha_required" : "ff_err_captcha"));
       return;
@@ -668,21 +668,24 @@ function CreateCardPage() {
     }
   }
 
-  /** Buys three more generation attempts for this card order, for four credits. */
+  /** Buys the currently configured package, with a durable predecessor-count fence. */
   async function handleBuyPack() {
-    if (!sessionKey) return;
+    if (!sessionKey || restoring || recoveryError || buying || !ATTEMPT_PACK_CREDITS || !ATTEMPTS_PER_PACK) return;
+    if (freeGrant) { startNewCard(); return; }
     if (pendingImageRequest) { await handleGenerate(); return; }
     setBuying(true);
     try {
-      const res = await runBuyPack({ data: { sessionKey, ...quote } });
+      const res = await runBuyPack({ data: { sessionKey, expectedPacks: attempts.packs, ...quote } });
       if (!res.ok) {
         if (handlePriceChanged(res)) return;
+        if (["other_package_available","generation_pending","generation_uncertain"].includes(res.errorCode) && res.sessionKey) { void navigate({to:"/create-card",search:{packageKey:res.sessionKey},replace:true}); return; }
+        if (res.errorCode === "purchase_state_changed") { setRecoveryError(true); return; }
         toast.error(t("gc_attempts_no_credits"));
         return;
       }
       setAttempts(res.attempts);
       refreshCredits(res.balance);
-      toast.success(t("gc_attempts_bought"));
+      toast.success(t("gc_attempts_bought").replace("{n}", String(ATTEMPTS_PER_PACK)));
     } catch {
       toast.error(t("gc_attempts_no_credits"));
     } finally {
@@ -690,11 +693,7 @@ function CreateCardPage() {
     }
   }
 
-  /**
-   * "Create card — 4 credits": paying for the package and creating the first
-   * picture is one single action, so credits are never charged for a card that
-   * was never started.
-   */
+  /** Purchase the configured package and start its first independent card. */
   async function handleStartPaidCard(options?: { skipResumeCheck?: boolean }) {
     if (!user) {
       navigate({ to: "/login" });
@@ -704,7 +703,7 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return;
     }
-    if (!sessionKey || startingRef.current) return;
+    if (!sessionKey || startingRef.current || restoring || recoveryError) return;
     if (pendingImageRequest) { await handleGenerate(); return; }
     startingRef.current = true;
     setBuying(true);
@@ -721,15 +720,17 @@ function CreateCardPage() {
             return;
           }
         } catch {
-          /* the purchase below stays idempotent per session key */
+          setRecoveryError(true); return;
         }
       }
 
       const res = await withAuthRetry(() =>
-        runBuyPack({ data: { sessionKey, firstPackOnly: true, ...quote } }),
+        runBuyPack({ data: { sessionKey, firstPackOnly: true, expectedPacks: attempts.packs, ...quote } }),
       );
       if (!res.ok) {
         if (handlePriceChanged(res)) return;
+        if (["other_package_available","generation_pending","generation_uncertain"].includes(res.errorCode) && res.sessionKey) { void navigate({to:"/create-card",search:{packageKey:res.sessionKey},replace:true}); return; }
+        if (res.errorCode === "purchase_state_changed") { setRecoveryError(true); return; }
         toast.error(t("gc_attempts_no_credits"));
         return;
       }
@@ -755,17 +756,18 @@ function CreateCardPage() {
     setResumeCandidates([]);
     setSessionKey(adoptCardSession(candidate.sessionKey));
     setAttempts(candidate.attempts);
-    setRestoreCardId(candidate.cardId);
+    setRestoreCardId(null); setPhotosSession("");
+    void navigate({to:"/create-card",search:{packageKey:candidate.sessionKey},replace:true});
   }
 
 
 
-  /** Download or send finishes the order: the card leaves the workflow. */
+  /** Download or send finishes only this card; the purchased package remains available. */
   async function finishDelivery(channel: string) {
     if (!card) return;
     if (mp4DeliveryJob.current) {
       try {
-        await deliverMp4({ data: { cardId: card.id, sessionKey: finishedSessionKey.current || sessionKey, jobId: mp4DeliveryJob.current, channel: channel === "share" ? "share" : "download" } });
+        await deliverMp4({ data: { cardId: card.id, sessionKey: finishedSessionKey.current || deliverySessionKey, jobId: mp4DeliveryJob.current, channel: channel === "share" ? "share" : "download" } });
         mp4DeliveryJob.current = null;
         deliveryFile.current = null;
         startNewCard();
@@ -780,7 +782,7 @@ function CreateCardPage() {
     }
     try {
       await runDelivered({
-        data: { cardId: card.id, channel, sessionKey: finishedSessionKey.current || sessionKey },
+        data: { cardId: card.id, channel, sessionKey: finishedSessionKey.current || deliverySessionKey },
       });
     } catch { toast.error(t("gc_err_save")); return; }
     startNewCard();
@@ -791,13 +793,13 @@ function CreateCardPage() {
   async function prepareDelivery(): Promise<File | null> {
     if (!card) return null;
     mp4DeliveryJob.current = null;
-    const state = await loadDelivery({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
+    const state = await loadDelivery({ data: { sessionKey: finishedSessionKey.current || deliverySessionKey, cardId: card.id } });
     if (state.video) {
       // No video file yet, or the last one definitely failed: prepare it from the current card.
       if (!state.jobId || state.status === "failed") {
         await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
         storedFinalSig.current = finalSig();
-        await requestMp4({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } });
+        await requestMp4({ data: { sessionKey: finishedSessionKey.current || deliverySessionKey, cardId: card.id } });
         await delivery.refetch();
         toast.info(cardDeliveryText(lang, "started") ?? "");
         return null;
@@ -819,7 +821,7 @@ function CreateCardPage() {
       if (state.reserved) throw new Error("final_delivery_locked");
       await uploadFinalCardImage(runStoreFinal, card.id, shownImageUrl ?? card.imageUrl, greeting, design);
       storedFinalSig.current = finalSig();
-      url = (await reservePng({ data: { sessionKey: finishedSessionKey.current || sessionKey, cardId: card.id } })).url;
+      url = (await reservePng({ data: { sessionKey: finishedSessionKey.current || deliverySessionKey, cardId: card.id } })).url;
     }
     const response = await fetch(url);
     if (!response.ok) throw new Error("card_download_failed");
@@ -888,7 +890,7 @@ function CreateCardPage() {
 
   /** Saves the picture and the editable project; true when saved. */
   async function persist(finalize: boolean): Promise<boolean> {
-    if (!card) return false;
+    if (!card || appliedExistingId.current !== card.id || recoveryError || restoring || !deliverySessionKey) return false;
     setSaving(true);
     try {
       let finalPath: string | null = null;
@@ -904,7 +906,7 @@ function CreateCardPage() {
         data: {
           cardId: card.id,
           title,
-          language: lang,
+          language: cardLanguage,
           greetingText: greeting,
           greetingMode: mode,
           keywords: keywordList,
@@ -918,9 +920,7 @@ function CreateCardPage() {
         setStage("done");
         // The card is finished: its editing session stops being the active one,
         // so a later entry always opens a clean new card. Nothing is deleted.
-        finishedSessionKey.current = sessionKey;
-        setRestoreCardId(null);
-        setSessionKey(resetCardSession());
+        finishedSessionKey.current = deliverySessionKey;
         toast.success(t("gc_saved_toast"));
       }
       void res;
@@ -952,6 +952,19 @@ function CreateCardPage() {
   return (
     <SiteLayout>
       <PageHeader title={t("gc_page_title")} subtitle={t("gc_page_sub")} />
+      <div className="mx-auto mb-5 w-full max-w-6xl px-5 lg:px-8">
+        <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
+          <p role="status" className="text-sm font-medium">{restoring ? independentCardText("restore",lang) : allowanceSummary}</p>
+          {recoveredRequest.current?.uncertain && <p role="status" className="text-sm">{independentCardText("uncertain",lang)}</p>}
+          {(restoring || (openCardId && cardLoading)) && <p role="status" className="text-sm">{independentCardText("restore", lang)}</p>}
+          {(recoveryError || cardLoadError || (openCardId && !cardLoading && (!existing || !existing.image_url))) && <div role="alert" className="space-y-2 text-sm">
+            <p>{independentCardText("recoveryError", lang)}</p>
+            <Button variant="outline" onClick={() => { setRecoveryTick(n => n + 1); void retryCardLoad(); }}>{independentCardText("retry", lang)}</Button>
+          </div>}
+          {firstFree && !firstFree.used && attempts.packs > 0 && <Button variant="outline" disabled={generating || pendingImageRequest || restoring || recoveryError} onClick={() => { saveDraftNow(); startNewCard(true); }}>{t("gc_free_first_btn")}</Button>}
+          {card && <Button variant="outline" disabled={generating || pendingImageRequest || restoring || recoveryError} onClick={() => { saveDraftNow(); startNewCard(); }}>{t("gc_start_new")}</Button>}
+        </div>
+      </div>
 
       {resumeCandidates.length > 0 && (
         <div className="mx-auto mb-6 w-full max-w-6xl px-5 lg:px-8">
@@ -1004,7 +1017,7 @@ function CreateCardPage() {
                 <p className="mt-1 text-xs text-muted-foreground">{t("gc_prompt_hint")}</p>
               </div>
 
-              {photosSession === sessionKey && <CardPhotosPanel key={`${user?.id ?? ""}:${sessionKey}`} sessionKey={sessionKey} disabled={generating || pendingImageRequest} onChange={updatePhotos} />}
+              {photosSession === sessionKey && <CardPhotosPanel key={`${user?.id ?? ""}:${sessionKey}`} sessionKey={sessionKey} cardId={card?.id} disabled={generating || pendingImageRequest} onChange={updatePhotos} />}
 
               <GreetingKeywordsPanel
                 mode={mode}
@@ -1039,7 +1052,7 @@ function CreateCardPage() {
                       {t("gc_spent_card").replace("{n}", String(spentCredits(attempts)))}
                     </p>
                     <p className="text-sm text-foreground">
-                      {t("gc_attempts_remaining").replace("{n}", String(attempts.remaining))}
+                      {cardAllowanceText(attempts.remaining, lang, attempts.used > 0)}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {t("gc_attempts_used")
@@ -1050,7 +1063,7 @@ function CreateCardPage() {
                   {(card || attempts.packs > 0) && (
                     <button
                       type="button"
-                      onClick={startNewCard}
+                      onClick={() => startNewCard()}
                       className="w-full rounded-full border border-border/60 px-4 py-2 text-xs text-muted-foreground hover:bg-secondary"
                     >
                       {t("gc_start_new")}
@@ -1059,20 +1072,10 @@ function CreateCardPage() {
 
                   {attempts.remaining > 0 || pendingImageRequest ? (
                     <div className="space-y-2">
-                      {attempts.packs > 0 && attempts.used > 0 && attempts.remaining > 0 && (
-                        <div className="rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3">
-                          <p className="text-sm font-medium text-foreground">
-                            {attempts.remaining === 1
-                              ? t("gc_var_remaining_one")
-                              : t("gc_var_remaining_many").replace("{n}", String(attempts.remaining))}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{t("gc_var_no_charge")}</p>
-                        </div>
-                      )}
                       <button
                         type="button"
                         onClick={handleGenerate}
-                        disabled={generating}
+                        disabled={generating || restoring || recoveryError || photoState.busy}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-60 sm:w-auto"
                       >
                         {generating ? (
@@ -1084,9 +1087,7 @@ function CreateCardPage() {
                           ? t("gc_generating")
                           : pendingImageRequest || attempts.used === 0
                             ? t("gc_generate_btn")
-                            : attempts.remaining === 1
-                              ? t("gc_var_btn_final")
-                              : t("gc_var_btn_another")}
+                            : t("gc_var_btn_another")}
                       </button>
                     </div>
                   ) : attempts.packs === 0 ? (
@@ -1130,7 +1131,7 @@ function CreateCardPage() {
                       <button
                         type="button"
                         onClick={() => void handleStartPaidCard()}
-                        disabled={buying || generating}
+                        disabled={buying || generating || restoring || recoveryError || !ATTEMPT_PACK_CREDITS || !ATTEMPTS_PER_PACK}
                         className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-60"
                       >
                         {buying || generating ? (
@@ -1151,7 +1152,7 @@ function CreateCardPage() {
 
                     <div className="space-y-2">
                       <p className="rounded-2xl border border-border/60 bg-background/60 px-4 py-3 text-sm text-foreground">
-                        {t("gc_var_all_used").replace("{n}", String(attempts.allowed))}
+                        {cardAllowanceText(0, lang)}
                       </p>
                       <button
                         type="button"
@@ -1179,6 +1180,7 @@ function CreateCardPage() {
           {stage === "design" && (
             <div className="space-y-5 rounded-2xl border border-border/60 bg-card/70 p-5">
               <h2 className="font-display text-xl font-semibold text-foreground">{t("gc_style_title")}</h2>
+              {photosSession === sessionKey && <CardPhotosPanel key={`${user?.id ?? ""}:${sessionKey}`} sessionKey={sessionKey} cardId={card?.id} disabled={generating || pendingImageRequest} onChange={updatePhotos} />}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-foreground">{t("gc_title_label")}</label>
                 <input
@@ -1256,7 +1258,7 @@ function CreateCardPage() {
                 </Link>
                 <button
                   type="button"
-                  onClick={startNewCard}
+                  onClick={() => startNewCard()}
                   className="rounded-full border border-border/60 px-6 py-3 text-sm hover:bg-secondary"
                 >
                   {t("gc_start_new")}
@@ -1265,7 +1267,7 @@ function CreateCardPage() {
               </div>
             </div>
           )}
-          {card && (finishedSessionKey.current || sessionKey) && <CardMusicPanel key={finishedSessionKey.current || sessionKey} sessionKey={finishedSessionKey.current || sessionKey} stopToken={`${stage}:${viewerIndex ?? "closed"}`} />}
+          {card && (finishedSessionKey.current || deliverySessionKey) && <CardMusicPanel key={finishedSessionKey.current || deliverySessionKey} sessionKey={finishedSessionKey.current || deliverySessionKey} stopToken={`${stage}:${viewerIndex ?? "closed"}`} />}
         </div>
 
         {/* Right: live preview */}
@@ -1408,7 +1410,7 @@ function CreateCardPage() {
                 <Button
                   type="button"
                   onClick={handleDownloadAndFinish}
-                  disabled={deliveryBusy || saving}
+                  disabled={deliveryBusy || saving || restoring || recoveryError || !deliverySessionKey || (openCardId !== null && (cardLoading || cardFetching))}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border/60 px-5 py-3 text-sm hover:bg-secondary"
                 >
                   <Download className="h-4 w-4" />
