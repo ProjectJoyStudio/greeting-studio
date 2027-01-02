@@ -1,3 +1,4 @@
+import { photoCopy } from "@/lib/greeting-card/photos-i18n";
 import { CardPhotoModelControls } from "./CardPhotoModelControls";
 // ---------------------------------------------------------------------------
 // Project Joy — Generator Control Centre.
@@ -1049,9 +1050,18 @@ export function GeneratorsPanel() {
         </div>
       ))}
 
-      <section className="space-y-3 border-t border-border pt-4">
-        {(settings.functions["greeting_cards.image"] ? features.flatMap(feature => feature.functions).find(f => f.id === "greeting_cards.image")?.candidates ?? [] : []).map(gen => <CardPhotoModelControls key={gen.key} modelKey={gen.key} label={gen.model} value={settings.generators[gen.key]?.cardPhotos} disabled={saving || !holds(rights, "generator_models")} onChange={value => patchGenerator(gen.key, { cardPhotos: value })} />)}
-      </section>
+      {(["greeting_cards.image", "live_cards.start_image"] as const).map(functionId => {
+        // One control, two independent sets of limits: Create Card and the Live Cards starting picture.
+        const field = functionId === "live_cards.start_image" ? "livePhotos" : "cardPhotos";
+        const candidates = settings.functions[functionId] ? features.flatMap(feature => feature.functions).find(f => f.id === functionId)?.candidates ?? [] : [];
+        if (!candidates.length) return null;
+        return (
+          <section key={functionId} className="space-y-3 border-t border-border pt-4">
+            <h4 className="text-sm font-semibold">{photoCopy(field === "livePhotos" ? "adminLive" : "adminCreateCard", lang)}</h4>
+            {candidates.map(gen => <CardPhotoModelControls key={gen.key} modelKey={gen.key} label={gen.model} value={settings.generators[gen.key]?.[field]} disabled={saving || !holds(rights, "generator_models")} onChange={value => patchGenerator(gen.key, { [field]: value })} />)}
+          </section>
+        );
+      })}
 
       <section className="border-t border-border pt-4">
         <h4 className="text-sm font-semibold">{t("gc_song_languages")}</h4>

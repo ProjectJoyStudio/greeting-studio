@@ -110,6 +110,8 @@ export async function renderPrimaryImage(
   checkpoint?: ImagePredictionCheckpoint,
   /** Administrator-added model: only the contract's own inputs are sent. */
   plainInput = false,
+  /** Exact-version request carrying reference photographs; its input is sent as prepared. */
+  referenceRequest?: { version: string; input: Record<string, unknown> },
 ): Promise<LiveImageRender> {
   const token = process.env.LIVE_CARDS_IMAGE_API_TOKEN || process.env.REPLICATE_API_TOKEN;
   if (!token) {
@@ -119,10 +121,10 @@ export async function renderPrimaryImage(
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const startedAt = Date.now();
 
-  const createRes = await fetch(`${API_BASE}/models/${model}/predictions`, {
+  const createRes = await fetch(referenceRequest ? `${API_BASE}/predictions` : `${API_BASE}/models/${model}/predictions`, {
     method: "POST",
     headers,
-    body: JSON.stringify({
+    body: JSON.stringify(referenceRequest ? { version: referenceRequest.version, input: referenceRequest.input } : {
       input: {
         prompt,
         aspect_ratio: aspectRatio,

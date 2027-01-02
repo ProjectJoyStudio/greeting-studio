@@ -7,6 +7,7 @@ const ORDER: readonly Lang[] = ["en", "ru", "de", "uk", "fr", "pl"];
 
 const NAMES: Record<string, string> = {
   "generator.pool_card_photos": "Create Card photo capabilities changed|Изменены возможности фотографий Create Card|Fotofunktionen für Create Card geändert|Змінено можливості фотографій Create Card|Capacités photo Create Card modifiées|Zmieniono możliwości zdjęć Create Card",
+  "generator.pool_live_photos": "Live Cards photo capabilities changed|Изменены возможности фотографий Live Cards|Fotofunktionen für Live Cards geändert|Змінено можливості фотографій Live Cards|Capacités photo Live Cards modifiées|Zmieniono możliwości zdjęć Live Cards",
   "catalog_template_created": "Editable template created|Создан редактируемый шаблон|Bearbeitbare Vorlage erstellt|Створено редагований шаблон|Modèle modifiable créé|Utworzono edytowalny szablon",
   "catalog_template_saved": "Editable template changed|Изменён редактируемый шаблон|Bearbeitbare Vorlage geändert|Змінено редагований шаблон|Modèle modifiable modifié|Zmieniono edytowalny szablon",
   "catalog_template_published": "Editable template published|Редактируемый шаблон опубликован|Bearbeitbare Vorlage veröffentlicht|Редагований шаблон опубліковано|Modèle modifiable publié|Opublikowano edytowalny szablon",

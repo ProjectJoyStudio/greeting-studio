@@ -5,12 +5,14 @@ export async function liveOrderInventory(orderId: string, physical = false) {
   const order = await db.from('live_card_attempt_sessions').select('*').eq('id', orderId).single();
   if (order.error) throw new Error(order.error.message);
   const s = order.data;
-  const [cards, animations, music] = await Promise.all([
+  const [cards, animations, music, photos] = await Promise.all([
     db.from('live_greeting_cards').select('*').eq('user_id', s.user_id).eq('session_id', s.session_key),
     db.from('live_card_animations').select('*').eq('user_id', s.user_id).eq('session_id', s.session_key),
     db.from('music_generation_operations').select('storage_bucket,storage_path').eq('product', 'live_cards').eq('product_order_id', s.id).eq('owner_user_id', s.user_id).eq('origin','customer'),
+    // Reference photographs of the starting picture belong to the same order.
+    db.from('live_card_photos').select('storage_bucket,storage_path').eq('order_id', s.id).eq('user_id', s.user_id).is('files_deleted_at', null),
   ]);
-  if (cards.error || animations.error || music.error) throw new Error('live_order_inventory_unknown');
+  if (cards.error || animations.error || music.error || photos.error) throw new Error('live_order_inventory_unknown');
   const objects: PlannedObject[] = [];
   const projects = new Set<string>([s.id]);
   if (/^[0-9a-f-]{36}$/i.test(s.session_key)) projects.add(s.session_key);
@@ -23,6 +25,7 @@ export async function liveOrderInventory(orderId: string, physical = false) {
   for (const c of cards.data ?? []) { add(c.storage_bucket,c.storage_path,'source'); add(c.video_storage_bucket,c.video_storage_path,'source_video'); }
   for (const a of animations.data ?? []) { add(a.source_bucket,a.source_path,'source'); add(a.storage_bucket,a.storage_path,'animation'); add(a.final_bucket,a.final_path,'final'); add(a.music_storage_bucket,a.music_storage_path,'music'); }
   for (const m of music.data ?? []) add(m.storage_bucket,m.storage_path,'private_music');
+  for (const p of photos.data ?? []) add(p.storage_bucket,p.storage_path,'reference_photo');
   if (physical) {
     const { providerById } = await import('@/lib/storage/registry.server');
     for (const project of projects) {

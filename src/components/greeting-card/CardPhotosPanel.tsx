@@ -8,11 +8,13 @@ import { useI18n } from '@/lib/i18n';
 import { getCardPhotos, reserveCardPhoto, finishCardPhoto } from '@/lib/greeting-card/photos.functions';
 import { prepareCardPhoto } from '@/lib/greeting-card/local-photo';
 import { photoCopy } from '@/lib/greeting-card/photos-i18n';
-export function CardPhotosPanel({ sessionKey, disabled, onChange }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void }) {
+import type { PhotoProduct } from '@/lib/greeting-card/photo-scope';
+/** Shared by Create Card (default) and the Live Cards starting picture; each product keeps its own photographs. */
+export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'create_card' }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void; product?: PhotoProduct }) {
   const { user } = useAuth(); const { lang } = useI18n(); const c = (key: Parameters<typeof photoCopy>[0]) => photoCopy(key,lang);
   const load = useServerFn(getCardPhotos), reserve = useServerFn(reserveCardPhoto), finish = useServerFn(finishCardPhoto);
-  const qc = useQueryClient(); const key = ['create-card-photos',user?.id,sessionKey];
-  const data = useQuery({ queryKey: key, queryFn: () => load({ data: { sessionKey } }), enabled: Boolean(user && sessionKey), retry: false });
+  const qc = useQueryClient(); const key = [product === 'live_card' ? 'live-card-photos' : 'create-card-photos',user?.id,sessionKey];
+  const data = useQuery({ queryKey: key, queryFn: () => load({ data: { sessionKey,product } }), enabled: Boolean(user && sessionKey), retry: false });
   const input = useRef<HTMLInputElement>(null); const lock = useRef(false); const [busy,setBusy] = useState(false);
   const active = useRef(true); useEffect(() => { active.current=true; return () => { active.current=false; }; },[]);
   const photos = data.data?.photos ?? [];
@@ -25,20 +27,20 @@ export function CardPhotosPanel({ sessionKey, disabled, onChange }: { sessionKey
       const prepared = await prepareCardPhoto(file);
       if (photos.length>=data.data.maxPhotos || photos.reduce((n,p)=>n+p.faces,0)+prepared.faces>data.data.maxFaces) throw new Error('photo_limits');
       id=crypto.randomUUID();
-      const ticket = await reserve({ data: { sessionKey,id,faces:prepared.faces,detectionMethod:'browser_face_detector' } });
+      const ticket = await reserve({ data: { sessionKey,product,id,faces:prepared.faces,detectionMethod:'browser_face_detector' } });
       const upload = await fetch(ticket.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: prepared.blob });
       if (!upload.ok) throw new Error('photo_upload_failed');
-      await finish({ data: { id, ready:true } });
+      await finish({ data: { id, ready:true, product } });
       await qc.invalidateQueries({ queryKey:key });
     } catch(e) {
-      if (id) await finish({ data:{ id,ready:false } }).catch(()=>undefined);
+      if (id) await finish({ data:{ id,ready:false,product } }).catch(()=>undefined);
       await qc.invalidateQueries({ queryKey:key });
       if (active.current) { const message = e instanceof Error ? e.message : ''; toast.error(c(message.includes('photo_count_unverified')?'unknown':message.includes('photo_no_faces')?'noFaces':message.includes('photo_limits')?'limitError':'error')); }
     } finally { lock.current=false; if(active.current) setBusy(false); }
   }
   async function remove(id: string) {
     if(lock.current || disabled) return; lock.current=true;setBusy(true);
-    try { await finish({ data:{id,ready:false} }); await qc.invalidateQueries({queryKey:key}); }
+    try { await finish({ data:{id,ready:false,product} }); await qc.invalidateQueries({queryKey:key}); }
     catch { if(active.current) toast.error(c('error')); }
     finally { lock.current=false;if(active.current)setBusy(false); }
   }

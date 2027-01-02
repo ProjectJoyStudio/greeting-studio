@@ -1,11 +1,13 @@
 import { useQueuedGeneration } from "@/lib/generation-queue/use-queued";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { imageRequestId, finishImageRequest, hasImageRequest } from "@/lib/image-request-identity";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Loader2, Sparkles, Wand2, Coins, Wallet, Play } from "lucide-react";
 import { toast } from "sonner";
+import { CardPhotosPanel } from "@/components/greeting-card/CardPhotosPanel";
+import { photoCopy } from "@/lib/greeting-card/photos-i18n";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { PageHeader } from "@/components/site/PageHeader";
@@ -272,6 +274,20 @@ function LiveCardsPage() {
   }, [sessionId]);
   const imageRequestBusy = useRef(false);
   const [generating, setGenerating] = useState(false);
+  // Optional personal photographs of this project's starting picture. They are
+  // trusted only for the project they were reported for, never for the previous one.
+  const [photoState, setPhotoState] = useState({ session: "", ids: [] as string[], busy: false });
+  const updatePhotos = useCallback((ids: string[], photosBusy: boolean) => {
+    const session = sessionId ?? "";
+    setPhotoState((prev) => prev.session === session && prev.busy === photosBusy && prev.ids.join() === ids.join() ? prev : { session, ids, busy: photosBusy });
+  }, [sessionId]);
+  const showPhotos = isAuthenticated && Boolean(sessionId) && sessionChecked;
+  const photosSettled = !showPhotos || (photoState.session === sessionId && !photoState.busy);
+  const photoIds = photoState.session === sessionId ? photoState.ids : [];
+  /** The customer's wording for a photo problem; nothing was generated or charged. */
+  function photoProblem(code: string): string {
+    return photoCopy(code === "photo_model_unavailable" ? "unavailable" : code === "photo_limits" ? "limitError" : code === "photo_no_faces" ? "noFaces" : "unknown", lang);
+  }
 
   /**
    * A picture can be stored although its reply was lost or reported late. The
@@ -300,6 +316,7 @@ function LiveCardsPage() {
     if (code === "generation_queued") return t("gq_waiting");
     if (code === "generation_uncertain" || code === "attempt_reservation_failed" || code === "request_conflict") return t("lc_gen_uncertain");
     if (code === "attempt_limit") return t("lc_attempts_done");
+    if (code?.startsWith("photo_")) return photoProblem(code);
     return t("lc_failed");
   }
 
@@ -312,7 +329,7 @@ function LiveCardsPage() {
     try {
       const requestId = imageRequestId("live_card", sessionId);
       setPendingImageRequest(true);
-      const request = { data: { prompt, requestId, aspectRatio: ratio, promptLang: lang, sessionId } };
+      const request = { data: { prompt, requestId, aspectRatio: ratio, promptLang: lang, sessionId, ...(photoIds.length ? { photoIds } : {}) } };
       // When every generator is busy the paid attempt waits in the queue; the
       // same request id then returns the stored picture, never a second one.
       const result = await settleQueuedGeneration(await generate(request), () => generate(request));
@@ -345,6 +362,7 @@ function LiveCardsPage() {
       toast.error(t("lc_attempts_done"));
       return;
     }
+    if (!photosSettled) { toast.error(photoCopy("detecting", lang)); return; }
     if (busy) return;
     setBusy("generate");
     await doGenerate();
@@ -363,6 +381,7 @@ function LiveCardsPage() {
       toast.error(t("lc_prompt_required"));
       return;
     }
+    if (!photosSettled) { toast.error(photoCopy("detecting", lang)); return; }
     setBusy("buy");
     try {
       // The server decides whether this project already owns a package, so a
@@ -377,9 +396,14 @@ function LiveCardsPage() {
 
       if (remaining <= 0) {
         const result = await buyPack({
-          data: { sessionKey: sessionId!, expectedPrice: LIVE_CARD_PACK_CREDITS, expectedAttempts: LIVE_CARD_ATTEMPTS_PER_PACK },
+          data: { sessionKey: sessionId!, expectedPrice: LIVE_CARD_PACK_CREDITS, expectedAttempts: LIVE_CARD_ATTEMPTS_PER_PACK, aspectRatio: ratio, ...(photoIds.length ? { photoIds } : {}) },
         });
         if (!result.ok) {
+          // The photographs are checked before the package is charged: nothing was paid.
+          if (result.errorCode.startsWith("photo_")) {
+            toast.error(photoProblem(result.errorCode));
+            return;
+          }
           if (result.errorCode === "price_changed") {
             void pricesQuery.refetch();
             toast.error(t("pp_price_changed").replace("{price}", String(result.price ?? "")));
@@ -516,6 +540,12 @@ function LiveCardsPage() {
                 </button>
               ))}
             </div>
+
+            {showPhotos && sessionId && (
+              <div className="mt-6 border-t border-border/60 pt-5">
+                <CardPhotosPanel key={sessionId} product="live_card" sessionKey={sessionId} disabled={busy !== null || generating || pendingImageRequest} onChange={updatePhotos} />
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap gap-3">
               {attemptsLeft > 0 && (

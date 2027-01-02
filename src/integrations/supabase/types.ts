@@ -7912,6 +7912,66 @@ export type Database = {
         }
         Relationships: []
       }
+      live_card_photos: {
+        Row: {
+          active: boolean
+          created_at: string
+          detection_method: string
+          face_count: number
+          files_deleted_at: string | null
+          id: string
+          order_id: string
+          status: string
+          storage_bucket: string
+          storage_path: string
+          user_id: string
+          verified_at: string | null
+          verified_face_count: number | null
+          verified_sha256: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          detection_method?: string
+          face_count: number
+          files_deleted_at?: string | null
+          id: string
+          order_id: string
+          status?: string
+          storage_bucket?: string
+          storage_path: string
+          user_id: string
+          verified_at?: string | null
+          verified_face_count?: number | null
+          verified_sha256?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          detection_method?: string
+          face_count?: number
+          files_deleted_at?: string | null
+          id?: string
+          order_id?: string
+          status?: string
+          storage_bucket?: string
+          storage_path?: string
+          user_id?: string
+          verified_at?: string | null
+          verified_face_count?: number | null
+          verified_sha256?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_card_photos_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "live_card_attempt_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       live_cards_dispatch_config: {
         Row: {
           enabled: boolean
@@ -17904,6 +17964,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      finish_live_card_photo: {
+        Args: { _id: string; _ready: boolean; _user: string }
+        Returns: undefined
+      }
       finish_live_order_purge: { Args: { _id: string }; Returns: undefined }
       finish_memory_book_expiration_delete: {
         Args: { _book: string; _token: string }
@@ -18708,6 +18772,17 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_live_card_photo: {
+        Args: {
+          _faces: number
+          _id: string
+          _max_faces: number
+          _max_photos: number
+          _session: string
+          _user: string
+        }
+        Returns: string
+      }
       reserve_live_order_write: {
         Args: { _session: string; _user: string }
         Returns: undefined
@@ -19320,6 +19395,17 @@ export type Database = {
         Returns: number
       }
       verify_create_card_photo: {
+        Args: {
+          _faces: number
+          _id: string
+          _max_faces: number
+          _max_photos: number
+          _sha: string
+          _user: string
+        }
+        Returns: undefined
+      }
+      verify_live_card_photo: {
         Args: {
           _faces: number
           _id: string

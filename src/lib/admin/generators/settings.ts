@@ -25,6 +25,8 @@ export interface GeneratorEntrySettings {
   /** Explicit Admin eligibility; never a pronunciation-quality guarantee. */
   songLanguages?: SongLanguage[];
   cardPhotos?: CardPhotoSettings;
+  /** The same photo limits, kept separately for the Live Cards starting picture. */
+  livePhotos?: CardPhotoSettings;
 }
 
 export interface FunctionSettings {
@@ -126,6 +128,7 @@ export function defaultGeneratorSettings(
       parallel: "auto",
       reserve: 0,
       cardPhotos: cardPhotoSettings(gen.key),
+      livePhotos: cardPhotoSettings(gen.key),
       archived: false,
       removed: gen.custom?.removed === true,
       ...(findMusicModel(gen.key, custom) ? { songLanguages: [] } : {}),
@@ -179,6 +182,7 @@ export function mergeGeneratorSettings(
         ? { removedNote: (entry as GeneratorEntrySettings).removedNote!.slice(0, 300) }
         : {}),
       cardPhotos: cardPhotoSettings(key, entry?.cardPhotos),
+      livePhotos: cardPhotoSettings(key, entry?.livePhotos),
       // Song languages are kept for built-in and added music models alike, never wider than the model allows.
       ...(findMusicModel(key, custom) ? { songLanguages: allowedSongLanguages(findMusicModel(key, custom), entry?.songLanguages) } : {}),
     };
@@ -254,7 +258,7 @@ export function mergeGeneratorSettings(
 export interface GeneratorChange {
   action:
     | "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit"
-    | "participation" | "capacity" | "failover" | "song_languages" | "card_photos";
+    | "participation" | "capacity" | "failover" | "song_languages" | "card_photos" | "live_photos";
   /** Function or generator the change belongs to. */
   target: string;
   previous: unknown;
@@ -324,6 +328,9 @@ export function generatorChanges(
     }
     if (prev && JSON.stringify(prev.cardPhotos) !== JSON.stringify(next.cardPhotos)) {
       changes.push({ action: "card_photos", target: key, permission: "generator_models", previous: prev.cardPhotos, next: next.cardPhotos });
+    }
+    if (prev && JSON.stringify(prev.livePhotos) !== JSON.stringify(next.livePhotos)) {
+      changes.push({ action: "live_photos", target: key, permission: "generator_models", previous: prev.livePhotos, next: next.livePhotos });
     }
     const langsBefore = [...(prev?.songLanguages ?? [])].sort().join(",");
     const langsAfter = [...(next.songLanguages ?? [])].sort().join(",");

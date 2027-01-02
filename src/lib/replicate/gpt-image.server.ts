@@ -45,7 +45,7 @@ export type GptImageOutput = {
 };
 
 /** Only the aspect ratios the Replicate model accepts. */
-function aspectFor(aspectRatio: string): "1:1" | "3:2" | "2:3" {
+export function aspectFor(aspectRatio: string): "1:1" | "3:2" | "2:3" {
   if (aspectRatio === "9:16" || aspectRatio === "4:5" || aspectRatio === "2:3") return "2:3";
   if (aspectRatio === "16:9" || aspectRatio === "3:2") return "3:2";
   return "1:1";

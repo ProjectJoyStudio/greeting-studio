@@ -1,3 +1,15 @@
+# Order 73 — Personal Photos in Live Cards
+- [x] Starting picture with or without personal photographs; optional photos panel on the picture step, in all six languages (existing Create Card wording reused).
+- [x] Default five photographs and five faces in total; separate Live Cards limits per model in the existing generator settings (changes written to the Activity Log).
+- [x] Create Card upload, local face detection, independent server verification and generator compatibility reused with a "live_card" product; Create Card behaviour unchanged.
+- [x] Photographs stored privately in R2/B2 under the Live Cards project, independent of Create Card orders (migration 0196).
+- [x] Photographs go only to compatible engines in the requested picture shape; a requested photograph is sent or the engine is refused, never dropped.
+- [x] Photographs checked before a new attempt package is charged; the same photographs stay with the request through the queue and retries.
+- [x] Photo files included in the existing file search and the existing verified Live Cards order cleanup.
+- [ ] No Live Cards start-image engine is confirmed photo-compatible yet: the owner must choose and switch on a compatible engine (none was activated).
+- [ ] Photographs of a project that never received a picture stay stored: unfinished Live Cards never expire automatically, and such a project is not listed in the account.
+- [ ] Not run by request: tests (written, not run), audits, browser and device checks, provider calls and paid generations.
+
 # Order 72.4 — Musical Greeting Card Recovery and Refunds
 
 - [x] Migration 0195: two fields on the card video-file record (last outcome re-check, extra preparations granted), two service-only Super Admin functions (recovery, refund), and a rule that a refunded composition can no longer be attached or turned into a video file.

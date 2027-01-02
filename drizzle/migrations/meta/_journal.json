@@ -1373,6 +1373,13 @@
       "when": 1798886859795,
       "tag": "0195_create_card_mp4_recovery_and_refund",
       "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1798888026933,
+      "tag": "0196_live_card_personal_photographs",
+      "breakpoints": true
     }
   ]
 }

@@ -5,15 +5,19 @@ import type { LiveCardAsset, LiveCardResult } from "./types";
 import { validateImageRequestId } from "@/lib/image-attempt-policy";
 
 import { COLUMNS, toAsset, type Row } from "./card-asset";
+import { parsePhotoIds } from "./photo-ids";
 
 /** Creates the artwork through the internal routing layer and stores it. */
 export const generateLiveCardImage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { prompt: string; requestId: string; aspectRatio?: string; promptLang?: string; sessionId?: string }) => {
+  .inputValidator((input: { prompt: string; requestId: string; aspectRatio?: string; promptLang?: string; sessionId?: string; photoIds?: string[] }) => {
     const prompt = String(input?.prompt ?? "").trim();
     if (prompt.length < 3) throw new Error("prompt_too_short");
     const ratio = String(input?.aspectRatio ?? "1:1");
+    const photoIds = parsePhotoIds(input?.photoIds);
     return {
+      // Absent for a photo-free picture, so such a request is stored exactly as before.
+      ...(photoIds.length ? { photoIds } : {}),
       prompt: prompt.slice(0, 1000),
       requestId: validateImageRequestId(String(input?.requestId ?? "")),
       aspectRatio: ["1:1", "4:5", "9:16", "16:9"].includes(ratio) ? ratio : "1:1",

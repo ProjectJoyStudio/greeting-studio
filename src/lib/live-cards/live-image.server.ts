@@ -13,6 +13,8 @@ export interface LiveImageInput {
   aspectRatio: string;
   promptLang: string;
   sessionId: string;
+  /** Personal photographs of this request; part of its stored identity, so the queue and every retry use the same ones. */
+  photoIds?: string[];
 }
 
 export type QueuedLiveCardResult = LiveCardResult & { queued?: { jobId: string } };
@@ -29,7 +31,7 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
     const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
     return withImageAttempt<LiveCardResult>({
       userId: context.userId, product: "live_card", sessionKey: data.sessionId,
-      requestId: data.requestId, identity: { prompt: data.prompt, aspectRatio: data.aspectRatio },
+      requestId: data.requestId, identity: data.photoIds?.length ? { prompt: data.prompt, aspectRatio: data.aspectRatio, photoIds: data.photoIds } : { prompt: data.prompt, aspectRatio: data.aspectRatio },
       replay: async (id) => {
         const { data: existing } = await context.supabase.from("live_greeting_cards").select(COLUMNS)
           .eq("id", id).eq("user_id", context.userId).is("deleted_at", null).maybeSingle();
@@ -48,6 +50,17 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
       return { ok: false, errorCode: "storage_failed", errorMessage: "Storage is temporarily unavailable." };
     }
 
+    // Requested photographs are verified again from the stored files before anything is sent.
+    let references = { urls: [] as string[], faces: 0 };
+    if (data.photoIds?.length) {
+      try {
+        references = await (await import("@/lib/greeting-card/photos.server")).cardReferences(context.userId, data.sessionId, data.photoIds, "live_card");
+      } catch (err) {
+        const { photoErrorCode } = await import("@/lib/greeting-card/photo-scope");
+        return { ok: false, errorCode: photoErrorCode(err), errorMessage: "Photo validation could not complete." };
+      }
+    }
+
     // Shared preparation — one prepared English prompt per attempt; the
     // customer's own description is stored beside it, unchanged.
     const translated = await prepareCustomerImagePrompt(data.prompt, attempt);
@@ -55,7 +68,10 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
     let routed;
     try {
       routed = await createLiveCardImage({
-        prompt: translated.english,
+        prompt: references.urls.length
+          ? `${translated.english}\nCreate one static picture containing the requested people from the reference photographs. Preserve their facial resemblance as accurately as possible. No collage of separate outputs.`
+          : translated.english,
+        ...(references.urls.length ? { references } : {}),
         aspectRatio: data.aspectRatio,
         userId: context.userId,
         requestId: data.requestId,
@@ -83,13 +99,21 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
       }
       bytes = new Uint8Array(await res.arrayBuffer());
     }
+    // A photo request may return another picture format than the engine's usual one: the stored file is named by its real bytes.
+    let contentType = routed.contentType;
+    let fileExtension = routed.fileExtension;
+    if (references.urls.length) {
+      if (bytes[0] === 0x89 && bytes[1] === 0x50) { contentType = "image/png"; fileExtension = "png"; }
+      else if (bytes[0] === 0xff && bytes[1] === 0xd8) { contentType = "image/jpeg"; fileExtension = "jpg"; }
+      else if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 && bytes[9] === 0x45) { contentType = "image/webp"; fileExtension = "webp"; }
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let bucket: string;
     let storagePath: string;
     try {
       ({ bucket, path: storagePath } = await storage.storeLiveSourceImage({
         routing: storageRouting, userId: context.userId, projectId: storage.liveProjectId(data.sessionId),
-        legacyBucket: liveCardsImageBucket(), bytes, contentType: routed.contentType, extension: routed.fileExtension,
+        legacyBucket: liveCardsImageBucket(), bytes, contentType, extension: fileExtension,
       }));
     } catch {
       // Nothing stored: no attempt is consumed and nothing is charged.
@@ -114,7 +138,7 @@ export async function runLiveCardImage(data: LiveImageInput, userId: string): Pr
         generator_model: routed.generatorModel,
         storage_bucket: bucket,
         storage_path: storagePath,
-        metadata: { aspect_ratio: data.aspectRatio },
+        metadata: { aspect_ratio: data.aspectRatio, ...(data.photoIds?.length ? { reference_photo_ids: data.photoIds } : {}) },
       })
       .select(COLUMNS)
       .single();

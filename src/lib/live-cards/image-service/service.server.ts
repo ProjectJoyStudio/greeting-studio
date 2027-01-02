@@ -12,6 +12,7 @@ import type { ImagePredictionCheckpoint } from "@/lib/image-attempt-policy";
 //            person, who may try again. The integration stays in place for
 //            later use and is guarded by two explicit switches.
 
+import type { CardReferenceProfile } from "@/lib/greeting-card/photo-reference";
 import { primaryCostUsd } from "./config.server";
 import { LiveImageError, MODEL_BY_KEY, renderPrimaryImage } from "./client.server";
 import { logError, logInfo, logWarn } from "./log.server";
@@ -57,7 +58,7 @@ const OPENAI_START_IMAGE: Record<string, { model: string; quality: "low" | "medi
  * list. The saved Admin → Generators configuration decides which of them runs
  * and in which order — nothing here is chosen implicitly.
  */
-async function engineKeys(): Promise<string[]> {
+export async function engineKeys(): Promise<string[]> {
   const { RUNWARE_CARD_IMAGE_KEYS } = await import("@/lib/runware/catalog");
   const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
   return [
@@ -84,18 +85,76 @@ type EngineRender = {
 
 type EngineFailure = { code: string; message: string };
 
+/** Verified reference photographs of one request: their short-lived private links and the total face count. */
+export type LiveReferences = { urls: string[]; faces: number };
+
+/**
+ * The engines that may take this request, in the administrator's order. With
+ * photographs only an engine whose Live Cards photo settings and published
+ * inputs accept this exact number of photographs, faces and picture shape is
+ * kept (with the exact request profile for Replicate models). Without
+ * photographs an engine is kept unless the administrator switched photo-free
+ * generation off for it.
+ */
+export async function photoEngines(order: string[], references: LiveReferences, aspectRatio: string): Promise<Map<string, CardReferenceProfile | null>> {
+  const { cardPhotoPolicy, acceptsCardPhotos } = await import("@/lib/greeting-card/photos.server");
+  const policy = await cardPhotoPolicy("live_card");
+  const allowed = new Map<string, CardReferenceProfile | null>();
+  const count = references.urls.length;
+  if (!count) {
+    for (const key of order) if (policy.find((m) => m.key === key)?.withoutPhotos !== false) allowed.set(key, null);
+    return allowed;
+  }
+  const { isRunwareImageKey, RUNWARE_IMAGE_MODELS } = await import("@/lib/runware/catalog");
+  const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
+  const { cardReferenceProfile } = await import("@/lib/greeting-card/photo-reference");
+  const { readCatalogModel } = await import("@/lib/admin/generators/catalog.server");
+  const { aspectFor } = await import("@/lib/replicate/gpt-image.server");
+  for (const key of order) {
+    const settings = policy.find((m) => m.key === key);
+    if (!settings || !acceptsCardPhotos(settings, count, references.faces)) continue;
+    const added = await customGenerator(key);
+    if (added ? added.provider === "Runware" : isRunwareImageKey(key)) {
+      // Only catalogue Runware models with confirmed reference support; an added model would drop them.
+      if (!added && RUNWARE_IMAGE_MODELS[key]?.supportsReferenceImages) allowed.set(key, null);
+      continue;
+    }
+    const openAi = OPENAI_START_IMAGE[key];
+    const model = added ? (added.provider === "Replicate" ? added.model : null) : (openAi?.model ?? MODEL_BY_KEY[key] ?? null);
+    if (!model) continue;
+    // The OpenAI engine keeps the shape mapping it already uses without photographs.
+    const profile = cardReferenceProfile(await readCatalogModel("Replicate", model), openAi ? aspectFor(aspectRatio) : aspectRatio);
+    if (!profile || count > profile.max || count < profile.min) continue;
+    allowed.set(key, profile);
+  }
+  return allowed;
+}
+
+/** Nothing was sent: the engine cannot carry the requested photographs. */
+function photosRefused(): LiveImageError {
+  return new LiveImageError("api_error", "This engine cannot use the requested photographs.", null, "rejected");
+}
+
 /** Runs exactly one engine, whichever provider it belongs to. */
 async function renderWithEngine(
   key: string,
-  input: { prompt: string; aspectRatio: string },
+  input: { prompt: string; aspectRatio: string; photos?: { urls: string[]; profile: CardReferenceProfile | null } },
   checkpoint?: ImagePredictionCheckpoint,
 ): Promise<EngineRender> {
+  // Requested photographs are sent with the request or the engine is refused — never left out.
+  const urls = input.photos?.urls ?? [];
+  const profile = input.photos?.profile ?? null;
+  const { cardReferenceInput } = await import("@/lib/greeting-card/photo-reference");
+  const referenceRequest = urls.length && profile
+    ? { version: profile.version, input: cardReferenceInput(profile, input.prompt, urls) }
+    : undefined;
   const { isRunwareImageKey } = await import("@/lib/runware/catalog");
   const { customGenerator } = await import("@/lib/admin/generators/runtime.server");
   // The model identifier the administrator entered is what the provider receives.
   const added = await customGenerator(key);
   if (added && added.provider === "Replicate") {
-    const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, added.model, checkpoint, true);
+    if (urls.length && !referenceRequest) throw photosRefused();
+    const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, added.model, checkpoint, true, referenceRequest);
     return {
       url: rendered.url,
       contentType: rendered.contentType,
@@ -111,7 +170,12 @@ async function renderWithEngine(
 
   if (added || isRunwareImageKey(key)) {
     const { runwareRenderImage } = await import("@/lib/runware/runware.server");
+    if (urls.length) {
+      const { RUNWARE_IMAGE_MODELS } = await import("@/lib/runware/catalog");
+      if (added || !RUNWARE_IMAGE_MODELS[key]?.supportsReferenceImages) throw photosRefused();
+    }
     const rendered = await runwareRenderImage({
+      ...(urls.length ? { referenceImages: urls } : {}),
       generatorKey: key,
       air: added?.model,
       prompt: input.prompt,
@@ -132,7 +196,9 @@ async function renderWithEngine(
   const openAi = OPENAI_START_IMAGE[key];
   if (openAi) {
     const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
+    if (urls.length && !referenceRequest) throw photosRefused();
     const rendered = await renderGptImage({
+      ...(referenceRequest ? { referenceRequest } : {}),
       quality: openAi.quality,
       prompt: input.prompt,
       aspectRatio: input.aspectRatio,
@@ -149,7 +215,8 @@ async function renderWithEngine(
 
   const model = MODEL_BY_KEY[key];
   if (!model) throw new LiveImageError("api_error", "This engine cannot render a start picture.");
-  const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, model, checkpoint);
+  if (urls.length && !referenceRequest) throw photosRefused();
+  const rendered = await renderPrimaryImage(input.prompt, input.aspectRatio, model, checkpoint, false, referenceRequest);
   return {
     url: rendered.url,
     contentType: rendered.contentType,
@@ -188,6 +255,8 @@ export async function createLiveCardImage(input: {
   requestId?: string;
   userId?: string;
   attempt: ImageAttempt;
+  /** Verified personal photographs of this request; absent for a photo-free picture. */
+  references?: LiveReferences;
 }): Promise<LiveCardImageResult> {
   const requestId = input.requestId ?? crypto.randomUUID();
   const base = { requestId, userId: input.userId ?? null, section: "live_cards" };
@@ -200,7 +269,14 @@ export async function createLiveCardImage(input: {
       // it returns the chosen engine first and, when automatic failover is
       // switched on, the selected backup right after it.
       const { generatorOrder } = await import("@/lib/admin/generators/runtime.server");
-      const order = await generatorOrder("live_cards.start_image", await engineKeys());
+      const configured = await generatorOrder("live_cards.start_image", await engineKeys());
+      const references = input.references ?? { urls: [], faces: 0 };
+      const engines = configured.length ? await photoEngines(configured, references, input.aspectRatio) : new Map<string, CardReferenceProfile | null>();
+      const order = configured.filter((key) => engines.has(key));
+      if (configured.length && !order.length && references.urls.length) {
+        logError("request_failed", { ...base, status: "failed", code: "photo_model_unavailable" });
+        throw new LiveCardImageServiceError("photo_model_unavailable", "No configured model supports this photograph and face count.");
+      }
 
       if (!order.length) {
         const message = "No start-image engine is selected and switched on for Live Cards.";
@@ -216,7 +292,10 @@ export async function createLiveCardImage(input: {
           // starts; a job refused there was never sent to the provider.
           const { withGeneratorSlot } = await import("@/lib/admin/generators/runtime.server");
           const rendered = await withGeneratorSlot(key, () =>
-            input.attempt.provider(key, (checkpoint) => renderWithEngine(key, input, checkpoint)),
+            input.attempt.provider(key, (checkpoint) => renderWithEngine(key, {
+              prompt: input.prompt, aspectRatio: input.aspectRatio,
+              ...(references.urls.length ? { photos: { urls: references.urls, profile: engines.get(key) ?? null } } : {}),
+            }, checkpoint)),
             { functionId: "live_cards.start_image", jobKey: `live_cards.start_image:${requestId}` });
           logInfo("request_completed", {
             ...base,

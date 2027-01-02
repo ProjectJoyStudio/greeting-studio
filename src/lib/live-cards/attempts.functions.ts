@@ -5,6 +5,7 @@ import {
   liveCardAttemptState,
   type LiveCardAttemptState,
 } from "./attempts";
+import { parsePhotoIds } from "./photo-ids";
 
 /** Current attempt package of one live greeting card creation session. */
 export const getLiveCardAttempts = createServerFn({ method: "POST" })
@@ -32,11 +33,15 @@ export const getLiveCardAttempts = createServerFn({ method: "POST" })
  */
 export const buyLiveCardAttemptPack = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { sessionKey: string; expectedPrice?: number; expectedAttempts?: number }) => {
+  .inputValidator((input: { sessionKey: string; expectedPrice?: number; expectedAttempts?: number; photoIds?: string[]; aspectRatio?: string }) => {
     const sessionKey = String(input?.sessionKey ?? "").slice(0, 64);
     if (!sessionKey) throw new Error("session_required");
+    const ratio = String(input?.aspectRatio ?? "1:1");
     return {
       sessionKey,
+      // The photographs the first picture of this package will use; checked before any charge.
+      photoIds: parsePhotoIds(input?.photoIds),
+      aspectRatio: ["1:1", "4:5", "9:16", "16:9"].includes(ratio) ? ratio : "1:1",
       expectedPrice: Number.isInteger(input?.expectedPrice) ? Number(input.expectedPrice) : -1,
       expectedAttempts: Number.isInteger(input?.expectedAttempts) ? Number(input.expectedAttempts) : -1,
     };
@@ -49,6 +54,12 @@ export const buyLiveCardAttemptPack = createServerFn({ method: "POST" })
       | { ok: true; attempts: LiveCardAttemptState; balance: number }
       | { ok: false; errorCode: string; balance: number; price?: number }
     > => {
+      if (data.photoIds.length) {
+        const { livePhotoProblem } = await import("./photos.server");
+        const problem = await livePhotoProblem(context.userId, data.sessionKey, data.photoIds, data.aspectRatio);
+        // Nothing was charged; the balance is not part of this answer.
+        if (problem) return { ok: false, errorCode: problem, balance: 0 };
+      }
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: result, error } = await supabaseAdmin.rpc("buy_live_card_attempt_pack", {
         _user_id: context.userId,
