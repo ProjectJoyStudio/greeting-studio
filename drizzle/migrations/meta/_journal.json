@@ -1443,6 +1443,13 @@
       "when": 1798895206936,
       "tag": "0205_bind_legacy_site_media_owner_to_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798904039796,
+      "tag": "0206_fix_create_card_photo_reservation",
+      "breakpoints": true
     }
   ]
 }

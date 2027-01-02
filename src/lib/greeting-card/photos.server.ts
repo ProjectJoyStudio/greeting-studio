@@ -1,6 +1,17 @@
 import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { acceptsCardPhotos, cardPhotoSettings } from './photo-settings';
 import type { PhotoProduct } from './photo-scope';
+import { photoErrorCode, photoErrorMessage, type PhotoErrorCode } from './photo-errors';
+/**
+ * Logs where a photo upload stopped and returns an error carrying only a fixed code.
+ * The detail is truncated and stripped of addresses; no account, path or file content is logged.
+ */
+export function photoFailure(stage: 'reserve' | 'ticket' | 'storage' | 'verification' | 'record', product: PhotoProduct, error: unknown, fallback: PhotoErrorCode, photoId: string): Error {
+  const known = photoErrorCode(error), code = known ?? fallback;
+  const entry = `[card-photo] ${JSON.stringify({ stage, product, code, photoId, detail: photoErrorMessage(error).replace(/https?:\/\/\S+/g, '[url]').replace(/users\/\S+/g, '[path]').slice(0, 300), timestamp: new Date().toISOString() })}`;
+  if (known) console.warn(entry); else console.error(entry);
+  return new Error(code);
+}
 /**
  * One mechanism, two products. Live Cards keeps its own records (live_card_photos, same columns and
  * the same three server actions), its own project and its own generator setting; the names are typed

@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { getCardPhotos, reserveCardPhoto, finishCardPhoto } from '@/lib/greeting-card/photos.functions';
 import { prepareCardPhoto } from '@/lib/greeting-card/local-photo';
 import { photoCopy } from '@/lib/greeting-card/photos-i18n';
+import { photoErrorCode, photoErrorCopy, type PhotoUploadStage } from '@/lib/greeting-card/photo-errors';
 import type { PhotoProduct } from '@/lib/greeting-card/photo-scope';
 /** Shared by Create Card (default) and the Live Cards starting picture; each product keeps its own photographs. */
 export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'create_card', onEmptied }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void; product?: PhotoProduct; /** Called after the customer removed the last photograph of the project. */ onEmptied?: () => void }) {
@@ -22,20 +23,27 @@ export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'cre
   useEffect(() => { onChange(ids ? ids.split(',') : [], busy || data.isPending || data.isError || photos.some(p=>!p.ready)); },[ids,busy,data.isPending,data.isError,photos,onChange]);
   async function add(file: File) {
     if (lock.current || disabled || !user || !data.data || data.data.closed) return;
-    lock.current=true; setBusy(true); let id: string | null = null;
+    lock.current=true; setBusy(true); let id: string | null = null; let stage: PhotoUploadStage = 'prepare';
     try {
       const prepared = await prepareCardPhoto(file);
+      stage='upload';
       if (photos.length>=data.data.maxPhotos || photos.reduce((n,p)=>n+p.faces,0)+prepared.faces>data.data.maxFaces) throw new Error('photo_limits');
       id=crypto.randomUUID();
       const ticket = await reserve({ data: { sessionKey,product,id,faces:prepared.faces,detectionMethod:'browser_face_detector' } });
       const upload = await fetch(ticket.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: prepared.blob });
       if (!upload.ok) throw new Error('photo_upload_failed');
+      stage='finish';
       await finish({ data: { id, ready:true, product } });
       await qc.invalidateQueries({ queryKey:key });
     } catch(e) {
       if (id) await finish({ data:{ id,ready:false,product } }).catch(()=>undefined);
       await qc.invalidateQueries({ queryKey:key });
-      if (active.current) { const message = e instanceof Error ? e.message : ''; toast.error(c(message.includes('photo_count_unverified')?'unknown':message.includes('photo_no_faces')?'noFaces':message.includes('photo_limits')?'limitError':'error')); }
+      const code = photoErrorCode(e);
+      // Step and fixed code only; no file, account or address details.
+      console.error(`[card-photo] ${JSON.stringify({ stage, code: code ?? 'unclassified', product })}`);
+      // Live Cards keeps its existing messages.
+      if (active.current && product === 'create_card') toast.error(c(photoErrorCopy(stage, code)));
+      else if (active.current) { const message = e instanceof Error ? e.message : ''; toast.error(c(message.includes('photo_count_unverified')?'unknown':message.includes('photo_no_faces')?'noFaces':message.includes('photo_limits')?'limitError':'error')); }
     } finally { lock.current=false; if(active.current) setBusy(false); }
   }
   async function remove(id: string) {

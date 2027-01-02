@@ -1,3 +1,10 @@
+# Order 78 — Personal Photo Upload in Create Card
+- [x] Database: `reserve_create_card_photo` now saves the face count with the new photo record (the INSERT supplied four values for five columns); ownership, open-order and limit checks and server-only access unchanged.
+- [x] Create Card shows separate concise messages for photo preparation, upload, storage and server verification in six languages; face-count, no-face and limit messages unchanged.
+- [x] Server and browser diagnostics record the failed step and a fixed code through the existing log output; raw database or storage text is no longer passed to the customer.
+- [x] Live Cards database function, messages and behavior, storage, generator settings, credits and security unchanged.
+- [ ] By request: no tests, audits, browser checks, provider calls or paid generations performed; the upload itself remains unverified at runtime.
+
 # Order 77 — Gift Card Activation Dialog
 - [x] The signed-out recipient's inline sign-in/registration block is replaced by the existing modal dialog, opened directly by “Activate Gift”.
 - [x] The dialog keeps the localized explanation and localized Sign In/Register links, with prominent full-width mobile actions, a two-column wider layout, the built-in close control and bounded viewport height.
