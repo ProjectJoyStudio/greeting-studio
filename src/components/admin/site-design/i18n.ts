@@ -111,6 +111,10 @@ const SD: Record<string, Record<Lang, string>> = {
   bg_fit_tile: L("Repeat as a pattern", "Повторять узором", "Als Muster wiederholen", "Повторювати візерунком", "Répéter en motif", "Powtarzaj jako wzór"),
   bg_brightness: L("Brightness", "Яркость", "Helligkeit", "Яскравість", "Luminosité", "Jasność"),
   bg_contrast: L("Contrast", "Контраст", "Kontrast", "Контраст", "Contraste", "Kontrast"),
+  bg_overlay: L("Background overlay", "Подложка поверх фона", "Hintergrund-Overlay", "Підкладка поверх тла", "Superposition du fond", "Warstwa na tle"),
+  bg_text: L("Text over background", "Текст поверх фона", "Text über dem Hintergrund", "Текст поверх тла", "Texte sur le fond", "Tekst na tle"),
+  bg_text_light: L("Light", "Светлый", "Hell", "Світлий", "Clair", "Jasny"),
+  bg_text_dark: L("Dark", "Тёмный", "Dunkel", "Темний", "Foncé", "Ciemny"),
 
   // Layers
   ly_title: L("Decorations of the theme", "Украшения темы", "Dekorationen des Themas", "Прикраси теми", "Décorations du thème", "Ozdoby motywu"),

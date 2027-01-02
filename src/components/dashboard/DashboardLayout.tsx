@@ -107,11 +107,11 @@ export function DashboardPageHeader({
 }) {
   const { t } = useI18n();
   return (
-    <header className="mb-8">
-      <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
+    <header className="pj-theme-section mb-8">
+      <h1 className="pj-theme-text font-display text-3xl font-semibold tracking-tight text-foreground">
         {t(titleKey)}
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t(subtitleKey)}</p>
+      <p className="pj-theme-text-muted mt-2 text-sm text-muted-foreground">{t(subtitleKey)}</p>
     </header>
   );
 }

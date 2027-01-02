@@ -49,6 +49,10 @@ export interface ThemeDesign {
   backgroundOpacity: number;
   backgroundBrightness: number;
   backgroundContrast: number;
+  /** Light page-colour veil over eligible sections; 0 shows the background directly. */
+  sectionOverlay: number;
+  /** Colour of text explicitly marked as sitting directly on the themed section. */
+  sectionText: "light" | "dark";
   backgroundDesktop: boolean;
   backgroundMobile: boolean;
   /** Bottom layer first. */
@@ -57,7 +61,8 @@ export interface ThemeDesign {
 
 export const EMPTY_THEME_DESIGN: ThemeDesign = {
   backgroundColor: null, backgroundAssetId: null, backgroundFit: "cover", backgroundOpacity: 1,
-  backgroundBrightness: 1, backgroundContrast: 1, backgroundDesktop: true, backgroundMobile: true, layers: [],
+  backgroundBrightness: 1, backgroundContrast: 1, sectionOverlay: 0, sectionText: "dark",
+  backgroundDesktop: true, backgroundMobile: true, layers: [],
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +106,8 @@ export function readThemeDesign(value: unknown): ThemeDesign {
     backgroundOpacity: Math.round(num(v["backgroundOpacity"], 1, 0.05, 1) * 100) / 100,
     backgroundBrightness: Math.round(num(v["backgroundBrightness"], 1, 0.3, 1.7) * 100) / 100,
     backgroundContrast: Math.round(num(v["backgroundContrast"], 1, 0.3, 1.7) * 100) / 100,
+    sectionOverlay: Math.round(num(v["sectionOverlay"], 0, 0, 1) * 100) / 100,
+    sectionText: v["sectionText"] === "light" ? "light" : "dark",
     backgroundDesktop: flag(v["backgroundDesktop"], true),
     backgroundMobile: flag(v["backgroundMobile"], true),
     layers,

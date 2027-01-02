@@ -311,8 +311,15 @@ export function ThemeEditor({ t, theme, library, backgrounds, settings, onPatch,
               </select>
             </label>
             {range(t("ly_opacity"), Math.round(design.backgroundOpacity * 100), 5, 100, 1, (v) => set({ backgroundOpacity: v / 100 }), `${Math.round(design.backgroundOpacity * 100)}%`)}
+            {range(t("bg_overlay"), Math.round(design.sectionOverlay * 100), 0, 100, 1, (v) => set({ sectionOverlay: v / 100 }), `${Math.round(design.sectionOverlay * 100)}%`)}
             {range(t("bg_brightness"), Math.round(design.backgroundBrightness * 100), 30, 170, 1, (v) => set({ backgroundBrightness: v / 100 }), `${Math.round(design.backgroundBrightness * 100)}%`)}
             {range(t("bg_contrast"), Math.round(design.backgroundContrast * 100), 30, 170, 1, (v) => set({ backgroundContrast: v / 100 }), `${Math.round(design.backgroundContrast * 100)}%`)}
+            <label className={label}>{t("bg_text")}
+              <select className={`${field} mt-1`} value={design.sectionText} onChange={(e) => set({ sectionText: e.target.value === "light" ? "light" : "dark" })}>
+                <option value="light">{t("bg_text_light")}</option>
+                <option value="dark">{t("bg_text_dark")}</option>
+              </select>
+            </label>
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-1.5 text-xs text-foreground"><input type="checkbox" checked={design.backgroundDesktop} onChange={(e) => set({ backgroundDesktop: e.target.checked })} /> {t("dev_desktop")}</label>
               <label className="flex items-center gap-1.5 text-xs text-foreground"><input type="checkbox" checked={design.backgroundMobile} onChange={(e) => set({ backgroundMobile: e.target.checked })} /> {t("dev_mobile")}</label>

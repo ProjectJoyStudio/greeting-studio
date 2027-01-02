@@ -122,19 +122,28 @@ export function SiteDesignLayer() {
   const data = preview ?? live;
   const shown = Boolean(data && place && (place === "home" ? data.showHome : place === "info" ? data.showInfo : data.showCabinet));
   // While a theme background is on this page, the page's own full-width
-  // section backgrounds (marked pj-theme-section) turn into a light veil so
-  // the background shows through. The mark is removed with the layer, so
-  // editors, payment, viewers, admin pages and the standard look never get it.
+  // section backgrounds (marked pj-theme-section) use the theme's adjustable
+  // veil, and only explicitly marked direct text changes colour. The marks are
+  // removed with the layer, so editors, payment, viewers, admin pages and the
+  // standard look never get them.
   const design = shown ? data?.design : undefined;
   const veil = design && (design.backgroundColor || data?.backgroundUrl)
     ? [design.backgroundDesktop ? "desktop" : "", design.backgroundMobile ? "mobile" : ""].filter(Boolean).join(" ")
     : "";
+  const overlay = `${Math.round((design?.sectionOverlay ?? 0) * 100)}%`;
+  const sectionText = design?.sectionText ?? "dark";
   useEffect(() => {
     if (!veil) return;
     const root = document.documentElement;
     root.setAttribute("data-site-theme", veil);
-    return () => root.removeAttribute("data-site-theme");
-  }, [veil]);
+    root.setAttribute("data-site-theme-text", sectionText);
+    root.style.setProperty("--pj-theme-section-overlay", overlay);
+    return () => {
+      root.removeAttribute("data-site-theme");
+      root.removeAttribute("data-site-theme-text");
+      root.style.removeProperty("--pj-theme-section-overlay");
+    };
+  }, [veil, overlay, sectionText]);
   if (!data || !shown) return null;
   return <DesignLayers design={data.design} urls={data.urls} backgroundUrl={data.backgroundUrl} animations={data.animations} />;
 }

@@ -1,3 +1,10 @@
+# Order 76 — Website Background Clarity and Text Contrast
+- [x] Existing theme configuration now carries an adjustable section overlay (0–100%, default 0%) and a Light/Dark direct-text setting; drafts, frozen publication snapshots and public loading use the same existing reader. No database migration.
+- [x] Existing theme editor: overlay slider and text selector in EN/RU/UK/PL/DE/FR; background opacity, brightness and contrast controls remain separate and unchanged.
+- [x] The fixed 62% veil is replaced by the saved setting. Homepage, shared public-information headers and the eligible customer dashboard header use the same rules; only explicitly marked headings/subtitles change colour, while cards, buttons, dialogs, navigation and other surfaces keep their own colours.
+- [x] Existing real desktop/mobile site previews receive both settings through the current in-memory draft preview. Theme/page visibility and scheduling are unchanged; disabling the theme removes all added attributes and restores the standard appearance.
+- [ ] By request: no tests, audits, browser checks, provider calls or paid generations performed.
+
 # Order 75 — Targeted Storage and Database Access Protection
 - [x] Confirmed the saved Security findings and the current policies, bucket privacy, references and customer readers; no additional scan or broad audit.
 - [x] Migrations 0204–0205: six private buckets retain their location/privacy; website read rules now require exact published references, ownership or existing section grants; library reads require active tracks or music staff. Legacy owner signing requires the actual storage owner, never only a customer-editable reference.

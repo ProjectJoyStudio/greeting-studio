@@ -19,11 +19,11 @@ export function PageHeader({
             {eyebrow}
           </span>
         )}
-        <h1 className="mt-6 max-w-3xl font-display text-4xl font-semibold leading-[1.05] tracking-tight md:text-5xl lg:text-6xl">
+        <h1 className="pj-theme-text mt-6 max-w-3xl font-display text-4xl font-semibold leading-[1.05] tracking-tight md:text-5xl lg:text-6xl">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-5 max-w-2xl text-base text-muted-foreground md:text-lg">
+          <p className="pj-theme-text-muted mt-5 max-w-2xl text-base text-muted-foreground md:text-lg">
             {subtitle}
           </p>
         )}

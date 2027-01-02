@@ -70,11 +70,11 @@ function Hero() {
             <Sparkles className="h-3.5 w-3.5 text-primary" />
             {t("hero_eyebrow")}
           </span>
-          <h1 className="mt-5 font-display text-5xl font-semibold leading-[1.03] tracking-tight md:text-6xl lg:text-7xl">
+          <h1 className="pj-theme-text mt-5 font-display text-5xl font-semibold leading-[1.03] tracking-tight md:text-6xl lg:text-7xl">
             {title.split("\n").map((line, i) => (
               <span key={i} className="block">
                 {i === 1 ? (
-                  <span className="bg-gold-gradient bg-clip-text text-transparent">
+                  <span className="pj-theme-text bg-gold-gradient bg-clip-text text-transparent">
                     {line}
                   </span>
                 ) : (
@@ -83,7 +83,7 @@ function Hero() {
               </span>
             ))}
           </h1>
-          <p className="mt-5 max-w-xl text-lg text-muted-foreground">{t("hero_sub")}</p>
+          <p className="pj-theme-text-muted mt-5 max-w-xl text-lg text-muted-foreground">{t("hero_sub")}</p>
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Link

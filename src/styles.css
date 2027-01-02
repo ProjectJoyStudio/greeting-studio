@@ -307,21 +307,44 @@
 /*
  * Website design: theme-aware page sections. Only while a published theme
  * background is shown on the page (SiteDesignLayer sets data-site-theme on
- * <html>), a full-width section marked pj-theme-section swaps its own opaque
- * background for a light veil of the page colour, so the theme shows through
- * and the text on it stays readable. Cards, buttons, the header and the footer
- * keep their own backgrounds. Without the attribute nothing here applies.
+ * <html>), a section marked pj-theme-section swaps its own opaque background
+ * for the theme's adjustable veil. Only text explicitly marked pj-theme-text
+ * or pj-theme-text-muted changes colour; cards, buttons, navigation, dialogs
+ * and other independent surfaces keep their own colours. Without the
+ * attributes nothing here applies, so the standard appearance is unchanged.
  */
+html[data-site-theme-text="light"] {
+  --pj-theme-section-text: var(--background);
+  --pj-theme-section-text-muted: color-mix(in oklab, var(--background) 80%, var(--foreground));
+}
+html[data-site-theme-text="dark"] {
+  --pj-theme-section-text: var(--foreground);
+  --pj-theme-section-text-muted: var(--muted-foreground);
+}
 @media (width >= 48rem) {
   html[data-site-theme~="desktop"] .pj-theme-section {
     background-image: none;
-    background-color: color-mix(in oklab, var(--background) 62%, transparent);
+    background-color: color-mix(in oklab, var(--background) var(--pj-theme-section-overlay, 0%), transparent);
+  }
+  html[data-site-theme~="desktop"] .pj-theme-section .pj-theme-text {
+    background-image: none;
+    color: var(--pj-theme-section-text, var(--foreground));
+  }
+  html[data-site-theme~="desktop"] .pj-theme-section .pj-theme-text-muted {
+    color: var(--pj-theme-section-text-muted, var(--muted-foreground));
   }
 }
 @media (width < 48rem) {
   html[data-site-theme~="mobile"] .pj-theme-section {
     background-image: none;
-    background-color: color-mix(in oklab, var(--background) 62%, transparent);
+    background-color: color-mix(in oklab, var(--background) var(--pj-theme-section-overlay, 0%), transparent);
+  }
+  html[data-site-theme~="mobile"] .pj-theme-section .pj-theme-text {
+    background-image: none;
+    color: var(--pj-theme-section-text, var(--foreground));
+  }
+  html[data-site-theme~="mobile"] .pj-theme-section .pj-theme-text-muted {
+    color: var(--pj-theme-section-text-muted, var(--muted-foreground));
   }
 }
 
