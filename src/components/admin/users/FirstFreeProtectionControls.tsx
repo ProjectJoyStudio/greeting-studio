@@ -18,6 +18,7 @@ export function FirstFreeProtectionControls() {
   const [daily, setDaily] = useState('');
   const [ip, setIp] = useState('0');
   const [windowMinutes, setWindowMinutes] = useState('60');
+  const [captcha, setCaptcha] = useState(false);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -26,6 +27,7 @@ export function FirstFreeProtectionControls() {
     setDaily(query.data.dailyLimit === null ? '' : String(query.data.dailyLimit));
     setIp(String(query.data.ipLimit));
     setWindowMinutes(String(query.data.ipWindowMinutes));
+    setCaptcha(query.data.captchaEnabled);
   }, [query.data]);
   const mutation = useMutation({ mutationFn: save, onSuccess: async () => {
     setNote(L('saved')); setReason('');
@@ -46,7 +48,7 @@ export function FirstFreeProtectionControls() {
       <p className="text-xs text-muted-foreground">{query.data.day} UTC. {L('stats')}</p>
       <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={event => {
         event.preventDefault();
-        const parsed = protectionSettingsSchema.safeParse({ dailyLimit: unlimited ? null : (daily.trim() ? Number(daily) : NaN), ipLimit: ip.trim() ? Number(ip) : NaN, ipWindowMinutes: Number(windowMinutes), captchaEnabled: false, reason });
+        const parsed = protectionSettingsSchema.safeParse({ dailyLimit: unlimited ? null : (daily.trim() ? Number(daily) : NaN), ipLimit: ip.trim() ? Number(ip) : NaN, ipWindowMinutes: Number(windowMinutes), captchaEnabled: captcha, reason });
         if (!parsed.success) { setNote(L('invalid')); return; }
         setNote(''); mutation.mutate({ data: parsed.data });
       }}>
@@ -55,8 +57,9 @@ export function FirstFreeProtectionControls() {
         <label className="text-sm">{L('ip')}<input type="number" min={0} max={10000} step={1} value={ip} disabled={mutation.isPending} onChange={e => setIp(e.target.value)} className={inputClass}/></label>
         <label className="text-sm">{L('window')}<input type="number" min={1} max={1440} step={1} value={windowMinutes} disabled={mutation.isPending} onChange={e => setWindowMinutes(e.target.value)} className={inputClass}/></label>
         <p className="text-xs text-muted-foreground sm:col-span-2">{L('ipNote')}</p>
-        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" role="switch" checked={false} disabled/>{L('captcha')}</label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" role="switch" aria-checked={captcha} checked={captcha} disabled={mutation.isPending || (!query.data.captchaReady && !captcha)} onChange={e => setCaptcha(e.target.checked)}/>{L('captcha')}</label>
         <p className="text-xs text-muted-foreground sm:col-span-2">{L('captchaNote')}</p>
+        {!query.data.captchaReady ? <p role="note" className="text-xs font-medium sm:col-span-2">{L(query.data.captchaEnabled ? 'captchaBroken' : 'captchaLocked')}</p> : null}
         <label className="text-sm sm:col-span-2">{L('reason')}<input value={reason} minLength={3} maxLength={500} required disabled={mutation.isPending} onChange={e => setReason(e.target.value)} className={inputClass}/></label>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button type="submit" disabled={mutation.isPending || reason.trim().length < 3} className="rounded-xl bg-gold-gradient px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">{L('save')}</button>

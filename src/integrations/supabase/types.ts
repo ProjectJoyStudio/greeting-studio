@@ -5676,6 +5676,31 @@ export type Database = {
         }
         Relationships: []
       }
+      first_free_captcha_passes: {
+        Row: {
+          consumed_at: string | null
+          expires_at: string
+          token_hash: string
+          user_id: string
+          verified_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          consumed_at?: string | null
+          expires_at: string
+          token_hash: string
+          user_id: string
+          verified_at?: string
+        }
+        Update: {
+          consumed_at?: string | null
+          expires_at?: string
+          token_hash?: string
+          user_id?: string
+          verified_at?: string
+        }
+        Relationships: []
+      }
       first_free_claim_days: {
         Row: {
           accepted: number
@@ -16982,6 +17007,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      admin_save_first_free_protection_checked: {
+        Args: {
+          _actor: string
+          _captcha_enabled: boolean
+          _captcha_keys_ready: boolean
+          _daily_limit: number
+          _ip_limit: number
+          _ip_window_minutes: number
+          _reason: string
+        }
+        Returns: boolean
+      }
       admin_save_live_retention: {
         Args: {
           _actor: string
@@ -18781,6 +18818,10 @@ export type Database = {
       reconcile_generator_capacity: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      record_first_free_captcha_pass: {
+        Args: { _token_hash: string; _user_id: string }
+        Returns: boolean
       }
       record_memory_book_renewal_failure: {
         Args: { _book: string; _cycle: string; _version: string }

@@ -49,6 +49,8 @@ import {
 } from "@/lib/greeting-card/attempts.functions";
 import { withAuthRetry } from "@/lib/auth/resume-retry";
 import { getFirstFreeStatus } from "@/lib/entitlements/first-free.functions";
+import { getFirstFreeCaptcha } from "@/lib/entitlements/protection.functions";
+import { FirstFreeCaptcha } from "@/components/greeting-card/FirstFreeCaptcha";
 import { firstFreeErrorKey } from "@/lib/entitlements/first-free";
 import {
   attemptState,
@@ -204,6 +206,17 @@ function CreateCardPage() {
     enabled: Boolean(user),
     staleTime: 0,
   });
+  // Robot check for the free card: asked only while the Super Admin switch is on.
+  const fetchFreeCaptcha = useServerFn(getFirstFreeCaptcha);
+  const { data: freeCaptcha, refetch: refetchFreeCaptcha } = useQuery({
+    queryKey: ["first-free-captcha", user?.id ?? null],
+    queryFn: () => fetchFreeCaptcha(),
+    enabled: Boolean(user) && Boolean(firstFree && !firstFree.used),
+    staleTime: 60_000,
+  });
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
+  const [captchaDown, setCaptchaDown] = useState(false);
 
   const [stage, setStage] = useState<Stage>("edit");
   const [photosSession, setPhotosSession] = useState("");
@@ -612,11 +625,19 @@ function CreateCardPage() {
       return;
     }
     if (!sessionKey || startingRef.current) return;
+    if (freeCaptcha?.required && !captchaToken) {
+      toast.error(t(freeCaptcha.siteKey ? "ff_err_captcha_required" : "ff_err_captcha"));
+      return;
+    }
     startingRef.current = true;
     setBuying(true);
     try {
-      const res = await runStartFree({ data: { sessionKey, language: lang } });
+      const res = await runStartFree({ data: { sessionKey, language: lang, ...(captchaToken ? { captchaToken } : {}) } });
+      // A token is valid for one request only, whatever the answer.
+      setCaptchaToken(null);
+      setCaptchaRound((n) => n + 1);
       if (!res.ok) {
+        if (res.errorCode.startsWith("captcha_")) void refetchFreeCaptcha();
         toast.error(
           t(firstFreeErrorKey(res.errorCode)),
         );
@@ -1072,10 +1093,27 @@ function CreateCardPage() {
 
                     firstFree && !firstFree.used ? (
                     <div className="space-y-1">
+                      {freeCaptcha?.required ? (
+                        freeCaptcha.siteKey ? (
+                          <>
+                            <FirstFreeCaptcha
+                              siteKey={freeCaptcha.siteKey}
+                              lang={lang}
+                              round={captchaRound}
+                              label={t("ff_captcha_label")}
+                              onToken={(token) => { setCaptchaToken(token); if (token) setCaptchaDown(false); }}
+                              onUnavailable={() => setCaptchaDown(true)}
+                            />
+                            {captchaDown ? <p role="alert" className="text-xs text-destructive">{t("ff_err_captcha_unavailable")}</p> : null}
+                          </>
+                        ) : (
+                          <p role="alert" className="text-xs text-destructive">{t("ff_err_captcha")}</p>
+                        )
+                      ) : null}
                       <button
                         type="button"
                         onClick={handleStartFreeCard}
-                        disabled={buying || generating}
+                        disabled={buying || generating || Boolean(freeCaptcha?.required && !captchaToken)}
                         className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-60"
                       >
                         {buying || generating ? (

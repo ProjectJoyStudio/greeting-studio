@@ -7,19 +7,23 @@ export const getFirstFreeProtection = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase.rpc('admin_first_free_protection');
     if (error) throw new Error(error.message);
-    return protectionStatusSchema.parse(data);
+    const { captchaKeysReady } = await import('./protection.server');
+    return { ...protectionStatusSchema.parse(data), captchaReady: captchaKeysReady() };
   });
 
 export const saveFirstFreeProtection = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => protectionSettingsSchema.parse(input))
   .handler(async ({ data, context }) => {
-    // Generated RPC arguments type nullable PostgreSQL integers as numbers; null means no cap.
-    const { error } = await context.supabase.rpc('admin_save_first_free_protection', {
-      _daily_limit: data.dailyLimit as number, _ip_limit: data.ipLimit,
-      _ip_window_minutes: data.ipWindowMinutes, _captcha_enabled: data.captchaEnabled,
-      _reason: data.reason,
-    });
-    if (error) throw new Error(error.message);
+    const { saveProtection } = await import('./protection.server');
+    await saveProtection(context.userId, data);
     return { saved: true };
+  });
+
+/** Whether the signed-in customer must pass the robot check before a free card, and the public site key. */
+export const getFirstFreeCaptcha = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const { customerCaptcha } = await import('./protection.server');
+    return customerCaptcha();
   });

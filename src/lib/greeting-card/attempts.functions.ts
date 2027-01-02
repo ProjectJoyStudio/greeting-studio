@@ -218,10 +218,12 @@ row.free_grant ? FREE_FIRST_CARD_ATTEMPTS : 0,
  */
 export const startFreeFirstCard = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { sessionKey: string; language?: string }) => {
+  .inputValidator((input: { sessionKey: string; language?: string; captchaToken?: string }) => {
     const sessionKey = String(input?.sessionKey ?? "").slice(0, 64);
     if (!sessionKey) throw new Error("session_required");
-    return { sessionKey, language: String(input?.language ?? "en").slice(0, 5) };
+    // One character over the limit survives so an oversized token is rejected, not truncated into a different one.
+    const captchaToken = typeof input?.captchaToken === "string" ? input.captchaToken.slice(0, 2049) : "";
+    return { sessionKey, language: String(input?.language ?? "en").slice(0, 5), ...(captchaToken ? { captchaToken } : {}) };
   })
   .handler(
     async ({
@@ -231,7 +233,7 @@ export const startFreeFirstCard = createServerFn({ method: "POST" })
       { ok: true; attempts: CardAttemptState } | { ok: false; errorCode: string }
     > => {
       const { claimFreeCard } = await import('@/lib/entitlements/protection.server');
-      const result = await claimFreeCard(context.userId, { sessionKey: data.sessionKey, language: data.language });
+      const result = await claimFreeCard(context.userId, { sessionKey: data.sessionKey, language: data.language, ...(data.captchaToken ? { captchaToken: data.captchaToken } : {}) });
       if (!result.ok) return { ok: false, errorCode: result.errorCode };
       return {
         ok: true,

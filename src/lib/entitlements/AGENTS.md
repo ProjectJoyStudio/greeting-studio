@@ -1,0 +1,1 @@
+- First Free Greeting CAPTCHA: only `claimFreeCard` (src/lib/entitlements/protection.server.ts) verifies Turnstile tokens and records a single-use pass; the atomic claim function consumes the pass when the switch is on, and activation goes through the service-only checked save that requires both keys — so no caller can grant a free card around the check.

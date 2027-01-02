@@ -1415,6 +1415,13 @@
       "when": 1798892296927,
       "tag": "0201_first_free_new_identity_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1798892927162,
+      "tag": "0202_first_free_turnstile_passes",
+      "breakpoints": true
     }
   ]
 }

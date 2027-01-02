@@ -15,6 +15,7 @@ interface ClaimInput {
   relationship?: string;
   occasion?: string;
   message?: string;
+  captchaToken?: string;
 }
 
 /** Current signed-in user's entitlement status. */
@@ -55,6 +56,7 @@ export const claimFirstFreeGreeting = createServerFn({ method: "POST" })
       language: data.language ?? 'en',
       ...(data.title !== undefined ? { title: data.title } : {}),
       ...(data.message !== undefined ? { message: data.message } : {}),
+      ...(typeof data.captchaToken === 'string' && data.captchaToken ? { captchaToken: data.captchaToken.slice(0, 2049) } : {}),
       recipientData: { name: data.recipientName ?? null, relationship: data.relationship ?? null, occasion: data.occasion ?? null },
     });
     if (!result.ok) throw new Error(result.errorCode);

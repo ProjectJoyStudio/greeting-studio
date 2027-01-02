@@ -34,6 +34,10 @@ export function firstFreeErrorKey(message: string | undefined | null): string {
   if (m.includes("email_not_verified")) return "ff_err_verified_email";
   if (m.includes("daily_limit_reached")) return "ff_err_daily_limit";
   if (m.includes("captcha_not_configured")) return "ff_err_captcha";
+  if (m.includes("captcha_required")) return "ff_err_captcha_required";
+  if (m.includes("captcha_invalid")) return "ff_err_captcha_invalid";
+  if (m.includes("captcha_expired")) return "ff_err_captcha_expired";
+  if (m.includes("captcha_unavailable")) return "ff_err_captcha_unavailable";
   if (m.includes("already_used")) return "ff_err_already_used";
   if (m.includes("product_not_eligible")) return "ff_err_product";
   if (m.includes("not_authenticated") || m.includes("unauthorized")) return "ff_err_auth";

@@ -1,3 +1,12 @@
+# Order 74.1 — First Free Greeting CAPTCHA (Cloudflare Turnstile)
+- [x] Database: migration 0202 — the "always off" lock on the existing CAPTCHA switch is replaced by a server-checked activation; protected single-use list of passed checks; the atomic claim consumes one pass when the switch is on; settings are saved through a service-only, Super Admin-checked function (old one retired).
+- [x] Customer challenge on the Create Card free-card button, loaded only while the switch is on; token verified on the server with Cloudflare before the atomic claim; missing, invalid, expired and reused tokens are refused; direct requests without a pass are refused by the database.
+- [x] Existing switch in the First Free Greeting panel can be turned on only when both keys are saved; turning off is always possible; changes go to the Activity Log. Switch remains off.
+- [x] Customer and admin texts in six languages.
+- [ ] Owner actions before use: create the Turnstile widget at Cloudflare, save the two keys (TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY) in the project secrets, then switch the check on. Nothing was connected or activated.
+- [ ] Not verified against Cloudflare: no provider call was made, so the live exchange is untested. Verification failures refused before the claim are not added to "Rejected today".
+- [ ] By request: tests (updated, not run), audits, browser checks, provider calls and paid generations not performed. IP limiting stays deferred.
+
 # Order 74 — First Free Greeting Abuse Protection
 - [x] Database changes: migrations 0199–0201; three service-only protected tables, atomic claim, recovery identity trigger, scoped availability and audited Super Admin settings.
 - [x] Confirmed-email checks, protected HMAC normalized-email identity surviving account deletion, existing failure/manual restoration retained.
@@ -6,7 +15,7 @@
 - [x] Existing image reservation, recovery, photos, library music availability, paid-music prohibition and credit logic reused unchanged.
 - [x] Owner answer: IP limiting deferred. No network restriction implemented.
 - [x] Owner daily allowance: 100 accepted claims per UTC day, saved with the existing Activity Log; CAPTCHA off and IP enforcement deferred.
-- [ ] Turnstile external connection, customer challenge and verification integration/activation await separate authorization. Preparation is fail-closed and cannot be enabled yet.
+- [x] Turnstile challenge and server verification completed in Order 74.1 (still off; keys not configured).
 - [ ] Historical deleted accounts whose email was already lost cannot be reconstructed; live historical identities are backfilled. Counters start at deployment, not historical totals or finished-image counts.
 - [ ] By request: tests (updated, not run), audits, browser checks, provider calls and paid generations not performed.
 
