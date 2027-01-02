@@ -1,3 +1,15 @@
+# Order 74 — First Free Greeting Abuse Protection
+- [x] Database changes: migrations 0199–0201; three service-only protected tables, atomic claim, recovery identity trigger, scoped availability and audited Super Admin settings.
+- [x] Confirmed-email checks, protected HMAC normalized-email identity surviving account deletion, existing failure/manual restoration retained.
+- [x] One ordinary card/one free attempt: order, entitlement, session, identity and daily counter commit atomically; same-session replay returns the original grant. Legacy direct claim RPC no longer callable by customers.
+- [x] Extend the existing First Free Greeting panel with Super Admin-only daily cap (100 accepted claims per UTC day, owner-selected), preparation-only IP values, locked-off CAPTCHA switch, daily accepted/rejected/remaining counters and audited settings saves; EN/RU/UK/PL/DE/FR.
+- [x] Existing image reservation, recovery, photos, library music availability, paid-music prohibition and credit logic reused unchanged.
+- [x] Owner answer: IP limiting deferred. No network restriction implemented.
+- [x] Owner daily allowance: 100 accepted claims per UTC day, saved with the existing Activity Log; CAPTCHA off and IP enforcement deferred.
+- [ ] Turnstile external connection, customer challenge and verification integration/activation await separate authorization. Preparation is fail-closed and cannot be enabled yet.
+- [ ] Historical deleted accounts whose email was already lost cannot be reconstructed; live historical identities are backfilled. Counters start at deployment, not historical totals or finished-image counts.
+- [ ] By request: tests (updated, not run), audits, browser checks, provider calls and paid generations not performed.
+
 # Order 73.1.1 — Live Cards Draft Corrections
 - [x] Removing the last photograph of a photo-only draft offers "Delete Draft" or "Continue Editing"; deletion needs a second explicit confirmation and uses the existing recycle-bin rules (restore stays a staff action). The typed description stays in the field; paid attempts stay with the draft and are named in the confirmation.
 - [x] A kept draft is shown as "Draft without photographs" on the Live Cards page and in the account list.

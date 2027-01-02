@@ -1394,6 +1394,27 @@
       "when": 1798888896092,
       "tag": "0198_live_card_photo_drafts_all_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798892070660,
+      "tag": "0199_first_free_identity_atomic_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1798892144671,
+      "tag": "0200_first_free_identity_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 201,
+      "version": "7",
+      "when": 1798892296927,
+      "tag": "0201_first_free_new_identity_availability",
+      "breakpoints": true
     }
   ]
 }

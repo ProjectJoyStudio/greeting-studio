@@ -49,6 +49,7 @@ import {
 } from "@/lib/greeting-card/attempts.functions";
 import { withAuthRetry } from "@/lib/auth/resume-retry";
 import { getFirstFreeStatus } from "@/lib/entitlements/first-free.functions";
+import { firstFreeErrorKey } from "@/lib/entitlements/first-free";
 import {
   attemptState,
   spentCredits,
@@ -617,7 +618,7 @@ function CreateCardPage() {
       const res = await runStartFree({ data: { sessionKey, language: lang } });
       if (!res.ok) {
         toast.error(
-          res.errorCode === "already_used" ? t("gc_free_used_note") : t("gc_err_generate"),
+          t(firstFreeErrorKey(res.errorCode)),
         );
         void refetchFirstFree();
         return;

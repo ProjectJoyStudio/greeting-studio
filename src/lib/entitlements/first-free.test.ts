@@ -8,12 +8,12 @@ import {
 } from "./first-free";
 
 describe("eligible products", () => {
-  it("allows exactly greeting card and animated greeting", () => {
-    expect([...FIRST_FREE_ELIGIBLE_PRODUCTS]).toEqual(["card", "animated"]);
+  it("allows exactly one ordinary greeting card", () => {
+    expect([...FIRST_FREE_ELIGIBLE_PRODUCTS]).toEqual(["card"]);
   });
 
   it("rejects every premium / high-cost product", () => {
-    for (const p of ["video-greeting", "video-clip", "cartoon", "premium", "song", "fairy-tale", "corporate"]) {
+    for (const p of ["animated", "video-greeting", "video-clip", "cartoon", "premium", "song", "fairy-tale", "corporate"]) {
       expect(isFirstFreeEligibleProduct(p)).toBe(false);
     }
   });
@@ -49,4 +49,10 @@ describe("returning to the intended free flow after sign-in", () => {
     expect(sanitizeRedirect("//evil.example")).toBe("/free-greeting");
     expect(sanitizeRedirect(null, "/dashboard")).toBe("/dashboard");
   });
+});
+// Prepared here, not executed without the owner's authorization.
+describe('protected claim refusals', () => {
+  it('requires a verified email', () => expect(firstFreeErrorKey('email_not_verified')).toBe('ff_err_verified_email'));
+  it('shows a temporary daily allowance refusal', () => expect(firstFreeErrorKey('daily_limit_reached')).toBe('ff_err_daily_limit'));
+  it('does not hide missing CAPTCHA readiness', () => expect(firstFreeErrorKey('captcha_not_configured')).toBe('ff_err_captcha'));
 });

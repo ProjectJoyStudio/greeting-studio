@@ -3,6 +3,9 @@ import type { Dict, Lang } from "../types";
 /** Strings for the one-time "First Greeting for Free" entitlement. */
 export const FIRST_FREE_I18N: Record<Lang, Dict> = {
   en: {
+    ff_err_verified_email: "Verify your email address before claiming the free card.",
+    ff_err_daily_limit: "Today’s free-card allowance has been reached. Please try again tomorrow (UTC).",
+    ff_err_captcha: "Free-card verification is not configured. Please contact support.",
     ff_nav: "First greeting free",
     ff_title: "Your first greeting is free",
     ff_sub: "Every Project Joy account includes one free greeting. It never expires — use it whenever the right moment comes.",
@@ -53,6 +56,9 @@ export const FIRST_FREE_I18N: Record<Lang, Dict> = {
     ff_admin_only_super: "Only a super-administrator can restore the entitlement.",
   },
   ru: {
+    ff_err_verified_email: "Подтвердите email перед получением бесплатной открытки.",
+    ff_err_daily_limit: "Дневной лимит бесплатных открыток исчерпан. Попробуйте завтра (UTC).",
+    ff_err_captcha: "Проверка бесплатной открытки не настроена. Обратитесь в поддержку.",
     ff_nav: "Первое поздравление бесплатно",
     ff_title: "Ваше первое поздравление — в подарок",
     ff_sub: "Каждому аккаунту Project Joy доступно одно бесплатное поздравление. Оно не сгорает — воспользуйтесь им в любой момент.",
@@ -103,6 +109,9 @@ export const FIRST_FREE_I18N: Record<Lang, Dict> = {
     ff_admin_only_super: "Восстановить право может только супер-администратор.",
   },
   de: {
+    ff_err_verified_email: "Bestätige deine E-Mail-Adresse, bevor du die kostenlose Karte anforderst.",
+    ff_err_daily_limit: "Das heutige Gratis-Kartenlimit ist erreicht. Versuche es morgen erneut (UTC).",
+    ff_err_captcha: "Die Prüfung der kostenlosen Karte ist nicht eingerichtet. Bitte kontaktiere den Support.",
     ff_nav: "Erster Gruß gratis",
     ff_title: "Dein erster Gruß ist kostenlos",
     ff_sub: "Jedes Project-Joy-Konto enthält einen kostenlosen Gruß. Er verfällt nie — nutze ihn, wann immer der richtige Moment kommt.",
@@ -153,6 +162,9 @@ export const FIRST_FREE_I18N: Record<Lang, Dict> = {
     ff_admin_only_super: "Nur ein Super-Administrator kann den Anspruch wiederherstellen.",
   },
   uk: {
+    ff_err_verified_email: "Підтвердьте email перед отриманням безкоштовної листівки.",
+    ff_err_daily_limit: "Денний ліміт безкоштовних листівок вичерпано. Спробуйте завтра (UTC).",
+    ff_err_captcha: "Перевірку безкоштовної листівки не налаштовано. Зверніться до підтримки.",
     ff_nav: "Перше привітання безкоштовно",
     ff_title: "Ваше перше привітання — у подарунок",
     ff_sub: "Кожен акаунт Project Joy має одне безкоштовне привітання. Воно не згорає — скористайтеся ним у слушний момент.",
@@ -203,6 +215,9 @@ export const FIRST_FREE_I18N: Record<Lang, Dict> = {
     ff_admin_only_super: "Відновити право може лише супер-адміністратор.",
   },
   fr: {
+    ff_err_verified_email: "Vérifiez votre adresse e-mail avant de demander la carte gratuite.",
+    ff_err_daily_limit: "Le quota de cartes gratuites du jour est atteint. Réessayez demain (UTC).",
+    ff_err_captcha: "La vérification de la carte gratuite n’est pas configurée. Contactez le support.",
     ff_nav: "Premier vœu offert",
     ff_title: "Votre premier vœu est offert",
     ff_sub: "Chaque compte Project Joy inclut un vœu gratuit. Il n'expire jamais — utilisez-le au bon moment.",
@@ -253,6 +268,9 @@ export const FIRST_FREE_I18N: Record<Lang, Dict> = {
     ff_admin_only_super: "Seul un super-administrateur peut restaurer ce droit.",
   },
   pl: {
+    ff_err_verified_email: "Potwierdź adres e-mail przed odebraniem darmowej kartki.",
+    ff_err_daily_limit: "Dzisiejszy limit darmowych kartek został osiągnięty. Spróbuj jutro (UTC).",
+    ff_err_captcha: "Weryfikacja darmowej kartki nie jest skonfigurowana. Skontaktuj się z pomocą.",
     ff_nav: "Pierwsze życzenia gratis",
     ff_title: "Twoje pierwsze życzenia są za darmo",
     ff_sub: "Każde konto Project Joy zawiera jedne darmowe życzenia. Nigdy nie wygasają — wykorzystaj je w odpowiedniej chwili.",

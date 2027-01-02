@@ -6,8 +6,8 @@
 // only mirrors the server rules so the UI can stay consistent.
 // ---------------------------------------------------------------------------
 
-/** The only two products that may ever consume the first-free entitlement. */
-export const FIRST_FREE_ELIGIBLE_PRODUCTS = ["card", "animated"] as const;
+/** New free claims are ordinary cards only; historical product records are retained. */
+export const FIRST_FREE_ELIGIBLE_PRODUCTS = ["card"] as const;
 export type FirstFreeProduct = (typeof FIRST_FREE_ELIGIBLE_PRODUCTS)[number];
 
 export function isFirstFreeEligibleProduct(value: unknown): value is FirstFreeProduct {
@@ -31,6 +31,9 @@ export const FIRST_FREE_UNKNOWN: FirstFreeStatus = {
 /** Maps a database error code to a localized message key. */
 export function firstFreeErrorKey(message: string | undefined | null): string {
   const m = (message ?? "").toLowerCase();
+  if (m.includes("email_not_verified")) return "ff_err_verified_email";
+  if (m.includes("daily_limit_reached")) return "ff_err_daily_limit";
+  if (m.includes("captcha_not_configured")) return "ff_err_captcha";
   if (m.includes("already_used")) return "ff_err_already_used";
   if (m.includes("product_not_eligible")) return "ff_err_product";
   if (m.includes("not_authenticated") || m.includes("unauthorized")) return "ff_err_auth";

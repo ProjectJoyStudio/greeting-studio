@@ -8,6 +8,7 @@ import {
 
 interface ClaimInput {
   productType: string;
+  sessionKey?: string;
   title?: string;
   language?: string;
   recipientName?: string;
@@ -44,28 +45,20 @@ export const claimFirstFreeGreeting = createServerFn({ method: "POST" })
     if (!isFirstFreeEligibleProduct(input?.productType)) {
       throw new Error("product_not_eligible");
     }
+    if (input.sessionKey !== undefined && (!input.sessionKey || input.sessionKey.length > 64)) throw new Error('session_required');
     return input;
   })
   .handler(async ({ data, context }) => {
-    const { data: rows, error } = await context.supabase.rpc("claim_first_free_greeting", {
-      _product_type: data.productType,
-      _title: data.title ?? undefined,
-      _language: data.language ?? "en",
-      _configuration: { source: "first_free_flow", product_type: data.productType },
-      _recipient_data: {
-        name: data.recipientName ?? null,
-        relationship: data.relationship ?? null,
-        occasion: data.occasion ?? null,
-      },
-      _customer_text: data.message ?? undefined,
+    const { claimFreeCard } = await import('./protection.server');
+    const result = await claimFreeCard(context.userId, {
+      sessionKey: data.sessionKey ?? `first-free:${context.userId}`,
+      language: data.language ?? 'en',
+      ...(data.title !== undefined ? { title: data.title } : {}),
+      ...(data.message !== undefined ? { message: data.message } : {}),
+      recipientData: { name: data.recipientName ?? null, relationship: data.relationship ?? null, occasion: data.occasion ?? null },
     });
-    if (error) throw new Error(error.message);
-    const row = Array.isArray(rows) ? rows[0] : null;
-    return {
-      orderId: row?.order_id ?? null,
-      orderNumber: row?.order_number ?? null,
-      usedAt: row?.used_at ?? null,
-    };
+    if (!result.ok) throw new Error(result.errorCode);
+    return { orderId: result.orderId, orderNumber: result.orderNumber ?? null, usedAt: result.usedAt ?? null };
   });
 
 /**

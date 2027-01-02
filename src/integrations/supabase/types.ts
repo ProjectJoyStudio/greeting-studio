@@ -5676,6 +5676,81 @@ export type Database = {
         }
         Relationships: []
       }
+      first_free_claim_days: {
+        Row: {
+          accepted: number
+          day: string
+          rejected: number
+        }
+        ComputedFields: never
+        Insert: {
+          accepted?: number
+          day: string
+          rejected?: number
+        }
+        Update: {
+          accepted?: number
+          day?: string
+          rejected?: number
+        }
+        Relationships: []
+      }
+      first_free_identities: {
+        Row: {
+          allowed_user: string
+          email_hash: string
+          order_id: string | null
+          updated_at: string
+          used: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_user: string
+          email_hash: string
+          order_id?: string | null
+          updated_at?: string
+          used: boolean
+        }
+        Update: {
+          allowed_user?: string
+          email_hash?: string
+          order_id?: string | null
+          updated_at?: string
+          used?: boolean
+        }
+        Relationships: []
+      }
+      first_free_protection_config: {
+        Row: {
+          captcha_enabled: boolean
+          daily_limit: number | null
+          id: boolean
+          identity_salt: string
+          ip_limit: number
+          ip_window_minutes: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          captcha_enabled?: boolean
+          daily_limit?: number | null
+          id?: boolean
+          identity_salt?: string
+          ip_limit?: number
+          ip_window_minutes?: number
+          updated_at?: string
+        }
+        Update: {
+          captcha_enabled?: boolean
+          daily_limit?: number | null
+          id?: boolean
+          identity_salt?: string
+          ip_limit?: number
+          ip_window_minutes?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       generation_attempts: {
         Row: {
           attempt_number: number
@@ -16756,6 +16831,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_first_free_protection: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_list_credit_accounts: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -16892,6 +16971,16 @@ export type Database = {
           _order: number
         }
         Returns: undefined
+      }
+      admin_save_first_free_protection: {
+        Args: {
+          _captcha_enabled: boolean
+          _daily_limit: number
+          _ip_limit: number
+          _ip_window_minutes: number
+          _reason: string
+        }
+        Returns: boolean
       }
       admin_save_live_retention: {
         Args: {
@@ -17371,6 +17460,17 @@ export type Database = {
       claim_create_card_mp4: {
         Args: { _id: string; _token: string }
         Returns: boolean
+      }
+      claim_first_free_card_atomic: {
+        Args: {
+          _customer_text?: string
+          _language?: string
+          _recipient_data?: Json
+          _session_key: string
+          _title?: string
+          _user_id: string
+        }
+        Returns: Json
       }
       claim_first_free_greeting: {
         Args: {
@@ -17977,6 +18077,7 @@ export type Database = {
         Args: { _operation: string; _verified: boolean }
         Returns: Json
       }
+      first_free_email_hash: { Args: { _user_id: string }; Returns: string }
       freeze_card_draft_backup: { Args: { _key: string }; Returns: boolean }
       freeze_catalog_template_backup: {
         Args: { _key: string }

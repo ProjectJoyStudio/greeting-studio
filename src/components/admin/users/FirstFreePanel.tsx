@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FirstFreeProtectionControls } from "./FirstFreeProtectionControls";
 import { useServerFn } from "@tanstack/react-start";
 import { Gift, Loader2, Search, RotateCcw } from "lucide-react";
 
@@ -158,6 +159,7 @@ export function FirstFreePanel() {
           ) : null}
         </div>
       ) : null}
+      {isSuper ? <FirstFreeProtectionControls /> : null}
     </section>
   );
 }
