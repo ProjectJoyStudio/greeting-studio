@@ -24,18 +24,20 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
     const { pvgSignedUrl, pvgR2PathAllowed } = await import("@/lib/personal-video/storage.server");
     const urls: (string | null)[] = [];
     for (const item of data.items) {
-      if (item.bucket === "r2" && item.path?.startsWith("system/music/")) {
-        const track = await context.supabase.from("music_tracks").select("id").eq("storage_bucket", "r2").eq("storage_path", item.path).eq("is_active", true).maybeSingle();
-        if (track.error) throw new Error("music_library_unavailable");
-        if (!track.data) {
-          const permitted = await context.supabase.rpc("staff_section", { _section: "music", _user_id: context.userId });
-          if (permitted.data !== true) { urls.push(null); continue; }
-        }
+      if (!item.bucket || !item.path || item.path.includes("..")) { urls.push(null); continue; }
+      // Both locations require an exact visible track, even for music staff.
+      // RLS already allows inactive tracks only to the granted music section.
+      if (item.bucket === "music-library" || (item.bucket === "r2" && item.path.startsWith("system/music/"))) {
+        const track = await context.supabase.from("music_tracks").select("id")
+          .eq("storage_bucket", item.bucket).eq("storage_path", item.path).limit(1).maybeSingle();
+        if (track.error || !track.data) { urls.push(null); continue; }
+        urls.push(await memoryBookFileUrl(item.bucket, item.path, PLAY_SECONDS));
+        continue;
       }
       // New Create Card order music must not inherit the generic shared-library
       // signer. RLS, the exact stored reference and the order deadline all apply.
       if (item.bucket === "r2" && item.path?.includes("/standard-card/")) {
-        const operation = await context.supabase.from("music_generation_operations").select("order_id,storage_bucket,storage_path").eq("owner_user_id", context.userId).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
+        const operation = await context.supabase.from("music_generation_operations").select("order_id,storage_bucket,storage_path").eq("owner_user_id", context.userId).eq("storage_bucket", item.bucket).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
         const order = operation.data?.order_id
           ? await context.supabase.from("user_card_attempt_sessions").select("purge_after").eq("id", operation.data.order_id).eq("user_id", context.userId).maybeSingle()
           : { data: null, error: null };
@@ -48,7 +50,7 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
         continue;
       }
       if (item.bucket === "r2" && item.path && (item.path.includes("/live-card/") && item.path.includes("/source/music-") || item.path.includes("/memory-book/") && item.path.includes("/music-"))) {
-        const operation = await context.supabase.from("music_generation_operations").select("product,product_order_id,storage_bucket,storage_path,files_deleted_at").eq("owner_user_id", context.userId).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
+        const operation = await context.supabase.from("music_generation_operations").select("product,product_order_id,storage_bucket,storage_path,files_deleted_at").eq("owner_user_id", context.userId).eq("storage_bucket", item.bucket).eq("storage_path", item.path).eq("status", "succeeded").maybeSingle();
         if (operation.error || !operation.data?.storage_bucket || !operation.data.storage_path || operation.data.files_deleted_at) { urls.push(null); continue; }
         const { productDeadline } = await import("./operations.server");
         const op = operation.data;
@@ -67,14 +69,20 @@ export const resolveMusicUrls = createServerFn({ method: "POST" })
       }
       // Customer-uploaded PVG music in R2: only the owner's own files are signed.
       if (item.bucket === "r2" && item.path && pvgR2PathAllowed(item.path)) {
-        urls.push(await pvgSignedUrl(item.bucket, item.path, PLAY_SECONDS, { userId: context.userId }));
+        const projectId = item.path.split("/")[3];
+        const project = projectId ? await context.supabase.from("pvg_projects").select("id,purge_after,permanently_deleted")
+          .eq("id", projectId).eq("user_id", context.userId).maybeSingle() : null;
+        if (!project?.data || project.error || project.data.permanently_deleted || (project.data.purge_after && Date.parse(project.data.purge_after) <= Date.now())) {
+          urls.push(null); continue;
+        }
+        urls.push(await pvgSignedUrl(item.bucket, item.path, PLAY_SECONDS, { userId: context.userId, projectId }));
         continue;
       }
-      urls.push(
-        item.bucket && item.path
-          ? await memoryBookFileUrl(item.bucket, item.path, PLAY_SECONDS)
-          : null,
-      );
+      // No generic privileged R2 fallback. Legacy customer recordings/music
+      // keep their existing storage RLS, including owner and staff permissions.
+      if (item.bucket === "r2") { urls.push(null); continue; }
+      const { data: signed, error } = await context.supabase.storage.from(item.bucket).createSignedUrl(item.path, PLAY_SECONDS);
+      urls.push(error ? null : signed?.signedUrl ?? null);
     }
     return { urls };
   });

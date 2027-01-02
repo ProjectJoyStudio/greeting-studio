@@ -67,7 +67,11 @@ export const adminVerifyPreviews = createServerFn({ method: "POST" })
 export const ensureVoicePreview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { voiceId: string; language: string }) => input)
-  .handler(async ({ data }): Promise<{ url: string | null }> => {
+  .handler(async ({ data, context }): Promise<{ url: string | null }> => {
+    // Customer playback cannot reopen an inactive voice by naming it directly.
+    const { data: voice, error } = await context.supabase.from("voice_library").select("id")
+      .eq("external_voice_id", data.voiceId).eq("is_active", true).limit(1).maybeSingle();
+    if (error || !voice) return { url: null };
     const { ensurePreviewUrl } = await import("./library.server");
     return ensurePreviewUrl(data.voiceId, data.language);
   });

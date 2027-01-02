@@ -13,8 +13,9 @@ export interface VoicePreview {
   language: string;
   audioUrl: string | null;
   durationSeconds: number;
-  characterCount: number;
-  generatedAt: string;
+  /** Preparation details are returned only to authorized voice staff. */
+  characterCount?: number;
+  generatedAt?: string;
 }
 
 export interface LibraryVoice {

@@ -3,7 +3,8 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { z } from 'zod';
 import { recoveryBookInput,restorationInput } from './recovery';
 export const getRecoveryCustomer=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
- const [r,s]=await Promise.all([context.supabase.from('memory_book_recovery').select('*').eq('user_id',context.userId).eq('state','reserve').order('reserve_until'),context.supabase.from('memory_book_recovery_settings').select('*').single()]);
+ const {supabaseAdmin:db}=await import('@/integrations/supabase/client.server');
+ const [r,s]=await Promise.all([context.supabase.from('memory_book_recovery').select('*').eq('user_id',context.userId).eq('state','reserve').order('reserve_until'),db.from('memory_book_recovery_settings').select('restoration_enabled,restoration_credits').single()]);
  if(r.error || s.error)throw new Error('recovery_read_failed');return {books:r.data ?? [],settings:s.data};
 });
 export const restoreMemoryBook=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(restorationInput).handler(async({data,context})=>{

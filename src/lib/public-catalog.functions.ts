@@ -194,6 +194,11 @@ export const getPublicCatalogPage = createServerFn({ method: "GET" })
     if (assetError) throw assetError;
     const assetById = new Map((assets ?? []).map((a) => [a.id, a]));
     const sign = async (asset: { storage_bucket: string; storage_path: string }) => {
+      // Apply the same public publication check before privileged legacy/R2 signing.
+      const { data: allowed, error } = await supabaseAdmin.rpc("site_media_readable", {
+        _bucket: asset.storage_bucket, _path: asset.storage_path,
+      });
+      if (error || allowed !== true) return null;
       if (isSiteMediaR2(asset.storage_bucket, asset.storage_path)) {
         const { signSiteMedia } = await import("@/lib/site-media/site-media.server");
         return signSiteMedia(asset.storage_path, 60 * 60);

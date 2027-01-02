@@ -1,3 +1,13 @@
+# Order 75 — Targeted Storage and Database Access Protection
+- [x] Confirmed the saved Security findings and the current policies, bucket privacy, references and customer readers; no additional scan or broad audit.
+- [x] Migrations 0204–0205: six private buckets retain their location/privacy; website read rules now require exact published references, ownership or existing section grants; library reads require active tracks or music staff. Legacy owner signing requires the actual storage owner, never only a customer-editable reference.
+- [x] R2 site resolver checks the caller-scoped database publication/permission predicate; generic privileged music signing removed. Library tracks require exact references; legacy customer audio keeps caller-scoped storage rules, and existing product lifecycle checks remain.
+- [x] Raw voice preview records stay voice-staff only; customer DTOs omit preparation timestamps/character counts, while active playback remains through the existing server functions. Direct inactive-voice playback requests denied.
+- [x] Raw recovery settings and tariff rows stay full-administrator only; customer restoration returns only availability/fee, and existing customer price functions remain unchanged. Public taxonomy filters active/visible rows while catalog staff retain all authorized records and writes.
+- [x] Public catalog signing uses the same exact-reference check for legacy and R2 files. Download/share/ad-mode authorization, prices, personal voices, Memory Book sharing/editing/offline exports and language copy not changed.
+- [x] Platform compilation after the targeted code changes: build OK. Database policy readback confirmed migration 0204; the additional physical-owner binding is in migration 0205.
+- [ ] Authorized runtime verification remains pending: no tests, browser checks, provider calls, paid generations or new scans performed, as requested. Previously issued signed links can remain usable until their original expiry.
+
 # Order 74.2 — First Free Greeting IP Rate Protection
 - [x] Database: migration 0203 — on/off switch and restriction duration added to the existing free-card settings; protected address-activity list (keyed identifier only, removed two days after last use); counted gate in front of the atomic claim; the atomic claim refuses calls that skipped the gate while it is on; settings save and status extended, Activity Log records kept.
 - [x] Existing First Free Greeting panel: switch, request limit, counting window, restriction duration and the number of addresses restricted now. Restrictions end by themselves (1 minute to 1 day).

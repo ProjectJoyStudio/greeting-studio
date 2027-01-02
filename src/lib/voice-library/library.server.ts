@@ -100,7 +100,7 @@ async function fetchStudioVoices(): Promise<ElevenVoice[]> {
   throw new Error(`voice_import_failed:${legacy.status}:${detail.slice(0, 300)}`);
 }
 
-function rowToVoice(row: Record<string, any>, previews: Record<string, any>[]): LibraryVoice {
+function rowToVoice(row: Record<string, any>, previews: Record<string, any>[], preparationDetails = true): LibraryVoice {
   return {
     id: row["id"],
     provider: row["provider"],
@@ -119,8 +119,10 @@ function rowToVoice(row: Record<string, any>, previews: Record<string, any>[]): 
       language: p["language"],
       audioUrl: p["signedUrl"] ?? null,
       durationSeconds: Number(p["duration_seconds"] ?? 0),
-      characterCount: Number(p["character_count"] ?? 0),
-      generatedAt: p["generated_at"],
+      ...(preparationDetails ? {
+        characterCount: Number(p["character_count"] ?? 0),
+        generatedAt: p["generated_at"],
+      } : {}),
     })),
   };
 }
@@ -156,7 +158,7 @@ export async function readLibrary(options?: {
     byVoice.set(raw["voice_id"], list);
   }
 
-  const voices = rows.map((row) => rowToVoice(row, byVoice.get(row["id"]) ?? []));
+  const voices = rows.map((row) => rowToVoice(row, byVoice.get(row["id"]) ?? [], !options?.activeOnly));
   if (!options?.completePreviewsOnly) return voices;
   // A voice is offered only when every language really has a playable sample,
   // so a person can never meet an empty preview button.

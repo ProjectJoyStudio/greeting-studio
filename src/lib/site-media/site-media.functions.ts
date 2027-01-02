@@ -13,8 +13,8 @@ import {
 } from "./site-media";
 
 /**
- * Public, read-only: signs website media stored in the working area. Only
- * system/ website addresses are accepted, never customer files.
+ * Read-only: signs exact published references, or files allowed by the caller
+ * ownership/section rules. A system/ prefix alone never grants access.
  */
 export const resolveSiteMediaUrls = createServerFn({ method: "POST" })
   .inputValidator((input: { items?: { bucket: string | null; path: string | null }[] }) => ({
@@ -24,10 +24,13 @@ export const resolveSiteMediaUrls = createServerFn({ method: "POST" })
     })),
   }))
   .handler(async ({ data }): Promise<{ urls: (string | null)[] }> => {
-    const { signSiteMedia } = await import("./site-media.server");
+    const { signSiteMedia, siteMediaReader } = await import("./site-media.server");
+    const db = siteMediaReader();
     const urls: (string | null)[] = [];
     for (const item of data.items) {
-      urls.push(isSiteMediaR2(item.bucket, item.path) ? await signSiteMedia(item.path!) : null);
+      if (!isSiteMediaR2(item.bucket, item.path)) { urls.push(null); continue; }
+      const { data: allowed, error } = await db.rpc("site_media_readable", { _bucket: item.bucket!, _path: item.path! });
+      urls.push(!error && allowed === true ? await signSiteMedia(item.path!) : null);
     }
     return { urls };
   });

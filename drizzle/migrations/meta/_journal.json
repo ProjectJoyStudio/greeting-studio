@@ -1429,6 +1429,20 @@
       "when": 1798893536670,
       "tag": "0203_first_free_ip_rate_protection",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798894977181,
+      "tag": "0204_targeted_media_and_settings_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1798895206936,
+      "tag": "0205_bind_legacy_site_media_owner_to_storage",
+      "breakpoints": true
     }
   ]
 }

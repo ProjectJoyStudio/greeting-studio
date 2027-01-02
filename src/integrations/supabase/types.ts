@@ -19124,6 +19124,10 @@ export type Database = {
         }
         Returns: string
       }
+      site_media_readable: {
+        Args: { _bucket: string; _path: string }
+        Returns: boolean
+      }
       staff_section: {
         Args: { _section: string; _user_id: string }
         Returns: boolean
