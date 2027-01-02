@@ -48,6 +48,8 @@ export interface LiveOrderRow {
   stage: LiveStage;
   images: number;
   animations: number;
+  /** Stored reference photographs of the starting picture; a project may hold only these. */
+  photos: number;
   createdAt: string | null;
   updatedAt: string | null;
   pending: number;
@@ -97,7 +99,7 @@ export type PrimaryState = "recorded" | "no_record" | "deleted" | "other";
 export type CopyState = "none" | "not_started" | "pending" | "verified" | "failed" | "deleted";
 
 export interface LiveFile {
-  role: "image" | "animation" | "final" | "music";
+  role: "image" | "animation" | "final" | "music" | "photo";
   itemId: string;
   provider: "r2" | "legacy";
   key: string;
@@ -123,6 +125,16 @@ export interface LiveImage {
   createdAt: string;
   deletedAt: string | null;
   purgeAfter: string | null;
+  removedAt: string | null;
+}
+
+/** One reference photograph the customer uploaded for the starting picture. */
+export interface LivePhoto {
+  id: string;
+  /** False after the customer removed it from the project; its file stays until the order is removed. */
+  active: boolean;
+  faces: number;
+  createdAt: string;
   removedAt: string | null;
 }
 
@@ -173,6 +185,7 @@ export interface LiveOrderDetails {
   } | null;
   images: LiveImage[];
   animations: LiveAnimation[];
+  photos: LivePhoto[];
   files: LiveFile[];
   mediaAllowed: boolean;
 }

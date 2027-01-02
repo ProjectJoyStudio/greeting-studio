@@ -284,6 +284,68 @@ export const listMyLiveDrafts = createServerFn({ method: "GET" })
       });
     }
 
+    // Projects that hold uploaded photographs but no start picture yet: the
+    // same project record a first picture later continues, shown once.
+    const { data: photoRows } = await context.supabase
+      .from("live_card_photos")
+      .select("id, order_id, storage_path, status, active, created_at")
+      .eq("user_id", context.userId)
+      .is("files_deleted_at", null)
+      .order("created_at", { ascending: true })
+      .limit(1000);
+    const photos = (photoRows ?? []) as { id: string; order_id: string; storage_path: string; status: string; active: boolean; created_at: string }[];
+    if (photos.length) {
+      const { data: orders } = await context.supabase
+        .from("live_card_attempt_sessions")
+        .select("id, session_key")
+        .eq("user_id", context.userId)
+        .in("id", [...new Set(photos.map((p) => p.order_id))])
+        .is("deleted_at", null)
+        .is("purge_started_at", null)
+        .is("permanently_deleted_at", null)
+        .is("first_delivered_at", null);
+      const { signedCustomerUrl, isOwnedCustomerKey } = await import("@/lib/storage/customer-files.server");
+      for (const order of (orders ?? []) as { id: string; session_key: string }[]) {
+        if (covered.has(order.session_key) || grouped.has(order.session_key)) continue;
+        const own = photos.filter((p) => p.order_id === order.id);
+        const usable = own.filter((p) => p.active && p.status === "ready");
+        const cover = usable[0];
+        imageProjects.push({
+          id: order.session_key,
+          status: "photo_draft",
+          title: null,
+          imagePrompt: "",
+          motionPrompt: "",
+          motionPromptEnglish: null,
+          durationSeconds: 0,
+          aspectRatio: null,
+          imageUrl: cover && isOwnedCustomerKey(cover.storage_path, context.userId, "live_card", order.id)
+            ? await signedCustomerUrl("r2", cover.storage_path, 60 * 60 * 12)
+            : null,
+          videoUrl: null,
+          sourceVideoUrl: null,
+          greetingText: "",
+          greetingMode: "manual",
+          greetingKeywords: [],
+          textDesign: normalizeTextDesign(null),
+          isFinalized: false,
+          hasBurnedText: false,
+          soundEnabled: false,
+          music: normalizeLiveCardMusic(null),
+          isShared: false,
+          shareSlug: null,
+          scheduledSendAt: null,
+          priceCredits: null,
+          errorCode: null,
+          kind: "photos",
+          sessionId: order.session_key,
+          // Photographs still in use; removed ones stay stored with the project until it is deleted.
+          variantCount: usable.length,
+          createdAt: own[0]?.created_at ?? new Date(0).toISOString(),
+        });
+      }
+    }
+
     return [...records, ...imageProjects].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   });
 

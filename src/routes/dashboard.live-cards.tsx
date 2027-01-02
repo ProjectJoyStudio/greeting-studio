@@ -82,7 +82,7 @@ function MyLiveCardsPage() {
   const removeProject = useServerFn(discardLiveCardSession);
   const del = useMutation({
     mutationFn: (item: LiveGreetingRecord) =>
-      item.kind === "image"
+      item.kind === "image" || item.kind === "photos"
         ? removeProject({ data: { sessionId: item.sessionId ?? item.id } })
         : remove({ data: { animationId: item.id } }),
     onSuccess: () => {
@@ -118,7 +118,9 @@ function MyLiveCardsPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t("llc_unfinished_sub")}</p>
           <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {unfinished.map((item) => {
-              const imageOnly = item.kind === "image";
+              const photosOnly = item.kind === "photos";
+              // Both stop before the animation and reopen as the same project.
+              const imageOnly = item.kind === "image" || photosOnly;
               const pending =
                 !imageOnly && ["preparing", "queued", "processing", "storing"].includes(item.status);
               const failed = !imageOnly && item.status === "failed";
@@ -134,7 +136,9 @@ function MyLiveCardsPage() {
                       <Film className="absolute inset-0 m-auto h-8 w-8 text-muted-foreground" />
                     )}
                     <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2.5 py-1 text-[11px] font-medium">
-                      {imageOnly
+                      {photosOnly
+                        ? `${t("llc_photos")} · ${item.variantCount ?? 0}`
+                        : imageOnly
                         ? `${t("lc_recent")} · ${item.variantCount ?? 1}`
                         : pending
                           ? t("llc_state_working")
@@ -144,7 +148,7 @@ function MyLiveCardsPage() {
                     </span>
                   </div>
                   <div className="space-y-2 p-4">
-                    <p className="line-clamp-2 text-sm text-foreground">{item.motionPrompt || "—"}</p>
+                    <p className="line-clamp-2 text-sm text-foreground">{photosOnly ? t("llc_photo_draft") : item.motionPrompt || "—"}</p>
                     <p className="text-xs text-muted-foreground">
                       {t("llc_created")}: {new Date(item.createdAt).toLocaleDateString(lang)}
                     </p>

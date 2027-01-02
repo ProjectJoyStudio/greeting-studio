@@ -1380,6 +1380,20 @@
       "when": 1798888026933,
       "tag": "0196_live_card_personal_photographs",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1798888875127,
+      "tag": "0197_live_card_photo_only_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1798888896092,
+      "tag": "0198_live_card_photo_drafts_all_uploads",
+      "breakpoints": true
     }
   ]
 }

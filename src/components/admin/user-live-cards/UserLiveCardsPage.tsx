@@ -212,7 +212,7 @@ function Orders({ rights, t }: { rights: LiveRights; t: T }) {
                         </td>
                         <td className="max-w-[170px] p-3">
                           <p className="break-all text-foreground">{row.key}</p>
-                          <p className="text-muted-foreground">{t("parts", { i: row.images, a: row.animations })}</p>
+                          <p className="text-muted-foreground">{t("parts", { i: row.images, a: row.animations, p: row.photos })}</p>
                         </td>
                         <td className="p-3 text-muted-foreground">
                           <p>{date(row.createdAt)}</p>
@@ -503,6 +503,22 @@ function Details({ order, row, t, date, actions }: {
       </dl>
       {!o?.managed && <p className="text-muted-foreground">{t("d_legacy")}</p>}
       {!order.mediaAllowed && <p className="rounded-lg border border-border/60 p-3 text-muted-foreground">{t("d_no_media")}</p>}
+
+      {order.photos.length > 0 && (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold text-foreground">{t("d_photos")}</h4>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {order.photos.map((photo) => (
+              <li key={photo.id} className="rounded-lg border border-border/60 p-3">
+                <Preview file={fileOf(photo.id, "photo")} kind="image" empty={t("d_no_file")} />
+                <p className="mt-2 break-all text-foreground">{photo.id}</p>
+                <p className="text-muted-foreground">{t("d_photo_faces", { n: photo.faces })} · {date(photo.createdAt)}</p>
+                {!photo.active && <p className="text-muted-foreground">{t("d_photo_removed")}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {order.images.length > 0 && (
         <section>

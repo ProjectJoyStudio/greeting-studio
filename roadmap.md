@@ -1,3 +1,11 @@
+# Order 73.1 — Live Cards Photo-Only Drafts
+- [x] A project with uploaded photographs and no picture is listed as a draft in the customer account ("Unfinished live greeting cards") and in Admin → User Live Cards, using the same project record the first picture continues — never a second entry.
+- [x] "Continue" reopens the project with its photographs; delete uses the existing recycle-bin rules, restore the existing staff restore (same permissions, same audit).
+- [x] Photographs are part of the existing verified R2/B2 order cleanup; an unfinished draft that was not deleted has no deadline and is never removed automatically.
+- [x] Admin details show the photographs and their recorded R2/B2 states; previews only with the existing private-files permission.
+- [x] Six languages. Database: migrations 0197–0198 (staff list and details functions only; no new tables, nothing deleted).
+- [ ] Not run by request: file deletions, tests, audits, browser checks, provider calls and paid generations.
+
 # Order 73 — Personal Photos in Live Cards
 - [x] Starting picture with or without personal photographs; optional photos panel on the picture step, in all six languages (existing Create Card wording reused).
 - [x] Default five photographs and five faces in total; separate Live Cards limits per model in the existing generator settings (changes written to the Activity Log).
@@ -7,7 +15,7 @@
 - [x] Photographs checked before a new attempt package is charged; the same photographs stay with the request through the queue and retries.
 - [x] Photo files included in the existing file search and the existing verified Live Cards order cleanup.
 - [ ] No Live Cards start-image engine is confirmed photo-compatible yet: the owner must choose and switch on a compatible engine (none was activated).
-- [ ] Photographs of a project that never received a picture stay stored: unfinished Live Cards never expire automatically, and such a project is not listed in the account.
+- [x] Projects with photographs but no picture are listed as drafts — Order 73.1.
 - [ ] Not run by request: tests (written, not run), audits, browser and device checks, provider calls and paid generations.
 
 # Order 72.4 — Musical Greeting Card Recovery and Refunds

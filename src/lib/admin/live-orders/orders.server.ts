@@ -108,6 +108,7 @@ export async function searchLiveOrders(search: LiveSearch): Promise<{ rows: Live
       stage: String(r["stage"]) as LiveStage,
       images: count(r["images"]),
       animations: count(r["animations"]),
+      photos: count(r["photos"]),
       createdAt: text(r["created_at"]),
       updatedAt: text(r["updated_at"]),
       pending: count(r["pending"]),
@@ -201,7 +202,9 @@ async function readDetails(userId: string, key: string): Promise<{ details: Omit
   const body = (data ?? {}) as Json;
   const cards = (Array.isArray(body["cards"]) ? body["cards"] : []) as Json[];
   const animations = (Array.isArray(body["animations"]) ? body["animations"] : []) as Json[];
-  if (!cards.length && !animations.length) return null;
+  const photoRows = (Array.isArray(body["photos"]) ? body["photos"] : []) as Json[];
+  // A project that holds only uploaded photographs is an order too.
+  if (!cards.length && !animations.length && !photoRows.length) return null;
   const order = (body["order"] ?? null) as Json | null;
   const images: LiveImage[] = cards.map((c) => ({
     id: String(c["id"]),
@@ -261,6 +264,13 @@ async function readDetails(userId: string, key: string): Promise<{ details: Omit
         : null,
       images,
       animations: anims,
+      photos: photoRows.map((p) => ({
+        id: String(p["id"]),
+        active: p["active"] === true,
+        faces: count(p["faces"]),
+        createdAt: String(p["created_at"]),
+        removedAt: text(p["removed_at"]),
+      })),
     },
     files: ((Array.isArray(body["files"]) ? body["files"] : []) as Json[]).map(fileOf),
   };
@@ -326,7 +336,7 @@ export async function restoreLiveOrder(actor: string, userId: string, key: strin
       if (!details.order.deletedAt) throw new Error("not_deleted");
       const { changeLiveTrash } = await import("@/lib/live-cards/retention.server");
       await changeLiveTrash(userId, key, actor, true);
-      restored = details.images.length + details.animations.length;
+      restored = details.images.length + details.animations.length + details.photos.filter((p) => !p.removedAt).length;
     } else {
       // Orders from before the order lifecycle: each deleted item keeps its own deadline.
       const items: Array<{ kind: "live_card" | "live_animation"; id: string }> = [

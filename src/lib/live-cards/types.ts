@@ -160,9 +160,10 @@ export interface LiveGreetingRecord {
    * Which stage of one live greeting project this entry represents:
    * "image" — start pictures only, the animation has not been ordered yet;
    * "animation" — the animation of that same project.
+   * "photos" — uploaded photographs only, no start picture yet.
    * One project always produces exactly one entry.
    */
-  kind?: "image" | "animation";
+  kind?: "image" | "animation" | "photos";
   /** The creation session the project belongs to. */
   sessionId?: string | null;
   /** How many start-image variants the project currently keeps. */
