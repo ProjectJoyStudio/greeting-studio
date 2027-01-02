@@ -1,3 +1,10 @@
+# Order 76.1 — Catalog Button Visibility
+- [x] “Create Your Own Card” keeps the gold-to-burgundy gradient and white text in every state; the selected category remains clearly marked.
+- [x] Catalog category buttons and search fields use opaque existing card surfaces and explicit foreground/placeholder colors; controls sit above noninteractive decorative layers.
+- [x] Existing `/catalog/create-your-own` route, six-language labels, responsive layout, editor, templates and catalog behavior unchanged.
+- [x] No database or storage changes.
+- [ ] By request: no tests, audits, browser checks, provider calls or paid generations performed; runtime appearance remains unverified.
+
 # Order 76 — Website Background Clarity and Text Contrast
 - [x] Existing theme configuration now carries an adjustable section overlay (0–100%, default 0%) and a Light/Dark direct-text setting; drafts, frozen publication snapshots and public loading use the same existing reader. No database migration.
 - [x] Existing theme editor: overlay slider and text selector in EN/RU/UK/PL/DE/FR; background opacity, brightness and contrast controls remain separate and unchanged.

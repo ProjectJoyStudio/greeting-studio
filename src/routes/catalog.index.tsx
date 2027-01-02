@@ -34,14 +34,14 @@ function CatalogIndexPage() {
     <SiteLayout>
       <PageHeader eyebrow={t("nav_catalog")} title={t("page_catalog_title")} subtitle={t("page_catalog_sub")}>
         <div className="flex flex-col gap-4">
-          <div className="relative w-full max-w-md">
+          <div className="relative z-40 w-full max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("catalog_search_ph")}
-              className="w-full rounded-full border border-border bg-card/70 py-2 pl-9 pr-4 text-sm text-foreground shadow-sm outline-none backdrop-blur transition placeholder:text-muted-foreground focus:border-primary/50"
+              className="w-full rounded-full border border-border bg-card py-2 pl-9 pr-4 text-sm text-card-foreground shadow-sm outline-none transition placeholder:text-muted-foreground placeholder:opacity-100 focus:border-primary/50"
             />
           </div>
           <PublicCategoryButtons selected="all" />
