@@ -13,6 +13,7 @@ export function CardPreview({
   alt,
   onImageError,
   aiMark = false,
+  naturalAspect = false,
 }: {
   imageUrl: string | null;
   text: string;
@@ -22,9 +23,12 @@ export function CardPreview({
   onImageError?: () => void;
   /** Lays the visible AI icon over the preview (the released file carries it itself). */
   aiMark?: IconStyle | boolean;
+  /** Opt-in for independent Create Card; other product previews stay unchanged. */
+  naturalAspect?: boolean;
 }) {
   const [tone, setTone] = useState<IconTone>(SAFE_ICON_TONE);
   const [loaded, setLoaded] = useState(0);
+  const [imageAspect, setImageAspect] = useState<number | null>(null);
   const markStyle = typeof aiMark === "object" ? aiMark : DEFAULT_ICON_STYLE;
   const markLook = JSON.stringify(markStyle);
   const picture = useRef<HTMLImageElement | null>(null);
@@ -42,17 +46,17 @@ export function CardPreview({
   return (
     <div
       className={`relative aspect-square w-full overflow-hidden rounded-2xl bg-muted ${className}`}
-      style={{ containerType: "inline-size" }}
+      style={{ containerType: "inline-size", ...(naturalAspect && imageAspect ? { aspectRatio: imageAspect } : {}) }}
     >
       {imageUrl ? (
         <img
           src={imageUrl}
           alt={alt}
-          className="h-full w-full object-cover select-none [-webkit-touch-callout:none]"
+          className={`h-full w-full ${naturalAspect ? "object-contain" : "object-cover"} select-none [-webkit-touch-callout:none]`}
           crossOrigin="anonymous"
           onError={onImageError}
           ref={picture}
-          onLoad={aiMark ? () => setLoaded((n) => n + 1) : undefined}
+          onLoad={(e) => { if (naturalAspect && e.currentTarget.naturalHeight) setImageAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight); if (aiMark) setLoaded(n => n + 1); }}
           draggable={false}
           onDragStart={(e) => e.preventDefault()}
           onContextMenu={(e) => e.preventDefault()}

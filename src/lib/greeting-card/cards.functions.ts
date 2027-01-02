@@ -39,7 +39,7 @@ export const generateCardImage = createServerFn({ method: "POST" })
       const prompt = String(input?.prompt ?? "").trim();
       if (prompt.length < 3) throw new Error("prompt_too_short");
       return {
-        prompt: prompt.slice(0, 1000),
+        prompt: String(input?.prompt ?? ""),
         photoIds: z.array(z.string().uuid()).max(8).refine(ids => new Set(ids).size === ids.length).parse(input?.photoIds ?? []),
         requestId: validateImageRequestId(String(input?.requestId ?? "")),
         keywords: Array.isArray(input?.keywords)
@@ -131,7 +131,7 @@ export const saveCardProject = createServerFn({ method: "POST" })
         greetingMode:
           input.greetingMode === "keywords" ? ("keywords" as const) : ("manual" as const),
         keywords: Array.isArray(input.keywords) ? input.keywords.slice(0, 30) : [],
-        prompt: String(input.prompt ?? "").slice(0, 1000),
+        prompt: String(input.prompt ?? ""),
         textDesign: input.textDesign,
         finalStoragePath: input.finalStoragePath
           ? String(input.finalStoragePath).slice(0, 400)
@@ -143,7 +143,7 @@ export const saveCardProject = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: existing, error: readError } = await context.supabase
       .from("user_greeting_cards")
-      .select("id, share_slug, final_storage_path, attempt_session_key, delivered_at, permanently_deleted_at")
+      .select("id, share_slug, final_storage_path, attempt_session_key, delivered_at, permanently_deleted_at, prompt")
       .eq("id", data.cardId)
       .eq("user_id", context.userId)
       .maybeSingle();
@@ -156,6 +156,11 @@ export const saveCardProject = createServerFn({ method: "POST" })
 
     // Create Card shares the image file itself: no new links are created.
     // Links made before this change keep working until the card is deleted.
+    const { validateCardDescription } = await import("./prompt");
+    const { readGeneratorSettings } = await import("@/lib/admin/generators/settings.server");
+    const { cardPromptSettings } = await import("./prompt");
+    if (data.prompt !== existing.prompt) validateCardDescription(data.prompt, cardPromptSettings((await readGeneratorSettings()).createCardPrompt).customerMax);
+
     const shareSlug = existing.share_slug ?? null;
 
     const { error } = await context.supabase
@@ -307,7 +312,7 @@ export const saveCardDetails = createServerFn({ method: "POST" })
         greetingMode:
           input.greetingMode === "keywords" ? ("keywords" as const) : ("manual" as const),
         keywords: Array.isArray(input.keywords) ? input.keywords.slice(0, 30) : [],
-        prompt: String(input.prompt ?? "").slice(0, 1000),
+        prompt: String(input.prompt ?? ""),
         textDesign: input.textDesign,
         finalize: input.finalize !== false,
         ...(input.title !== undefined ? { title: String(input.title).slice(0, 160) } : {}),
@@ -316,12 +321,15 @@ export const saveCardDetails = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
-    const { data: card } = await context.supabase.from("user_greeting_cards").select("id, attempt_session_key, delivered_at, permanently_deleted_at").eq("id", data.cardId).eq("user_id", context.userId).is("deleted_at", null).maybeSingle();
+    const { data: card } = await context.supabase.from("user_greeting_cards").select("id, attempt_session_key, delivered_at, permanently_deleted_at, prompt").eq("id", data.cardId).eq("user_id", context.userId).is("deleted_at", null).maybeSingle();
     if (!card || card.delivered_at || card.permanently_deleted_at) throw new Error("card_not_found");
     if (card.attempt_session_key) {
       const { data: session } = await context.supabase.from("user_card_attempt_sessions").select("closed_at").eq("user_id", context.userId).eq("session_key", card.attempt_session_key).maybeSingle();
       if (session?.closed_at) throw new Error("order_already_completed");
     }
+    const { validateCardDescription, cardPromptSettings } = await import("./prompt");
+    const { readGeneratorSettings } = await import("@/lib/admin/generators/settings.server");
+    if (data.prompt !== card.prompt) validateCardDescription(data.prompt, cardPromptSettings((await readGeneratorSettings()).createCardPrompt).customerMax);
     const { error } = await context.supabase
       .from("user_greeting_cards")
       .update({

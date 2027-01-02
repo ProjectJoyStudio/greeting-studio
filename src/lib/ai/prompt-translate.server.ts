@@ -100,3 +100,16 @@ export async function prepareCustomerImagePrompt(prompt: string, attempt?: Promp
     ...(attempt ? { recall: () => attempt.preparedPrompt(), remember: (english: string) => attempt.keepPreparedPrompt(english) } : {}),
   });
 }
+
+/** Create Card-only instructions; the shared Live Cards preparation stays unchanged. */
+export async function prepareCreateCardImagePrompt(prompt: string, settings: import('@/lib/greeting-card/prompt').CardPromptSettings, context: import('@/lib/greeting-card/prompt').CardPromptContext, attempt: PromptMemory): Promise<string> {
+  const { prepareCardPrompt } = await import('@/lib/greeting-card/prompt');
+  return prepareCardPrompt(prompt, settings, context, {
+    complete: async (system, user) => {
+      const { completeText } = await import('./text-engine.server');
+      return completeText({ functionId: PROMPT_FUNCTION, system, user }, PROMPT_ENGINES);
+    },
+    recall: () => attempt.preparedPrompt(),
+    remember: (english) => attempt.keepPreparedPrompt(english),
+  });
+}

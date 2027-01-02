@@ -1,3 +1,4 @@
+import { cardPromptSettings, type CardPromptSettings } from "@/lib/greeting-card/prompt";
 import { cardPhotoSettings, type CardPhotoSettings } from "@/lib/greeting-card/photo-settings";
 // Shape of the generator control settings. Client-safe: types, defaults and
 // merging only — no keys, no network calls.
@@ -57,6 +58,7 @@ export interface ProviderSettings {
 }
 
 export interface GeneratorControlSettings {
+  createCardPrompt?: CardPromptSettings;
   version: 1;
   generators: Record<string, GeneratorEntrySettings>;
   functions: Record<string, FunctionSettings>;
@@ -147,7 +149,7 @@ export function defaultGeneratorSettings(
   }
   const providers: Record<string, ProviderSettings> = {};
   for (const gen of generatorsWith(custom)) providers[gen.provider] = { parallel: "auto" };
-  return { version: 1, generators, functions, providers };
+  return { version: 1, generators, functions, providers, createCardPrompt: cardPromptSettings() };
 }
 
 function parallelOf(value: unknown): ParallelJobs {
@@ -164,6 +166,7 @@ export function mergeGeneratorSettings(
   const functionDefs = functionsWith(custom);
   const customKeys = new Set(custom.map((r) => r.key));
   const raw = (stored ?? {}) as Partial<GeneratorControlSettings>;
+  base.createCardPrompt = cardPromptSettings(raw.createCardPrompt);
 
   for (const [key, entry] of Object.entries(raw.generators ?? {})) {
     if (!base.generators[key]) continue;
@@ -258,7 +261,7 @@ export function mergeGeneratorSettings(
 export interface GeneratorChange {
   action:
     | "add" | "remove" | "replace" | "priority" | "enable" | "disable" | "provider_limit"
-    | "participation" | "capacity" | "failover" | "song_languages" | "card_photos" | "live_photos";
+    | "participation" | "capacity" | "failover" | "song_languages" | "card_photos" | "live_photos" | "card_prompt";
   /** Function or generator the change belongs to. */
   target: string;
   previous: unknown;
@@ -273,6 +276,7 @@ export function generatorChanges(
   after: GeneratorControlSettings,
 ): GeneratorChange[] {
   const changes: GeneratorChange[] = [];
+  if (JSON.stringify(cardPromptSettings(before.createCardPrompt)) !== JSON.stringify(cardPromptSettings(after.createCardPrompt))) changes.push({ action: "card_prompt", target: "greeting_cards.image", permission: "generator_primary", previous: cardPromptSettings(before.createCardPrompt), next: cardPromptSettings(after.createCardPrompt) });
   for (const [id, next] of Object.entries(after.functions)) {
     const prev = before.functions[id];
     if (!prev) continue;

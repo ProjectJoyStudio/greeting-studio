@@ -1,3 +1,5 @@
+import { getCardPromptSettings } from "@/lib/greeting-card/prompt.functions";
+import { cardPromptText, isCardPromptError } from "@/lib/greeting-card/prompt-i18n";
 import { CardPhotosPanel } from "@/components/greeting-card/CardPhotosPanel";
 import { cardAllowanceText, independentCardText } from "@/lib/greeting-card/independent-copy";
 import { photoCopy } from "@/lib/greeting-card/photos-i18n";
@@ -96,7 +98,7 @@ interface CreateCardSearch {
 export const Route = createFileRoute("/create-card")({
   validateSearch: (search: Record<string, unknown>): CreateCardSearch => {
     const out: CreateCardSearch = {};
-    if (typeof search.prompt === "string") out.prompt = search.prompt.slice(0, 1000);
+    if (typeof search.prompt === "string") out.prompt = search.prompt;
     if (typeof search.text === "string") out.text = search.text.slice(0, 2000);
     if (typeof search.keywords === "string") out.keywords = search.keywords.slice(0, 500);
     if (typeof search.cardId === "string") out.cardId = search.cardId.slice(0, 60);
@@ -149,6 +151,8 @@ function CreateCardPage() {
   const search = Route.useSearch();
 
   const runGenerate = useServerFn(generateCardImage);
+  const readPromptSettings = useServerFn(getCardPromptSettings);
+  const promptLimits = useQuery({ queryKey: ['create-card-prompt-settings', user?.id], queryFn: () => readPromptSettings(), enabled: Boolean(user), retry: false });
   const runCompose = useServerFn(composeGreetingFromKeywords);
   const settleQueuedGeneration = useQueuedGeneration();
   const runSave = useServerFn(saveCardProject);
@@ -536,6 +540,8 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return false;
     }
+    if (!recoveredRequest.current && (!promptLimits.data || promptLimits.isError)) { toast.error(cardPromptText('card_prompt_settings_unavailable',lang)); void promptLimits.refetch(); return false; }
+    if (!recoveredRequest.current && prompt.length > promptLimits.data!.customerMax) { toast.error(cardPromptText('card_description_too_long',lang)); return false; }
     const selectionAtStart = lastSelectionMs.current;
     const generationSession = sessionKey;
     imageRequestBusy.current = true;
@@ -575,7 +581,7 @@ function CreateCardPage() {
           setAttempts((a) => ({ ...a, used: a.allowed, remaining: 0 }));
           return false;
         }
-        if(res.errorCode.startsWith('photo_')) {
+        if (isCardPromptError(res.errorCode)) { toast.error(cardPromptText(res.errorCode,lang)); } else if(res.errorCode.startsWith('photo_')) {
           toast.error(photoCopy(res.errorCode==='photo_model_unavailable' ? 'unavailable' : res.errorCode==='photo_limits' ? 'limitError' : res.errorCode==='photo_no_faces' ? 'noFaces' : 'unknown',lang));
         } else toast.error(res.errorCode === "generation_uncertain" ? independentCardText("uncertain",lang) : t("gc_err_generate"));
         return false;
@@ -602,7 +608,7 @@ function CreateCardPage() {
       setStage("preview");
       return true;
     } catch (err) {
-      toast.error(t("gc_err_generate"));
+      toast.error(err instanceof Error && isCardPromptError(err.message) ? cardPromptText(err.message, lang) : t("gc_err_generate"));
       return false;
     } finally {
       imageRequestBusy.current = false;
@@ -624,6 +630,8 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return;
     }
+    if (!promptLimits.data || promptLimits.isError) { toast.error(cardPromptText('card_prompt_settings_unavailable',lang)); void promptLimits.refetch(); return; }
+    if (prompt.length > promptLimits.data.customerMax) { toast.error(cardPromptText('card_description_too_long',lang)); return; }
     if (!sessionKey || startingRef.current || restoring || recoveryError) return;
     if (freeCaptcha?.required && !captchaToken) {
       toast.error(t(freeCaptcha.siteKey ? "ff_err_captcha_required" : "ff_err_captcha"));
@@ -703,6 +711,8 @@ function CreateCardPage() {
       toast.error(t("gc_err_prompt"));
       return;
     }
+    if (!promptLimits.data || promptLimits.isError) { toast.error(cardPromptText('card_prompt_settings_unavailable',lang)); void promptLimits.refetch(); return; }
+    if (prompt.length > promptLimits.data.customerMax) { toast.error(cardPromptText('card_description_too_long',lang)); return; }
     if (!sessionKey || startingRef.current || restoring || recoveryError) return;
     if (pendingImageRequest) { await handleGenerate(); return; }
     startingRef.current = true;
@@ -1015,6 +1025,8 @@ function CreateCardPage() {
                   className="w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-base leading-relaxed outline-none focus:border-primary/60"
                 />
                 <p className="mt-1 text-xs text-muted-foreground">{t("gc_prompt_hint")}</p>
+                {promptLimits.data && <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">{prompt.length} / {promptLimits.data.customerMax}</p>}
+                {promptLimits.data && prompt.length > promptLimits.data.customerMax && <p role="alert" className="mt-1 text-xs text-destructive">{cardPromptText('card_description_too_long',lang)}</p>}
               </div>
 
               {photosSession === sessionKey && <CardPhotosPanel key={`${user?.id ?? ""}:${sessionKey}`} sessionKey={sessionKey} cardId={card?.id} disabled={generating || pendingImageRequest} onChange={updatePhotos} />}
@@ -1295,6 +1307,7 @@ function CreateCardPage() {
                 <CardPreview
                   key={shownImageUrl ?? "none"}
                   imageUrl={shownImageUrl}
+                  naturalAspect
                   text={greeting}
                   design={design}
                   alt={t("gc_preview_alt")}

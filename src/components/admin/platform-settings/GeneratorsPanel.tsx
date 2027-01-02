@@ -1,3 +1,5 @@
+import { cardPromptSettings } from "@/lib/greeting-card/prompt";
+import { cardPromptText } from "@/lib/greeting-card/prompt-i18n";
 import { photoCopy } from "@/lib/greeting-card/photos-i18n";
 import { CardPhotoModelControls } from "./CardPhotoModelControls";
 // ---------------------------------------------------------------------------
@@ -922,6 +924,15 @@ export function GeneratorsPanel() {
       {features.map((feature) => (
         <div key={feature.id} className={cardCls}>
           <h4 className="mb-3 text-sm font-semibold text-foreground">{t(feature.titleKey)}</h4>
+          {feature.id === "greeting_cards" && <div className="mb-4 grid gap-3 sm:grid-cols-2">
+            {(["customerMax", "preparedMax"] as const).map(field => <label key={field} className="text-xs text-foreground">
+              {cardPromptText(field, lang as Lang)}
+              <input type="number" min={1} max={100000} step={1} value={cardPromptSettings(settings.createCardPrompt)[field]}
+                disabled={!(rights.superAdmin || (rights.role === "admin" && holds(rights, "generator_primary")))}
+                onChange={e => { const value = Number(e.target.value); if (Number.isInteger(value) && value > 0 && value <= 100000) setSettings(prev => ({ ...prev, createCardPrompt: { ...cardPromptSettings(prev.createCardPrompt), [field]: value } })); }}
+                className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-foreground disabled:opacity-50" />
+            </label>)}
+          </div>}
           <div className="space-y-3">
             {feature.functions.map((fn) => {
               const config = settings.functions[fn.id];

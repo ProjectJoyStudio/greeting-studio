@@ -94,10 +94,10 @@ function messageForStatus(status: number, body: string): string {
 
 // Inputs kept strictly to the current flux-schnell / flux-dev schema.
 // No null / undefined / deprecated fields are sent.
-function buildInput(model: string, prompt: string): Record<string, unknown> {
+function buildInput(model: string, prompt: string, aspectRatio = "1:1"): Record<string, unknown> {
   const base: Record<string, unknown> = {
     prompt,
-    aspect_ratio: "1:1",
+    aspect_ratio: aspectRatio,
     num_outputs: 1,
     output_format: "webp",
   };
@@ -116,6 +116,7 @@ export async function runModel(
   timeoutMs = 120_000,
   checkpoint?: ImagePredictionCheckpoint,
   referenceRequest?: { version: string; input: Record<string,unknown> },
+  aspectRatio = "1:1",
 ): Promise<GenerationSuccess> {
   const token = readToken();
   const diag: AttemptDiagnostics = {
@@ -129,7 +130,7 @@ export async function runModel(
   const createRes = await fetch(referenceRequest ? `${API_BASE}/predictions` : `${API_BASE}/models/${model}/predictions`, {
     method: "POST",
     headers: authHeaders(token),
-    body: JSON.stringify(referenceRequest ? {version:referenceRequest.version,input:referenceRequest.input} : { input: buildInput(model, prompt) }),
+    body: JSON.stringify(referenceRequest ? {version:referenceRequest.version,input:referenceRequest.input} : { input: buildInput(model, prompt, aspectRatio) }),
   });
   diag.httpStatus = createRes.status;
 

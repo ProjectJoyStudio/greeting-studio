@@ -27,7 +27,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
 
     const { runModel, ReplicateError, PRIMARY_MODEL, FALLBACK_MODEL } =
       await import("@/lib/replicate/replicate.server");
-    const { prepareCustomerImagePrompt } = await import("@/lib/ai/prompt-translate.server");
+    const { prepareCreateCardImagePrompt } = await import("@/lib/ai/prompt-translate.server");
     const { withImageAttempt, ImageAttemptError } = await import("@/lib/image-attempts.server");
     return withImageAttempt<GenerateCardResult>({
       userId: context.userId, product: "create_card", sessionKey: data.sessionKey,
@@ -52,6 +52,12 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       const code=message.includes('photo_limits') ? 'photo_limits' : message.includes('photo_no_faces') ? 'photo_no_faces' : 'photo_count_unverified';
       return {ok:false,errorCode:code,errorMessage:'Photo validation could not complete.'};
     }
+    const { requestedCardRatio, cardPromptSettings, cardModelPromptLimit, cardModelSupportsRatio, cardTextImageProfile } = await import('./prompt');
+    const { readGeneratorSettings } = await import('@/lib/admin/generators/settings.server');
+    let promptSettings: ReturnType<typeof cardPromptSettings>;
+    let aspectRatio: ReturnType<typeof requestedCardRatio>;
+    try { promptSettings = cardPromptSettings((await readGeneratorSettings()).createCardPrompt); aspectRatio = requestedCardRatio(data.prompt); }
+    catch (error) { return { ok:false, errorCode: error instanceof Error && error.message === 'card_format_unsupported' ? error.message : 'card_prompt_settings_unavailable', errorMessage:'Description settings or requested format could not be used.' }; }
     const photoPolicy = await cardPhotoPolicy();
     const { cardReferenceProfile, cardReferenceInput } = await import('./photo-reference');
     const { readCatalogModel } = await import('@/lib/admin/generators/catalog.server');
@@ -77,7 +83,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       gpt_image_15_low: { quality: "low" },
     };
     // Runware engines run through the official Runware API, server-side only.
-    const { RUNWARE_CARD_IMAGE_KEYS, isRunwareImageKey: isCatalogRunwareKey } = await import("@/lib/runware/catalog");
+    const { RUNWARE_CARD_IMAGE_KEYS, RUNWARE_IMAGE_MODELS, isRunwareImageKey: isCatalogRunwareKey } = await import("@/lib/runware/catalog");
     // Models an administrator added and activated for this function. Their
     // own identifier is what the provider receives; routing stays the same.
     const { customGeneratorsFor } = await import("@/lib/admin/generators/runtime.server");
@@ -103,21 +109,61 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       };
     }
     const chosen: string[] = [];
+    const modelLimits = new Map<string, number>();
+    const textImageProfiles = new Map<string, NonNullable<ReturnType<typeof cardTextImageProfile>>>();
+    let formatBlocked = false;
+    const photoEligible: string[] = [];
     for (const key of order) {
       const policy = photoPolicy.find(m => m.key === key);
       if (!policy || !acceptsCardPhotos(policy,references.urls.length,references.faces)) continue;
+      photoEligible.push(key);
+      const modelId = isRunwareImageKey(key) ? ADDED_RUNWARE[key] ?? RUNWARE_IMAGE_MODELS[key]?.air : GPT_BY_KEY[key] ? 'openai/gpt-image-1.5' : MODEL_BY_KEY[key];
+      const catalog = modelId ? await readCatalogModel(isRunwareImageKey(key) ? 'Runware' : 'Replicate', modelId) : null;
+      const promptLimit = cardModelPromptLimit(catalog);
+      if (promptLimit !== null) modelLimits.set(key, promptLimit);
+      const ratioSupport = cardModelSupportsRatio(catalog, aspectRatio);
+      const knownFlux = ['flux_schnell','flux_dev','flux_1_1_pro'].includes(key);
+      const gptShape = Boolean(GPT_BY_KEY[key]) && ['1:1','2:3','3:2'].includes(aspectRatio);
+      if (ratioSupport === false || (Boolean(GPT_BY_KEY[key]) && !gptShape) || (isRunwareImageKey(key) && aspectRatio === '5:4') || (!isRunwareImageKey(key) && !knownFlux && !GPT_BY_KEY[key] && ratioSupport === null && aspectRatio !== '1:1')) { formatBlocked = true; continue; }
+      if (!references.urls.length && !isRunwareImageKey(key) && !GPT_BY_KEY[key] && !knownFlux && catalog) {
+        const profile = cardTextImageProfile(catalog,aspectRatio);
+        if (profile) textImageProfiles.set(key,profile);
+        else if (aspectRatio !== '1:1') { formatBlocked = true; continue; }
+      }
       if (references.urls.length && !isRunwareImageKey(key)) {
         const model=GPT_BY_KEY[key] ? 'openai/gpt-image-1.5' : MODEL_BY_KEY[key];
         if(!model) continue;
-        const profile=cardReferenceProfile(await readCatalogModel('Replicate',model));
-        if(!profile || references.urls.length>profile.max || references.urls.length<profile.min) continue;
+        const profile=cardReferenceProfile(catalog, aspectRatio);
+        if(!profile) { formatBlocked = true; continue; }
+        if(references.urls.length>profile.max || references.urls.length<profile.min) continue;
         referenceProfiles.set(key,profile);
       }
       chosen.push(key);
     }
-    if (!chosen.length) return { ok: false, errorCode: "photo_model_unavailable", errorMessage: "No configured model supports this photograph and face count." };
-    const preparedPrompt = (await prepareCustomerImagePrompt(data.prompt, attempt)).english;
-    const enginePrompt = references.urls.length ? `${preparedPrompt}\nCreate one static greeting-card composition containing the requested people from the reference photographs. Preserve their facial resemblance as accurately as possible. No collage of separate outputs; no animation.` : preparedPrompt;
+    if (!chosen.length) return { ok: false, errorCode: formatBlocked && photoEligible.length ? 'card_format_unsupported' : "photo_model_unavailable", errorMessage: "No configured model supports the requested format and photographs." };
+    let enginePrompt: string;
+    try {
+      enginePrompt = await prepareCreateCardImagePrompt(data.prompt, promptSettings, { photoCount: references.urls.length, detectedFaces: references.faces, aspectRatio, editorText: true }, {
+        preparedPrompt: async () => {
+          const read = await context.supabase.from('image_attempt_reservations').select('prepared_prompt').eq('id', attempt.id).eq('user_id', context.userId).single();
+          if (read.error) throw new Error('prepared_prompt_read_failed');
+          return read.data.prepared_prompt;
+        },
+        keepPreparedPrompt: async (english) => {
+          await attempt.keepPreparedPrompt(english);
+          const read = await context.supabase.from('image_attempt_reservations').select('prepared_prompt').eq('id', attempt.id).eq('user_id', context.userId).single();
+          if (read.error || read.data.prepared_prompt !== english) throw new Error('prepared_prompt_not_kept');
+        },
+      });
+    } catch (error) {
+      if (isQueueSignal(error)) throw error;
+      const code = error instanceof Error && ['card_description_too_long','card_prepared_prompt_too_long','card_prompt_unusable'].includes(error.message) ? error.message : 'card_prompt_unusable';
+      console.warn('[cards.prompt] preparation blocked', { code, requestId: data.requestId });
+      return { ok:false, errorCode:code, errorMessage:'No image was requested. Your description is preserved.' };
+    }
+    // Fail closed rather than truncating or silently routing to a different model.
+    const firstLimit = modelLimits.get(chosen[0]!);
+    if (firstLimit !== undefined && enginePrompt.length > firstLimit) return { ok:false, errorCode:'card_model_prompt_limit', errorMessage:'The configured image model cannot accept this prompt length.' };
     const genLog = await import("./generation-log.server");
     const requestId = data.requestId;
     let providerAttempt = 0;
@@ -134,6 +180,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       });
 
     for (const key of chosen) {
+      const limit = modelLimits.get(key);
+      if (limit !== undefined && enginePrompt.length > limit) { lastError = { code:'card_model_prompt_limit', message:'The image model cannot accept this prompt length.' }; break; }
       console.log(`[cards.image] routing: order=${chosen.join(",")} trying=${key}`);
       const isKnown = isRunwareImageKey(key) || Boolean(GPT_BY_KEY[key]) || Boolean(MODEL_BY_KEY[key]);
       if (isKnown) {
@@ -151,7 +199,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         try {
           const { runwareRenderImageBytes } = await import("@/lib/runware/runware.server");
           const rendered = await withGeneratorSlot(key, () =>
-            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio: "1:1", referenceImages: references.urls, checkpoint })),
+            attempt.provider(key, (checkpoint) => runwareRenderImageBytes({ generatorKey: key, air: ADDED_RUNWARE[key], prompt: enginePrompt, aspectRatio, referenceImages: references.urls, checkpoint })),
             { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
           imageBytes = rendered.bytes;
@@ -194,7 +242,7 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
         try {
           const { renderGptImage } = await import("@/lib/replicate/gpt-image.server");
           const rendered = await withGeneratorSlot(key, () =>
-            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, checkpoint,
+            attempt.provider(key, (checkpoint) => renderGptImage({ quality: gpt.quality, prompt: enginePrompt, aspectRatio, checkpoint,
               ...(referenceProfiles.has(key) ? {referenceRequest:{version:referenceProfiles.get(key)!.version,input:cardReferenceInput(referenceProfiles.get(key)!,enginePrompt,references.urls)}} : {}) })),
             { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` },
           );
@@ -235,7 +283,8 @@ export async function runCardImage(data: CardImageInput, userId: string): Promis
       if (!model) continue;
       try {
         const profile=referenceProfiles.get(key);
-        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint,profile ? {version:profile.version,input:cardReferenceInput(profile,enginePrompt,references.urls)} : undefined)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
+        const textProfile=textImageProfiles.get(key);
+        const { imageUrl } = await withGeneratorSlot(key, () => attempt.provider(key, (checkpoint) => runModel(model, enginePrompt, 120_000, checkpoint,profile ? {version:profile.version,input:cardReferenceInput(profile,enginePrompt,references.urls)} : textProfile ? {version:textProfile.version,input:{...textProfile.constants,prompt:enginePrompt}} : undefined, aspectRatio)), { functionId: "greeting_cards.image", jobKey: `greeting_cards.image:${requestId}` });
         imageSource = imageUrl;
         winningAttempt = providerAttempt;
           winningKey = key;

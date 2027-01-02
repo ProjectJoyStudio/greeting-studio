@@ -34,6 +34,7 @@ export function MobileTextWorkspace({
         <div className="sticky top-20 w-[43%] shrink-0 self-start space-y-2">
           <CardPreview
             imageUrl={imageUrl}
+            naturalAspect
             text={text}
             design={design}
             alt={t("gc_preview_alt")}

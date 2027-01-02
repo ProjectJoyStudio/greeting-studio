@@ -338,6 +338,12 @@ export async function saveGeneratorSettingsAs(
       }
     }
   }
+  const promptChanged = generatorChanges(before, wanted).some(c => c.action === "card_prompt");
+  if (promptChanged) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const full = await supabaseAdmin.rpc("is_full_admin", { _user_id: actorUserId });
+    if (full.error || full.data !== true) throw new Error("forbidden");
+  }
   const needed = [...new Set(generatorChanges(before, wanted).map((c) => c.permission))];
   if (needed.length) {
     const missing = needed.filter((permission) => !holds(rights, permission));
