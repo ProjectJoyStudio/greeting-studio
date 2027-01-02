@@ -122,6 +122,20 @@ export function ownerCompletedCounts(rows: CompletedOrder[], ownerId: string): R
   return counts;
 }
 
+/** Shared full-package completion source; compact identifiers only, never per-card financial copies. */
+export async function readCompletedCardPackages(db: Db, owners?: string[]): Promise<CompletedOrder[]> {
+  const out: CompletedOrder[] = [];
+  for (let offset=0;;) {
+    let query = db.from("admin_create_card_summaries").select("key,user_id").or("status.eq.completed,and(status.eq.expired,completed_at.not.is.null)").order("key").range(offset,offset+499);
+    if (owners) query = query.in("user_id",owners);
+    const result = await query;
+    if (result.error || !Array.isArray(result.data)) throw new Error("unavailable");
+    if (!result.data.length) return out;
+    for (const row of result.data as Array<{key:string;user_id:string}>) out.push({ownerId:row.user_id,product:"cards",projectKey:row.key,evidence:["completed_package_lifecycle"]});
+    offset += result.data.length;
+  }
+}
+
 /** One scoped read for the displayed account page (or details), not a full scan per row. */
 export async function readCompletedOrders(db: Db, owners: string[]): Promise<CompletedOrder[]> {
   if (!owners.length) return [];
@@ -136,11 +150,11 @@ export async function readCompletedOrders(db: Db, owners: string[]): Promise<Com
     }
   };
   // Sequential bounded reads avoid a >6-fetch fan-out in the deployed runtime.
-  const sessions = await read("user_card_attempt_sessions", "id,user_id,session_key,free_order_id,card_id,completed_at,delivered_card_id,delivery_snapshot");
-  const cards = await read("user_greeting_cards", "id,user_id,attempt_session_key,source_card_id,status,delivered_at,deleted_at,retention_started_at,final_storage_path,delivered_final_storage_path");
-  const films = await read("create_card_mp4_jobs", "id,order_id,owner_user_id,status,completed_at,output_key,sha256,size_bytes", "owner_user_id");
+  const sessions = await read("user_card_attempt_sessions", "id,user_id,free_order_id");
   const legacy = await read("orders", "id,user_id,status,completed_at");
-  const out = completedCreateCards(sessions, cards, films, legacy);
+  const linked = new Set(sessions.map(s => String(s["free_order_id"] ?? "")));
+  const out = await readCompletedCardPackages(db,owners);
+  out.push(...completedCreateCards([],[],[],legacy.filter(row => !linked.has(String(row["id"])))));
   const projects = await read("pvg_projects", "id,user_id,status,status_before_delete,delivered_at,deleted_at,permanently_deleted");
   out.push(...completedPvg(projects, await read("pvg_videos", "id,project_id,user_id,status,completed_at,storage_path")));
   out.push(...completedBooks(await read("memory_book_projects", "id,user_id,status")));

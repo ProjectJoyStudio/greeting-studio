@@ -7,7 +7,16 @@ export type CreateCardOrderSummary = {
   id: string;
   user_id: string;
   created_at: string;
-  status: "in_progress" | "completed";
+  status: "in_progress" | "completed" | "expired" | "deleted" | "historical_closed" | "unknown";
+  package_id: string | null;
+  session_key: string | null;
+  purchase_at: string | null;
+  paid_credits: number | null;
+  purchased_generations: number | null;
+  pending_count: number;
+  remaining_generations: number;
+  unfinished_count: number;
+  historical_unknown: boolean;
   total_images: number;
   completed_count: number;
   completed_at: string | null;
@@ -18,6 +27,9 @@ export type CreateCardOrderSummary = {
 };
 
 export type CreateCardVariantStatus =
+  | "unfinished"
+  | "expired"
+  | "historical"
   | "selected"
   | "unselected"
   | "draft"
@@ -32,6 +44,9 @@ export type CreateCardOrderVariant = {
   id: string;
   kind: "card" | "draft";
   source_card_id: string | null;
+  title: string | null;
+  session_key: string | null;
+  recovery_mode: "edit" | "redownload" | null;
   created_at: string;
   status: CreateCardVariantStatus;
   selected: boolean;
@@ -48,4 +63,5 @@ export type CreateCardOrderVariant = {
   in_use: boolean;
 };
 
-export type CreateCardOrderDetails = CreateCardOrderSummary & { variants: CreateCardOrderVariant[] };
+export type CreateCardOrderDetails = CreateCardOrderSummary & { variants: CreateCardOrderVariant[]; item_total: number };
+export type CreateCardSearchResult = { rows: CreateCardOrderSummary[]; total: number; stats: { purchased: number | null; generated: number; completedCards: number; completedPackages: number; pending: number; remaining: number } };

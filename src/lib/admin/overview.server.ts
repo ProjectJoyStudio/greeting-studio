@@ -148,18 +148,15 @@ export function countCreateCardRecords(sessions: Row[], cards: Row[], drafts: Ro
 }
 
 async function createCardOrders(db: Loose): Promise<OrderPair> {
-  const [sessions, cards, drafts, reservations, logs, films, legacy] = await Promise.all([
-    pagedRows(db, "user_card_attempt_sessions", "id,user_id,session_key,attempts_used,extra_packs,paid_attempts,paid_credits,free_grant,free_order_id,card_id,closed_at,completed_at,delivered_card_id,delivery_snapshot", ["id"]),
-    pagedRows(db, "user_greeting_cards", "id,user_id,attempt_session_key,source_card_id,status,deleted_at,permanently_deleted_at,delivered_at,retention_started_at,final_storage_path,delivered_final_storage_path", ["id"]),
-    pagedRows(db, "user_card_drafts", "id,user_id,source_session_key,source_card_id,restored_to_card_id,deleted_at,permanently_deleted_at", ["id"]),
-    pagedRows(db, "image_attempt_reservations", "id,user_id,session_key", ["id"], query => query.eq("product", "create_card")),
-    pagedRows(db, "create_card_generation_log", "id,user_id,session_key", ["id"]),
-    pagedRows(db, "create_card_mp4_jobs", "id,order_id,owner_user_id,status,completed_at,output_key,sha256,size_bytes", ["id"]),
-    pagedRows(db, "orders", "id,user_id,status,completed_at", ["id"]),
-  ]);
-  const original = countCreateCardRecords(sessions, cards, drafts, [...reservations, ...logs], films, legacy);
-  const entries = completedCreateCards(sessions, cards, films, legacy);
-  return { active: original.active, completed: entries.length, entries };
+  const {readCompletedCardPackages} = await import("./completed-orders.server");
+  const active = await counted(db.from("admin_create_card_summaries").select("key",{count:"exact",head:true}).eq("status","in_progress"));
+  const entries = await readCompletedCardPackages(db);
+  // Unlinked legacy generic orders keep their own preserved historical identity.
+  const sessions = await pagedRows(db,"user_card_attempt_sessions","id,free_order_id",["id"]);
+  const linked = new Set(sessions.map(row => String(row["free_order_id"] ?? "")));
+  const legacy = (await pagedRows(db,"orders","id,user_id,status,completed_at",["id"])).filter(row => !linked.has(String(row["id"])));
+  entries.push(...completedCreateCards([],[],[],legacy));
+  return {active:active+legacy.filter(row => ["draft","awaiting_payment","paid","queued","processing","review"].includes(String(row["status"]))).length,completed:entries.length,entries};
 }
 
 /** Page the existing stage source without signing media or changing product status rules. */

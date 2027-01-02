@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { MANUAL_CONFIRM_WORD } from "@/lib/cleanup/manual-input";
 import { cardStorageVerdict } from "./card-storage";
-import type { CreateCardOrderDetails, CreateCardOrderSummary, CreateCardOrderVariant, CreateCardVariantStatus } from "./card-orders";
+import type { CreateCardOrderDetails, CreateCardOrderSummary, CreateCardOrderVariant, CreateCardVariantStatus, CreateCardSearchResult } from "./card-orders";
 
 const uuid = z.string().trim().regex(/^[0-9a-f-]{36}$/i, "invalid_id");
 const orderKeyInput = z.string().trim().min(1).max(220);
@@ -21,7 +21,7 @@ async function isAdminOrSuper(userId: string): Promise<boolean> {
 async function mapPool<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(2, items.length) }, async () => {
     for (;;) {
       const i = next++;
       if (i >= items.length) return;
@@ -34,30 +34,35 @@ async function mapPool<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R
 /** All users, all ages and all states. Search covers order/user/card/draft IDs. */
 export const findRecoverableCards = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ query: z.string().trim().max(120), direction: z.enum(["asc", "desc"]).optional() }).parse(d))
-  .handler(async ({ data, context }): Promise<CreateCardOrderSummary[]> => {
+  .inputValidator((d: unknown) => z.object({ query: z.string().trim().max(120), direction: z.enum(["asc", "desc"]).optional(), page: z.number().int().min(0).max(100000).optional() }).parse(d))
+  .handler(async ({ data, context }): Promise<CreateCardSearchResult> => {
     const { assertCanRecoverCards, recordAdminAction } = await import("./deleted-cards.server");
-    const { loadCreateCardOrders } = await import("./card-orders.server");
+    const { searchCreateCardOrders } = await import("./card-orders.server");
     await assertCanRecoverCards(context.userId);
-    const query = data.query.toLowerCase();
-    const orders = (await loadCreateCardOrders()).filter((o) => !query || [o.id, o.user_id, ...o.cards.map((c) => c.id), ...o.drafts.map((d) => d.id)].some((id) => id.toLowerCase() === query || id.toLowerCase().includes(query)));
-    orders.sort((a, b) => (data.direction === "asc" ? 1 : -1) * a.created_at.localeCompare(b.created_at));
-    await recordAdminAction({ actorUserId: context.userId, action: "user_card.order_search", entityType: "create_card_order", next: { query: data.query || "(all)", results: orders.length } });
-    return orders.map(({ session: _session, cards: _cards, drafts: _drafts, ...summary }) => summary);
+    const result = await searchCreateCardOrders(data.query, data.direction ?? "desc",data.page ?? 0);
+    const full = await context.supabase.rpc("is_full_admin",{_user_id:context.userId});
+    if (full.error || full.data !== true) { result.rows = result.rows.map(row => ({...row,paid_credits:null})); result.stats.purchased = null; }
+    await recordAdminAction({ actorUserId: context.userId, action: "user_card.order_search", entityType: "create_card_order", next: { query: data.query || "(all)", results: result.total, page:data.page ?? 0 } });
+    return result;
   });
 
 /** Expands one order and physically inspects every variant, without a 12-item cap. */
 export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput }).parse(d))
+  .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput, page:z.number().int().min(0).max(100000).optional() }).parse(d))
   .handler(async ({ data, context }): Promise<CreateCardOrderDetails> => {
     const { assertCanRecoverCards, getAdmin } = await import("./deleted-cards.server");
     const { findCreateCardOrder } = await import("./card-orders.server");
     const { inspectCard } = await import("./card-storage.server");
     await assertCanRecoverCards(context.userId);
-    const order = await findCreateCardOrder(data.orderKey);
+    const order = await findCreateCardOrder(data.orderKey,{page:data.page ?? 0});
     if (!order) throw new Error("order_not_found");
     const db = await getAdmin();
+    const ownKeys = [...new Set([...order.cards.map(c => c.attempt_session_key),...order.drafts.map(d => d.source_session_key)].filter((key): key is string => Boolean(key)))];
+    const ownContexts = ownKeys.length ? await db.from("user_card_attempt_sessions").select("session_key,generation_package_id,closed_at,delivery_channel").eq("user_id",order.user_id).in("session_key",ownKeys) : {data:[],error:null};
+    if (ownContexts.error) throw new Error("orders_unavailable");
+    const contexts = new Map((ownContexts.data ?? []).map(row => [row.session_key,row]));
+    const { independentCardStatus } = await import("./card-order-policy");
     const [purger, draftAdmin] = await Promise.all([isAdminOrSuper(context.userId), db.rpc("staff_section", { _section: "user_drafts", _user_id: context.userId })]);
     const generationIds = [...order.cards.map((c) => c.id), ...order.drafts.map((d) => d.source_card_id).filter((x): x is string => !!x)];
     const { data: logs, error: logError } = generationIds.length
@@ -78,9 +83,12 @@ export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
     const variants = await mapPool(items, async (item): Promise<CreateCardOrderVariant> => {
       const card = item.card;
       const draft = item.draft;
-      const isDelivered = Boolean(card && order.delivery_identity_reliable && order.delivered_card_id === card.id);
-      const deliveredFinalBucket = card?.delivered_final_storage_bucket ?? (card?.delivered_at ? card.final_storage_bucket : null);
-      const deliveredFinalPath = card?.delivered_final_storage_path ?? (card?.delivered_at ? card.final_storage_path : null);
+      const ownKey = card?.attempt_session_key ?? draft?.source_session_key;
+      const own = ownKey ? contexts.get(ownKey) : null;
+      const independent = Boolean(card?.generation_package_id || own?.generation_package_id);
+      const isDelivered = Boolean(card && (independent ? card.delivered_at : order.delivery_identity_reliable && order.delivered_card_id === card.id));
+      const deliveredFinalBucket = card?.delivered_final_storage_bucket ?? card?.final_storage_bucket ?? null;
+      const deliveredFinalPath = card?.delivered_final_storage_path ?? card?.final_storage_path ?? null;
       const storage = card
         ? await inspectCard({ storage_bucket: card.storage_bucket, storage_path: card.storage_path, final_storage_bucket: deliveredFinalBucket, final_storage_path: deliveredFinalPath })
         : await (async () => {
@@ -89,23 +97,28 @@ export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
             return inspectCard({ storage_bucket: draft!.storage_bucket, storage_path: draft!.storage_path, final_storage_bucket: null, final_storage_path: null });
           })();
       const permanentlyDeleted = card?.permanently_deleted_at ?? draft?.permanently_deleted_at ?? null;
-      const selected = Boolean(card && order.session?.card_id === card.id && order.status === "in_progress");
+      const selected = !independent && Boolean(card && order.session?.card_id === card.id && order.status === "in_progress");
       let status: CreateCardVariantStatus;
-      if (permanentlyDeleted) status = "unavailable";
+      if (independent && card) status = independentCardStatus(card,own?.delivery_channel ?? null,Date.now());
+      else if (permanentlyDeleted) status = "unavailable";
       else if (draft) status = "draft";
-      else if (order.status === "completed") status = isDelivered ? (order.delivery_channel === "share" || card?.is_shared ? "shared" : "downloaded") : "completed_unselected";
+      else if (["completed","expired","historical_closed"].includes(order.status)) status = isDelivered ? (order.delivery_channel === "share" || card?.is_shared ? "shared" : "downloaded") : "historical";
       else if (card?.deleted_at) status = "deleted";
       else if (card?.recovered_at) status = "restored";
-      else status = selected ? "selected" : "unselected";
-      const canRecover = !permanentlyDeleted && (order.status === "in_progress"
+      else status = "unfinished";
+      const expired = Boolean(card?.purge_after && (card.delivered_at || card.deleted_at) && Date.parse(card.purge_after)<=Date.now());
+      const canRecover = independent ? !permanentlyDeleted && !expired && (isDelivered ? cardStorageVerdict(null,storage.final) === "final" : cardStorageVerdict(storage.original,null) === "original_only") : !permanentlyDeleted && (order.status === "in_progress"
         ? storage.verdict === "final" || storage.verdict === "original_only"
         : isDelivered && cardStorageVerdict(null, storage.final) === "final");
-      const recoveryReason = canRecover ? null : permanentlyDeleted ? "permanently_deleted" : order.status === "completed" && !isDelivered ? "completed_unselected" : order.status === "completed" && !order.delivery_identity_reliable ? "delivered_variant_unknown" : order.status === "completed" ? "delivered_final_unavailable" : "storage_unavailable";
+      const recoveryReason = canRecover ? null : expired ? "expired" : permanentlyDeleted ? "permanently_deleted" : order.status === "completed" && !isDelivered ? "completed_unselected" : order.status === "completed" && !order.delivery_identity_reliable ? "delivered_variant_unknown" : order.status === "completed" ? "delivered_final_unavailable" : "storage_unavailable";
       const deadlines = [card?.purge_after ?? null, draft?.purge_after ?? null, draft?.order_purge_after ?? null].filter((x): x is string => !!x && Number.isFinite(Date.parse(x)));
       return {
         id: item.id,
         kind: item.kind,
         source_card_id: draft?.source_card_id ?? null,
+        title: card?.title ?? null,
+        session_key: card?.attempt_session_key ?? draft?.source_session_key ?? null,
+        recovery_mode: canRecover ? (isDelivered ? "redownload" : "edit") : null,
         created_at: generatedAt.get(card?.id ?? draft?.source_card_id ?? "") ?? card?.created_at ?? draft!.created_at,
         status,
         selected,
@@ -124,7 +137,8 @@ export const getCreateCardOrderDetails = createServerFn({ method: "POST" })
     });
     variants.sort((a, b) => a.created_at.localeCompare(b.created_at));
     const { session: _session, cards: _cards, drafts: _drafts, ...summary } = order;
-    return { ...summary, variants };
+    const full = await context.supabase.rpc("is_full_admin",{_user_id:context.userId});
+    return { ...summary,paid_credits:full.data === true && !full.error ? summary.paid_credits : null, variants };
   });
 
 async function recoverVariant(input: { actorUserId: string; orderKey: string; imageId: string; kind: "card" | "draft"; reason: string | null }) {
@@ -132,9 +146,47 @@ async function recoverVariant(input: { actorUserId: string; orderKey: string; im
   const { findCreateCardOrder } = await import("./card-orders.server");
   const { inspectCard, inspectFile, repairCopies } = await import("./card-storage.server");
   await assertCanRecoverCards(input.actorUserId);
-  const order = await findCreateCardOrder(input.orderKey);
+  const order = await findCreateCardOrder(input.orderKey,{imageId:input.imageId});
   if (!order) throw new Error("order_not_found");
   const db = await getAdmin();
+
+  const selectedCard = input.kind === "card" ? order.cards.find(c => c.id === input.imageId) : null;
+  const selectedDraft = input.kind === "draft" ? order.drafts.find(d => d.id === input.imageId) : null;
+  const ownKey = selectedCard?.attempt_session_key ?? selectedDraft?.source_session_key;
+  const own = ownKey ? await db.from("user_card_attempt_sessions").select("id,generation_package_id,closed_at").eq("user_id",order.user_id).eq("session_key",ownKey).maybeSingle() : {data:null,error:null};
+  if (own.error) throw new Error("orders_unavailable");
+  if (selectedCard?.generation_package_id || own.data?.generation_package_id) {
+    let card = selectedCard;
+    if (!card && selectedDraft?.source_card_id) {
+      const original = await db.from("user_greeting_cards").select("*").eq("id",selectedDraft.source_card_id).eq("user_id",order.user_id).eq("generation_package_id",order.package_id!).maybeSingle();
+      if (original.error) throw new Error("orders_unavailable");
+      card = original.data as unknown as typeof selectedCard;
+    }
+    if (!card || card.permanently_deleted_at) throw new Error("card_not_found");
+    if (card.purge_after && (card.delivered_at || card.deleted_at) && Date.parse(card.purge_after)<=Date.now()) throw new Error("card_expired");
+    if (own.data?.closed_at && !card.delivered_at) throw new Error("order_already_completed");
+    const delivered = Boolean(card.delivered_at);
+    const file = delivered
+      ? await inspectFile(card.delivered_final_storage_bucket ?? card.final_storage_bucket,card.delivered_final_storage_path ?? card.final_storage_path)
+      : await inspectFile(card.storage_bucket,card.storage_path);
+    if (cardStorageVerdict(delivered ? null : file,delivered ? file : null) !== (delivered ? "final" : "original_only")) throw new Error("storage_unavailable");
+    const cleanup = await db.from("cleanup_operations").select("status").eq("entity_type","card").eq("entity_id",card.id).maybeSingle();
+    if (cleanup.error || cleanup.data?.status === "IN_PROGRESS") throw new Error("card_state_changed");
+    const repair = await repairCopies(file);
+    if (repair?.startsWith("restore_failed:")) throw new Error("storage_unavailable");
+    let update = db.from("user_greeting_cards").update({deleted_at:null,deleted_by:null,recovered_at:new Date().toISOString(),recovered_by:input.actorUserId}).eq("id",card.id).eq("user_id",order.user_id).eq("generation_package_id",order.package_id!).is("permanently_deleted_at",null);
+    update = card.deleted_at ? update.eq("deleted_at",card.deleted_at) : update.is("deleted_at",null);
+    update = card.delivered_at ? update.eq("delivered_at",card.delivered_at) : update.is("delivered_at",null);
+    update = card.purge_after ? update.eq("purge_after",card.purge_after) : update.is("purge_after",null);
+    const written = await update.select("id");
+    if (written.error || !written.data?.length) throw new Error("card_state_changed");
+    if (selectedDraft) {
+      const linked = await db.from("user_card_drafts").update({restored_to_card_id:card.id,restored_at:new Date().toISOString(),restored_by:input.actorUserId}).eq("id",selectedDraft.id).eq("user_id",order.user_id).is("restored_to_card_id",null);
+      if (linked.error) throw new Error("card_state_changed");
+    }
+    await recordAdminAction({actorUserId:input.actorUserId,action:"user_card.independent_recovered",entityType:"user_greeting_card",entityId:card.id,affectedUserId:order.user_id,previous:{deleted_at:card.deleted_at,purge_after:card.purge_after},next:{reason:input.reason,repair,package_unchanged:true,retention_unchanged:true,credits_charged:0,editing_reopened:!delivered}});
+    return {ok:true as const,mode:delivered ? "redownload" as const : "edit" as const,purgeAfter:card.purge_after,verdict:delivered ? "final" as const : "original_only" as const,repairs:repair ? [repair] : []};
+  }
 
   if (order.status === "completed") {
     if (input.kind !== "card" || !order.delivery_identity_reliable || order.delivered_card_id !== input.imageId) throw new Error("completed_order_only_delivered_variant");
@@ -164,15 +216,15 @@ async function recoverVariant(input: { actorUserId: string; orderKey: string; im
     if (inv.verdict === "unknown") throw new Error("storage_check_unavailable");
     const repair = await repairCopies(inv.original);
     const now = new Date().toISOString();
-    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId, retention_started_at: null, purge_after: null }).eq("id", card.id).eq("user_id", order.user_id).is("permanently_deleted_at", null);
+    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId }).eq("id", card.id).eq("user_id", order.user_id).is("permanently_deleted_at", null);
     if (error) throw new Error(error.message);
     if (order.session) {
-      const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: card.id, selected_at_ms: Date.now(), retention_started_at: null, purge_after: null, updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
+      const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: card.id, selected_at_ms: Date.now(), updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
       if (selectError) throw new Error(selectError.message);
       if (!selected?.length) throw new Error("order_already_completed");
     }
     await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.open_order_variant_recovered", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { deleted_at: card.deleted_at, purge_after: card.purge_after }, next: { card_id: card.id, selected: true, credits_charged: 0, repair, reason: input.reason } });
-    return { ok: true as const, mode: "edit" as const, purgeAfter: null, verdict: inv.verdict, repairs: repair ? [repair] : [] };
+    return { ok: true as const, mode: "edit" as const, purgeAfter: card.purge_after, verdict: inv.verdict, repairs: repair ? [repair] : [] };
   }
 
   const draft = order.drafts.find((d) => d.id === input.imageId);
@@ -213,24 +265,31 @@ async function recoverVariant(input: { actorUserId: string; orderKey: string; im
     });
     if (error) throw new Error(error.message);
   } else {
-    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId, retention_started_at: null, purge_after: null }).eq("id", existing.id);
+    const { error } = await db.from("user_greeting_cards").update({ deleted_at: null, deleted_by: null, recovered_at: now, recovered_by: input.actorUserId }).eq("id", existing.id);
     if (error) throw new Error(error.message);
   }
   // Keep the draft as a linked storage/audit record, not a second generation.
   // Parent-card cleanup covers both this working copy and the original file.
   const { error: draftUpdateError } = await db.from("user_card_drafts").update({ restored_to_card_id: cardId, restored_at: now, restored_by: input.actorUserId }).eq("id", draft.id).is("restored_to_card_id", null);
   if (draftUpdateError) throw new Error(draftUpdateError.message);
-  const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: cardId, selected_at_ms: Date.now(), retention_started_at: null, purge_after: null, updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
+  const { data: selected, error: selectError } = await db.from("user_card_attempt_sessions").update({ card_id: cardId, selected_at_ms: Date.now(), updated_at: now }).eq("id", order.session.id).is("closed_at", null).select("id");
   if (selectError) throw new Error(selectError.message);
   if (!selected?.length) throw new Error("order_already_completed");
   await recordAdminAction({ actorUserId: input.actorUserId, action: "user_card.draft_recovered_to_order", entityType: "create_card_order", entityId: order.id, affectedUserId: order.user_id, previous: { draft_id: draft.id, source_card_id: draft.source_card_id }, next: { card_id: cardId, selected: true, credits_charged: 0, files_deleted: false, repair, reason: input.reason } });
-  return { ok: true as const, mode: "edit" as const, purgeAfter: null, verdict: "original_only" as const, repairs: repair ? [repair] : [] };
+  return { ok: true as const, mode: "edit" as const, purgeAfter: draft.purge_after ?? draft.order_purge_after, verdict: "original_only" as const, repairs: repair ? [repair] : [] };
 }
 
 export const recoverCardVariant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ orderKey: orderKeyInput, imageId: uuid, kind: z.enum(["card", "draft"]), reason: z.string().trim().max(300).optional() }).parse(d))
-  .handler(async ({ data, context }) => recoverVariant({ actorUserId: context.userId, orderKey: data.orderKey, imageId: data.imageId, kind: data.kind, reason: data.reason ?? null }));
+  .handler(async ({ data, context }) => {
+    try { return await recoverVariant({ actorUserId: context.userId, orderKey: data.orderKey, imageId: data.imageId, kind: data.kind, reason: data.reason ?? null }); }
+    catch (error) {
+      const { recordAdminAction } = await import("./deleted-cards.server");
+      await recordAdminAction({actorUserId:context.userId,action:"user_card.recovery_refused",entityType:"user_greeting_card",entityId:data.imageId,next:{order_key:data.orderKey,code:error instanceof Error ? error.message.slice(0,100) : "recovery_failed"}});
+      throw error;
+    }
+  });
 
 /** Backward-compatible card action, now subject to the same order rules. */
 export const recoverCard = createServerFn({ method: "POST" })
@@ -247,7 +306,7 @@ async function purgeVariant(input: { actorUserId: string; orderKey: string; imag
   const { getAdmin, recordAdminAction } = await import("./deleted-cards.server");
   const { findCreateCardOrder } = await import("./card-orders.server");
   const { adminManualPurge } = await import("@/lib/cleanup/manual.server");
-  const order = await findCreateCardOrder(input.orderKey);
+  const order = await findCreateCardOrder(input.orderKey,{imageId:input.imageId});
   if (!order) throw new Error("order_not_found");
   const db = await getAdmin();
 
@@ -276,8 +335,10 @@ async function purgeVariant(input: { actorUserId: string; orderKey: string; imag
 
   // If the selected image in an open order is deleted, atomically move the
   // durable selection to another valid variant (or clear it) before cleanup.
-  if (order.status === "in_progress" && order.session?.card_id === card.id) {
-    const replacement = [...order.cards].filter((c) => c.id !== card.id && !c.deleted_at && !c.delivered_at && !c.permanently_deleted_at).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  if (!card.generation_package_id && order.status === "in_progress" && order.session?.card_id === card.id) {
+    const replacements = await db.from("user_greeting_cards").select("id").eq("user_id",order.user_id).eq("attempt_session_key",card.attempt_session_key!).is("generation_package_id",null).neq("id",card.id).is("deleted_at",null).is("delivered_at",null).is("permanently_deleted_at",null).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1);
+    if (replacements.error) throw new Error("orders_unavailable");
+    const replacement = replacements.data?.[0];
     const { data: changed, error } = await db.from("user_card_attempt_sessions").update({ card_id: replacement?.id ?? null, selected_at_ms: Date.now(), updated_at: new Date().toISOString() }).eq("id", order.session.id).is("closed_at", null).eq("card_id", card.id).select("id");
     if (error) throw new Error(error.message);
     if (!changed?.length) throw new Error("active_variant_changed_retry");
@@ -375,4 +436,19 @@ export const getCardThumbnail = createServerFn({ method: "POST" })
     }
     const orig = await signedCustomerUrl(row.storage_bucket, row.storage_path, 600).catch(() => null);
     return orig ? { url: orig, kind: "original" } : { url: null, kind: null };
+  });
+
+/** Existing music history, projected to the caller's actual financial rights. No provider call. */
+export const getAdministrativeCardMusicHistory = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d:unknown) => z.object({ownerId:uuid,sessionKey:z.string().min(1).max(64)}).parse(d))
+  .handler(async ({data,context}) => {
+    const {assertCanRecoverCards} = await import("./deleted-cards.server");
+    await assertCanRecoverCards(context.userId);
+    const {ownMusicOrder,readMusicHistory} = await import("@/lib/music/operations.server");
+    const order = await ownMusicOrder(data.ownerId,data.sessionKey);
+    const items = await readMusicHistory({orderId:order.id,ownerId:data.ownerId,origin:"customer"});
+    const full = await context.supabase.rpc("is_full_admin",{_user_id:context.userId});
+    if (!full.error && full.data === true) return {financial:true as const,items};
+    return {financial:false as const,items:items.map(item => ({id:item.id,title:item.title,createdAt:item.createdAt,kind:item.kind,language:item.language,status:item.status,duration:item.duration,selected:item.selected,includedInMp4:item.includedInMp4,deadline:item.deadline,bucket:item.bucket,path:item.path,primary:item.primary,backup:item.backup,checksumVerified:item.checksumVerified,url:item.url}))};
   });

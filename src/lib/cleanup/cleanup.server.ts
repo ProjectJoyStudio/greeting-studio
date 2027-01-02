@@ -168,7 +168,7 @@ export async function serverDeps(opts: ServerDepsOptions = {}): Promise<CleanupD
       } else {
         q = q.lte("purge_after", now);
         // Create Card: deleted cards, plus every variant covered by the order countdown.
-        q = type === "card" ? q.or("deleted_at.not.is.null,retention_started_at.not.is.null").is("permanently_deleted_at", null) : q.not("deleted_at", "is", null);
+        q = type === "card" ? q.or("deleted_at.not.is.null,delivered_at.not.is.null,and(generation_package_id.is.null,retention_started_at.not.is.null)").is("permanently_deleted_at", null) : q.not("deleted_at", "is", null);
       }
       if (type === "pvg_project") q = q.eq("permanently_deleted", false);
       if (opts.onlyIds) q = q.in("id", opts.onlyIds);
@@ -624,8 +624,13 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
       return { routing: "r2", buckets: ["r2"], jobStatuses: operations.map((op: { status: string }) => op.status) };
     }
     if (type === "card_order_media") {
-      const order = await q(db.from(TABLE.card_order_media).select("user_id,closed_at,completed_at,purge_after").eq("id", id).maybeSingle());
+      const order = await q(db.from(TABLE.card_order_media).select("user_id,closed_at,completed_at,purge_after,generation_package_id,paid_attempts,attempts_used").eq("id", id).maybeSingle());
       if (!order?.closed_at || !order.completed_at || !order.purge_after || Date.parse(order.purge_after) > Date.now()) return { incomplete: true };
+      if (!order.generation_package_id) {
+        if (order.paid_attempts>order.attempts_used) return {incomplete:true};
+        const children = await q(db.from(TABLE.card).select("id").eq("generation_package_id",id).eq("user_id",order.user_id).is("delivered_at",null).is("deleted_at",null).is("permanently_deleted_at",null).limit(1));
+        if (children.length) return {activeDependents:1};
+      }
       const [music, jobs] = await Promise.all([
         q(db.from("music_generation_operations").select("status").eq("order_id", id)),
         q(db.from("create_card_mp4_jobs").select("status").eq("order_id", id)),
@@ -635,12 +640,17 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
     if (type === "card_draft") {
       const d = await q(db.from(TABLE.card_draft).select("user_id, source_card_id, source_session_key, storage_bucket, deleted_at, order_retention_started_at, order_purge_after").eq("id", id).maybeSingle());
       if (!d?.user_id || !d.source_card_id || !d.source_session_key) return { incomplete: true };
-      const session = await q(db.from("user_card_attempt_sessions").select("closed_at, completed_at, delivered_card_id").eq("user_id", d.user_id).eq("session_key", d.source_session_key).maybeSingle());
+      const session = await q(db.from("user_card_attempt_sessions").select("closed_at, completed_at, delivered_card_id,generation_package_id").eq("user_id", d.user_id).eq("session_key", d.source_session_key).maybeSingle());
       if (!session) return { incomplete: true };
       if (!d.deleted_at) {
         // Completed-order draft cleanup is independent of the separate explicit
         // retirement rule, but still requires a recorded, identifiable delivery.
         const due = d.order_retention_started_at && d.order_purge_after && Date.parse(d.order_purge_after) <= Date.now();
+        if (session.generation_package_id) {
+          const exact = await q(db.from(TABLE.card).select("id,delivered_at,purge_after").eq("id",d.source_card_id).eq("user_id",d.user_id).eq("generation_package_id",session.generation_package_id).maybeSingle());
+          if (!due || !exact?.delivered_at || !exact.purge_after || Date.parse(exact.purge_after)>Date.now()) return {incomplete:true};
+          return {routing:d.storage_bucket === "r2" ? "r2" : "legacy",buckets:[d.storage_bucket],jobStatuses:["completed"]};
+        }
         let delivered = !!session.delivered_card_id;
         if (!delivered) {
           const deliveredCards = await q(db.from(TABLE.card).select("id").eq("user_id", d.user_id).eq("attempt_session_key", d.source_session_key).not("delivered_at", "is", null));
@@ -657,10 +667,10 @@ async function loadRightsFacts(db: Loose, type: EntityType, id: string, pvgManua
       return { routing: "r2", buckets: ["r2"], jobStatuses: [session.closed_at ? "completed" : "processing"] };
     }
     if (type === "card") {
-      const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at, deleted_at, attempt_session_key, user_id").eq("id", id).maybeSingle());
+      const c = await q(db.from(TABLE.card).select("status, storage_routing, storage_bucket, final_storage_bucket, is_shared, scheduled_send_at, delivered_at, deleted_at, attempt_session_key, user_id,generation_package_id").eq("id", id).maybeSingle());
       if (!c) return null;
-      let openOrder = false;
-      if (c.attempt_session_key) {
+      let openOrder = Boolean(c.generation_package_id && !c.delivered_at && !c.deleted_at);
+      if (!c.generation_package_id && c.attempt_session_key) {
         const session = await q(db.from("user_card_attempt_sessions").select("closed_at").eq("user_id", c.user_id).eq("session_key", c.attempt_session_key).maybeSingle());
         openOrder = !!session && !session.closed_at && !c.deleted_at;
       }

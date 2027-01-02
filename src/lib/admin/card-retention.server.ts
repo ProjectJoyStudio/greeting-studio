@@ -1,6 +1,6 @@
 // Recalculates Create Card retention from original recorded events only.
-// Completed orders share one deadline across every variant and related draft;
-// explicit deletion keeps its independent, possibly earlier, deadline.
+// Independent cards use their own first delivery/deletion and exact draft links.
+// Legacy completed contexts retain their recorded historical grouping; packages never inherit a card deadline.
 import { getAdmin } from "./deleted-cards.server";
 import { planCardDeadline } from "@/lib/greeting-card/retention";
 
@@ -37,29 +37,6 @@ const HOUR = 3_600_000;
 const keyOf = (userId: string, sessionKey: string) => `${userId}:${sessionKey}`;
 const valid = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? Date.parse(value) : NaN;
 
-async function allRows<T>(table: string, columns: string, order: string): Promise<T[]> {
-  const db = await getAdmin();
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await (db as unknown as { from: (t: string) => any }).from(table).select(columns).order(order).range(from, from + 999);
-    if (error) throw new Error(error.message);
-    out.push(...((data ?? []) as T[]));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
-}
-
-function completionFor(session: SessionRow | undefined, cards: CardRow[]): string | null {
-  if (session?.completed_at && Number.isFinite(valid(session.completed_at))) return session.completed_at;
-  const candidates: number[] = [];
-  for (const card of cards) {
-    const plan = planCardDeadline(card, 1, 1);
-    const at = valid(plan.completedStart);
-    if (Number.isFinite(at)) candidates.push(at);
-  }
-  return candidates.length ? new Date(Math.min(...candidates)).toISOString() : null;
-}
-
 function cardOrderPatch(card: CardRow, completedAt: string, completedHours: number, deletedHours: number): CardPatch {
   const completedDeadline = valid(completedAt) + completedHours * HOUR;
   const deletion = valid(card.deleted_at);
@@ -78,7 +55,7 @@ export async function applyOrderDeadline(
   input: { userId: string; sessionKey: string; completedAt: string; orderPurgeAfter: string; completedHours: number; deletedHours: number },
 ) {
   const [{ data: cards, error: cardError }, { data: drafts, error: draftError }] = await Promise.all([
-    db.from("user_greeting_cards").select("id, user_id, attempt_session_key, deleted_at, delivered_at, retention_started_at, purge_after, permanently_deleted_at").eq("user_id", input.userId).eq("attempt_session_key", input.sessionKey),
+    db.from("user_greeting_cards").select("id, user_id, attempt_session_key, deleted_at, delivered_at, retention_started_at, purge_after, permanently_deleted_at").eq("user_id", input.userId).eq("attempt_session_key", input.sessionKey).is("generation_package_id",null),
     db.from("user_card_drafts").select("id, user_id, source_session_key, order_retention_started_at, order_purge_after, permanently_deleted_at").eq("user_id", input.userId).eq("source_session_key", input.sessionKey),
   ]);
   if (cardError) throw new Error(cardError.message);
@@ -109,66 +86,24 @@ type Plan = {
   drafts: { row: DraftRow; patch: { order_retention_started_at: string; order_purge_after: string } }[];
 };
 
-async function buildPlan(completedHours: number, deletedHours: number): Promise<Plan> {
-  const [cards, sessions, drafts] = await Promise.all([
-    allRows<CardRow>("user_greeting_cards", "id, user_id, attempt_session_key, deleted_at, delivered_at, retention_started_at, purge_after, permanently_deleted_at", "id"),
-    allRows<SessionRow>("user_card_attempt_sessions", "id, user_id, session_key, completed_at, retention_started_at, purge_after", "id"),
-    allRows<DraftRow>("user_card_drafts", "id, user_id, source_session_key, order_retention_started_at, order_purge_after, permanently_deleted_at", "id"),
-  ]);
-  const sessionByKey = new Map(sessions.map((s) => [keyOf(s.user_id, s.session_key), s]));
-  const cardsByOrder = new Map<string, CardRow[]>();
-  for (const card of cards) {
-    if (!card.attempt_session_key) continue;
-    const key = keyOf(card.user_id, card.attempt_session_key);
-    cardsByOrder.set(key, [...(cardsByOrder.get(key) ?? []), card]);
+/** Stable SQL batches, never a full collection of cards/contexts in server memory. */
+async function* buildPlans(completedHours: number, deletedHours: number): AsyncGenerator<Plan> {
+  const db = await getAdmin();
+  for (let offset=0;;) {
+    const result = await db.rpc("admin_create_card_retention_plan",{_completed_hours:completedHours,_deleted_hours:deletedHours,_offset:offset});
+    if (result.error || !Array.isArray(result.data)) throw new Error("retention_plan_unavailable");
+    if (!result.data.length) return;
+    const plan: Plan = {cards:[],sessions:[],drafts:[]};
+    for (const entry of result.data as unknown as Array<{kind:string;row:CardRow | SessionRow | DraftRow;patch:Record<string,string>}>) {
+      const changed = Object.entries(entry.patch).some(([key,value]) => (entry.row as unknown as Record<string,unknown>)[key] !== value);
+      if (!changed) continue;
+      if (entry.kind === "card") plan.cards.push({row:entry.row as CardRow,patch:entry.patch as CardPatch});
+      else if (entry.kind === "session") plan.sessions.push({row:entry.row as SessionRow,patch:entry.patch as Plan["sessions"][number]["patch"]});
+      else if (entry.kind === "draft") plan.drafts.push({row:entry.row as DraftRow,patch:entry.patch as Plan["drafts"][number]["patch"]});
+    }
+    yield plan;
+    offset += result.data.length;
   }
-  const orderKeys = new Set([...sessionByKey.keys(), ...cardsByOrder.keys()]);
-  const plan: Plan = { cards: [], sessions: [], drafts: [] };
-
-  for (const card of cards) {
-    if (card.permanently_deleted_at) continue;
-    if (card.attempt_session_key && orderKeys.has(keyOf(card.user_id, card.attempt_session_key))) continue;
-    const p = planCardDeadline(card, completedHours, deletedHours);
-    if (!p.purge_after) continue;
-    const patch: CardPatch = { purge_after: p.purge_after };
-    if (!card.retention_started_at && p.completedStart) patch.retention_started_at = p.completedStart;
-    if (patch.purge_after !== card.purge_after || patch.retention_started_at) plan.cards.push({ row: card, patch });
-  }
-
-  for (const key of orderKeys) {
-    const orderCards = cardsByOrder.get(key) ?? [];
-    const session = sessionByKey.get(key);
-    const completedAt = completionFor(session, orderCards);
-    if (!completedAt) {
-      // An open order has no completed-order countdown, but a variant the
-      // customer explicitly deleted still follows the global trash period.
-      for (const card of orderCards) {
-        if (card.permanently_deleted_at || !card.deleted_at) continue;
-        const p = planCardDeadline(card, completedHours, deletedHours);
-        if (!p.purge_after) continue;
-        const patch: CardPatch = { purge_after: p.purge_after, retention_started_at: card.retention_started_at ?? card.deleted_at };
-        if (patch.purge_after !== card.purge_after || patch.retention_started_at !== card.retention_started_at) plan.cards.push({ row: card, patch });
-      }
-      continue;
-    }
-    const orderPurgeAfter = new Date(valid(completedAt) + completedHours * HOUR).toISOString();
-    for (const card of orderCards) {
-      if (card.permanently_deleted_at) continue;
-      const patch = cardOrderPatch(card, completedAt, completedHours, deletedHours);
-      if (patch.purge_after !== card.purge_after || patch.retention_started_at !== card.retention_started_at) plan.cards.push({ row: card, patch });
-    }
-    if (session && (session.retention_started_at !== completedAt || session.purge_after !== orderPurgeAfter)) {
-      // This plan changes the two retention fields, never invents an event.
-      plan.sessions.push({ row: session, patch: { retention_started_at: completedAt, purge_after: orderPurgeAfter } });
-    }
-    for (const draft of drafts) {
-      if (draft.permanently_deleted_at || !draft.user_id || !draft.source_session_key || keyOf(draft.user_id, draft.source_session_key) !== key) continue;
-      if (draft.order_retention_started_at !== completedAt || draft.order_purge_after !== orderPurgeAfter) {
-        plan.drafts.push({ row: draft, patch: { order_retention_started_at: completedAt, order_purge_after: orderPurgeAfter } });
-      }
-    }
-  }
-  return plan;
 }
 
 function summarize(plan: Plan): RecalcPreview {
@@ -187,18 +122,23 @@ function summarize(plan: Plan): RecalcPreview {
 }
 
 export async function previewRecalc(completedHours: number, deletedHours: number): Promise<RecalcPreview> {
-  return summarize(await buildPlan(completedHours, deletedHours));
+  const summary: RecalcPreview = {eligible:0,changed:0,wouldExpire:0,shortened:0};
+  for await (const plan of buildPlans(completedHours,deletedHours)) { const part=summarize(plan); for (const key of Object.keys(summary) as Array<keyof RecalcPreview>) summary[key] += part[key]; }
+  return summary;
 }
 
 /** Compare-and-set writes leave a concurrent customer/admin change untouched. */
 export async function applyRecalc(completedHours: number, deletedHours: number) {
   const db = await getAdmin();
-  const plan = await buildPlan(completedHours, deletedHours);
-  const summary = summarize(plan);
+  const summary: RecalcPreview = {eligible:0,changed:0,wouldExpire:0,shortened:0};
   let updated = 0, skipped = 0;
   const failed: string[] = [];
+  for await (const plan of buildPlans(completedHours,deletedHours)) {
+  const part=summarize(plan); for (const key of Object.keys(summary) as Array<keyof RecalcPreview>) summary[key] += part[key];
   for (const { row, patch } of plan.cards) {
-    let q = db.from("user_greeting_cards").update(patch).eq("id", row.id);
+    let q = db.from("user_greeting_cards").update(patch).eq("id", row.id).eq("user_id",row.user_id).is("permanently_deleted_at",null);
+    q = row.delivered_at ? q.eq("delivered_at",row.delivered_at) : q.is("delivered_at",null);
+    q = row.deleted_at ? q.eq("deleted_at",row.deleted_at) : q.is("deleted_at",null);
     q = row.purge_after ? q.eq("purge_after", row.purge_after) : q.is("purge_after", null);
     const { data, error } = await q.select("id");
     if (error) failed.push(row.id);
@@ -220,6 +160,7 @@ export async function applyRecalc(completedHours: number, deletedHours: number) 
     if (error) failed.push(row.id);
     else if (!data?.length) skipped++;
     else updated++;
+  }
   }
   return { ...summary, updated, skipped, failed };
 }

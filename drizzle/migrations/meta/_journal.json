@@ -1492,6 +1492,34 @@
       "when": 1798910886112,
       "tag": "0212_hold_new_card_packages_during_pending_generation",
       "breakpoints": true
+    },
+    {
+      "idx": 213,
+      "version": "7",
+      "when": 1798912796794,
+      "tag": "0213_independent_create_card_admin_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1798913103528,
+      "tag": "0214_individual_create_card_retention_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1798913272223,
+      "tag": "0215_deduplicate_card_admin_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 216,
+      "version": "7",
+      "when": 1798913473008,
+      "tag": "0216_minimize_card_retention_plan_payload",
+      "breakpoints": true
     }
   ]
 }

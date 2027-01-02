@@ -15963,6 +15963,85 @@ export type Database = {
       }
     }
     Views: {
+      admin_create_card_members: {
+        Row: {
+          created_at: string | null
+          deleted_at: string | null
+          delivered_at: string | null
+          id: string | null
+          identity_id: string | null
+          kind: string | null
+          order_key: string | null
+          permanently_deleted_at: string | null
+          purge_after: string | null
+          root_id: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      admin_create_card_pending: {
+        Row: {
+          id: string | null
+          order_key: string | null
+          state: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      admin_create_card_summaries: {
+        Row: {
+          completed_at: string | null
+          completed_count: number | null
+          created_at: string | null
+          delivered_card_id: string | null
+          delivery_channel: string | null
+          delivery_identity_reliable: boolean | null
+          historical_unknown: boolean | null
+          id: string | null
+          key: string | null
+          package_id: string | null
+          paid_credits: number | null
+          pending_count: number | null
+          purchase_at: string | null
+          purchased_generations: number | null
+          purge_after: string | null
+          remaining_generations: number | null
+          session_key: string | null
+          status: string | null
+          total_images: number | null
+          unfinished_count: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      admin_create_card_units: {
+        Row: {
+          attempts_used: number | null
+          charged: number | null
+          closed_at: string | null
+          completed_at: string | null
+          created_at: string | null
+          delivered_card_id: string | null
+          delivery_channel: string | null
+          free_grant: boolean | null
+          historical_unknown: boolean | null
+          id: string | null
+          key: string | null
+          next_purchase_at: string | null
+          package_id: string | null
+          purchase_at: string | null
+          purchased: number | null
+          purge_after: string | null
+          session_key: string | null
+          total_allowance: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       content_marked_copy_files: {
         Row: {
           bucket: string | null
@@ -16934,6 +17013,14 @@ export type Database = {
         }
         Returns: string
       }
+      admin_create_card_retention_plan: {
+        Args: {
+          _completed_hours: number
+          _deleted_hours: number
+          _offset?: number
+        }
+        Returns: Json
+      }
       admin_extend_memory_book: {
         Args: {
           _actor: string
@@ -17190,6 +17277,10 @@ export type Database = {
       }
       admin_save_showcase_cleanup: {
         Args: { _actor: string; _enabled: boolean; _retention_days: number }
+        Returns: Json
+      }
+      admin_search_create_card_orders: {
+        Args: { _direction?: string; _offset?: number; _query?: string }
         Returns: Json
       }
       admin_set_card_mp4_submissions: {
