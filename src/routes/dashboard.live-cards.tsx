@@ -137,7 +137,9 @@ function MyLiveCardsPage() {
                     )}
                     <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2.5 py-1 text-[11px] font-medium">
                       {photosOnly
-                        ? `${t("llc_photos")} · ${item.variantCount ?? 0}`
+                        ? (item.variantCount ?? 0) > 0
+                          ? `${t("llc_photos")} · ${item.variantCount ?? 0}`
+                          : t("llc_no_photos")
                         : imageOnly
                         ? `${t("lc_recent")} · ${item.variantCount ?? 1}`
                         : pending
@@ -148,7 +150,7 @@ function MyLiveCardsPage() {
                     </span>
                   </div>
                   <div className="space-y-2 p-4">
-                    <p className="line-clamp-2 text-sm text-foreground">{photosOnly ? t("llc_photo_draft") : item.motionPrompt || "—"}</p>
+                    <p className="line-clamp-2 text-sm text-foreground">{photosOnly ? t((item.variantCount ?? 0) > 0 ? "llc_photo_draft" : "llc_photo_draft_empty") : item.motionPrompt || "—"}</p>
                     <p className="text-xs text-muted-foreground">
                       {t("llc_created")}: {new Date(item.createdAt).toLocaleDateString(lang)}
                     </p>

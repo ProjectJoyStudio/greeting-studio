@@ -1,3 +1,12 @@
+# Order 73.1.1 — Live Cards Draft Corrections
+- [x] Removing the last photograph of a photo-only draft offers "Delete Draft" or "Continue Editing"; deletion needs a second explicit confirmation and uses the existing recycle-bin rules (restore stays a staff action). The typed description stays in the field; paid attempts stay with the draft and are named in the confirmation.
+- [x] A kept draft is shown as "Draft without photographs" on the Live Cards page and in the account list.
+- [x] Deleted photo-only drafts are listed in Admin → Deleted Live Cards, one row per project and only while the project has no picture or animation; preview needs the existing private-files permission, restore the existing restore permission, rules and Activity Log entries.
+- [x] Six languages. No database changes.
+- [ ] Permanent deletion of a deleted photo-only draft is not offered in that list (not requested); it remains with the existing verified order cleanup.
+- [ ] The "Draft without photographs" note on the Live Cards page appears after the customer chooses to keep the draft; after reopening later, the status is shown in the account list.
+- [ ] Not run by request: file deletions, tests, audits, browser checks, provider calls and paid generations.
+
 # Order 73.1 — Live Cards Photo-Only Drafts
 - [x] A project with uploaded photographs and no picture is listed as a draft in the customer account ("Unfinished live greeting cards") and in Admin → User Live Cards, using the same project record the first picture continues — never a second entry.
 - [x] "Continue" reopens the project with its photographs; delete uses the existing recycle-bin rules, restore the existing staff restore (same permissions, same audit).

@@ -8,10 +8,12 @@ import { toast } from "sonner";
 import { ManualPurgeDialog, useManualPurgeMessages } from "@/components/admin/cleanup/ManualPurgeDialog";
 
 import { useI18n } from "@/lib/i18n";
+import { liveAdminText } from "@/components/admin/user-live-cards/i18n";
 import {
   listDeletedLiveCards,
   purgeDeletedLiveCard,
   restoreDeletedLiveCard,
+  restoreDeletedLiveDraft,
   type DeletedLiveCardRow,
 } from "@/lib/admin/deleted-live-cards.functions";
 
@@ -23,6 +25,8 @@ export function DeletedLiveCardsPage() {
   const fetchRows = useServerFn(listDeletedLiveCards);
   const restore = useServerFn(restoreDeletedLiveCard);
   const purge = useServerFn(purgeDeletedLiveCard);
+  const restoreDraft = useServerFn(restoreDeletedLiveDraft);
+  const ta = liveAdminText(lang);
 
   const [preview, setPreview] = useState<DeletedLiveCardRow | null>(null);
   const [confirmPurge, setConfirmPurge] = useState<DeletedLiveCardRow | null>(null);
@@ -34,9 +38,21 @@ export function DeletedLiveCardsPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-deleted-live-cards"] });
 
   const restoreM = useMutation({
-    mutationFn: (cardId: string) => restore({ data: { cardId } }),
-    onSuccess: () => {
-      toast.success(t("dlc_restored"));
+    mutationFn: async (row: DeletedLiveCardRow): Promise<{ draft: boolean; code: string | null }> => {
+      if (row.kind !== "photos") {
+        await restore({ data: { cardId: row.id } });
+        return { draft: false, code: null };
+      }
+      const result = await restoreDraft({ data: { userId: row.user_id, sessionKey: row.session_key ?? "" } });
+      return { draft: true, code: result.ok ? null : result.code };
+    },
+    onSuccess: (result) => {
+      if (result.code) {
+        toast.error(ta(`e_${result.code}`));
+        invalidate();
+        return;
+      }
+      toast.success(t(result.draft ? "dlc_draft_restored" : "dlc_restored"));
       setPreview(null);
       invalidate();
     },
@@ -97,12 +113,12 @@ export function DeletedLiveCardsPage() {
                       className="block h-14 w-14 overflow-hidden rounded-md border border-border/60 bg-muted"
                     >
                       {row.image_url ? (
-                        <img src={row.image_url} alt={row.prompt} className="h-full w-full object-cover" />
+                        <img src={row.image_url} alt={row.kind === "photos" ? ta("d_photos") : row.prompt} className="h-full w-full object-cover" />
                       ) : null}
                     </button>
                   </td>
                   <td className="p-3 text-muted-foreground">{row.user_email ?? row.user_id}</td>
-                  <td className="p-3 max-w-[280px] truncate text-muted-foreground">{row.prompt || "—"}</td>
+                  <td className="p-3 max-w-[280px] truncate text-muted-foreground">{row.kind === "photos" ? t("dlc_draft").replace("{n}", String(row.photos.length)) : row.prompt || "—"}</td>
                   <td className="p-3 text-muted-foreground">{fmtDate(row.created_at)}</td>
                   <td className="p-3 text-muted-foreground">{fmtDate(row.deleted_at)}</td>
                   <td className="p-3 text-muted-foreground">{fmtDate(row.lifecycle?.recoveryDeadline ?? row.purge_after)}<br />{row.lifecycle?.status} · {row.lifecycle?.physicalDeletion}</td>
@@ -110,12 +126,13 @@ export function DeletedLiveCardsPage() {
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => restoreM.mutate(row.id)}
+                        onClick={() => restoreM.mutate(row)}
                         disabled={restoreM.isPending || row.lifecycle?.status === "purging" || row.lifecycle?.status === "physically_deleted"}
                         className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60"
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> {t("dc_restore")}
                       </button>
+                      {row.kind !== "photos" && (
                       <button
                         type="button"
                         onClick={() => setConfirmPurge(row)}
@@ -123,6 +140,7 @@ export function DeletedLiveCardsPage() {
                       >
                         <Trash2 className="h-3.5 w-3.5" /> {t("dc_purge")}
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -146,12 +164,26 @@ export function DeletedLiveCardsPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {preview.image_url && (
-              <img src={preview.image_url} alt={preview.prompt} className="mb-4 w-full rounded-xl object-contain" />
+            {preview.kind === "photos" ? (
+              <ul className="mb-4 grid max-h-[50vh] gap-3 overflow-y-auto sm:grid-cols-3">
+                {preview.photos.map((photo) => (
+                  <li key={photo.id} className="rounded-lg border border-border/60 p-2 text-xs text-muted-foreground">
+                    {photo.url ? (
+                      <img src={photo.url} alt={ta("d_photos")} loading="lazy" className="h-32 w-full rounded-md object-contain" />
+                    ) : (
+                      <p className="flex h-32 items-center justify-center text-center">{ta("d_no_file")}</p>
+                    )}
+                    <p className="mt-2">{ta("d_photo_faces", { n: photo.faces })}</p>
+                    {!photo.active && <p>{ta("d_photo_removed")}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : preview.image_url && (
+              <img src={preview.image_url} alt={preview.prompt} className="mb-4 w-full max-h-[50vh] rounded-xl object-contain" />
             )}
             <dl className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
               <div><dt className="font-medium text-foreground">{t("dc_user")}</dt><dd>{preview.user_email ?? preview.user_id}</dd></div>
-              <div><dt className="font-medium text-foreground">{t("dlc_prompt")}</dt><dd>{preview.prompt || "—"}</dd></div>
+              <div><dt className="font-medium text-foreground">{t("dlc_prompt")}</dt><dd>{preview.kind === "photos" ? t("dlc_draft").replace("{n}", String(preview.photos.length)) : preview.prompt || "—"}</dd></div>
               <div><dt className="font-medium text-foreground">{t("dc_created")}</dt><dd>{fmtDate(preview.created_at)}</dd></div>
               <div><dt className="font-medium text-foreground">{t("dc_purge_on")}</dt><dd>{fmtDate(preview.purge_after)}</dd></div>
             </dl>

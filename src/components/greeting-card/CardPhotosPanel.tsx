@@ -10,7 +10,7 @@ import { prepareCardPhoto } from '@/lib/greeting-card/local-photo';
 import { photoCopy } from '@/lib/greeting-card/photos-i18n';
 import type { PhotoProduct } from '@/lib/greeting-card/photo-scope';
 /** Shared by Create Card (default) and the Live Cards starting picture; each product keeps its own photographs. */
-export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'create_card' }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void; product?: PhotoProduct }) {
+export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'create_card', onEmptied }: { sessionKey: string; disabled: boolean; onChange: (ids: string[], busy: boolean) => void; product?: PhotoProduct; /** Called after the customer removed the last photograph of the project. */ onEmptied?: () => void }) {
   const { user } = useAuth(); const { lang } = useI18n(); const c = (key: Parameters<typeof photoCopy>[0]) => photoCopy(key,lang);
   const load = useServerFn(getCardPhotos), reserve = useServerFn(reserveCardPhoto), finish = useServerFn(finishCardPhoto);
   const qc = useQueryClient(); const key = [product === 'live_card' ? 'live-card-photos' : 'create-card-photos',user?.id,sessionKey];
@@ -40,7 +40,7 @@ export function CardPhotosPanel({ sessionKey, disabled, onChange, product = 'cre
   }
   async function remove(id: string) {
     if(lock.current || disabled) return; lock.current=true;setBusy(true);
-    try { await finish({ data:{id,ready:false,product} }); await qc.invalidateQueries({queryKey:key}); }
+    try { await finish({ data:{id,ready:false,product} }); await qc.invalidateQueries({queryKey:key}); if (active.current && !photos.some(p=>p.id!==id)) onEmptied?.(); }
     catch { if(active.current) toast.error(c('error')); }
     finally { lock.current=false;if(active.current)setBusy(false); }
   }

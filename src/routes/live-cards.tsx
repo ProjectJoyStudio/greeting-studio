@@ -21,6 +21,7 @@ import {
   listOwnLiveCards,
   selectLiveCardImage,
   discardLiveCardImage,
+  discardLiveCardSession,
 } from "@/lib/live-cards/live-cards.functions";
 import {
   buyLiveCardAttemptPack,
@@ -284,6 +285,37 @@ function LiveCardsPage() {
   const showPhotos = isAuthenticated && Boolean(sessionId) && sessionChecked;
   const photosSettled = !showPhotos || (photoState.session === sessionId && !photoState.busy);
   const photoIds = photoState.session === sessionId ? photoState.ids : [];
+  // A draft that held only photographs and lost its last one: the customer
+  // chooses to delete it (with a second, explicit confirmation) or keep it.
+  const discardProject = useServerFn(discardLiveCardSession);
+  const [emptyDraft, setEmptyDraft] = useState<"ask" | "confirm" | null>(null);
+  const [emptyDraftBusy, setEmptyDraftBusy] = useState(false);
+  const [keptEmpty, setKeptEmpty] = useState<string | null>(null);
+  const photoOnlyDraft = !current && !recent.data?.length && !recent.isLoading;
+  const askAboutEmptyDraft = useCallback(() => {
+    if (photoOnlyDraft) setEmptyDraft("ask");
+  }, [photoOnlyDraft]);
+  function keepEmptyDraft() {
+    setEmptyDraft(null);
+    setKeptEmpty(sessionId ?? null);
+  }
+  /** Existing recycle-bin rules; the typed description stays in the field. */
+  async function deleteEmptyDraft() {
+    if (!sessionId || emptyDraftBusy) return;
+    setEmptyDraftBusy(true);
+    try {
+      await discardProject({ data: { sessionId } });
+      setEmptyDraft(null);
+      setKeptEmpty(null);
+      setRestored(true);
+      resetSession();
+      toast.success(t("lc_nophoto_deleted"));
+    } catch {
+      toast.error(t("lc_nophoto_failed"));
+    } finally {
+      setEmptyDraftBusy(false);
+    }
+  }
   /** The customer's wording for a photo problem; nothing was generated or charged. */
   function photoProblem(code: string): string {
     return photoCopy(code === "photo_model_unavailable" ? "unavailable" : code === "photo_limits" ? "limitError" : code === "photo_no_faces" ? "noFaces" : "unknown", lang);
@@ -543,7 +575,13 @@ function LiveCardsPage() {
 
             {showPhotos && sessionId && (
               <div className="mt-6 border-t border-border/60 pt-5">
-                <CardPhotosPanel key={sessionId} product="live_card" sessionKey={sessionId} disabled={busy !== null || generating || pendingImageRequest} onChange={updatePhotos} />
+                <CardPhotosPanel key={sessionId} product="live_card" sessionKey={sessionId} disabled={busy !== null || generating || pendingImageRequest} onChange={updatePhotos} onEmptied={askAboutEmptyDraft} />
+                {keptEmpty === sessionId && photoOnlyDraft && photosSettled && photoIds.length === 0 && (
+                  <p role="status" className="mt-4 rounded-xl border border-border/60 bg-muted/40 p-3 text-sm">
+                    <span className="font-medium text-foreground">{t("lc_nophoto_status")}</span>
+                    <span className="text-muted-foreground"> — {t("lc_nophoto_status_hint")}</span>
+                  </p>
+                )}
               </div>
             )}
 
@@ -778,6 +816,43 @@ function LiveCardsPage() {
 
       {viewerOpen && animation?.videoUrl && (
         <LiveCardViewer videoUrl={animation.videoUrl} title={null} onClose={() => setViewerOpen(false)} />
+      )}
+
+      {emptyDraft && (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="lc-nophoto-title" className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-5 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-border/60 bg-card p-6 shadow-xl">
+            <h3 id="lc-nophoto-title" className="font-display text-lg font-semibold text-foreground">
+              {t(emptyDraft === "ask" ? "lc_nophoto_title" : "lc_nophoto_confirm_title")}
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t(emptyDraft === "ask" ? "lc_nophoto_text" : "lc_nophoto_confirm_text")}
+            </p>
+            {emptyDraft === "confirm" && attemptsLeft > 0 && (
+              <p className="mt-2 text-sm font-medium text-foreground">
+                {t("lc_nophoto_attempts").replace("{n}", String(attemptsLeft))}
+              </p>
+            )}
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                disabled={emptyDraftBusy}
+                onClick={keepEmptyDraft}
+                className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-60"
+              >
+                {t("lc_nophoto_continue")}
+              </button>
+              <button
+                type="button"
+                disabled={emptyDraftBusy}
+                onClick={() => (emptyDraft === "ask" ? setEmptyDraft("confirm") : void deleteEmptyDraft())}
+                className="inline-flex items-center gap-2 rounded-full border border-destructive/40 px-5 py-2.5 text-sm text-destructive hover:bg-destructive/10 disabled:opacity-60"
+              >
+                {emptyDraftBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t(emptyDraft === "ask" ? "lc_nophoto_delete" : "lc_nophoto_confirm_yes")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {confirmReplace && (

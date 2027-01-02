@@ -3,9 +3,19 @@ import { parseManualInput as parseManualInputSync } from "@/lib/cleanup/manual-i
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-/** One deleted source image of the Live Greeting Cards section. */
+/** One photograph of a deleted photo-only draft. */
+export type DeletedLiveDraftPhoto = { id: string; faces: number; active: boolean; url: string | null };
+
+/**
+ * One deleted source image of the Live Greeting Cards section, or one deleted
+ * draft that holds only uploaded photographs (kind "photos": id is the order
+ * id, one row per project, never listed when the project has a picture).
+ */
 export type DeletedLiveCardRow = {
   id: string;
+  kind: "image" | "photos";
+  session_key: string | null;
+  photos: DeletedLiveDraftPhoto[];
   prompt: string;
   prompt_en: string | null;
   aspect_ratio: string | null;
@@ -19,6 +29,11 @@ export type DeletedLiveCardRow = {
   lifecycle: Awaited<ReturnType<typeof import("@/lib/live-cards/retention.server")["liveLifecycleSummary"]>>;
   storage_files: import("./user-live-cards.functions").AdminLiveStorageFile[];
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Deleted orders examined for photo-only drafts, and drafts shown, per page load. */
+const DRAFT_SCAN = 300;
+const DRAFT_LIMIT = 100;
 
 /** Live Cards staff permission of the signed-in caller; the role alone gives none. */
 async function assertLive(userId: string, permission: import("./live-orders/model").LivePermission) {
@@ -57,6 +72,9 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
       }
       rows.push({
         id: row.id,
+        kind: "image",
+        session_key: row.session_id,
+        photos: [],
         prompt: row.prompt ?? "",
         prompt_en: row.prompt_en ?? null,
         aspect_ratio: row.aspect_ratio ?? null,
@@ -71,7 +89,109 @@ export const listDeletedLiveCards = createServerFn({ method: "GET" })
         storage_files: await (await import("@/lib/live-cards/retention.server")).liveStoredFileSummary(row.storage_bucket,row.storage_path),
       });
     }
+
+    // Deleted drafts that hold only photographs: the same order record, listed
+    // once, and only while the project has neither a picture nor an animation.
+    const { data: sessions, error: sessionError } = await supabaseAdmin
+      .from("live_card_attempt_sessions")
+      .select("id, user_id, session_key, created_at, deleted_at, recovery_deadline")
+      .not("deleted_at", "is", null)
+      .is("permanently_deleted_at", null)
+      .order("deleted_at", { ascending: false })
+      .limit(DRAFT_SCAN);
+    if (sessionError) throw new Error(sessionError.message);
+    const deleted = sessions ?? [];
+    const withPhotos = new Set<string>();
+    const taken = new Set<string>();
+    for (let i = 0; i < deleted.length; i += 100) {
+      const part = deleted.slice(i, i + 100);
+      const photoRead = await supabaseAdmin.from("live_card_photos").select("order_id").in("order_id", part.map((s) => s.id)).limit(5000);
+      if (photoRead.error) throw new Error(photoRead.error.message);
+      for (const p of photoRead.data ?? []) withPhotos.add(p.order_id);
+      const keys = part.map((s) => s.session_key).filter((k) => UUID.test(k));
+      if (!keys.length) continue;
+      const [cards, animations] = await Promise.all([
+        supabaseAdmin.from("live_greeting_cards").select("session_id").in("session_id", keys).limit(5000),
+        supabaseAdmin.from("live_card_animations").select("session_id").in("session_id", keys).limit(5000),
+      ]);
+      if (cards.error || animations.error) throw new Error((cards.error ?? animations.error)?.message ?? "unavailable");
+      for (const c of [...(cards.data ?? []), ...(animations.data ?? [])]) if (c.session_id) taken.add(String(c.session_id));
+    }
+    const drafts = deleted.filter((s) => withPhotos.has(s.id) && !taken.has(s.session_key)).slice(0, DRAFT_LIMIT);
+    if (drafts.length) {
+      const { liveOrderDetails } = await import("./live-orders/orders.server");
+      const { liveLifecycleSummary } = await import("@/lib/live-cards/retention.server");
+      for (const draft of drafts) {
+        // Records only: links are signed just for files recorded as present, with the private-files permission.
+        const details = await liveOrderDetails(draft.user_id, draft.session_key, showMedia).catch(() => null);
+        const files = (details?.files ?? []).filter((f) => f.role === "photo");
+        const photos: DeletedLiveDraftPhoto[] = (details?.photos ?? []).map((p) => ({
+          id: p.id,
+          faces: p.faces,
+          active: p.active,
+          url: files.find((f) => f.itemId === p.id)?.url ?? null,
+        }));
+        if (!emails.has(draft.user_id)) {
+          const { data: u } = await supabaseAdmin.auth.admin.getUserById(draft.user_id);
+          emails.set(draft.user_id, u?.user?.email ?? null);
+        }
+        rows.push({
+          id: draft.id,
+          kind: "photos",
+          session_key: draft.session_key,
+          photos,
+          prompt: "",
+          prompt_en: null,
+          aspect_ratio: null,
+          source: null,
+          user_id: draft.user_id,
+          user_email: emails.get(draft.user_id) ?? null,
+          created_at: draft.created_at,
+          deleted_at: draft.deleted_at,
+          purge_after: draft.recovery_deadline,
+          image_url: (photos.find((p) => p.active && p.url) ?? photos.find((p) => p.url))?.url ?? null,
+          lifecycle: await liveLifecycleSummary(draft.user_id, draft.session_key),
+          storage_files: files.map((f) => ({
+            role: "source" as const,
+            provider: f.provider,
+            object_key: f.key,
+            r2_status: f.provider === "r2" ? f.primaryRaw ?? "missing_record" : null,
+            b2_status: f.provider === "r2" ? f.backup : null,
+            size_bytes: f.sizeBytes,
+            checksum_match: f.checksumMatch,
+            b2_verified_at: f.backupVerifiedAt,
+            b2_error: f.backupError,
+          })),
+        });
+      }
+      rows.sort((a, b) => ((a.deleted_at ?? "") < (b.deleted_at ?? "") ? 1 : -1));
+    }
     return rows;
+  });
+
+/**
+ * Restores a deleted photo-only draft for its owner through the existing staff
+ * restore: same order and dates, refused when its files are gone, and written
+ * to the Activity Log either way.
+ */
+export const restoreDeletedLiveDraft = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { userId: string; sessionKey: string }) => {
+    const userId = String(input?.userId ?? "");
+    const sessionKey = String(input?.sessionKey ?? "").slice(0, 64);
+    if (!UUID.test(userId) || !sessionKey) throw new Error("not_found");
+    return { userId, sessionKey };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: true } | { ok: false; code: string }> => {
+    const api = await import("./live-orders/orders.server");
+    await api.requireLive(context.userId, "live_recover");
+    try {
+      await api.restoreLiveOrder(context.userId, data.userId, data.sessionKey);
+      return { ok: true };
+    } catch (err) {
+      const { liveErrorCode } = await import("./live-orders/model");
+      return { ok: false, code: liveErrorCode(err instanceof Error ? err.message : "") };
+    }
   });
 
 /** Puts the source image back into the owner's live greeting card session. */
