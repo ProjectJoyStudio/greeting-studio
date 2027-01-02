@@ -1520,6 +1520,13 @@
       "when": 1798913473008,
       "tag": "0216_minimize_card_retention_plan_payload",
       "breakpoints": true
+    },
+    {
+      "idx": 217,
+      "version": "7",
+      "when": 1798914692762,
+      "tag": "0217_create_card_face_verification_version",
+      "breakpoints": true
     }
   ]
 }

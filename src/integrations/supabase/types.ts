@@ -5498,6 +5498,7 @@ export type Database = {
           storage_path: string
           user_id: string
           verified_at: string | null
+          verified_detector_version: number | null
           verified_face_count: number | null
           verified_sha256: string | null
         }
@@ -5515,6 +5516,7 @@ export type Database = {
           storage_path: string
           user_id: string
           verified_at?: string | null
+          verified_detector_version?: number | null
           verified_face_count?: number | null
           verified_sha256?: string | null
         }
@@ -5531,6 +5533,7 @@ export type Database = {
           storage_path?: string
           user_id?: string
           verified_at?: string | null
+          verified_detector_version?: number | null
           verified_face_count?: number | null
           verified_sha256?: string | null
         }
@@ -19824,6 +19827,17 @@ export type Database = {
         Returns: number
       }
       verify_create_card_photo: {
+        Args: {
+          _faces: number
+          _id: string
+          _max_faces: number
+          _max_photos: number
+          _sha: string
+          _user: string
+        }
+        Returns: undefined
+      }
+      verify_create_card_photo_v2: {
         Args: {
           _faces: number
           _id: string

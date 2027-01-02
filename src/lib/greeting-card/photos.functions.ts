@@ -13,10 +13,13 @@ export const reserveCardPhoto = createServerFn({ method: 'POST' }).middleware([r
   const { cardPhotoPolicy, cardPhotoState, acceptsCardPhotos, PHOTO_SCOPE, photoFailure } = await import('./photos.server');
   const [models, state] = await Promise.all([cardPhotoPolicy(data.product), cardPhotoState(context.userId, data.sessionKey, data.product)]);
   if (state.closed) throw new Error('order_not_open');
-  const model = models.find(m => acceptsCardPhotos({...m,minPhotos:1}, state.photos.length + 1, state.photos.reduce((n,p) => n+p.faces,0)+data.faces));
+  // Create Card reservations provision one minimum face, not a trusted browser count.
+  // Actual combined counts are enforced atomically after decoding the private upload.
+  const provisionalFaces = data.product==='create_card' ? 1 : data.faces;
+  const model = models.find(m => acceptsCardPhotos({...m,minPhotos:1}, state.photos.length + 1, state.photos.reduce((n,p) => n+p.faces,0)+provisionalFaces));
   if (!model || !model.references) throw new Error('photo_limits');
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { data: key, error } = await supabaseAdmin.rpc(PHOTO_SCOPE[data.product].reserve, { _user: context.userId, _session: data.sessionKey, _id: data.id, _faces: data.faces, _max_photos: model.maxPhotos, _max_faces: model.maxFaces });
+  const { data: key, error } = await supabaseAdmin.rpc(PHOTO_SCOPE[data.product].reserve, { _user: context.userId, _session: data.sessionKey, _id: data.id, _faces: provisionalFaces, _max_photos: model.maxPhotos, _max_faces: model.maxFaces });
   if (error || !key) throw photoFailure('reserve', data.product, error ?? 'no_storage_key', 'photo_reservation_failed', data.id);
   try {
     const { signedCustomerUpload } = await import('@/lib/storage/customer-files.server');
@@ -27,6 +30,7 @@ export const finishCardPhoto = createServerFn({ method: 'POST' }).middleware([re
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { PHOTO_SCOPE, photoOrderById, photoFailure } = await import('./photos.server');
   const scope = PHOTO_SCOPE[data.product];
+  let verifiedFaces: number | null = null;
   const { data: row, error } = await supabaseAdmin.from(scope.table).select('storage_path,order_id,active').eq('id', data.id).eq('user_id', context.userId).is('files_deleted_at',null).maybeSingle();
   if (error || !row) throw new Error('photo_not_found');
   if (!(await photoOrderById(context.userId, row.order_id, data.product)).open) throw new Error('order_not_open');
@@ -43,7 +47,7 @@ export const finishCardPhoto = createServerFn({ method: 'POST' }).middleware([re
     } catch (e) { throw photoFailure('storage', data.product, e, 'photo_storage_failed', data.id); }
     try {
       const { verifyCardPhoto } = await import('./photo-verification.server');
-      await verifyCardPhoto(context.userId,data.id,data.product);
+      verifiedFaces=(await verifyCardPhoto(context.userId,data.id,data.product)).faces;
     } catch (e) { throw photoFailure('verification', data.product, e, 'photo_verification_failed', data.id); }
     try {
       const { adoptUploadedCustomerFile } = await import('@/lib/storage/customer-files.server');
@@ -52,7 +56,7 @@ export const finishCardPhoto = createServerFn({ method: 'POST' }).middleware([re
   }
   const finish = await supabaseAdmin.rpc(scope.finish, { _user: context.userId, _id: data.id, _ready: data.ready });
   if (finish.error) throw photoFailure('record', data.product, finish.error, 'photo_save_failed', data.id);
-  return { ok: true };
+  return { ok: true, faces: verifiedFaces };
 });
 
 /** Immutable references used for this exact card; removing an editing photo never rewrites them. */

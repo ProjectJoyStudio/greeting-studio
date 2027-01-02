@@ -4,7 +4,7 @@
 // Copyright (c) 2013 Nenad Markus. License: /licenses/create-card-face-detector.txt.
 import modelAsset from '@/assets/create-card-facefinder-mit.bin.asset.json';
 export const FACE_MODEL_URL = modelAsset.url;
-type Classifier = (row: number, col: number, size: number, pixels: Uint8Array, stride: number) => number;
+export type Classifier = (row: number, col: number, size: number, pixels: Uint8Array, stride: number) => number;
 export async function loadFaceClassifier(url: string): Promise<Classifier> {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('photo_count_unverified');

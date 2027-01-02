@@ -2,6 +2,7 @@ import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { acceptsCardPhotos, cardPhotoSettings } from './photo-settings';
 import type { PhotoProduct } from './photo-scope';
 import { photoErrorCode, photoErrorMessage, type PhotoErrorCode } from './photo-errors';
+import { CARD_FACE_DETECTOR_VERSION } from './create-card-face-count';
 /**
  * Logs where a photo upload stopped and returns an error carrying only a fixed code.
  * The detail is truncated and stripped of addresses; no account, path or file content is logged.
@@ -58,12 +59,16 @@ export async function cardPhotoState(userId: string, sessionKey: string, product
   const [models, result] = await Promise.all([cardPhotoPolicy(product), order ? db.from(PHOTO_SCOPE[product].table).select('id,face_count,verified_face_count,verified_at,storage_path,status').eq('order_id', order.id).eq('user_id', userId).eq('active', true).is('files_deleted_at', null).order('created_at') : null]);
   if (result?.error) throw new Error('photo_records_unavailable');
   const { signedCustomerUrl } = await import('@/lib/storage/customer-files.server');
+  const versions = product==='create_card' && result?.data?.length ? await db.from('create_card_photos').select('id,verified_detector_version').eq('user_id',userId).in('id',result.data.map(p=>p.id)) : null;
+  if(versions?.error) throw new Error('photo_records_unavailable');
   const photos: {id:string;faces:number;ready:boolean;url:string | null}[]=[];
   for(const p of result?.data ?? []) {
     let faces=p.verified_face_count ?? p.face_count, ready=p.status==='ready' && Boolean(p.verified_at);
     // Existing accepted photos are preserved and independently checked on the owner read.
-    if(p.status==='ready' && !p.verified_at && order?.open) {
-      try { const {verifyCardPhoto}=await import('./photo-verification.server');faces=(await verifyCardPhoto(userId,p.id,product)).faces;ready=true; } catch { ready=false; }
+    const needsUpgrade=product==='create_card' && versions?.data.find(v=>v.id===p.id)?.verified_detector_version!==CARD_FACE_DETECTOR_VERSION;
+    if(p.status==='ready' && (!p.verified_at || needsUpgrade) && order?.open) {
+      try { const {verifyCardPhoto}=await import('./photo-verification.server');faces=(await verifyCardPhoto(userId,p.id,product)).faces;ready=true; }
+      catch(e) { ready=false;if(product==='create_card') photoFailure('verification',product,e,'photo_verification_failed',p.id); }
     }
     photos.push({id:p.id,faces,ready,url:p.status==='ready' ? await signedCustomerUrl('r2',p.storage_path,3600) : null});
   }
