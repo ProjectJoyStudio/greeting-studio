@@ -10096,6 +10096,7 @@ export type Database = {
           dispatch_secret: string
           generation_enabled: boolean
           id: boolean
+          library_enabled: boolean
           mp4_enabled: boolean
           pause_reason: string | null
           processing_lease_token: string | null
@@ -10111,6 +10112,7 @@ export type Database = {
           dispatch_secret?: string
           generation_enabled?: boolean
           id?: boolean
+          library_enabled?: boolean
           mp4_enabled?: boolean
           pause_reason?: string | null
           processing_lease_token?: string | null
@@ -10125,6 +10127,7 @@ export type Database = {
           dispatch_secret?: string
           generation_enabled?: boolean
           id?: boolean
+          library_enabled?: boolean
           mp4_enabled?: boolean
           pause_reason?: string | null
           processing_lease_token?: string | null

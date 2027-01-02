@@ -41,5 +41,7 @@ export type CardMusicState = {
   orderId: string; freeGrant?: boolean; closed: boolean; selection: { mode: "none" | "library" | "generated"; trackId: string | null; generationId: string | null };
   briefs: Partial<Record<"vocal" | "instrumental", MusicBrief>>;
   history: MusicHistoryItem[]; tariffs: MusicTariffs;
-  generationReady: boolean; deliveryReady: boolean; generationBlockers?: string[]; deliveryBlockers?: string[];
+  generationReady: boolean; deliveryReady: boolean;
+  /** Free library music may be attached now: its own switch plus processing, storage and the MP4 step. */
+  libraryReady?: boolean; generationBlockers?: string[]; deliveryBlockers?: string[];
 };

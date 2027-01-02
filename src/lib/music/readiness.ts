@@ -3,7 +3,8 @@ import type { CustomGeneratorRecord } from "@/lib/admin/generators/custom";
 import { findMusicModel } from "./generators";
 import type { MusicTariffs, MusicTariff } from "./operations";
 
-export const MUSIC_RUNTIME_FLAGS = ["dispatch_enabled", "generation_enabled", "customer_enabled"] as const;
+// library_enabled (Create Card free library music) is independent of paid generation.
+export const MUSIC_RUNTIME_FLAGS = ["dispatch_enabled", "generation_enabled", "customer_enabled", "library_enabled"] as const;
 export type MusicRuntimeFlag = (typeof MUSIC_RUNTIME_FLAGS)[number];
 export type RuntimeSwitches = Record<MusicRuntimeFlag | "mp4_enabled", boolean>;
 export function musicBackgroundAvailable(last: string | null, intervalSeconds = 120, now = Date.now(), result: string | null = "idle") {
@@ -45,7 +46,10 @@ export function assessCardMusicReadiness(input: {
     dispatch_enabled: common,
     generation_enabled: [...common, ...provider, ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : [])],
     customer_enabled: [...generation, ...(!input.runtime.generation_enabled || !input.runtime.dispatch_enabled ? ["music_processing_not_activated"] : [])],
+    // Library music never needs a generator, a provider key, a price or the paid switches.
+    library_enabled: [...mp4, ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : []), ...(!input.runtime.mp4_enabled ? ["card_mp4_disabled"] : [])],
   };
+  const libraryBlockers = [...new Set([...enable.library_enabled, ...(!input.runtime.library_enabled ? ["music_library_not_activated"] : [])])];
   const switches = [
     ...(!input.runtime.generation_enabled ? ["music_generation_disabled"] : []),
     ...(!input.runtime.dispatch_enabled ? ["music_dispatch_not_activated"] : []),
@@ -56,6 +60,8 @@ export function assessCardMusicReadiness(input: {
     generationReady: generationBlockers.length === 0,
     deliveryReady: mp4.length === 0 && input.runtime.customer_enabled && input.runtime.mp4_enabled && input.runtime.dispatch_enabled,
     generationBlockers,
+    libraryReady: libraryBlockers.length === 0,
+    libraryBlockers,
     deliveryBlockers: [...new Set([...mp4, ...(!input.runtime.mp4_enabled ? ["card_mp4_disabled"] : [])])],
     blockers: generationBlockers,
   };

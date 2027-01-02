@@ -25,3 +25,4 @@
 
 - A Create Card MP4 job is re-queued in place only by prepare_create_card_mp4 after a provider-confirmed "failed" (at most 2 retries, earlier attempt kept in failure_history, fresh input snapshot); every other state stays immutable, because uncertain outcomes must never be resubmitted.
 - Customer-facing Create Card music/delivery codes are worded in card-delivery-copy.ts (six languages); never show a raw status or error code to customers.
+- Create Card library music has its own Super Admin switch (music_runtime_state.library_enabled, same audited admin_set_music_runtime_flag RPC): it needs background processing, storage, dispatch and the MP4 step, never a generator, provider key, tariff or the paid switches; server and database check the switch of the selected kind (library vs generated), and an already accepted MP4 job is never refused by a later switch change.

@@ -11,6 +11,7 @@ import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
 
 type Admin = Awaited<ReturnType<typeof getProductMusicAdministration>>;
 const RU = {
+  library_enabled: "Музыка из библиотеки для открыток", confirmLibrary: "Клиенты смогут бесплатно добавлять музыку из библиотеки к открыткам. Платное создание музыки при этом не включается. Разрешить?", libraryNote: "Не зависит от генераторов, ключей сервисов и платной музыки. Требуются фоновая обработка, хранилище и сервис MP4.", card_mp4_disabled: "Выдача MP4 выключена", music_library_not_activated: "Музыка из библиотеки выключена",
   title: "Активация музыки «Открытки»", on: "включено", off: "выключено", configured: "настроено", missing: "не настроено",
   dispatch_enabled: "Обработка новых заданий", generation_enabled: "Создание новых композиций", customer_enabled: "Доступ клиентов к музыке",
   confirm: "Это общие переключатели музыкальной системы. Они влияют на продукты с включёнными музыкальными тарифами. Разрешить эту возможность и связанные платные операции?",
@@ -23,6 +24,7 @@ const RU = {
   music_dispatch_not_activated: "Обработка заданий выключена", music_tariffs_not_configured: "Не заданы тарифы и длительность", music_processing_not_activated: "Сначала разрешите обработку и генерацию", music_customer_not_activated: "Доступ клиентов выключен",
 };
 const EN: typeof RU = {
+  library_enabled: "Library music for greeting cards", confirmLibrary: "Customers will be able to attach free library music to greeting cards. Paid music creation is not turned on by this. Allow?", libraryNote: "Independent of generators, provider keys and paid music. Requires background processing, storage and the MP4 service.", card_mp4_disabled: "MP4 delivery disabled", music_library_not_activated: "Library music disabled",
   title: "Create Card music activation", on: "enabled", off: "disabled", configured: "configured", missing: "not configured",
   dispatch_enabled: "Processing new jobs", generation_enabled: "Creating new compositions", customer_enabled: "Customer music access",
   confirm: "These are shared music-system switches. They affect products with enabled music tariffs. Allow this capability and its related paid operations?",
@@ -35,6 +37,7 @@ const EN: typeof RU = {
   music_dispatch_not_activated: "Job processing disabled", music_tariffs_not_configured: "Prices and duration missing", music_processing_not_activated: "Allow processing and generation first", music_customer_not_activated: "Customer access disabled",
 };
 const UK: typeof RU = {
+  library_enabled: "Музика з бібліотеки для листівок", confirmLibrary: "Клієнти зможуть безкоштовно додавати музику з бібліотеки до листівок. Платне створення музики при цьому не вмикається. Дозволити?", libraryNote: "Не залежить від генераторів, ключів сервісів і платної музики. Потрібні фонова обробка, сховище та сервіс MP4.", card_mp4_disabled: "Видачу MP4 вимкнено", music_library_not_activated: "Музику з бібліотеки вимкнено",
   title: "Активація музики «Листівки»", on: "увімкнено", off: "вимкнено", configured: "налаштовано", missing: "не налаштовано",
   dispatch_enabled: "Обробка нових завдань", generation_enabled: "Створення нових композицій", customer_enabled: "Доступ клієнтів до музики",
   confirm: "Це спільні перемикачі музичної системи. Вони впливають на продукти з увімкненими музичними тарифами. Дозволити цю можливість і пов’язані платні операції?",
@@ -47,6 +50,7 @@ const UK: typeof RU = {
   music_dispatch_not_activated: "Обробку завдань вимкнено", music_tariffs_not_configured: "Не задано тарифи й тривалість", music_processing_not_activated: "Спочатку дозвольте обробку та генерацію", music_customer_not_activated: "Доступ клієнтів вимкнено",
 };
 const PL: typeof RU = {
+  library_enabled: "Muzyka z biblioteki do kartek", confirmLibrary: "Klienci będą mogli bezpłatnie dodawać muzykę z biblioteki do kartek. Płatne tworzenie muzyki nie zostanie przez to włączone. Zezwolić?", libraryNote: "Niezależne od generatorów, kluczy usług i płatnej muzyki. Wymaga przetwarzania w tle, magazynu i usługi MP4.", card_mp4_disabled: "Dostarczanie MP4 wyłączone", music_library_not_activated: "Muzyka z biblioteki wyłączona",
   title: "Aktywacja muzyki w Create Card", on: "włączone", off: "wyłączone", configured: "skonfigurowano", missing: "nie skonfigurowano",
   dispatch_enabled: "Przetwarzanie nowych zadań", generation_enabled: "Tworzenie nowych utworów", customer_enabled: "Dostęp klientów do muzyki",
   confirm: "To wspólne przełączniki systemu muzycznego. Wpływają na produkty z włączonymi taryfami muzycznymi. Zezwolić na tę funkcję i powiązane płatne operacje?",
@@ -59,6 +63,7 @@ const PL: typeof RU = {
   music_dispatch_not_activated: "Przetwarzanie zadań wyłączone", music_tariffs_not_configured: "Nie ustawiono cen i długości", music_processing_not_activated: "Najpierw zezwól na przetwarzanie i generowanie", music_customer_not_activated: "Dostęp klientów wyłączony",
 };
 const DE: typeof RU = {
+  library_enabled: "Bibliotheksmusik für Grußkarten", confirmLibrary: "Kunden können kostenlose Musik aus der Bibliothek zu Grußkarten hinzufügen. Die kostenpflichtige Musikerstellung wird dadurch nicht aktiviert. Erlauben?", libraryNote: "Unabhängig von Generatoren, Dienstschlüsseln und kostenpflichtiger Musik. Erfordert Hintergrundverarbeitung, Speicher und den MP4-Dienst.", card_mp4_disabled: "MP4-Ausgabe deaktiviert", music_library_not_activated: "Bibliotheksmusik deaktiviert",
   title: "Musikaktivierung für Create Card", on: "aktiviert", off: "deaktiviert", configured: "eingerichtet", missing: "nicht eingerichtet",
   dispatch_enabled: "Verarbeitung neuer Aufträge", generation_enabled: "Erstellung neuer Kompositionen", customer_enabled: "Musikzugang für Kunden",
   confirm: "Dies sind gemeinsame Schalter des Musiksystems. Sie betreffen Produkte mit aktivierten Musiktarifen. Diese Funktion und die zugehörigen kostenpflichtigen Vorgänge erlauben?",
@@ -71,6 +76,7 @@ const DE: typeof RU = {
   music_dispatch_not_activated: "Auftragsverarbeitung deaktiviert", music_tariffs_not_configured: "Preise und Dauer fehlen", music_processing_not_activated: "Erlauben Sie zuerst Verarbeitung und Erstellung", music_customer_not_activated: "Kundenzugang deaktiviert",
 };
 const FR: typeof RU = {
+  library_enabled: "Musique de la bibliothèque pour les cartes", confirmLibrary: "Les clients pourront ajouter gratuitement de la musique de la bibliothèque aux cartes. La création musicale payante n'est pas activée pour autant. Autoriser ?", libraryNote: "Indépendant des générateurs, des clés de service et de la musique payante. Nécessite le traitement en arrière-plan, le stockage et le service MP4.", card_mp4_disabled: "Livraison MP4 désactivée", music_library_not_activated: "Musique de la bibliothèque désactivée",
   title: "Activation de la musique Create Card", on: "activé", off: "désactivé", configured: "configuré", missing: "non configuré",
   dispatch_enabled: "Traitement des nouvelles tâches", generation_enabled: "Création de nouvelles compositions", customer_enabled: "Accès des clients à la musique",
   confirm: "Ce sont des interrupteurs communs du système musical. Ils concernent les produits dont les tarifs musicaux sont activés. Autoriser cette fonction et les opérations payantes associées ?",
@@ -108,13 +114,14 @@ export function MusicActivationPanel({ data, onSaved }: { data: Admin; onSaved: 
     {MUSIC_RUNTIME_FLAGS.map(flag => <div key={flag} className="space-y-1 border-b border-border pb-2">
       <label className="flex items-center justify-between gap-3"><span>{t[flag]}: <b>{data.runtime[flag] ? t.on : t.off}</b></span>
         <Switch aria-label={t[flag]} checked={data.runtime[flag]} disabled={busy || !data.canActivate || (!data.runtime[flag] && readiness.enable[flag].length > 0)} onCheckedChange={async enabled => {
-          if (enabled && !window.confirm(t.confirm)) return;
+          if (enabled && !window.confirm(flag === "library_enabled" ? t.confirmLibrary : t.confirm)) return;
           setBusy(true);
           try { await setFlag({ data: { flag, enabled, expectedUpdatedAt: data.runtime.updated_at } }); await onSaved(); }
           catch (error) { toast.error(safeGeneratorDiagnostic(error)); await onSaved(); }
           finally { setBusy(false); }
         }} />
       </label>
+      {flag === "library_enabled" && <p className="text-xs text-muted-foreground">{t.libraryNote}</p>}
       {!data.runtime[flag] && readiness.enable[flag].length > 0 && <p className="text-xs text-muted-foreground">{readiness.enable[flag].map(label).join(" · ")}</p>}
     </div>)}
     <Button size="sm" variant="outline" disabled={busy} onClick={() => void onSaved()}>{c.retry}</Button>

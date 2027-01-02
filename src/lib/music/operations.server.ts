@@ -13,7 +13,7 @@ export function providerRequest(brief: MusicBrief): MusicRequest {
   return { kind: brief.kind, language: brief.language, prompt: details.slice(0, 1800), lyrics: brief.lyrics, seconds: brief.seconds };
 }
 export async function musicRuntime() {
-  const { data, error } = await (await musicDb()).from("music_runtime_state").select("generation_enabled,customer_enabled,mp4_enabled,pause_reason,dispatch_enabled,updated_at").eq("id", true).single();
+  const { data, error } = await (await musicDb()).from("music_runtime_state").select("generation_enabled,customer_enabled,library_enabled,mp4_enabled,pause_reason,dispatch_enabled,updated_at").eq("id", true).single();
   if (error) throw new Error("music_settings_unavailable");
   return data;
 }
@@ -119,6 +119,7 @@ export async function cardMusicState(userId: string, sessionKey: string): Promis
   return { orderId: order.id, freeGrant: Boolean(order.free_grant), closed: Boolean(order.closed_at || order.delivery_snapshot), briefs: order.music_briefs as unknown as CardMusicState["briefs"], selection: { mode: (selection.data?.mode ?? "none") as CardMusicState["selection"]["mode"], trackId: selection.data?.library_track_id ?? null, generationId: selection.data?.generation_id ?? null }, tariffs, history,
     generationReady: readiness.generationReady && !order.free_grant,
     deliveryReady: readiness.deliveryReady,
+    libraryReady: readiness.libraryReady,
     generationBlockers: readiness.generationBlockers,
     deliveryBlockers: readiness.deliveryBlockers,
   };

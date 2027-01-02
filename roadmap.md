@@ -1,3 +1,17 @@
+# Order 72.3 — Independent Library Music Control
+
+- [x] Migration 0194: new switch library_enabled in the existing music settings record, off by default; the existing audited Super Admin switch function accepts it and requires a recent background callback, enabled job processing and the enabled MP4 step — never a generator, provider key, tariff or the paid switches.
+- [x] Attaching a library track checks the library switch; attaching a paid composition keeps checking "customer music access". Preparing a new or retried video file follows the switch of the chosen kind; an already accepted library video file keeps its record.
+- [x] Server readiness: library music requires its switch plus background processing, R2/B2 storage, the MP4 service (endpoint and key), job processing and the MP4 switch. Paid readiness rules unchanged.
+- [x] Customer panel: library choice and the "Choose" button follow library readiness; instrumental and song choices follow their existing availability switches (no new switches); a current selection stays visible. Wording in EN/RU/UK/PL/DE/FR.
+- [x] Administrator: the new switch appears with the existing music switches (Super Admin only), with its own confirmation and explanation in six languages; changes are written to the Activity Log under the existing "Music switch changed" entry.
+- [x] First free card keeps library music; tariffs, charging, refunds, scheduler, storage and other products untouched. No switch, service, generator or provider was turned on.
+- [x] Automatic compilation passed; readiness cases added to the existing test file but not run. No tests, audits, browser checks, provider calls or paid generations performed.
+- [ ] Activation (owner): the library switch cannot be turned on until background processing reports a recent run, job processing is on, and the MP4 service is configured and switched on.
+- [ ] "Processing new jobs" is shared: it is needed for library video files and is also one of the conditions for paid generation (which additionally needs its own switches, so it does not start by itself).
+- [ ] Turning the library switch off stops new attachments and new video files for library music; customers with a library track already chosen keep the selection but must wait for the switch or choose "No music".
+- Changed files: src/lib/music/readiness.ts, readiness.test.ts, operations.ts, operations.server.ts, operations.functions.ts, card-delivery-copy.ts, AGENTS.md; src/components/greeting-card/CardMusicPanel.tsx; src/components/admin/music/MusicActivationPanel.tsx; generated database types; migration 0194.
+
 # Order 72.2 — Complete Music Functionality in Create Card
 
 - [x] Confirmed by reading code and database that the four choices (no music, free library music, paid instrumental, paid personalized song), separate first/repeat tariffs, price shown before confirmation, credit debit/refund and duplicate-charge protection, first-free-card library-only guards, PNG without music, static-image MP4 with full audio, actual-file download/share, stop-on-leave and single playback already exist. Nothing rebuilt; tariff values untouched (Create Card: instrumental 2/1 credits up to 30 s, song 3/1 credits up to 120 s).
@@ -7,7 +21,7 @@
 - [x] Existing administrator activation controls (music switches and the MP4 switch) reused unchanged; their labels now exist in all six languages (previously RU/EN).
 - [x] Automatic compilation passed. No tests, audits, browser/device checks, provider calls or paid generations performed; no switch changed.
 - [ ] Activation (owner): all four switches are off — processing new jobs, creating new compositions, customer music access, new MP4 jobs. They require a recent authenticated background callback (last one 6 Dec 2026; the managed schedule targets the unpublished site, or the separate Preview callback key must be used), a chosen and enabled main music generator with its key, R2/B2 settings, and the separately approved RunPod MP4 service with its endpoint and key. Until then customers can listen to library tracks but cannot attach music or receive an MP4.
-- [ ] Free library music with MP4 uses the same "customer music access" and MP4 switches as paid music; there is no separate switch for library-only delivery.
+- [x] Free library music now has its own switch (Order 72.3) and no longer depends on "customer music access".
 - [ ] No staff action exists yet to resolve a video file in "needs review" (uncertain provider outcome); such an order stays fixed until then. After a definite failure and two failed retries the customer can still choose "No music" and receive the PNG; a paid song is not refunded automatically in that case.
 - Changed files: new src/lib/music/card-delivery-copy.ts; src/components/greeting-card/CardMusicPanel.tsx; src/routes/create-card.tsx; src/lib/music/card-mp4.server.ts; src/components/admin/music/MusicActivationPanel.tsx and MusicTariffsPanel.tsx; src/lib/music/AGENTS.md; generated database types and migration 0193; roadmap.md.
 

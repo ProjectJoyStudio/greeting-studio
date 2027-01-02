@@ -35,6 +35,11 @@ export const selectCardMusic = createServerFn({ method: "POST" }).middleware([re
   const { ownMusicOrder, musicDb, cardMusicState } = await import("./operations.server");
   const order = await ownMusicOrder(context.userId, data.sessionKey);
   if (order.free_grant && data.mode === "generated") throw new Error("free_card_library_only");
+  if (data.mode === "library") {
+    // Its own switch plus processing, storage and the MP4 service; never a generator or provider key.
+    const { cardMusicReadiness } = await import("./readiness.server");
+    if (!(await cardMusicReadiness()).libraryReady) throw new Error("music_library_not_activated");
+  }
   const { error } = await (await musicDb()).rpc("select_create_card_music", { _user_id: context.userId, _order_id: order.id, _mode: data.mode, _track_id: data.trackId as string, _generation_id: data.generationId as string });
   if (error) throw new Error(error.message);
   return cardMusicState(context.userId, data.sessionKey);
