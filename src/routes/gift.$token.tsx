@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, CheckCircle2, Gift, Loader2 } from "lucide-react";
 
 import { GiftCardShared } from "@/components/store/GiftCardShared";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { CREDIT_BALANCE_KEY } from "@/lib/credits/useCreditBalance";
@@ -169,19 +170,32 @@ function GiftActivation({ token, redeemed, amount }: { token: string; redeemed: 
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Gift className="h-5 w-5" />}
         {t("gift_activate")}
       </button>
-      {askSignIn && !isAuthenticated && (
-        <div role="status" className="rounded-2xl border border-primary/40 bg-primary/[0.06] p-4 text-sm text-foreground">
-          <p>{t("gift_activate_signin")}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link to="/login" search={{ redirect: back }} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 py-2 font-medium text-primary-foreground">
+      <Dialog open={askSignIn && !isAuthenticated} onOpenChange={setAskSignIn}>
+        <DialogContent className="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl p-5 sm:p-6">
+          <DialogHeader className="pr-6">
+            <DialogTitle>{t("gift_activate")}</DialogTitle>
+            <DialogDescription className="pt-2 text-sm leading-6 text-foreground">
+              {t("gift_activate_signin")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link
+              to="/login"
+              search={{ redirect: back }}
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-5 py-3 text-center text-base font-medium text-primary-foreground"
+            >
               {t("gift_activate_login")}
             </Link>
-            <Link to="/register" search={{ redirect: back }} className="inline-flex min-h-11 items-center rounded-full border border-border bg-background px-4 py-2 font-medium text-foreground">
+            <Link
+              to="/register"
+              search={{ redirect: back }}
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-full border border-primary/40 bg-background px-5 py-3 text-center text-base font-medium text-foreground"
+            >
               {t("gift_activate_register")}
             </Link>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
       {problem && <p role="alert" className="text-sm font-medium text-destructive">{t(problem)}</p>}
     </div>
   );
