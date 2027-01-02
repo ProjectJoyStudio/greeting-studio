@@ -43,7 +43,7 @@ async function processCardMp4(id: string) {
     const { data: job, error } = await db.from("create_card_mp4_jobs").select("*").eq("id", id).single();
     if (error || !job) throw new Error("card_mp4_job_unavailable");
     const snapshot = job.input_snapshot as unknown as Snapshot;
-    if (["processing", "submitting"].includes(job.status) && Date.now() - Date.parse(job.created_at) > 24 * 3600_000) {
+    if (["processing", "submitting"].includes(job.status) && Date.now() - Date.parse(job.recheck_at ?? job.created_at) > 24 * 3600_000) {
       await update({ status: "needs_review", error_code: "card_mp4_reconciliation_exhausted" }); return;
     }
     if (!isOwnedCustomerKey(job.output_key, job.owner_user_id, "create_card", job.order_id)) throw new Error("card_mp4_owner_mismatch");

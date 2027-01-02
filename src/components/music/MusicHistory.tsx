@@ -17,7 +17,7 @@ export function MusicHistory({ items, onSelect, admin = false }: { items: MusicH
     <p>{c.deadline}: {item.deadline ? fmt(item.deadline) : c.noDeadline}</p>
     <p>{c.charged}: {item.charged} · {c.refunded}: {item.refunded}{admin ? ` · ${c.cost}: ${item.costUsd === null ? c.unknown : `$${item.costUsd}`}` : ""}</p>
     {item.url && <audio controls preload="none" src={item.url} className="h-10 w-full max-w-full" />}
-    {onSelect && item.status === "succeeded" && item.url && <Button size="sm" variant="outline" disabled={item.selected} onClick={() => onSelect(item.id)}>{c.choose}</Button>}
+    {onSelect && item.status === "succeeded" && item.url && item.refundState !== "refunded" && <Button size="sm" variant="outline" disabled={item.selected} onClick={() => onSelect(item.id)}>{c.choose}</Button>}
     {admin && <details><summary className="cursor-pointer">{c.provider}</summary><ul className="mt-2 space-y-2">{item.attempts.map(a => <li key={a.number} className="break-words">#{a.number} · {a.provider} · {a.model} · {a.status}<br />{fmt(a.createdAt)} · {a.taskId ?? "—"} · {a.costUsd === null ? c.unknown : `$${a.costUsd}`}{a.error ? ` · ${a.error}` : ""}</li>)}</ul></details>}
   </article>)}</div>;
 }

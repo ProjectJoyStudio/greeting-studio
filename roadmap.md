@@ -1,3 +1,16 @@
+# Order 72.4 — Musical Greeting Card Recovery and Refunds
+
+- [x] Migration 0195: two fields on the card video-file record (last outcome re-check, extra preparations granted), two service-only Super Admin functions (recovery, refund), and a rule that a refunded composition can no longer be attached or turned into a video file.
+- [x] Recovery actions in the existing MP4 panel (Super Admin only): "Check outcome again" re-reads the earlier provider job through the existing processor and never resubmits; "Confirm failure" is accepted only for an unresolved file, after a re-check when a provider job is known, and only two hours after the earlier run was sent; "Prepare again" runs the existing preparation with all of its switches and checks and is possible only after a definite failure.
+- [x] Refund: only for a definitely failed, undelivered file with a recorded charge of the composition used by that file; uses the shared credit refund (original balance categories, exact recorded amount, one refund per charge). Library music, delivered results and picture-generation charges cannot be refunded. The open order returns to "no music", so the PNG stays available.
+- [x] Panel shows order ID, customer ID, status, failure reason, music and charge, and previous attempts; wording in EN/RU/UK/PL/DE/FR. Each action requires a reason (10–500 characters) and is written to the Activity Log ("Musical card video recovery", "Music charge refunded for an undelivered card"; the refund entry is financial and hidden from Editors).
+- [x] Automatic retries, music generation, tariffs, storage, cleanup, accounting rules, other products and all switches unchanged. No refund, recovery action, test, audit, browser check, provider call or paid generation was performed.
+- [ ] "Check outcome again" and "Prepare again" need the MP4 service to be configured, and "Prepare again" also needs the relevant music switches on and the customer's order still open.
+- [ ] A file whose request was sent without a recorded provider identity cannot be re-read automatically; the Super Admin confirms its failure by hand after checking the video service account.
+- [ ] Only the composition used by the failed video file is refundable here; other paid compositions of the same order are not.
+- [ ] After a refund the customer's chosen music is reset to "no music"; the refunded composition stays listed in the customer's history as refunded and cannot be chosen.
+- Changed files: new src/lib/music/mp4-recovery.ts, mp4-recovery.test.ts (not run), recovery-copy.ts; new src/components/admin/music/Mp4RecoveryList.tsx; src/lib/music/processing-admin.functions.ts, card-mp4.server.ts, AGENTS.md; src/components/admin/music/MusicTariffsPanel.tsx; src/components/music/MusicHistory.tsx; src/components/admin/activity-log/action-names.ts; generated database types; migration 0195.
+
 # Order 72.3 — Independent Library Music Control
 
 - [x] Migration 0194: new switch library_enabled in the existing music settings record, off by default; the existing audited Super Admin switch function accepts it and requires a recent background callback, enabled job processing and the enabled MP4 step — never a generator, provider key, tariff or the paid switches.

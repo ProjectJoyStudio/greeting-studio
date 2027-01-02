@@ -9,6 +9,7 @@ import { getProductMusicAdministration, setCardMp4Submissions, saveProductMusicT
 import { MUSIC_PRODUCTS, type MusicProduct } from "@/lib/music/dispatch";
 import { MusicHistory } from "@/components/music/MusicHistory";
 import { musicCopy } from "@/lib/music/ui-copy";
+import { Mp4RecoveryList } from "./Mp4RecoveryList";
 import type { MusicTariff } from "@/lib/music/operations";
 import { MusicActivationPanel } from "./MusicActivationPanel";
 import { safeGeneratorDiagnostic } from "@/lib/admin/generators/diagnostics";
@@ -83,5 +84,6 @@ function Mp4Panel({ data, onSaved }: { data: Admin; onSaved: () => void | Promis
     <p className="text-xs text-muted-foreground">{t.profile}: {p.resources.vcpus} vCPU · {p.resources.ram_gib} GiB RAM · {p.resources.temporary_disk_gib} GiB disk · timeout {p.endpoint.job_timeout_seconds}s · queue TTL {p.endpoint.queue_ttl_seconds}s · workers {p.endpoint.min_workers}–{p.endpoint.max_workers} · idle {p.endpoint.idle_timeout_seconds}s · FFmpeg threads {p.worker_environment.CARD_FFMPEG_THREADS} · image ≤{p.worker_environment.CARD_IMAGE_MAX_PIXELS} px · output ≤{p.worker_environment.CARD_OUTPUT_MAX_BYTES} B</p>
     <p className="text-xs">{Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(" · ") || t.none}</p>
     {data.mp4.map(job => <p className="break-all text-xs" key={job.id}>MP4 · {job.id} · {c.user}: {job.owner_user_id} · {c.order}: {job.order_id} · {job.status} · {job.error_code ?? "—"} · RunPod {ms(job.provider_execution_ms)} (+{ms(job.provider_delay_ms)}) · {job.cost_usd === null ? t.cost : `$${job.cost_usd}`} · R2 {job.r2} · B2 {job.b2} · {t.deadline}: {job.purge_after ?? "—"} · {t.delivered}: {job.delivered_at ?? "—"}</p>)}
+    <Mp4RecoveryList data={data} onSaved={onSaved} />
   </div>;
 }

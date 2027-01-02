@@ -5298,6 +5298,7 @@ export type Database = {
           delivered_at: string | null
           duration_seconds: number | null
           error_code: string | null
+          extra_retries: number
           failure_history: NonNullable<Json>
           files_deleted_at: string | null
           id: string
@@ -5312,6 +5313,7 @@ export type Database = {
           provider_delay_ms: number | null
           provider_execution_ms: number | null
           provider_job_id: string | null
+          recheck_at: string | null
           retry_count: number
           sha256: string | null
           size_bytes: number | null
@@ -5328,6 +5330,7 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          extra_retries?: number
           failure_history?: NonNullable<Json>
           files_deleted_at?: string | null
           id?: string
@@ -5342,6 +5345,7 @@ export type Database = {
           provider_delay_ms?: number | null
           provider_execution_ms?: number | null
           provider_job_id?: string | null
+          recheck_at?: string | null
           retry_count?: number
           sha256?: string | null
           size_bytes?: number | null
@@ -5357,6 +5361,7 @@ export type Database = {
           delivered_at?: string | null
           duration_seconds?: number | null
           error_code?: string | null
+          extra_retries?: number
           failure_history?: NonNullable<Json>
           files_deleted_at?: string | null
           id?: string
@@ -5371,6 +5376,7 @@ export type Database = {
           provider_delay_ms?: number | null
           provider_execution_ms?: number | null
           provider_job_id?: string | null
+          recheck_at?: string | null
           retry_count?: number
           sha256?: string | null
           size_bytes?: number | null
@@ -16781,6 +16787,19 @@ export type Database = {
           _stage: string
           _user: string
         }
+        Returns: Json
+      }
+      admin_recover_create_card_mp4: {
+        Args: {
+          _action: string
+          _actor: string
+          _job_id: string
+          _reason: string
+        }
+        Returns: string
+      }
+      admin_refund_create_card_music: {
+        Args: { _actor: string; _job_id: string; _reason: string }
         Returns: Json
       }
       admin_reset_test_credits: { Args: { _user_id: string }; Returns: number }
